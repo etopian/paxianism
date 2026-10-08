@@ -517,17 +517,62 @@ phpunit default + 4/4 with `--group=RequiresFfmpeg` = 172 total).
 
 ### Phase 4 — Discovery & library
 
-- [ ] `Stream\Index` at `/` (and `/stream`): paginated list of latest
-      public tracks. Anonymous visitors see the same feed.
-- [ ] `Profiles\Show` at `/u/{username}`: header, follow button, paginated
-      tracks grid, counts.
-- [ ] `Library\Tracks` and `Library\Likes` (auth-gated) at
-      `/library/tracks` and `/library/likes`.
-- [ ] Update nav (Flux menu) with new entries; link to upload from anywhere.
-- [ ] Replace `resources/views/welcome.blade.php` with a branded landing
-      that shows the latest 12 tracks and a "Listen now" CTA.
-- [ ] Tests: stream page renders, profile shows tracks, library is auth-gated.
-- [ ] Gate — `composer test`.
+Status: **complete**. `composer test` is green (pint ✓, phpstan ✓, 200/200
+phpunit default + 4/4 with `--group=RequiresFfmpeg` = 204 total).
+
+- [x] **`App\Livewire\Stream\Index`** — paginated list of latest public
+      tracks (12 per page). Mounted at both `/` (named `home`) and
+      `/stream` (named `stream.index`) so the legacy home URL and the
+      canonical stream URL show the same feed. Anonymous visitors get a
+      "Listen now" hero + CTAs; authed users skip straight to the grid.
+- [x] **`App\Livewire\Profiles\Show`** — at `/u/{username}` (route-keyed
+      by `username`). Renders avatar/name/username/bio, follow button
+      (hidden for owner + guests), counts (tracks / followers / following),
+      and a paginated grid of tracks. Private tracks are shown only to
+      the owner; everyone else gets the public ones.
+- [x] **`App\Livewire\Library\Tracks`** + **`App\Livewire\Library\Likes`** —
+      auth-gated (middleware + component-level `Auth::id() === null →
+      abort(403)`) at `/library/tracks` and `/library/likes`. Library
+      Tracks shows both public and private; Library Likes orders by
+      pivot `created_at` desc.
+- [x] **`resources/views/components/track-card.blade.php`** — shared
+      partial. Cover art (or placeholder), title, uploader, like/play
+      counts, and a play button that dispatches the `track-selected`
+      window event picked up by the global player.
+- [x] **`resources/views/layouts/landing.blade.php`** — new public-friendly
+      layout for `Stream` and `Profiles`. Top nav (logo, Stream, Library,
+      Upload, profile, logout for authed; Log in / Sign up for guests).
+      No sidebar — the existing `layouts.app` sidebar is auth-required
+      (`<livewire:team-switcher>` dereferences `Auth::user()`). The
+      global player is mounted in both layouts so playback survives
+      layout transitions.
+- [x] **Welcome page** — `resources/views/welcome.blade.php` removed.
+      `/` is now the Stream component; the route name `home` is
+      preserved so existing redirects / nav links keep working.
+- [x] **Sidebar nav updates** (`layouts/app/sidebar.blade.php`) — added
+      a `Music` group with Stream, Upload, My profile, and an expandable
+      Library sub-group (Tracks, Likes). All auth-only entries are
+      wrapped in `@auth`.
+- [x] **Routes** (`routes/web.php`):
+  - `GET /` → `Stream\Index` (name `home`)
+  - `GET /stream` → `Stream\Index` (name `stream.index`)
+  - `GET /u/{user:username}` → `Profiles\Show` (name `profile.show`)
+  - `GET /library/tracks` → `Library\Tracks` (auth+verified)
+  - `GET /library/likes` → `Library\Likes` (auth+verified)
+- [x] **Tests**:
+  - `StreamIndexTest` — 9 tests: render for guest + auth, public-only
+    filter, latest-first ordering, pagination, both route names,
+    hero visibility conditional on auth.
+  - `ProfileShowTest` — 10 tests: render for guest, username route-key,
+    404 for missing user, public-only filter for others, owner sees
+    own private, follow button hidden for guest + owner, other-user
+    toggle, followers count, pagination.
+  - `LibraryTracksTest` — 7 tests: route redirects guests, render, own-
+    only filter, public+private for owner, pagination, empty state,
+    component-level 403 if reached unauthenticated.
+  - `LibraryLikesTest` — 6 tests: route redirects guests, render, own-
+    likes only, empty state, pagination, component-level 403.
+- [x] **Gate** — `composer test` (pint ✓, phpstan ✓, 200 + 4 ffmpeg tests ✓).
 
 ### Phase 5 — Polish
 

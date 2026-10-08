@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="dark">
+    <head>
+        @include('partials.head')
+    </head>
+    <body class="min-h-screen bg-white text-zinc-900 antialiased dark:bg-zinc-900 dark:text-zinc-100">
+        <header class="border-b border-zinc-200 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/95">
+            <div class="mx-auto flex h-14 max-w-7xl items-center justify-between px-4">
+                <a href="{{ route('home') }}" wire:navigate class="flex items-center gap-2 text-base font-semibold">
+                    <span class="inline-flex h-7 w-7 items-center justify-center rounded-md bg-rose-500 text-white">
+                        <flux:icon.musical-note class="h-4 w-4" />
+                    </span>
+                    {{ config('app.name', 'Laravel') }}
+                </a>
+
+                <nav class="flex items-center gap-1 text-sm">
+                    @auth
+                        <a
+                            href="{{ route('stream.index') }}"
+                            wire:navigate
+                            class="rounded-md px-3 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                        >{{ __('Stream') }}</a>
+                        <a
+                            href="{{ route('library.tracks') }}"
+                            wire:navigate
+                            class="rounded-md px-3 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                        >{{ __('Library') }}</a>
+                        <a
+                            href="{{ route('tracks.upload') }}"
+                            wire:navigate
+                            class="rounded-md bg-zinc-900 px-3 py-1.5 text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+                        >{{ __('Upload') }}</a>
+
+                        <span class="mx-1 hidden h-5 w-px bg-zinc-200 sm:inline-block dark:bg-zinc-700"></span>
+
+                        <a
+                            href="{{ route('profile.show', ['user' => auth()->user()->username]) }}"
+                            wire:navigate
+                            class="rounded-md px-2 py-1.5 text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                        >{{ auth()->user()->name }}</a>
+
+                        <form method="POST" action="{{ route('logout') }}" class="inline">
+                            @csrf
+                            <button
+                                type="submit"
+                                class="rounded-md px-2 py-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                                data-test="logout-button"
+                            >{{ __('Log out') }}</button>
+                        </form>
+                    @else
+                        <a
+                            href="{{ route('login') }}"
+                            wire:navigate
+                            class="rounded-md px-3 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                        >{{ __('Log in') }}</a>
+                        <a
+                            href="{{ route('register') }}"
+                            wire:navigate
+                            class="ml-1 rounded-md bg-zinc-900 px-3 py-1.5 text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+                        >{{ __('Sign up') }}</a>
+                    @endauth
+                </nav>
+            </div>
+        </header>
+
+        <main class="mx-auto max-w-7xl px-4 py-6">
+            {{ $slot }}
+        </main>
+
+        <livewire:player.global-player />
+
+        @fluxScripts
+    </body>
+</html>

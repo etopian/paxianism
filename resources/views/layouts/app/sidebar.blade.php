@@ -18,6 +18,31 @@
                         {{ __('Dashboard') }}
                     </flux:sidebar.item>
                 </flux:sidebar.group>
+
+                <flux:sidebar.group :heading="__('Music')" class="grid">
+                    <flux:sidebar.item icon="musical-note" :href="route('stream.index')" :current="request()->routeIs('stream.index', 'home')" wire:navigate>
+                        {{ __('Stream') }}
+                    </flux:sidebar.item>
+
+                    <flux:sidebar.item icon="arrow-up-tray" :href="route('tracks.upload')" :current="request()->routeIs('tracks.upload')" wire:navigate>
+                        {{ __('Upload') }}
+                    </flux:sidebar.item>
+
+                    @auth
+                        <flux:sidebar.item icon="user" :href="route('profile.show', ['user' => auth()->user()->username])" :current="request()->routeIs('profile.show') && request()->route('user') === auth()->user()->username" wire:navigate>
+                            {{ __('My profile') }}
+                        </flux:sidebar.item>
+
+                        <flux:sidebar.group expandable :heading="__('Library')" class="grid">
+                            <flux:sidebar.item icon="queue-list" :href="route('library.tracks')" :current="request()->routeIs('library.tracks')" wire:navigate>
+                                {{ __('Tracks') }}
+                            </flux:sidebar.item>
+                            <flux:sidebar.item icon="heart" :href="route('library.likes')" :current="request()->routeIs('library.likes')" wire:navigate>
+                                {{ __('Likes') }}
+                            </flux:sidebar.item>
+                        </flux:sidebar.group>
+                    @endauth
+                </flux:sidebar.group>
             </flux:sidebar.nav>
 
             <flux:spacer />

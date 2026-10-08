@@ -2,11 +2,23 @@
 
 use App\Http\Controllers\AudioStreamController;
 use App\Http\Middleware\EnsureTeamMembership;
+use App\Livewire\Library\Likes as LibraryLikes;
+use App\Livewire\Library\Tracks as LibraryTracks;
+use App\Livewire\Profiles\Show as ProfileShow;
+use App\Livewire\Stream\Index as StreamIndex;
 use App\Livewire\Tracks\Show as TrackShow;
 use App\Livewire\Tracks\Upload;
 use Illuminate\Support\Facades\Route;
 
-Route::view('/', 'welcome')->name('home');
+// Public discovery. Both `/` and `/stream` render the same component;
+// `home` keeps the original route name so existing redirects / nav
+// links keep working, `stream.index` is the canonical paginated URL.
+Route::get('/', StreamIndex::class)->name('home');
+Route::get('/stream', StreamIndex::class)->name('stream.index');
+
+// Public user profile at `/u/{username}`. The User model is route-keyed
+// by `username` (already configured in Phase 1).
+Route::get('/u/{user:username}', ProfileShow::class)->name('profile.show');
 
 Route::prefix('{current_team}')
     ->middleware(['auth', 'verified', EnsureTeamMembership::class])
@@ -20,6 +32,10 @@ Route::prefix('{current_team}')
 Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('/upload', Upload::class)->name('tracks.upload');
     Route::get('/track/{track:slug}', TrackShow::class)->name('tracks.show');
+
+    // Auth-gated library pages.
+    Route::get('/library/tracks', LibraryTracks::class)->name('library.tracks');
+    Route::get('/library/likes', LibraryLikes::class)->name('library.likes');
 });
 
 // Audio streaming is intentionally outside the auth+verified middleware
