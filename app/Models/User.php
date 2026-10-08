@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
@@ -20,6 +22,12 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
 /**
  * @property int $id
  * @property string $name
+ * @property string $username
+ * @property string|null $bio
+ * @property string|null $avatar_path
+ * @property int $tracks_count
+ * @property int $followers_count
+ * @property int $following_count
  * @property string $email
  * @property Carbon|null $email_verified_at
  * @property string $password
@@ -34,13 +42,33 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property-read Collection<int, Team> $ownedTeams
  * @property-read Collection<int, Membership> $teamMemberships
  * @property-read Collection<int, Team> $teams
+ * @property-read Collection<int, Track> $tracks
+ * @property-read Collection<int, Track> $likes
+ * @property-read Collection<int, Comment> $comments
+ * @property-read Collection<int, Playlist> $playlists
+ * @property-read Collection<int, Follow> $followers
+ * @property-read Collection<int, Follow> $following
  */
-#[Fillable(['name', 'email', 'password', 'current_team_id'])]
+#[Fillable(['name', 'username', 'bio', 'avatar_path', 'email', 'password', 'current_team_id'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, HasTeams, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
+
+    /**
+     * Bootstrap the model.
+     */
+    protected static function boot(): void
+    {
+        parent::boot();
+
+        static::creating(function (self $user): void {
+            if (empty($user->username)) {
+                $user->username = static::generateUniqueUsername($user->name);
+            }
+        });
+    }
 
     /**
      * Get the attributes that should be cast.
@@ -66,5 +94,130 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return Str::length($initials) > 1
             ? Str::substr($initials, 0, 1).Str::substr($initials, -1)
             : $initials;
+    }
+
+    /**
+     * Get the tracks owned by this user.
+     *
+     * @return HasMany<Track, $this>
+     */
+    public function tracks(): HasMany
+    {
+        return $this->hasMany(Track::class);
+    }
+
+    /**
+     * Get the tracks this user has liked.
+     *
+     * @return BelongsToMany<Track, $this>
+     */
+    public function likes(): BelongsToMany
+    {
+        return $this->belongsToMany(Track::class, 'likes')
+            ->withTimestamps();
+    }
+
+    /**
+     * Get the comments this user has posted.
+     *
+     * @return HasMany<Comment, $this>
+     */
+    public function comments(): HasMany
+    {
+        return $this->hasMany(Comment::class);
+    }
+
+    /**
+     * Get the playlists owned by this user.
+     *
+     * @return HasMany<Playlist, $this>
+     */
+    public function playlists(): HasMany
+    {
+        return $this->hasMany(Playlist::class);
+    }
+
+    /**
+     * Get the follow rows where this user is the followed user.
+     *
+     * @return HasMany<Follow, $this>
+     */
+    public function followerRows(): HasMany
+    {
+        return $this->hasMany(Follow::class, 'followed_id');
+    }
+
+    /**
+     * Get the follow rows where this user is the follower.
+     *
+     * @return HasMany<Follow, $this>
+     */
+    public function followingRows(): HasMany
+    {
+        return $this->hasMany(Follow::class, 'follower_id');
+    }
+
+    /**
+     * Get the users following this user.
+     *
+     * @return BelongsToMany<User, $this>
+     */
+    public function followers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'follows', 'followed_id', 'follower_id')
+            ->withTimestamps();
+    }
+
+    /**
+     * Get the users this user is following.
+     *
+     * @return BelongsToMany<User, $this>
+     */
+    public function following(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'follows', 'follower_id', 'followed_id')
+            ->withTimestamps();
+    }
+
+    /**
+     * Generate a unique username from the user's name.
+     *
+     * Mirrors the slug uniqueness pattern used by `Team` / `Track`, but the
+     * column is `username` not `slug`. Falls back to "user" when the slug
+     * is empty (e.g., the name is entirely non-ASCII).
+     */
+    protected static function generateUniqueUsername(string $name, ?int $excludeId = null): string
+    {
+        $defaultSlug = Str::slug($name);
+        $defaultSlug = $defaultSlug !== '' ? $defaultSlug : 'user';
+
+        $query = static::query()
+            ->where(function ($query) use ($defaultSlug): void {
+                $query->where('username', $defaultSlug)
+                    ->orWhere('username', 'like', $defaultSlug.'-%');
+            });
+
+        if ($excludeId) {
+            $query->where('id', '!=', $excludeId);
+        }
+
+        $existing = $query->pluck('username');
+
+        $maxSuffix = $existing
+            ->map(function (string $username) use ($defaultSlug): ?int {
+                if ($username === $defaultSlug) {
+                    return 0;
+                } elseif (preg_match('/^'.preg_quote($defaultSlug, '/').'-(\d+)$/', $username, $matches)) {
+                    return (int) $matches[1];
+                }
+
+                return null;
+            })
+            ->filter(fn (?int $suffix): bool => $suffix !== null)
+            ->max() ?? 0;
+
+        return $existing->isEmpty()
+            ? $defaultSlug
+            : $defaultSlug.'-'.($maxSuffix + 1);
     }
 }

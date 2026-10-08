@@ -340,16 +340,57 @@ Status: **complete**. `composer test` is green (pint ✓, phpstan ✓, 72/72 php
 
 ### Phase 1 — Data layer
 
-- [ ] Add migrations listed in §4.1.
-- [ ] Add `User` profile columns + `username` generation in a `creating` hook
-      (mirrors `Team::slug` pattern).
-- [ ] Add `Track`, `Playlist`, `Like`, `Follow`, `Comment` models with
-      generics on relations and `casts()`.
-- [ ] Add `GeneratesUniqueTrackSlugs` concern; reuse on `Track`.
-- [ ] Add factories; ensure `UserFactory` still creates the personal team.
-- [ ] Tests: relationship smoke tests, slug uniqueness tests, counter cache
-      increment/decrement tests.
-- [ ] Gate — `composer test`.
+Status: **complete**. 110/110 phpunit, 0 phpstan errors, pint clean. The full
+schema, models, and factories for the SoundCloud feature are in place;
+existing teams/auth features untouched.
+
+- [x] **Migrations** (`database/migrations/2026_01_28_00000[1-7]_*.php`):
+  - profile columns on `users` (`username`, `bio`, `avatar_path`,
+    `tracks_count`, `followers_count`, `following_count`)
+  - `tracks` (slug unique, FK user, audio metadata, waveform path,
+    counters, JSON tags)
+  - `likes` (unique user+track, FK cascade)
+  - `follows` (unique follower+followed, FK cascade; self-follow prevention
+    is enforced at the model layer — SQLite CHECK constraints are not
+    portable across drivers)
+  - `comments` (text body, indexed by track+created_at)
+  - `playlists` (slug unique, FK user, tracks_count)
+  - `playlist_track` pivot (unique playlist+track, indexed by
+    playlist+position for ordered fetching)
+- [x] **`User` profile columns + username generation.** `User::creating`
+  auto-fills `username` from `name` (slugified, fallback `'user'` on empty,
+  numeric suffix on collision). The hook runs before insert so factories
+  and the registration flow work without changes.
+- [x] **Models with generics + casts:** `Track`, `Playlist`, `Like`, `Follow`,
+  `Comment` all carry `#[Fillable]`, `/** @use HasFactory<X> */`, generic
+  relation PHPDoc, and `casts()` for JSON/bool/ints. `Track::getRouteKeyName()`
+  is `slug`; `Playlist::getRouteKeyName()` is `slug`.
+- [x] **`GeneratesUniqueTrackSlugs` concern** (`app/Concerns/`) — mirrors
+  `GeneratesUniqueTeamSlugs` but skips soft-deletes (tracks are hard-deleted).
+  Reused on `Track::creating`. `Playlist` keeps its own equivalent inline
+  because it's a one-off and not worth a second trait.
+- [x] **Counter caches wired via model events.** `Track` -> `User.tracks_count`,
+  `Like` -> `Track.likes_count`, `Comment` -> `Track.comments_count`,
+  `Follow` -> both `User.followers_count` and `User.following_count`.
+  Increment/decrement uses `$model->relation()->increment('column')`, which
+  issues a single UPDATE without loading the parent. **Counter caches do NOT
+  fire from `BelongsToMany::attach()`** (it bypasses Eloquent events);
+  Phase 3 actions will use `Model::create()` so the counters stay in sync.
+- [x] **Factories.** `TrackFactory`, `LikeFactory`, `FollowFactory`,
+  `CommentFactory`, `PlaylistFactory`. `UserFactory` is unchanged and still
+  creates the personal team in `afterCreating`.
+- [x] **Tests** (`tests/Feature/Music/`):
+  - `UserNameTest` — slug generation, fallback, collision suffix, uniqueness
+  - `TrackTest` — relationships (user/likes/comments), slug uniqueness,
+    explicit slug preservation, route key, JSON tags cast, boolean cast,
+    `tracks_count` counter cache, cascade delete
+  - `LikeTest` — relationships, count cache, uniqueness constraint,
+    `user->likes` relation
+  - `FollowTest` — relationships, counter caches on both sides,
+    self-follow refusal, uniqueness constraint
+  - `CommentTest` — relationships, count cache
+  - `PlaylistTest` — relationships, track pivot with position, slug
+    uniqueness, route key, private state
 
 ### Phase 2 — Upload + processing
 

@@ -1,0 +1,59 @@
+<?php
+
+namespace Database\Factories;
+
+use App\Models\Track;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Factories\Factory;
+
+/**
+ * @extends Factory<Track>
+ */
+class TrackFactory extends Factory
+{
+    /**
+     * Define the model's default state.
+     *
+     * @return array<string, mixed>
+     */
+    public function definition(): array
+    {
+        return [
+            'user_id' => User::factory(),
+            'title' => fake()->sentence(3),
+            'description' => fake()->boolean(40) ? fake()->paragraph() : null,
+            'audio_path' => 'tracks/sample.mp3',
+            'mime_type' => 'audio/mpeg',
+            'size_bytes' => fake()->numberBetween(500_000, 8_000_000),
+            'duration_ms' => fake()->numberBetween(30_000, 360_000),
+            'waveform_path' => null,
+            'cover_image_path' => null,
+            'is_public' => true,
+            'plays_count' => 0,
+            'likes_count' => 0,
+            'reposts_count' => 0,
+            'comments_count' => 0,
+            'tags' => [],
+        ];
+    }
+
+    /**
+     * Indicate that the track is private.
+     */
+    public function private(): static
+    {
+        return $this->state(fn (): array => [
+            'is_public' => false,
+        ]);
+    }
+
+    /**
+     * Indicate that the track has already been processed (waveform ready).
+     */
+    public function processed(): static
+    {
+        return $this->state(fn (): array => [
+            'waveform_path' => 'tracks/sample.peaks.json',
+        ]);
+    }
+}
