@@ -394,15 +394,61 @@ existing teams/auth features untouched.
 
 ### Phase 2 — Upload + processing
 
-- [ ] `config/media.php` with allowed mimes, max sizes, ffmpeg binary path.
-- [ ] `App\Rules\SupportedAudioMime` rule.
-- [ ] `App\Jobs\ProcessTrackAudio` (ffprobe duration + waveform peaks).
-- [ ] `Tracks\Upload` Livewire component with `WithFileUploads`.
-- [ ] Cover image: store original, validate mime + size, no resize for MVP.
-- [ ] On success: persist `Track`, dispatch job, redirect to `/track/{slug}`.
-- [ ] Tests: `TrackUploadTest` (validation, ownership, file persisted, job
-      dispatched).
-- [ ] Gate — `composer test`.
+Status: **complete**. `composer test` is green (pint ✓, phpstan ✓, 136/136
+phpunit). With `--group=RequiresFfmpeg`, 4 additional integration tests
+pass against the real ffmpeg/ffprobe binaries.
+
+- [x] **`config/media.php`** — audio mimes (mpeg/mp4/ogg/wav/x-wav/webm/flac),
+      cover mimes (jpeg/png), max sizes (50 MB / 2 MB), ffmpeg paths
+      overridable via `MEDIA_FFMPEG_PATH` / `MEDIA_FFPROBE_PATH` env vars,
+      peaks config (512 buckets, 8 kHz sample rate).
+- [x] **`App\Rules\SupportedAudioMime`** + **`App\Rules\SupportedImageMime`**
+      — symmetric rules that inspect `UploadedFile::getMimeType()` (i.e.
+      server-detected MIME, not the filename) and consult the allow-list
+      from `config/media.php`.
+- [x] **`App\Jobs\ProcessTrackAudio`** — `ffprobe` for duration, `ffmpeg`
+      to decode to mono 16-bit LE PCM, `App\Support\PeakGenerator` to
+      bucket into peaks, persist `peaks.json` next to the audio. `tries = 1`
+      (no auto-retry — Phase 3's track page exposes a manual retry button).
+- [x] **`App\Livewire\Tracks\Upload`** — full-page Livewire component with
+      `WithFileUploads`. Validates audio + cover + title + description +
+      tags + visibility, persists the Track row, dispatches the job,
+      redirects to `route('tracks.show', $track->slug)`. Tags are
+      normalised (trim, drop empties, dedupe) into a JSON array.
+- [x] **Cover image handling** — stored original, no resize for MVP.
+      Validation: mime (jpeg/png only) + size (2 MB).
+- [x] **`App\Livewire\Tracks\Show`** — minimal stub. Shows the track's
+      title, description, uploader, stats, and a "processing" notice while
+      `waveform_path` is null. Audio playback and the streaming endpoint
+      land in Phase 3 (intentionally not implemented here).
+- [x] **Routes** (`routes/web.php`) — `/upload` and `/track/{track:slug}`
+      added under `auth` + `verified` middleware. The track show route
+      uses slug-based resolution via the model's `getRouteKeyName()`.
+- [x] **`Track` model** — added `user_id` to `#[Fillable]` (so the upload
+      component can mass-assign ownership) and an `isProcessed()` helper
+      derived from `waveform_path !== null` (no new migration needed —
+      counter caches still wired via model events from Phase 1).
+- [x] **`App\Support\PeakGenerator`** + **`App\Support\HumanFileSize`** —
+      pure-PHP helpers with no ffmpeg dependency, individually unit-tested.
+- [x] **`phpunit.xml`** — `<groups><exclude><group>RequiresFfmpeg</group></exclude></groups>`
+      so CI without ffmpeg skips the integration tests by default.
+- [x] **Tests**:
+  - `tests/Unit/PeakGeneratorTest.php` — bucket count, peak value
+    placement, short input, silent input, empty input, odd-byte input,
+    zero/negative bucket count.
+  - `tests/Unit/GeneratesUniqueTrackSlugsTest.php` — deferred from Phase 1,
+    now landed (default slug, collision suffix, explicit slug, fallback,
+    high-suffix collision).
+  - `tests/Feature/Music/TrackUploadTest.php` — guest redirect, happy path
+    (file persistence + counter cache + redirect), job dispatch,
+    disallowed audio MIME, oversized audio, missing title, disallowed
+    cover MIME, cover optional, description/tags optional.
+  - `tests/Feature/Music/ProcessTrackAudioTest.php` — 7 tests, 4 marked
+    `#[Group('RequiresFfmpeg')]` (full integration) and 3 plain (deleted
+    track, missing source file, garbage-in-garbage-out). Self-skip in
+    `setUp()` if ffmpeg isn't on PATH, in addition to the group exclude.
+  - `tests/Support/AudioFixture.php` — generates synthetic WAV files
+    on demand; tests don't depend on committed binaries.
 
 ### Phase 3 — Playback
 

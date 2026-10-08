@@ -39,6 +39,7 @@ use Illuminate\Support\Carbon;
  * @property-read Collection<int, Playlist> $playlists
  */
 #[Fillable([
+    'user_id',
     'slug',
     'title',
     'description',
@@ -147,5 +148,15 @@ class Track extends Model
     public function getRouteKeyName(): string
     {
         return 'slug';
+    }
+
+    /**
+     * A track is considered "processed" once the background job has
+     * produced a waveform peaks JSON. While still null, the audio plays
+     * but the waveform visualisation in Phase 3 will be unavailable.
+     */
+    public function isProcessed(): bool
+    {
+        return $this->waveform_path !== null;
     }
 }
