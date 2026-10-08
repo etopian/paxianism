@@ -7,6 +7,7 @@ namespace App\Livewire\Tracks;
 use App\Livewire\Actions\DeleteTrack;
 use App\Livewire\Actions\PostComment;
 use App\Livewire\Actions\ToggleFollow;
+use App\Livewire\Actions\ToggleRepost;
 use App\Livewire\Actions\ToggleTrackLike;
 use App\Models\Comment;
 use App\Models\Track;
@@ -65,6 +66,15 @@ class Show extends Component
         }
 
         (new ToggleTrackLike)->toggle($this->track);
+    }
+
+    public function toggleRepost(): void
+    {
+        if (Auth::id() === null) {
+            return;
+        }
+
+        (new ToggleRepost)->toggle($this->track);
     }
 
     public function toggleFollow(): void

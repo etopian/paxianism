@@ -153,6 +153,16 @@ class Track extends Model
     }
 
     /**
+     * Reposts of this track.
+     *
+     * @return HasMany<Repost, $this>
+     */
+    public function reposts(): HasMany
+    {
+        return $this->hasMany(Repost::class);
+    }
+
+    /**
      * Use the slug as the route key.
      */
     public function getRouteKeyName(): string

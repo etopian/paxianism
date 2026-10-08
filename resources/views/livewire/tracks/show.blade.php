@@ -66,6 +66,22 @@
                 @if (! $isOwner)
                     <button
                         type="button"
+                        wire:click="toggleRepost"
+                        @disabled(auth()->id() === null)
+                        class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                        data-test="repost-button"
+                    >
+                        @php
+                            $reposted = $authId !== null && $track->reposts()->where('user_id', $authId)->exists();
+                        @endphp
+                        <flux:icon.arrow-path class="h-4 w-4 {{ $reposted ? 'text-emerald-500' : '' }}" />
+                        <span>{{ $track->reposts_count }}</span>
+                    </button>
+                @endif
+
+                @if (! $isOwner)
+                    <button
+                        type="button"
                         wire:click="toggleFollow"
                         @disabled(auth()->id() === null)
                         class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800"

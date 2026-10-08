@@ -180,6 +180,16 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     }
 
     /**
+     * Get the reposts this user has made.
+     *
+     * @return HasMany<Repost, $this>
+     */
+    public function reposts(): HasMany
+    {
+        return $this->hasMany(Repost::class);
+    }
+
+    /**
      * Generate a unique username from the user's name.
      *
      * Mirrors the slug uniqueness pattern used by `Team` / `Track`, but the
