@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Notifications\TrackLiked;
 use Database\Factories\LikeFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -46,6 +47,14 @@ class Like extends Model
 
         static::created(function (self $like): void {
             $like->track()->increment('likes_count');
+
+            // Notify the track owner (unless they liked their own
+            // track — model guard fires earlier; this is a
+            // belt-and-braces check).
+            $track = $like->track;
+            if ($track->user_id !== $like->user_id) {
+                $track->user->notify(new TrackLiked($like->user, $track, $like));
+            }
         });
 
         static::deleted(function (self $like): void {

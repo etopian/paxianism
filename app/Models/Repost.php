@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Notifications\TrackReposted;
 use Database\Factories\RepostFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -45,6 +46,9 @@ class Repost extends Model
         // load the parent.
         static::created(function (self $repost): void {
             $repost->track()->increment('reposts_count');
+
+            $track = $repost->track;
+            $track->user->notify(new TrackReposted($repost->user, $track, $repost));
         });
 
         static::deleted(function (self $repost): void {

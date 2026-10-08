@@ -61,6 +61,21 @@
                             class="rounded-md px-2 py-1.5 text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
                         >{{ auth()->user()->name }}</a>
 
+                        <a
+                            href="{{ route('notifications.index') }}"
+                            wire:navigate
+                            class="relative inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                            data-test="notifications-link"
+                        >
+                            <flux:icon.bell class="h-4 w-4" />
+                            @php
+                                $unread = auth()->user()->unreadNotifications()->count();
+                            @endphp
+                            @if ($unread > 0)
+                                <span class="absolute -right-0.5 -top-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-semibold text-white" data-test="notifications-unread-badge">{{ $unread }}</span>
+                            @endif
+                        </a>
+
                         <form method="POST" action="{{ route('logout') }}" class="inline">
                             @csrf
                             <button

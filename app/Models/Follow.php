@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Notifications\UserFollowed;
 use Database\Factories\FollowFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -46,6 +47,11 @@ class Follow extends Model
             // both go up by one.
             $follow->follower()->increment('following_count');
             $follow->followed()->increment('followers_count');
+
+            // Notify the followed user.
+            $followed = $follow->followed;
+            $follower = $follow->follower;
+            $followed->notify(new UserFollowed($follower, $follow));
         });
 
         static::deleted(function (self $follow): void {

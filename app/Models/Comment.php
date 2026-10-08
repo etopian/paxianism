@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Notifications\TrackCommented;
 use Database\Factories\CommentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -36,6 +37,11 @@ class Comment extends Model
 
         static::created(function (self $comment): void {
             $comment->track()->increment('comments_count');
+
+            $track = $comment->track;
+            if ($track->user_id !== $comment->user_id) {
+                $track->user->notify(new TrackCommented($comment->user, $track, $comment));
+            }
         });
 
         static::deleted(function (self $comment): void {

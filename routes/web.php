@@ -4,6 +4,7 @@ use App\Http\Controllers\AudioStreamController;
 use App\Http\Middleware\EnsureTeamMembership;
 use App\Livewire\Library\Likes as LibraryLikes;
 use App\Livewire\Library\Tracks as LibraryTracks;
+use App\Livewire\Notifications\Index as NotificationsIndex;
 use App\Livewire\Playlists\Edit as PlaylistEdit;
 use App\Livewire\Playlists\Index as PlaylistIndex;
 use App\Livewire\Playlists\Show as PlaylistShow;
@@ -51,6 +52,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('/library/tracks', LibraryTracks::class)->name('library.tracks');
     Route::get('/library/likes', LibraryLikes::class)->name('library.likes');
     Route::get('/library/playlists', PlaylistIndex::class)->name('library.playlists');
+    Route::get('/notifications', NotificationsIndex::class)->name('notifications.index');
 
     // Playlist management (owner-only enforced in the component).
     Route::get('/playlists/new', PlaylistEdit::class)->name('playlists.create');
