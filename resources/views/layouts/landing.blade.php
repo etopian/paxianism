@@ -14,6 +14,23 @@
                 </a>
 
                 <nav class="flex items-center gap-1 text-sm">
+                    <form
+                        method="GET"
+                        action="{{ route('search.index') }}"
+                        class="flex items-center"
+                        role="search"
+                    >
+                        <label for="site-search" class="sr-only">{{ __('Search') }}</label>
+                        <input
+                            id="site-search"
+                            name="q"
+                            type="search"
+                            value="{{ request('q') }}"
+                            placeholder="{{ __('Search') }}"
+                            class="w-32 rounded-md border border-zinc-200 bg-white px-2 py-1.5 text-sm focus:w-48 focus:border-zinc-400 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 sm:w-48"
+                            data-test="site-search-input"
+                        />
+                    </form>
                     @auth
                         <a
                             href="{{ route('stream.index') }}"

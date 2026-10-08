@@ -8,7 +8,9 @@ use App\Livewire\Playlists\Edit as PlaylistEdit;
 use App\Livewire\Playlists\Index as PlaylistIndex;
 use App\Livewire\Playlists\Show as PlaylistShow;
 use App\Livewire\Profiles\Show as ProfileShow;
+use App\Livewire\Search\Index as SearchIndex;
 use App\Livewire\Stream\Index as StreamIndex;
+use App\Livewire\Tags\Show as TagShow;
 use App\Livewire\Tracks\Show as TrackShow;
 use App\Livewire\Tracks\Upload;
 use Illuminate\Support\Facades\Route;
@@ -26,6 +28,11 @@ Route::get('/u/{user:username}', ProfileShow::class)->name('profile.show');
 // Public playlist page. Private playlists 404 for non-owners via
 // Playlists\Show::mount().
 Route::get('/playlists/{playlist:slug}', PlaylistShow::class)->name('playlists.show');
+
+// Search + tag facet. Public; anonymous users see the same results
+// as authed users (only public tracks / users).
+Route::get('/search', SearchIndex::class)->name('search.index');
+Route::get('/tags/{tag}', TagShow::class)->name('tags.show');
 
 Route::prefix('{current_team}')
     ->middleware(['auth', 'verified', EnsureTeamMembership::class])
