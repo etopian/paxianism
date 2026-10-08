@@ -576,14 +576,68 @@ phpunit default + 4/4 with `--group=RequiresFfmpeg` = 204 total).
 
 ### Phase 5 — Polish
 
-- [ ] Settings page: edit `bio`, `display_name`, upload `avatar`. Reuse
-      `UpdateProfile` Volt-style action.
-- [ ] Empty states everywhere (no tracks, no likes, no comments).
-- [ ] Loading skeletons for player + comments.
-- [ ] Accessibility pass: keyboard controls on the player (space = play/pause,
-      arrows = seek ±5s), `aria-*` on player controls, focus rings.
-- [ ] README section on ffmpeg + the queue worker (`php artisan queue:work`).
-- [ ] Gate — `composer test`.
+Status: **complete**. `composer test` is green (pint ✓, phpstan ✓, 217/217
+phpunit default + 4/4 with `--group=RequiresFfmpeg` = 221 total).
+
+- [x] **`App\Livewire\Actions\UpdateProfile`** — Volt-style action that
+      updates the authenticated user's name, bio, email, and avatar.
+      Email change resets `email_verified_at` (matches the original
+      profile page behaviour). Avatar upload deletes the previous file
+      and writes the new one under `avatars/{user_id}.{ext}` on the
+      public disk. Action detects no-diff and skips the DB write so
+      `updated_at` doesn't move on no-op updates.
+- [x] **Settings profile page** (`resources/views/pages/settings/⚡profile.blade.php`)
+      extended to:
+  - Call `UpdateProfile` action instead of doing the work inline.
+  - Render an avatar uploader with preview (using
+    `UploadedFile::temporaryUrl()`), supported-MIME rule, and 2 MB
+    cap (re-uses `App\Rules\SupportedImageMime`).
+  - Add a `deleteAvatar` action with a `wire:confirm` guard for
+    users who already have an avatar.
+  - Bio textarea (`maxlength=1000`) with trim + empty-to-null
+    normalization.
+- [x] **Empty states** — already in place from Phases 3 + 4
+      (stream, profile, library, comments). Re-checked and consistent:
+  - Stream: "No tracks yet. Be the first to upload."
+  - Profile: "You haven't uploaded anything yet" (owner) / "No
+    public tracks yet" (others).
+  - Library Tracks: "You haven't uploaded anything yet" with an
+    upload CTA.
+  - Library Likes: "You haven't liked anything yet" with a discover
+    CTA.
+  - Track comments: "No comments yet."
+- [x] **Loading skeletons** — added:
+  - `<x-skeleton>` reusable component (Tailwind `animate-pulse`
+    placeholder, `aria-hidden`).
+  - Stream grid fades to 60% opacity during pagination via
+    `wire:loading.class`.
+  - Comment-submit button has a `wire:loading` spinner (Post /
+    Posting… + spinning SVG) that disables the button while
+    `postComment` runs.
+- [x] **Accessibility pass** on the global player:
+  - Space / `k` toggles play / pause.
+  - Left / Right arrows seek ±5 s (clamped to `[0, duration]`).
+  - Player container has `role="region"`, `tabindex="0"`,
+    `aria-label="Audio player"`, and a `focus-within` ring.
+  - Play button: `aria-label` toggles between Play / Pause;
+    `aria-pressed` reflects state.
+  - Waveform div: `role="img"` with a per-track `aria-label`.
+  - Time readout: `aria-live="polite"` so screen readers hear
+    position changes on demand.
+  - Close button + play button get `focus-visible:ring-2
+    focus-visible:ring-rose-500`.
+- [x] **`README.md`** — created (didn't exist). Documents: stack,
+      quick-start, ffmpeg install + env overrides, audio processing
+      pipeline + the queue worker (foreground, `--watch`, production
+      via `supervisord`/Horizon), per-route component table,
+      anonymous-vs-authed UX, and pointers to the ffmpeg-requiring
+      test group.
+- [x] **Tests** (17 new): `UpdateProfileTest` (8) covers name / bio /
+      trim / empty-to-null / email-verifies-reset / avatar-replaces /
+      avatar-doesn't-reset-verification / no-op skip. `SettingsProfileTest`
+      (9) covers route auth, form fields, validation, avatar upload,
+      delete avatar, action-class reuse from the form.
+- [x] **Gate** — `composer test` (pint ✓, phpstan ✓, 217 + 4 ffmpeg tests ✓).
 
 ### Phase 6 — Optional follow-ups (post-MVP)
 

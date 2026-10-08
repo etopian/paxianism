@@ -7,15 +7,23 @@
 >
     <template x-if="currentTrack">
         <div
-            class="pointer-events-auto w-full max-w-3xl rounded-xl border border-zinc-200 bg-white/95 shadow-lg backdrop-blur dark:border-zinc-700 dark:bg-zinc-900/95"
+            class="pointer-events-auto w-full max-w-3xl rounded-xl border border-zinc-200 bg-white/95 shadow-lg backdrop-blur focus-within:ring-2 focus-within:ring-rose-500 dark:border-zinc-700 dark:bg-zinc-900/95"
             data-test="global-player"
+            role="region"
+            aria-label="Audio player"
+            tabindex="0"
+            @keydown.space.prevent="togglePlay"
+            @keydown.k.prevent="togglePlay"
+            @keydown.arrow-left.prevent="seekBy(-5)"
+            @keydown.arrow-right.prevent="seekBy(5)"
         >
             <div class="flex items-center gap-4 p-3">
                 <button
                     type="button"
                     @click="togglePlay"
-                    class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white transition hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+                    class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white transition hover:bg-zinc-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
                     :aria-label="isPlaying ? 'Pause' : 'Play'"
+                    :aria-pressed="isPlaying ? 'true' : 'false'"
                     data-test="global-player-toggle"
                 >
                     <svg x-show="! isPlaying" class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
@@ -35,11 +43,13 @@
                     <div
                         x-ref="waveform"
                         class="mt-1 h-10 w-full"
+                        role="img"
+                        :aria-label="`Audio waveform for ${currentTrack.title}`"
                         data-test="global-player-waveform"
                     ></div>
                 </div>
 
-                <div class="shrink-0 text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
+                <div class="shrink-0 text-xs tabular-nums text-zinc-500 dark:text-zinc-400" aria-live="polite">
                     <span x-text="formatTime(position)"></span>
                     <span> / </span>
                     <span x-text="formatTime(duration)"></span>
@@ -48,7 +58,7 @@
                 <button
                     type="button"
                     @click="stop"
-                    class="shrink-0 rounded-md p-2 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                    class="shrink-0 rounded-md p-2 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
                     aria-label="Close player"
                 >
                     <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -167,6 +177,15 @@
                         if (this.wavesurfer) {
                             this.wavesurfer.playPause();
                         }
+                    },
+
+                    seekBy(seconds) {
+                        if (! this.wavesurfer) return;
+                        const dur = this.wavesurfer.getDuration();
+                        if (! Number.isFinite(dur) || dur <= 0) return;
+                        const current = this.wavesurfer.getCurrentTime();
+                        const next = Math.min(dur, Math.max(0, current + seconds));
+                        this.wavesurfer.setTime(next);
                     },
 
                     stop() {

@@ -171,11 +171,19 @@
                     ></textarea>
                     <button
                         type="submit"
-                        class="self-end rounded-md bg-zinc-900 px-3 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-50 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+                        class="self-end inline-flex items-center gap-2 rounded-md bg-zinc-900 px-3 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-50 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
                         @disabled(trim($newCommentBody) === '')
                         data-test="comment-submit"
+                        wire:loading.attr="disabled"
+                        wire:target="postComment"
                     >
-                        {{ __('Post') }}
+                        <span wire:loading.remove wire:target="postComment">{{ __('Post') }}</span>
+                        <span wire:loading wire:target="postComment" class="inline-flex items-center gap-1">
+                            <svg class="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" stroke-dasharray="32" stroke-dashoffset="16" stroke-linecap="round"/>
+                            </svg>
+                            {{ __('Posting…') }}
+                        </span>
                     </button>
                 </form>
             @endauth

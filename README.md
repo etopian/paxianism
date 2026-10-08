@@ -1,0 +1,133 @@
+# Paxianism
+
+A Laravel 13 + Livewire 4 application customised with a SoundCloud-style
+music platform. The starter kit's Teams feature is preserved untouched;
+the music data lives at the top level (user-scoped URLs).
+
+## Stack
+
+- **Framework:** Laravel 13 (`^13.17`)
+- **Frontend:** Livewire 4, Flux 2, Tailwind v4
+- **Bundler:** Vite Plus (`vp build`, `vp dev`)
+- **Auth:** Fortify + `@laravel/passkeys`
+- **DB:** SQLite (default), Eloquent ORM
+- **Tests:** PHPUnit 12 (Unit + Feature, in-memory SQLite)
+- **Lint:** Pint (Laravel preset)
+- **Types:** Larastan (PHPStan level 7)
+- **PHP:** `^8.3`
+
+## Quick start
+
+```bash
+composer setup          # First-time install (composer + .env + key + migrate + npm + build)
+composer dev           # Run artisan dev (server + queue + logs + vite) concurrently
+composer test          # Full CI gate: config:clear + lint:check + types:check + phpunit
+composer lint          # Pint --parallel (auto-fix)
+composer lint:check    # Pint --parallel --test (CI, no fixes)
+composer types:check   # phpstan analyse (level 7)
+```
+
+NPM scripts (`npm run dev`, `npm run build`) call `vp` (Vite Plus).
+
+## Environment requirements
+
+In addition to PHP 8.3+ and Composer, the upload pipeline needs
+**ffmpeg** and **ffprobe** on `$PATH` (see "Audio processing"
+below). SQLite is the default database.
+
+```bash
+ffmpeg -version    # any 4.x–8.x build works
+ffprobe -version
+```
+
+If you can't install system-wide, override the binary paths in `.env`:
+
+```env
+MEDIA_FFMPEG_PATH=/opt/homebrew/bin/ffmpeg
+MEDIA_FFPROBE_PATH=/opt/homebrew/bin/ffprobe
+```
+
+## Audio processing
+
+Track uploads do not block the user on processing. The flow:
+
+1. `POST /upload` validates the audio + cover + tags + visibility,
+   persists the `tracks` row, and **dispatches
+   `App\Jobs\ProcessTrackAudio` to the queue**.
+2. The job runs `ffprobe` for duration, `ffmpeg` to decode to mono
+   16-bit LE PCM, and `App\Support\PeakGenerator` to bucket the
+   audio into 512 peaks. It writes `peaks.json` next to the audio
+   and updates the track row.
+3. The track page (`/track/{slug}`) shows a "processing" notice
+   while `waveform_path` is null. Once the job lands, the page
+   shows the waveform preview and the play button enables the
+   global player.
+
+### Running the queue worker
+
+`phpunit.xml` sets `QUEUE_CONNECTION=sync` so tests run jobs inline.
+In every other environment you need a worker for the job to run:
+
+```bash
+# Foreground (one process, Ctrl-C to stop)
+php artisan queue:work
+
+# Foreground, auto-reload on code changes
+php artisan queue:work --watch
+
+# Background via supervisord / systemd / Horizon
+# (configurable QUEUE_CONNECTION=redis in production)
+```
+
+`composer dev` already runs the queue listener alongside the dev
+server and Vite.
+
+### Integration tests against real ffmpeg
+
+`ProcessTrackAudioTest` includes a `#[Group('RequiresFfmpeg')]`
+subset that shells out to the real binaries. They are excluded
+by default in `phpunit.xml` and self-skip if ffmpeg is missing:
+
+```bash
+# Default (skips RequiresFfmpeg): ~200 tests
+php artisan test
+
+# With ffmpeg integration: ~204 tests
+php artisan test --group=RequiresFfmpeg
+```
+
+## Music feature tour
+
+| Route                       | Component                       | Notes                                  |
+| --------------------------- | ------------------------------- | -------------------------------------- |
+| `/`                         | `Stream\Index`                  | Paginated latest public tracks (12/pg) |
+| `/stream`                   | `Stream\Index`                  | Alias of `/`                           |
+| `/u/{username}`             | `Profiles\Show`                 | Public profile + own-private tracks    |
+| `/track/{slug}`             | `Tracks\Show`                   | Player page + comments + delete        |
+| `/upload`                   | `Tracks\Upload`                 | New track form                         |
+| `/library/tracks`           | `Library\Tracks`                | Authed: own tracks (public + private)  |
+| `/library/likes`            | `Library\Likes`                 | Authed: own liked tracks               |
+| `/audio/{slug}`             | `AudioStreamController`         | Range-request audio stream             |
+
+Anonymous visitors see the same `/` and `/u/{username}` pages as
+authed users; the only differences are the "Listen now" hero on
+`/` and the absence of the follow / library links.
+
+The **global player** is mounted in both the in-app sidebar layout
+(`resources/views/layouts/app.blade.php`) and the public landing
+layout (`resources/views/layouts/landing.blade.php`). Playback
+state (current track + position) is persisted in `localStorage`
+so it survives page navigation and layout transitions.
+
+## Conventions
+
+See `AGENTS.md` (gitignored, agent-local) for the full list. In
+short:
+
+- `declare(strict_types=1);` everywhere
+- 4-space indent, LF line endings, final newline (Pint laravel preset)
+- PHP 8.3 syntax (readonly classes, constructor promotion, enums, `match`)
+- PHP attributes (`#[Fillable]`, `#[Hidden]`, `#[Layout]`, `#[Title]`)
+- Eloquent relations with generic PHPDoc
+- Counter caches via `created` / `deleted` model events
+- `tests/Feature/Music/` for the music surface
