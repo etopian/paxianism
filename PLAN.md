@@ -452,21 +452,68 @@ pass against the real ffmpeg/ffprobe binaries.
 
 ### Phase 3 — Playback
 
-- [ ] `AudioStreamController` with range support + visibility check.
-- [ ] `Tracks\Show` Livewire component:
-  - art + title + uploader + stats
-  - `<livewire:global-player :track-id="$track->id" />` mounted in layout
-  - like, follow (uploader), comment thread, owner-only delete
-- [ ] `ToggleTrackLike`, `ToggleFollow`, `PostComment`, `DeleteTrack`
-      Volt-style actions.
-- [ ] `GlobalPlayer` Livewire + WaveSurfer.js integration. Persists
-  `currentTrackId` + `currentTime` in `localStorage` so playback survives
-  navigation.
-- [ ] Track page also embeds a WaveSurfer.js preview strip (read-only) for
-  the page before play.
-- [ ] Tests: `AudioStreamTest` (200 / 206 / 404 / 403),
-      `TrackLikeTest`, `FollowTest`, `CommentTest`, `ProfileTest`.
-- [ ] Gate — `composer test`.
+Status: **complete**. `composer test` is green (pint ✓, phpstan ✓, 168/168
+phpunit default + 4/4 with `--group=RequiresFfmpeg` = 172 total).
+
+- [x] **`App\Http\Controllers\AudioStreamController`** — `GET /audio/{track:slug}`
+      named `audio.stream`. Uses `response()->file()` (Symfony's
+      `BinaryFileResponse`) which auto-handles `Range:` requests, returning
+      206 with correct `Content-Range` + `Content-Length`. Sets
+      `Accept-Ranges: bytes` and `Cache-Control: public, max-age=3600` for
+      public tracks. **Private tracks return 404 to non-owners** (not 403)
+      so the existence of a private slug doesn't leak.
+- [x] **`App\Policies\TrackPolicy`** — only `delete()` for now
+      (owner-only).
+- [x] **Volt-style actions** under `App\Livewire\Actions\`:
+  - `ToggleTrackLike` — idempotent toggle, returns null silently for guests.
+  - `ToggleFollow` — same pattern; silently rejects self-follow + guests.
+  - `PostComment` — validates `body` (required, string, max:2000), returns
+    the new `Comment` instance, throws `ValidationException` for guests.
+  - `DeleteTrack` — `Auth::id()` + `Gate::authorize('delete', $track)`;
+    deletes audio + peaks + cover files post-row-delete.
+- [x] **`App\Livewire\Tracks\Show`** — full implementation. Renders
+      cover art, title, uploader link (`/u/{username}`), description,
+      tag pills, like button (filled if liked), follow button (hidden for
+      owner), owner-only delete with `wire:confirm`, processing banner
+      while `waveform_path` is null, comments thread, comment form
+      (auth-only), per-comment delete (author or track owner only).
+      `mount()` enforces the same visibility rule as the controller
+      (private → 404 for non-owners).
+- [x] **`App\Livewire\Player\GlobalPlayer`** — sticky-bottom player
+      mounted in `resources/views/layouts/app.blade.php`. Livewire data
+      layer only: `audioUrl($id)`, `peaksUrl($id)`, `trackSummary($id)`.
+      Alpine data `globalPlayer()` in
+      `resources/views/livewire/player/global-player.blade.php` creates
+      a WaveSurfer.js instance lazily on first `track-selected` event;
+      current track id + position persisted in `localStorage` so playback
+      survives page navigation.
+- [x] **Track page preview strip** — read-only WaveSurfer.js waveform
+      rendered from the `peaks.json` payload (`interact: false`),
+      fetched client-side from the public disk URL.
+- [x] **Bundling** — `resources/js/app.js` imports `wavesurfer.js` and
+      assigns it to `window.WaveSurfer` so the Alpine data components
+      (which are inline in Blade) can use it without an extra build
+      entry. Vite Plus bundles this into `app.js` (~51 KB).
+- [x] **Routes** — `GET /audio/{track:slug}` registered to the
+      controller. Intentionally **outside** the `auth+verified` group:
+      the controller enforces its own visibility rules and public
+      tracks need to be streamable without a cookie (browsers, WaveSurfer.js).
+- [x] **Tests**:
+  - `AudioStreamTest` — 200 public / 206 with `Range` / 404
+    private-non-owner / 200 private-owner / 404 missing-file / 404
+    unknown-slug.
+  - `TrackLikeTest` — like / unlike / double-toggle idempotent /
+    multi-user / guest (silent).
+  - `FollowTest` — follow / unfollow / self-rejected / guest.
+  - `CommentTest` — post / required body / max-length / guest.
+  - `DeleteTrackTest` — owner / non-owner `AuthorizationException` /
+    guest / counter-cache decrement.
+  - `TracksShowTest` — 11 tests covering mount visibility, like/follow/
+    comment/delete from the component, third-party-delete guard,
+    `deleteTrack` redirect.
+  - `GlobalPlayerTest` — `audioUrl`, `peaksUrl`, `trackSummary` shape
+    + null on missing inputs.
+- [x] **Gate** — `composer test` (pint ✓, phpstan ✓, 168 + 4 ffmpeg tests ✓).
 
 ### Phase 4 — Discovery & library
 

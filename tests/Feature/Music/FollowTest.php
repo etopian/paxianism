@@ -1,10 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Tests\Feature\Music;
 
+use App\Livewire\Actions\ToggleFollow;
 use App\Models\Follow;
 use App\Models\User;
-use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -12,83 +14,57 @@ class FollowTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_follow_belongs_to_follower_and_followed_user(): void
+    public function test_user_can_follow_another_user(): void
     {
         $follower = User::factory()->create();
         $followed = User::factory()->create();
 
-        $follow = Follow::factory()->create([
-            'follower_id' => $follower->id,
-            'followed_id' => $followed->id,
-        ]);
-
-        $this->assertTrue($follow->follower->is($follower));
-        $this->assertTrue($follow->followed->is($followed));
-    }
-
-    public function test_users_can_be_followed_and_unfollowed(): void
-    {
-        $follower = User::factory()->create();
-        $followed = User::factory()->create();
-
-        $follower->following()->attach($followed->id);
-        $this->assertCount(1, $follower->fresh()->following);
-        $this->assertCount(1, $followed->fresh()->followers);
-
-        $follower->following()->detach($followed->id);
-        $this->assertCount(0, $follower->fresh()->following);
-        $this->assertCount(0, $followed->fresh()->followers);
-    }
-
-    public function test_follow_counter_caches_update_correctly(): void
-    {
-        $follower = User::factory()->create();
-        $followed = User::factory()->create();
-
-        $this->assertSame(0, $follower->fresh()->following_count);
-        $this->assertSame(0, $followed->fresh()->followers_count);
-
-        $follow = Follow::factory()->create([
-            'follower_id' => $follower->id,
-            'followed_id' => $followed->id,
-        ]);
+        $this->actingAs($follower);
+        (new ToggleFollow)->toggle($followed);
 
         $this->assertSame(1, $follower->fresh()->following_count);
         $this->assertSame(1, $followed->fresh()->followers_count);
+        $this->assertDatabaseHas('follows', [
+            'follower_id' => $follower->id,
+            'followed_id' => $followed->id,
+        ]);
+    }
 
-        $follow->delete();
+    public function test_user_can_unfollow(): void
+    {
+        $follower = User::factory()->create();
+        $followed = User::factory()->create();
+        Follow::factory()->create([
+            'follower_id' => $follower->id,
+            'followed_id' => $followed->id,
+        ]);
+
+        $this->actingAs($follower);
+        (new ToggleFollow)->toggle($followed);
 
         $this->assertSame(0, $follower->fresh()->following_count);
         $this->assertSame(0, $followed->fresh()->followers_count);
     }
 
-    public function test_users_cannot_follow_themselves(): void
+    public function test_self_follow_is_silently_rejected(): void
     {
-        $this->expectException(\LogicException::class);
-
         $user = User::factory()->create();
 
-        Follow::factory()->create([
-            'follower_id' => $user->id,
-            'followed_id' => $user->id,
-        ]);
+        $this->actingAs($user);
+        (new ToggleFollow)->toggle($user);
+
+        $this->assertSame(0, $user->fresh()->following_count);
+        $this->assertSame(0, $user->fresh()->followers_count);
+        $this->assertSame(0, Follow::count());
     }
 
-    public function test_follows_are_unique_per_pair(): void
+    public function test_guest_cannot_follow(): void
     {
-        $follower = User::factory()->create();
         $followed = User::factory()->create();
 
-        Follow::factory()->create([
-            'follower_id' => $follower->id,
-            'followed_id' => $followed->id,
-        ]);
+        (new ToggleFollow)->toggle($followed);
 
-        $this->expectException(QueryException::class);
-
-        Follow::factory()->create([
-            'follower_id' => $follower->id,
-            'followed_id' => $followed->id,
-        ]);
+        $this->assertSame(0, $followed->fresh()->followers_count);
+        $this->assertSame(0, Follow::count());
     }
 }

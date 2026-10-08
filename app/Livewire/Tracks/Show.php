@@ -4,17 +4,27 @@ declare(strict_types=1);
 
 namespace App\Livewire\Tracks;
 
+use App\Livewire\Actions\DeleteTrack;
+use App\Livewire\Actions\PostComment;
+use App\Livewire\Actions\ToggleFollow;
+use App\Livewire\Actions\ToggleTrackLike;
+use App\Models\Comment;
 use App\Models\Track;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
 /**
- * Minimal track page — enough to verify the post-upload redirect lands
- * somewhere sensible. The full player + like/follow/comment UI lands in
- * Phase 3.
+ * Public-facing track page. Renders metadata, waveform preview, comments,
+ * like/follow/delete controls. Phase 3 wires the page-level Livewire
+ * actions; the actual audio playback happens in
+ * `App\Livewire\Player\GlobalPlayer` (sticky bottom bar) so playback
+ * survives navigation.
  */
 #[Layout('layouts.app')]
 #[Title('Track')]
@@ -22,11 +32,11 @@ class Show extends Component
 {
     public Track $track;
 
+    public string $newCommentBody = '';
+
     public function mount(Track $track): void
     {
-        // Visibility check: private/unlisted tracks are 403 for non-owners.
-        // For MVP we only support `is_public`; Phase 3 will add an Unlisted
-        // tier.
+        // Visibility: private tracks are 404 for non-owners.
         if (! $track->is_public && $track->user_id !== Auth::id()) {
             abort(404);
         }
@@ -34,10 +44,97 @@ class Show extends Component
         $this->track = $track;
     }
 
+    /**
+     * Paged comments, newest first.
+     *
+     * @return Collection<int, Comment>
+     */
+    #[Computed]
+    public function comments(): Collection
+    {
+        return $this->track->comments()
+            ->with('user:id,name,username,avatar_path')
+            ->latest()
+            ->get();
+    }
+
+    public function toggleLike(): void
+    {
+        if (Auth::id() === null) {
+            return;
+        }
+
+        (new ToggleTrackLike)->toggle($this->track);
+    }
+
+    public function toggleFollow(): void
+    {
+        if (Auth::id() === null) {
+            return;
+        }
+
+        (new ToggleFollow)->toggle($this->track->user);
+    }
+
+    public function postComment(): void
+    {
+        if (Auth::id() === null) {
+            return;
+        }
+
+        $body = trim($this->newCommentBody);
+
+        if ($body === '') {
+            return;
+        }
+
+        (new PostComment)->post($this->track, $body);
+        $this->newCommentBody = '';
+        // Re-render so the new comment appears.
+        unset($this->comments);
+    }
+
+    public function deleteComment(int $commentId): void
+    {
+        $comment = $this->track->comments()->find($commentId);
+
+        if ($comment === null) {
+            return;
+        }
+
+        // Owners of the track (not the comment author) can delete any
+        // comment on their track; comment authors can delete their own.
+        $userId = Auth::id();
+        if ($userId === null) {
+            return;
+        }
+
+        if ($comment->user_id !== $userId && $this->track->user_id !== $userId) {
+            return;
+        }
+
+        $comment->delete();
+        unset($this->comments);
+    }
+
+    public function deleteTrack(): void
+    {
+        (new DeleteTrack)->delete($this->track);
+
+        // Send the owner back to their library / home; the show page is
+        // about to 404 anyway.
+        $this->redirectRoute('home', navigate: true);
+    }
+
     public function render(): View
     {
         return view('livewire.tracks.show', [
             'track' => $this->track,
+            'isOwner' => Auth::id() === $this->track->user_id,
+            'authId' => Auth::id(),
+            'peaksUrl' => $this->track->waveform_path
+                ? Storage::disk('public')->url($this->track->waveform_path)
+                : null,
         ]);
     }
 }

@@ -1,34 +1,211 @@
 <div>
-    <article class="mx-auto max-w-3xl space-y-4">
-        <header class="space-y-1">
-            <h1 class="text-2xl font-semibold">{{ $track->title }}</h1>
-            @if ($track->description)
-                <p class="text-zinc-600 dark:text-zinc-400">{{ $track->description }}</p>
-            @endif
-            <p class="text-sm text-zinc-500 dark:text-zinc-500">
-                {{ __('Uploaded by') }}
-                <a href="/u/{{ $track->user->username }}" class="underline" wire:navigate>{{ $track->user->name }}</a>
-                · {{ $track->created_at->diffForHumans() }}
-                · {{ __(':count plays', ['count' => $track->plays_count]) }}
-                · {{ __(':count likes', ['count' => $track->likes_count]) }}
-            </p>
+    <article
+        x-data="{
+            track: {
+                id: @js($track->id),
+                slug: @js($track->slug),
+                title: @js($track->title),
+                artist: @js($track->user->name),
+                duration_ms: @js($track->duration_ms),
+            },
+            startPlayback() {
+                window.dispatchEvent(new CustomEvent('track-selected', { detail: this.track }));
+            },
+        }"
+        class="mx-auto max-w-3xl space-y-6"
+    >
+        <header class="space-y-2">
+            <div class="flex items-start gap-4">
+                @if ($track->cover_image_path)
+                    <img
+                        src="{{ Storage::disk('public')->url($track->cover_image_path) }}"
+                        alt="{{ $track->title }}"
+                        class="h-24 w-24 shrink-0 rounded-lg object-cover shadow"
+                    />
+                @else
+                    <div class="flex h-24 w-24 shrink-0 items-center justify-center rounded-lg bg-zinc-200 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
+                        <flux:icon.musical-note class="h-10 w-10" />
+                    </div>
+                @endif
+
+                <div class="min-w-0 flex-1 space-y-1">
+                    <h1 class="truncate text-2xl font-semibold">{{ $track->title }}</h1>
+                    <p class="text-sm text-zinc-500 dark:text-zinc-400">
+                        {{ __('Uploaded by') }}
+                        <a href="/u/{{ $track->user->username }}" class="font-medium text-zinc-900 underline dark:text-zinc-100" wire:navigate>{{ $track->user->name }}</a>
+                        · {{ $track->created_at->diffForHumans() }}
+                    </p>
+                    @if ($track->description)
+                        <p class="text-sm text-zinc-700 dark:text-zinc-300">{{ $track->description }}</p>
+                    @endif
+                    @if (! empty($track->tags))
+                        <div class="flex flex-wrap gap-1.5">
+                            @foreach ($track->tags as $tag)
+                                <span class="rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">#{{ $tag }}</span>
+                            @endforeach
+                        </div>
+                    @endif
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button
+                    type="button"
+                    wire:click="toggleLike"
+                    @disabled(auth()->id() === null)
+                    class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                    data-test="like-button"
+                >
+                    @php
+                        $liked = $authId !== null && $track->likes()->where('user_id', $authId)->exists();
+                    @endphp
+                    <span class="text-rose-500">{{ $liked ? '♥' : '♡' }}</span>
+                    <span>{{ $track->likes_count }}</span>
+                </button>
+
+                @if (! $isOwner)
+                    <button
+                        type="button"
+                        wire:click="toggleFollow"
+                        @disabled(auth()->id() === null)
+                        class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                        data-test="follow-button"
+                    >
+                        @php
+                            $following = $authId !== null
+                                && $track->user->followers()->where('follower_id', $authId)->exists();
+                        @endphp
+                        <span>{{ $following ? __('Following') : __('Follow') }}</span>
+                        <span class="text-zinc-500">·</span>
+                        <span>{{ $track->user->followers_count }}</span>
+                    </button>
+                @endif
+
+                @if ($isOwner)
+                    <button
+                        type="button"
+                        wire:click="deleteTrack"
+                        wire:confirm="{{ __('Delete this track? This cannot be undone.') }}"
+                        class="inline-flex items-center gap-1.5 rounded-md border border-rose-200 px-3 py-1.5 text-sm font-medium text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950"
+                        data-test="delete-track-button"
+                    >
+                        {{ __('Delete') }}
+                    </button>
+                @endif
+            </div>
         </header>
 
-        <section class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
-            @if ($track->isProcessed())
-                <p class="text-sm text-zinc-500 dark:text-zinc-400">
-                    {{ __('Processed. Duration: :seconds.', ['seconds' => number_format(($track->duration_ms ?? 0) / 1000, 2)]) }}
-                </p>
-                {{-- WaveSurfer.js preview strip lands in Phase 3. --}}
-            @else
-                <p class="text-sm text-amber-600 dark:text-amber-400">
-                    {{ __('Audio is being processed. Refresh this page in a few seconds.') }}
-                </p>
-            @endif
+        <section
+            x-data="{
+                peaksUrl: @js($peaksUrl),
+                duration: @js(($track->duration_ms ?? 0) / 1000),
+                init() {
+                    if (! this.peaksUrl || ! window.WaveSurfer) return;
+                    // Fetch the peaks JSON, extract the array, and render
+                    // a non-interactive waveform preview. The actual
+                    // playback happens in the global player.
+                    fetch(this.peaksUrl, { headers: { Accept: 'application/json' } })
+                        .then((r) => r.ok ? r.json() : null)
+                        .then((payload) => {
+                            if (! payload || ! Array.isArray(payload.peaks)) return;
+                            WaveSurfer.create({
+                                container: this.$refs.preview,
+                                peaks: [payload.peaks],
+                                duration: this.duration,
+                                height: 64,
+                                waveColor: '#a1a1aa',
+                                progressColor: '#e4e4e7',
+                                cursorWidth: 0,
+                                barWidth: 2,
+                                barGap: 1,
+                                barRadius: 1,
+                                normalize: true,
+                                interact: false,
+                            });
+                        })
+                        .catch(() => { /* preview is non-critical */ });
+                },
+            }"
+            class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700"
+        >
+            <div x-ref="preview" class="h-16 w-full" data-test="track-waveform-preview"></div>
+
+            <div class="mt-3 flex items-center gap-3">
+                <button
+                    type="button"
+                    @click="startPlayback"
+                    class="inline-flex items-center gap-2 rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+                    data-test="play-button"
+                >
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M8 5v14l11-7z"/>
+                    </svg>
+                    {{ __('Play on global player') }}
+                </button>
+
+                @if ($track->duration_ms)
+                    <span class="text-sm tabular-nums text-zinc-500 dark:text-zinc-400">
+                        {{ number_format($track->duration_ms / 1000, 2) }} {{ __('s') }}
+                    </span>
+                @endif
+
+                @if (! $track->isProcessed())
+                    <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800 dark:bg-amber-900 dark:text-amber-200">
+                        {{ __('Processing…') }}
+                    </span>
+                @endif
+            </div>
         </section>
 
-        {{-- The audio player element and the streaming endpoint land in
-             Phase 3. For now this page exists only so the post-upload
-             redirect has somewhere to land. --}}
+        <section class="space-y-4">
+            <h2 class="text-lg font-medium">{{ __('Comments') }} <span class="text-zinc-500">·</span> <span class="text-zinc-500">{{ $track->comments_count }}</span></h2>
+
+            @auth
+                <form wire:submit="postComment" class="flex items-start gap-2">
+                    <textarea
+                        wire:model="newCommentBody"
+                        rows="2"
+                        maxlength="2000"
+                        placeholder="{{ __('Add a comment…') }}"
+                        class="flex-1 rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm focus:border-zinc-400 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800"
+                    ></textarea>
+                    <button
+                        type="submit"
+                        class="self-end rounded-md bg-zinc-900 px-3 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-50 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+                        @disabled(trim($newCommentBody) === '')
+                        data-test="comment-submit"
+                    >
+                        {{ __('Post') }}
+                    </button>
+                </form>
+            @endauth
+
+            <ul class="space-y-3">
+                @forelse ($this->comments as $comment)
+                    <li class="flex gap-3 rounded-md border border-zinc-200 p-3 dark:border-zinc-700" data-test="comment-row">
+                        <div class="min-w-0 flex-1">
+                            <p class="text-sm">
+                                <a href="/u/{{ $comment->user->username }}" class="font-medium underline" wire:navigate>{{ $comment->user->name }}</a>
+                                <span class="text-zinc-500">· {{ $comment->created_at->diffForHumans() }}</span>
+                            </p>
+                            <p class="mt-1 whitespace-pre-wrap text-sm text-zinc-800 dark:text-zinc-200">{{ $comment->body }}</p>
+                        </div>
+                        @if ($authId === $comment->user_id || $authId === $track->user_id)
+                            <button
+                                type="button"
+                                wire:click="deleteComment({{ $comment->id }})"
+                                wire:confirm="{{ __('Delete this comment?') }}"
+                                class="self-start text-xs text-zinc-500 hover:text-rose-600"
+                                aria-label="{{ __('Delete comment') }}"
+                            >
+                                {{ __('Delete') }}
+                            </button>
+                        @endif
+                    </li>
+                @empty
+                    <li class="text-sm text-zinc-500">{{ __('No comments yet.') }}</li>
+                @endforelse
+            </ul>
+        </section>
     </article>
 </div>

@@ -1,0 +1,239 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Music;
+
+use App\Livewire\Actions\DeleteTrack;
+use App\Livewire\Tracks\Show as TracksShow;
+use App\Models\Comment;
+use App\Models\Track;
+use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Storage;
+use Livewire\Livewire;
+use Tests\Support\AudioFixture;
+use Tests\TestCase;
+
+class TracksShowTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function makeTrack(User $user, bool $isPublic = true): Track
+    {
+        $track = Track::factory()->for($user)->create([
+            'audio_path' => 'tracks/show-'.$user->id.'.wav',
+            'mime_type' => 'audio/wav',
+            'is_public' => $isPublic,
+            'duration_ms' => 1000,
+            'waveform_path' => 'tracks/show-'.$user->id.'.peaks.json',
+        ]);
+
+        Storage::disk('public')->makeDirectory(dirname($track->audio_path));
+        AudioFixture::sineWav(Storage::disk('public')->path($track->audio_path));
+        Storage::disk('public')->put(
+            $track->waveform_path,
+            json_encode(['duration_ms' => 1000, 'peaks' => array_fill(0, 512, 0.0)], JSON_THROW_ON_ERROR),
+        );
+
+        return $track;
+    }
+
+    protected function tearDown(): void
+    {
+        File::deleteDirectory(Storage::disk('public')->path('tracks'));
+        parent::tearDown();
+    }
+
+    public function test_page_renders_for_public_track(): void
+    {
+        $user = User::factory()->create();
+        $track = $this->makeTrack($user);
+
+        Livewire::test(TracksShow::class, ['track' => $track])
+            ->assertOk()
+            ->assertSee($track->title);
+    }
+
+    public function test_page_returns_404_for_private_track_to_non_owner(): void
+    {
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+        $track = $this->makeTrack($owner, isPublic: false);
+
+        $this->actingAs($other);
+
+        Livewire::test(TracksShow::class, ['track' => $track])
+            ->assertNotFound();
+    }
+
+    public function test_owner_can_view_their_own_private_track(): void
+    {
+        $owner = User::factory()->create();
+        $track = $this->makeTrack($owner, isPublic: false);
+
+        $this->actingAs($owner);
+
+        Livewire::test(TracksShow::class, ['track' => $track])
+            ->assertOk();
+    }
+
+    public function test_toggle_like_via_component(): void
+    {
+        $user = User::factory()->create();
+        $track = $this->makeTrack($user);
+
+        $this->actingAs($user);
+
+        Livewire::test(TracksShow::class, ['track' => $track])
+            ->call('toggleLike')
+            ->assertHasNoErrors();
+
+        $this->assertSame(1, $track->fresh()->likes_count);
+    }
+
+    public function test_toggle_follow_via_component(): void
+    {
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+        $track = $this->makeTrack($owner);
+
+        $this->actingAs($other);
+
+        Livewire::test(TracksShow::class, ['track' => $track])
+            ->call('toggleFollow')
+            ->assertHasNoErrors();
+
+        $this->assertSame(1, $owner->fresh()->followers_count);
+    }
+
+    public function test_post_comment_via_component(): void
+    {
+        $user = User::factory()->create();
+        $track = $this->makeTrack($user);
+
+        $this->actingAs($user);
+
+        Livewire::test(TracksShow::class, ['track' => $track])
+            ->set('newCommentBody', 'Hello world')
+            ->call('postComment')
+            ->assertHasNoErrors()
+            ->assertSet('newCommentBody', '');
+
+        $this->assertSame(1, $track->fresh()->comments_count);
+        $this->assertSame('Hello world', Comment::first()->body);
+    }
+
+    public function test_empty_comment_is_silently_ignored(): void
+    {
+        $user = User::factory()->create();
+        $track = $this->makeTrack($user);
+
+        $this->actingAs($user);
+
+        Livewire::test(TracksShow::class, ['track' => $track])
+            ->set('newCommentBody', '   ')
+            ->call('postComment')
+            ->assertHasNoErrors();
+
+        $this->assertSame(0, $track->fresh()->comments_count);
+    }
+
+    public function test_comment_author_can_delete_their_own_comment(): void
+    {
+        $author = User::factory()->create();
+        $trackOwner = User::factory()->create();
+        $track = $this->makeTrack($trackOwner);
+        $comment = Comment::factory()->create([
+            'track_id' => $track->id,
+            'user_id' => $author->id,
+            'body' => 'hi',
+        ]);
+
+        $this->actingAs($author);
+
+        Livewire::test(TracksShow::class, ['track' => $track])
+            ->call('deleteComment', $comment->id)
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseMissing('comments', ['id' => $comment->id]);
+    }
+
+    public function test_track_owner_can_delete_any_comment_on_their_track(): void
+    {
+        $trackOwner = User::factory()->create();
+        $otherCommenter = User::factory()->create();
+        $track = $this->makeTrack($trackOwner);
+        $comment = Comment::factory()->create([
+            'track_id' => $track->id,
+            'user_id' => $otherCommenter->id,
+            'body' => 'spam',
+        ]);
+
+        $this->actingAs($trackOwner);
+
+        Livewire::test(TracksShow::class, ['track' => $track])
+            ->call('deleteComment', $comment->id)
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseMissing('comments', ['id' => $comment->id]);
+    }
+
+    public function test_third_party_cannot_delete_a_comment(): void
+    {
+        $trackOwner = User::factory()->create();
+        $commentAuthor = User::factory()->create();
+        $randomUser = User::factory()->create();
+        $track = $this->makeTrack($trackOwner);
+        $comment = Comment::factory()->create([
+            'track_id' => $track->id,
+            'user_id' => $commentAuthor->id,
+            'body' => 'hi',
+        ]);
+
+        $this->actingAs($randomUser);
+
+        Livewire::test(TracksShow::class, ['track' => $track])
+            ->call('deleteComment', $comment->id)
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseHas('comments', ['id' => $comment->id]);
+    }
+
+    public function test_owner_can_delete_their_track_via_component(): void
+    {
+        $owner = User::factory()->create();
+        $track = $this->makeTrack($owner);
+
+        $this->actingAs($owner);
+
+        Livewire::test(TracksShow::class, ['track' => $track])
+            ->call('deleteTrack')
+            ->assertHasNoErrors()
+            ->assertRedirect(route('home'));
+
+        $this->assertDatabaseMissing('tracks', ['id' => $track->id]);
+    }
+
+    public function test_non_owner_cannot_delete_via_component(): void
+    {
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+        $track = $this->makeTrack($owner);
+
+        $this->actingAs($other);
+
+        // Component-action form of `can/cannot` is enforced inside the
+        // DeleteTrack action; the Livewire call propagates the
+        // AuthorizationException. We use `instance()->deleteTrack()`
+        // here so the exception bubbles up to PHPUnit instead of being
+        // caught by the Livewire testing harness.
+        $this->expectException(AuthorizationException::class);
+
+        Livewire::test(TracksShow::class, ['track' => $track])
+            ->instance()
+            ->deleteTrack();
+    }
+}
