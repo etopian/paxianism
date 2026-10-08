@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Livewire\Player;
 
+use App\Livewire\Actions\RecordListen;
 use App\Models\Track;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Storage;
@@ -75,6 +76,23 @@ class GlobalPlayer extends Component
             'artist' => $track->user->name,
             'duration_ms' => $track->duration_ms,
         ];
+    }
+
+    /**
+     * Record a listen for the current track. Called by the Alpine
+     * globalPlayer once the position crosses the dedupe threshold
+     * (30 s). Returns silently for guests with no track; the
+     * RecordListen action handles dedupe.
+     */
+    public function recordPlay(int $trackId): void
+    {
+        $track = Track::find($trackId);
+
+        if ($track === null) {
+            return;
+        }
+
+        (new RecordListen)->record($track, request());
     }
 
     public function render(): View

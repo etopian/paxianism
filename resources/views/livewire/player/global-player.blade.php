@@ -87,6 +87,7 @@
                     isPlaying: false,
                     position: 0,
                     duration: 0,
+                    playCounted: false,
                     _saveHandler: null,
 
                     init() {
@@ -111,6 +112,7 @@
                         this.currentTrack = track;
                         localStorage.setItem(this.storageKey, JSON.stringify(track.id));
                         localStorage.removeItem(this.positionKey);
+                        this.playCounted = false;
                         this.$nextTick(() => this._setupWaveSurfer(true));
                     },
 
@@ -169,6 +171,14 @@
                             this.wavesurfer.on('timeupdate', (t) => {
                                 this.position = t;
                                 localStorage.setItem(this.positionKey, String(t));
+                                // Once-only play-counting: fire the
+                                // server action when the listener
+                                // crosses 30 s for the first time in
+                                // this session.
+                                if (! this.playCounted && t >= 30) {
+                                    this.playCounted = true;
+                                    this.$wire.call('recordPlay', this.currentTrack.id);
+                                }
                             });
                         });
                     },

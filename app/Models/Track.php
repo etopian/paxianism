@@ -143,6 +143,16 @@ class Track extends Model
     }
 
     /**
+     * Listen events (one per dedupe-keyed play).
+     *
+     * @return HasMany<Listen, $this>
+     */
+    public function listens(): HasMany
+    {
+        return $this->hasMany(Listen::class);
+    }
+
+    /**
      * Use the slug as the route key.
      */
     public function getRouteKeyName(): string
