@@ -4,6 +4,9 @@ use App\Http\Controllers\AudioStreamController;
 use App\Http\Middleware\EnsureTeamMembership;
 use App\Livewire\Library\Likes as LibraryLikes;
 use App\Livewire\Library\Tracks as LibraryTracks;
+use App\Livewire\Playlists\Edit as PlaylistEdit;
+use App\Livewire\Playlists\Index as PlaylistIndex;
+use App\Livewire\Playlists\Show as PlaylistShow;
 use App\Livewire\Profiles\Show as ProfileShow;
 use App\Livewire\Stream\Index as StreamIndex;
 use App\Livewire\Tracks\Show as TrackShow;
@@ -19,6 +22,10 @@ Route::get('/stream', StreamIndex::class)->name('stream.index');
 // Public user profile at `/u/{username}`. The User model is route-keyed
 // by `username` (already configured in Phase 1).
 Route::get('/u/{user:username}', ProfileShow::class)->name('profile.show');
+
+// Public playlist page. Private playlists 404 for non-owners via
+// Playlists\Show::mount().
+Route::get('/playlists/{playlist:slug}', PlaylistShow::class)->name('playlists.show');
 
 Route::prefix('{current_team}')
     ->middleware(['auth', 'verified', EnsureTeamMembership::class])
@@ -36,6 +43,11 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     // Auth-gated library pages.
     Route::get('/library/tracks', LibraryTracks::class)->name('library.tracks');
     Route::get('/library/likes', LibraryLikes::class)->name('library.likes');
+    Route::get('/library/playlists', PlaylistIndex::class)->name('library.playlists');
+
+    // Playlist management (owner-only enforced in the component).
+    Route::get('/playlists/new', PlaylistEdit::class)->name('playlists.create');
+    Route::get('/playlists/{playlist:slug}/edit', PlaylistEdit::class)->name('playlists.edit');
 });
 
 // Audio streaming is intentionally outside the auth+verified middleware

@@ -1,0 +1,271 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Music;
+
+use App\Livewire\Actions\CreatePlaylist;
+use App\Livewire\Actions\ManagePlaylistTracks;
+use App\Livewire\Actions\UpdatePlaylist;
+use App\Livewire\Playlists\Edit as PlaylistEdit;
+use App\Livewire\Playlists\Index as PlaylistIndex;
+use App\Livewire\Playlists\Show as PlaylistShow;
+use App\Models\Playlist;
+use App\Models\Track;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+class PlaylistCrudTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_create_playlist_action_creates_a_playlist(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user);
+
+        $playlist = (new CreatePlaylist)->create([
+            'title' => 'My new mix',
+            'description' => 'Late night vibes',
+            'is_public' => true,
+        ]);
+
+        $this->assertSame($user->id, $playlist->user_id);
+        $this->assertSame('My new mix', $playlist->title);
+        $this->assertSame('Late night vibes', $playlist->description);
+        $this->assertTrue($playlist->is_public);
+        $this->assertNotEmpty($playlist->slug);
+    }
+
+    public function test_create_playlist_action_trims_and_normalises(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user);
+
+        $playlist = (new CreatePlaylist)->create([
+            'title' => '  Trim me  ',
+            'description' => '   ',
+        ]);
+
+        $this->assertSame('Trim me', $playlist->title);
+        $this->assertNull($playlist->description);
+    }
+
+    public function test_update_playlist_only_touches_changed_fields(): void
+    {
+        $user = User::factory()->create();
+        $playlist = Playlist::factory()->for($user)->create([
+            'title' => 'Old',
+            'description' => 'Old desc',
+        ]);
+
+        (new UpdatePlaylist)->update($playlist, ['title' => 'New', 'description' => 'New desc']);
+
+        $playlist->refresh();
+        $this->assertSame('New', $playlist->title);
+        $this->assertSame('New desc', $playlist->description);
+    }
+
+    public function test_update_playlist_strips_empty_description_to_null(): void
+    {
+        $playlist = Playlist::factory()->create(['description' => 'something']);
+
+        (new UpdatePlaylist)->update($playlist, ['description' => '   ']);
+
+        $this->assertNull($playlist->fresh()->description);
+    }
+
+    public function test_add_track_increments_counter_and_appends_in_order(): void
+    {
+        $user = User::factory()->create();
+        $playlist = Playlist::factory()->for($user)->create();
+        $trackA = Track::factory()->for($user)->create();
+        $trackB = Track::factory()->for($user)->create();
+
+        (new ManagePlaylistTracks)->add($playlist, $trackA);
+        (new ManagePlaylistTracks)->add($playlist, $trackB);
+
+        $playlist->refresh();
+        $this->assertSame(2, $playlist->tracks_count);
+
+        $rows = $playlist->tracks()->orderBy('playlist_track.position')->get();
+        $this->assertSame($trackA->id, $rows[0]->id);
+        $this->assertSame($trackB->id, $rows[1]->id);
+        $this->assertSame(1, (int) $rows[0]->pivot->position);
+        $this->assertSame(2, (int) $rows[1]->pivot->position);
+    }
+
+    public function test_add_track_is_idempotent(): void
+    {
+        $playlist = Playlist::factory()->create();
+        $track = Track::factory()->create();
+
+        (new ManagePlaylistTracks)->add($playlist, $track);
+        (new ManagePlaylistTracks)->add($playlist, $track);
+
+        $this->assertSame(1, $playlist->fresh()->tracks_count);
+    }
+
+    public function test_remove_track_decrements_counter(): void
+    {
+        $playlist = Playlist::factory()->create();
+        $track = Track::factory()->create();
+
+        (new ManagePlaylistTracks)->add($playlist, $track);
+        $this->assertSame(1, $playlist->fresh()->tracks_count);
+
+        (new ManagePlaylistTracks)->remove($playlist, $track);
+        $this->assertSame(0, $playlist->fresh()->tracks_count);
+    }
+
+    public function test_remove_track_is_idempotent(): void
+    {
+        $playlist = Playlist::factory()->create();
+        $track = Track::factory()->create();
+
+        (new ManagePlaylistTracks)->remove($playlist, $track);
+
+        $this->assertSame(0, $playlist->fresh()->tracks_count);
+    }
+
+    public function test_index_route_requires_auth(): void
+    {
+        $this->get(route('library.playlists'))
+            ->assertRedirect(route('login'));
+    }
+
+    public function test_index_lists_only_own_playlists(): void
+    {
+        $me = User::factory()->create();
+        $other = User::factory()->create();
+        Playlist::factory()->for($me)->create(['title' => 'Mine']);
+        Playlist::factory()->for($other)->create(['title' => 'Theirs']);
+
+        $this->actingAs($me);
+
+        Livewire::test(PlaylistIndex::class)
+            ->assertSee('Mine')
+            ->assertDontSee('Theirs');
+    }
+
+    public function test_create_route_renders(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user);
+
+        Livewire::test(PlaylistEdit::class)
+            ->assertSee('New playlist')
+            ->assertSee('Title');
+    }
+
+    public function test_create_form_saves_and_redirects_to_edit(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user);
+
+        Livewire::test(PlaylistEdit::class)
+            ->set('title', 'My first mix')
+            ->set('description', 'opening set')
+            ->call('save')
+            ->assertHasNoErrors()
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('playlists', [
+            'user_id' => $user->id,
+            'title' => 'My first mix',
+            'description' => 'opening set',
+        ]);
+    }
+
+    public function test_edit_form_shows_existing_playlist(): void
+    {
+        $user = User::factory()->create();
+        $playlist = Playlist::factory()->for($user)->create(['title' => 'Original']);
+
+        $this->actingAs($user);
+
+        Livewire::test(PlaylistEdit::class, ['playlist' => $playlist])
+            ->assertSet('title', 'Original')
+            ->assertSee('Edit playlist');
+    }
+
+    public function test_edit_form_non_owner_is_forbidden(): void
+    {
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+        $playlist = Playlist::factory()->for($owner)->create();
+
+        $this->actingAs($other);
+
+        $this->get(route('playlists.edit', ['playlist' => $playlist->slug]))
+            ->assertForbidden();
+    }
+
+    public function test_show_page_renders_public_playlist_for_guests(): void
+    {
+        $playlist = Playlist::factory()->create(['is_public' => true, 'title' => 'Public Mix']);
+
+        Livewire::test(PlaylistShow::class, ['playlist' => $playlist])
+            ->assertOk()
+            ->assertSee('Public Mix');
+    }
+
+    public function test_show_page_404_for_private_playlist_to_non_owner(): void
+    {
+        $owner = User::factory()->create();
+        $playlist = Playlist::factory()->for($owner)->create(['is_public' => false]);
+
+        Livewire::test(PlaylistShow::class, ['playlist' => $playlist])
+            ->assertNotFound();
+    }
+
+    public function test_show_page_owner_sees_own_private_playlist(): void
+    {
+        $owner = User::factory()->create();
+        $playlist = Playlist::factory()->for($owner)->create(['is_public' => false, 'title' => 'Secret']);
+
+        $this->actingAs($owner);
+
+        Livewire::test(PlaylistShow::class, ['playlist' => $playlist])
+            ->assertOk()
+            ->assertSee('Secret');
+    }
+
+    public function test_edit_form_can_add_and_remove_tracks(): void
+    {
+        $user = User::factory()->create();
+        $playlist = Playlist::factory()->for($user)->create();
+        $track = Track::factory()->for($user)->create(['title' => 'House Vibes', 'is_public' => true]);
+
+        $this->actingAs($user);
+
+        $component = Livewire::test(PlaylistEdit::class, ['playlist' => $playlist])
+            ->set('trackSearch', 'House')
+            ->assertSee('House Vibes');
+
+        $component->call('addTrack', $track->id)
+            ->assertHasNoErrors();
+
+        $this->assertSame(1, $playlist->fresh()->tracks_count);
+    }
+
+    public function test_add_track_from_edit_form_excludes_tracks_already_in_playlist(): void
+    {
+        $user = User::factory()->create();
+        $playlist = Playlist::factory()->for($user)->create();
+        $track = Track::factory()->for($user)->create(['title' => 'Already In', 'is_public' => true]);
+        (new ManagePlaylistTracks)->add($playlist, $track);
+
+        $this->actingAs($user);
+
+        Livewire::test(PlaylistEdit::class, ['playlist' => $playlist])
+            ->set('trackSearch', 'Already')
+            ->assertSee('No matches');
+    }
+}

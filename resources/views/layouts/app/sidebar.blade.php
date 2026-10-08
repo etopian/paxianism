@@ -40,6 +40,9 @@
                             <flux:sidebar.item icon="heart" :href="route('library.likes')" :current="request()->routeIs('library.likes')" wire:navigate>
                                 {{ __('Likes') }}
                             </flux:sidebar.item>
+                            <flux:sidebar.item icon="rectangle-stack" :href="route('library.playlists')" :current="request()->routeIs('library.playlists')" wire:navigate>
+                                {{ __('Playlists') }}
+                            </flux:sidebar.item>
                         </flux:sidebar.group>
                     @endauth
                 </flux:sidebar.group>

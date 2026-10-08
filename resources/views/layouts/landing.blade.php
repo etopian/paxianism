@@ -26,6 +26,11 @@
                             class="rounded-md px-3 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
                         >{{ __('Library') }}</a>
                         <a
+                            href="{{ route('library.playlists') }}"
+                            wire:navigate
+                            class="rounded-md px-3 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                        >{{ __('Playlists') }}</a>
+                        <a
                             href="{{ route('tracks.upload') }}"
                             wire:navigate
                             class="rounded-md bg-zinc-900 px-3 py-1.5 text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
