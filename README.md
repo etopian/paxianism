@@ -107,6 +107,13 @@ php artisan test --group=RequiresFfmpeg
 | `/upload`                   | `Tracks\Upload`                 | New track form                         |
 | `/library/tracks`           | `Library\Tracks`                | Authed: own tracks (public + private)  |
 | `/library/likes`            | `Library\Likes`                 | Authed: own liked tracks               |
+| `/library/playlists`        | `Playlists\Index`               | Authed: own playlists                  |
+| `/playlists/new`            | `Playlists\Edit`                | Authed: create playlist                |
+| `/playlists/{slug}`         | `Playlists\Show`                | Public; private 404s for non-owners    |
+| `/playlists/{slug}/edit`    | `Playlists\Edit`                | Authed: edit + add/remove tracks       |
+| `/search`                   | `Search\Index`                  | Public; `?q=` round-trips              |
+| `/tags/{tag}`               | `Tags\Show`                     | Public; paginated tag facet            |
+| `/notifications`            | `Notifications\Index`           | Authed: bell target                    |
 | `/audio/{slug}`             | `AudioStreamController`         | Range-request audio stream             |
 
 Anonymous visitors see the same `/` and `/u/{username}` pages as

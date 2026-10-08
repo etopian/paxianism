@@ -641,12 +641,173 @@ phpunit default + 4/4 with `--group=RequiresFfmpeg` = 221 total).
 
 ### Phase 6 — Optional follow-ups (post-MVP)
 
-- Playlists UI.
-- Search + tag/genre facets.
-- Reposts.
-- Notification system (DB + mail).
-- Play-count tracking (only count a play after N seconds, dedup per user/session).
-- Replace Teams with "labels" concept if desired.
+Status: **complete**. `composer test` is green (pint ✓, phpstan ✓, 281/281
+phpunit default + 4/4 with `--group=RequiresFfmpeg` = 285 total). The
+"Replace Teams with labels" refactor was intentionally deferred — Teams
+remains untouched and the music feature continues to live at top-level
+user-scoped routes.
+
+#### Phase 6a — Play-count tracking
+
+- [x] **Migration** `2026_01_28_000008_create_listens_table` — nullable
+      `user_id`, `session_token` (sha256 of IP+UA for anon, lets us dedupe
+      unauth plays per browser), `played_at`. Composite indexes on
+      `(track_id, user_id, played_at)` and `(track_id, session_token,
+      played_at)`.
+- [x] **`App\Models\Listen`** — timestamps off, `created` event
+      increments `Track::plays_count` via the relation. Factory
+      sets `played_at` explicitly because timestamps are disabled.
+- [x] **`App\Livewire\Actions\RecordListen`** —
+      `DEDUPE_THRESHOLD_SECONDS = 30`. Uses `firstOrCreate` and
+      only counts a play if `wasRecentlyCreated`. Accepts the
+      authenticated user or an anonymous session token.
+- [x] **`GlobalPlayer::recordPlay(int $trackId)`** Livewire method
+      + Alpine `playCounted` flag dispatched from
+      `$wire.call('recordPlay', $event.detail.id)` once when
+      `currentTime >= 30`. `playCounted` resets on `load()` so a
+      second listen can be counted again.
+- [x] **`Track::listens()` HasMany** relation.
+- [x] **Tests** (`RecordListenTest`, 8 new): record-once dedupe,
+      cross-user re-listen, threshold-based acceptance, anonymous
+      session token, guest action returns null silently, Track
+      counter cache bump, missing track rejected, factory sane.
+
+#### Phase 6b — Reposts
+
+- [x] **Migration** `2026_01_28_000009_create_reposts_table` — unique
+      `(user_id, track_id)`.
+- [x] **`App\Models\Repost`** — `creating` hook throws
+      `LogicException` on self-repost; `created` / `deleted` events
+      `increment` / `decrement` `Track::reposts_count` via the
+      relation. `timestamps = false` (repost is a one-shot relation,
+      not editable).
+- [x] **`App\Livewire\Actions\ToggleRepost`** — idempotent, silently
+      rejects self-repost + guests. Action checks self/guest first
+      because the model hook would otherwise bubble a 500.
+- [x] **`User::reposts()` HasMany**, **`Track::reposts()` HasMany**.
+- [x] **`Tracks\Show::toggleRepost()`** Livewire method.
+- [x] **Repost button** on `tracks/show.blade.php` (hidden when
+      `$isOwner`), uses `flux:icon.arrow-path`, emerald highlight
+      when active.
+- [x] **RepostFactory** sets `created_at = now()` explicitly (the
+      model has timestamps off so the factory must inject the
+      timestamp itself).
+- [x] **Tests** (`ToggleRepostTest`, 8 new): repost / un-repost /
+      double-toggle idempotent / multi-user / guest / self-rejected
+      / counter cache bump / missing track.
+
+#### Phase 6c — Playlists UI
+
+- [x] **`App\Livewire\Actions\CreatePlaylist`** — creates a
+      `Playlist` owned by the authed user. Slug is auto-generated
+      by the model's `creating` hook. Trims title and description;
+      empty description becomes null.
+- [x] **`App\Livewire\Actions\UpdatePlaylist`** — diff-aware update
+      of title / description / is_public. Description empty
+      becomes null. No-op if nothing changed (skips DB write to
+      avoid moving `updated_at`).
+- [x] **`App\Livewire\Actions\ManagePlaylistTracks`** — `add()`
+      appends a track to the end of the playlist
+      (`max(position) + 1`) and bumps `tracks_count`; `remove()`
+      detaches and decrements. Both are idempotent and wrapped in
+      `DB::transaction`. `BelongsToMany::attach` does not fire
+      model events (per the documented gotcha in `AGENTS.md`), so
+      the counter is bumped manually here.
+- [x] **`App\Livewire\Playlists\Index`** — paginated list of the
+      authed user's own playlists (12/page). Same auth gate pattern
+      as the other library pages (middleware + component-level
+      `abort(403)`). Layout: `layouts.app`.
+- [x] **`App\Livewire\Playlists\Show`** — public page at
+      `/playlists/{slug}`. Private playlists 404 for non-owners
+      via `mount()`. Layout: `layouts.landing` (works for guests
+      and authed). `removeTrack()` only allowed for the owner.
+- [x] **`App\Livewire\Playlists\Edit`** — combined create / edit
+      form at `/playlists/new` and `/playlists/{slug}/edit`. Save
+      redirects to the edit page on create. After save, the form
+      shows the current tracks plus a 'search public tracks'
+      picker (`wire:model.live.debounce.300ms`, `like '%query%'`,
+      excludes already-in-playlist, 10-result cap). `addTrack` /
+      `removeTrack` enforce `is_public` on the candidate track
+      and ownership of the playlist.
+- [x] **`Playlist` model** — `user_id` added to `#[Fillable]`.
+- [x] **User.playlists() HasMany** relation.
+- [x] **Routes** (`routes/web.php`):
+  - `GET /playlists/{playlist:slug}` -> `Playlists\Show` (public)
+  - `GET /library/playlists` -> `Playlists\Index` (auth+verified)
+  - `GET /playlists/new` -> `Playlists\Edit` (auth+verified)
+  - `GET /playlists/{slug}/edit` -> `Playlists\Edit` (auth+verified)
+- [x] **Nav** — 'Playlists' link added to the Library sub-group
+      in `layouts/app/sidebar.blade.php` and to the top nav in
+      `layouts/landing.blade.php`.
+- [x] **Tests** (`PlaylistCrudTest`, 19 new): `Create` / `Update`
+      / `ManagePlaylistTracks` action coverage, Index route auth
+      + own-only filter, Edit create + redirect, edit form
+      non-owner 403, Show public-for-guest + private 404 +
+      owner-can-view, search picker add/remove flow.
+
+#### Phase 6d — Search + tag facets
+
+- [x] **`App\Livewire\Search\Index`** — cross-entity search at
+      `/search?q=...`. Three `#[Computed]` result sets (tracks /
+      users / tags), each capped at 25. The query string is bound
+      to `?q=` via the `#[Url]` attribute so form submission
+      round-trips. Layout: `landing`. Empty-query state shows a
+      prompt; no-results state shows 'No matches.'. Simple `LIKE`
+      queries wrapped in `LOWER()` for cross-DB case-insensitive
+      matching.
+- [x] **`App\Livewire\Tags\Show`** — paginated facet at
+      `/tags/{tag}` (12/page). Uses `whereJsonContains('tags',
+      $tag)` which Eloquent maps to the appropriate JSON lookup
+      per DB. Layout: `landing`.
+- [x] **Search form** in `layouts/landing.blade.php`'s top nav:
+      `GET` form pointing at `route('search.index')` with
+      `name=q`, focus-grow from `w-32` to `w-48` on focus,
+      `aria-label=sr-only`.
+- [x] **Routes** (`routes/web.php`):
+  - `GET /search` -> `Search\Index` (public)
+  - `GET /tags/{tag}` -> `Tags\Show` (public)
+- [x] **Tests** (`SearchIndexTest`, 11 new; `TagsShowTest`, 5 new).
+
+#### Phase 6e — Notification system
+
+- [x] **Migration** `2026_01_28_000010_create_notifications_table`
+      — the standard Laravel notifications schema (uuid PK, morphs,
+      JSON data, nullable `read_at`, timestamps). `morphs()` adds
+      the `(notifiable_type, notifiable_id)` index.
+- [x] **`App\Notifications\TrackLiked`** — sent to the track
+      owner when another user likes. Database payload includes
+      actor + track identifiers.
+- [x] **`App\Notifications\UserFollowed`** — sent to the followed
+      user when someone follows them.
+- [x] **`App\Notifications\TrackCommented`** — sent to the track
+      owner on comment. Body is truncated to 140 chars as
+      `comment_excerpt`.
+- [x] **`App\Notifications\TrackReposted`** — sent to the track
+      owner on repost.
+- [x] **Model wiring**:
+  - `Like::created` fires `TrackLiked` unless self-like.
+  - `Follow::created` fires `UserFollowed` (self-follow is
+    blocked earlier, so no guard needed).
+  - `Comment::created` fires `TrackCommented` unless
+    self-comment.
+  - `Repost::created` fires `TrackReposted` (self-repost is
+    blocked earlier).
+- [x] **`App\Livewire\Notifications\Index`** — full notifications
+      page at `/notifications`. Paginated 25/page.
+      `markAllRead()` and `markAsRead()` actions.
+- [x] **Layout integration** — `layouts/landing.blade.php` gained
+      a bell icon with an unread-count badge in the top nav for
+      authed users.
+- [x] **Routes** (`routes/web.php`): `GET /notifications` inside
+      the auth+verified group, name `notifications.index`.
+- [x] **Tests** (`NotificationsTest`, 12 new): auth redirect,
+      render for authed user, like / follow / comment / repost
+      all fire the right notification, self-actions do NOT
+      notify, unread count visible, markAllRead clears unread,
+      markAsRead flips `read_at`, route returns 200 for authed,
+      layout shows the bell badge when unread > 0.
+
+- [x] **Gate** — `composer test` (pint ✓, phpstan ✓, 281 + 4 ffmpeg tests ✓).
 
 ---
 
