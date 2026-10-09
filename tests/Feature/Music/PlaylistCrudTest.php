@@ -138,6 +138,45 @@ class PlaylistCrudTest extends TestCase
             ->assertRedirect(route('login'));
     }
 
+    public function test_playlists_new_is_not_shadowed_by_show_route(): void
+    {
+        // Regression: /playlists/new was 404 because the public
+        // Playlists\Show route (/playlists/{playlist:slug}) was
+        // declared before the create route and matched "new" as a
+        // slug, failing route-model binding. Authed users should
+        // reach the create form; guests should be redirected to
+        // login, not 404'd.
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get(route('playlists.create'))
+            ->assertOk();
+    }
+
+    public function test_guest_cannot_reach_playlists_new(): void
+    {
+        // Companion to the regression test above. In a fresh test
+        // (no actingAs) a guest should be redirected to login,
+        // not 404. The 404 was the original bug; 200 would mean
+        // the show route is still swallowing the request.
+        $response = $this->get(route('playlists.create'));
+
+        $response->assertStatus(302);
+        $this->assertSame(route('login'), $response->headers->get('Location'));
+    }
+
+    public function test_playlists_edit_is_not_shadowed_by_show_route(): void
+    {
+        // Same class of bug for the edit route. The owner gets the
+        // edit form, not a 404.
+        $owner = User::factory()->create();
+        $playlist = Playlist::factory()->for($owner)->create();
+
+        $this->actingAs($owner)
+            ->get(route('playlists.edit', $playlist))
+            ->assertOk();
+    }
+
     public function test_index_lists_only_own_playlists(): void
     {
         $me = User::factory()->create();

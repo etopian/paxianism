@@ -26,23 +26,13 @@ Route::get('/stream', StreamIndex::class)->name('stream.index');
 // by `username` (already configured in Phase 1).
 Route::get('/u/{user:username}', ProfileShow::class)->name('profile.show');
 
-// Public playlist page. Private playlists 404 for non-owners via
-// Playlists\Show::mount().
-Route::get('/playlists/{playlist:slug}', PlaylistShow::class)->name('playlists.show');
-
 // Search + tag facet. Public; anonymous users see the same results
 // as authed users (only public tracks / users).
 Route::get('/search', SearchIndex::class)->name('search.index');
 Route::get('/tags/{tag}', TagShow::class)->name('tags.show');
 
-Route::prefix('{current_team}')
-    ->middleware(['auth', 'verified', EnsureTeamMembership::class])
-    ->group(function () {
-        Route::view('dashboard', 'dashboard')->name('dashboard');
-    });
-
 // Music (SoundCloud MVP). User-scoped top-level routes — they do not
-// conflict with the team-scoped group above, which uses slug-based
+// conflict with the team-scoped group below, which uses slug-based
 // {current_team} URLs.
 Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('/upload', Upload::class)->name('tracks.upload');
@@ -55,9 +45,25 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('/notifications', NotificationsIndex::class)->name('notifications.index');
 
     // Playlist management (owner-only enforced in the component).
+    // Declared BEFORE the public Playlists\Show route so the literal
+    // "new" / "edit" segments aren't swallowed by the
+    // {playlist:slug} parameter — otherwise Laravel matches
+    // `/playlists/new` against the show route, looks for a playlist
+    // with slug "new", fails route-model binding, and 404s.
     Route::get('/playlists/new', PlaylistEdit::class)->name('playlists.create');
     Route::get('/playlists/{playlist:slug}/edit', PlaylistEdit::class)->name('playlists.edit');
 });
+
+// Public playlist page. Private playlists 404 for non-owners via
+// Playlists\Show::mount(). MUST come after the create / edit routes
+// above so the literal "new" / "edit" segments are matched first.
+Route::get('/playlists/{playlist:slug}', PlaylistShow::class)->name('playlists.show');
+
+Route::prefix('{current_team}')
+    ->middleware(['auth', 'verified', EnsureTeamMembership::class])
+    ->group(function () {
+        Route::view('dashboard', 'dashboard')->name('dashboard');
+    });
 
 // Audio streaming is intentionally outside the auth+verified middleware
 // group: the controller enforces its own visibility rules (public tracks
