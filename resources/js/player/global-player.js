@@ -72,18 +72,24 @@ export function registerGlobalPlayer(Alpine) {
                 $wire.peaksUrl(this.currentTrack.id),
             ]).then(([audioUrl, peaksUrl]) => {
                 if (! audioUrl) return;
-                this.wavesurfer = window.WaveSurfer.create({
-                    container: this.$refs.waveform,
-                    url: audioUrl,
-                    height: 40,
-                    waveColor: '#a1a1aa',
-                    progressColor: '#f43f5e',
-                    cursorColor: '#18181b',
-                    barWidth: 2,
-                    barGap: 1,
-                    barRadius: 1,
-                    normalize: true,
-                });
+
+                console.log('setup wavesurfer')
+
+                if(!this.wavesurfer){
+                    this.wavesurfer = window.WaveSurfer.create({
+                        container: this.$refs.waveform,
+                        url: audioUrl,
+                        height: 40,
+                        waveColor: '#a1a1aa',
+                        progressColor: '#f43f5e',
+                        cursorColor: '#18181b',
+                        barWidth: 2,
+                        barGap: 1,
+                        barRadius: 1,
+                        normalize: true,
+                    });
+                }
+
 
                 this.wavesurfer.on('ready', () => {
                     this.duration = this.wavesurfer.getDuration();

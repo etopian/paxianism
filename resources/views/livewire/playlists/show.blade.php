@@ -13,11 +13,21 @@
                 </p>
             </div>
             @if ($isOwner)
-                <a
-                    href="{{ route('playlists.edit', ['playlist' => $playlist->slug]) }}"
-                    wire:navigate
-                    class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
-                >{{ __('Edit') }}</a>
+                <div class="flex shrink-0 items-center gap-2">
+                    <flux:modal.trigger name="add-track">
+                        <flux:button
+                            variant="primary"
+                            icon="plus"
+                            data-test="playlist-add-track"
+                        >{{ __('Add track') }}</flux:button>
+                    </flux:modal.trigger>
+
+                    <a
+                        href="{{ route('playlists.edit', ['playlist' => $playlist->slug]) }}"
+                        wire:navigate
+                        class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                    >{{ __('Edit details') }}</a>
+                </div>
             @endif
         </div>
         @if ($playlist->description)
@@ -27,9 +37,12 @@
 
     <section class="space-y-2">
         @if ($this->tracks->isEmpty())
-            <p class="rounded-lg border border-dashed border-zinc-300 p-8 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
+            <p
+                class="rounded-lg border border-dashed border-zinc-300 p-8 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400"
+                data-test="playlist-empty-state"
+            >
                 @if ($isOwner)
-                    {{ __('This playlist is empty. Add some tracks from the ') }}<a href="{{ route('stream.index') }}" wire:navigate class="font-medium underline">{{ __('stream') }}</a>.
+                    {{ __('This playlist is empty. Click "Add track" to find public tracks.') }}
                 @else
                     {{ __('This playlist is empty.') }}
                 @endif
@@ -56,4 +69,59 @@
             </ul>
         @endif
     </section>
+
+    @if ($isOwner)
+        <flux:modal
+            name="add-track"
+            focusable
+            class="max-w-lg"
+            data-test="add-track-modal"
+        >
+            <form wire:submit.prevent class="space-y-4">
+                <div>
+                    <flux:heading size="lg">{{ __('Add a track') }}</flux:heading>
+                    <flux:subheading>{{ __('Search public tracks by title.') }}</flux:subheading>
+                </div>
+
+                <flux:input
+                    wire:model.live.debounce.300ms="trackSearch"
+                    :label="__('Search')"
+                    type="search"
+                    placeholder="{{ __('Type a track title') }}"
+                    autofocus
+                    data-test="add-track-search"
+                />
+
+                @if (trim($trackSearch) === '')
+                    <p class="rounded-md border border-dashed border-zinc-300 p-4 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
+                        {{ __('Start typing to find tracks.') }}
+                    </p>
+                @elseif ($this->trackResults->isEmpty())
+                    <p class="rounded-md border border-dashed border-zinc-300 p-4 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400" data-test="add-track-no-results">
+                        {{ __('No public tracks match that title.') }}
+                    </p>
+                @else
+                    <ul class="max-h-80 space-y-1 overflow-y-auto" data-test="add-track-results">
+                        @foreach ($this->trackResults as $track)
+                            <li class="flex items-center gap-2">
+                                <x-track-card :track="$track" size="sm" :show-uploader="true" />
+                                <button
+                                    type="button"
+                                    wire:click="addTrack({{ $track->id }})"
+                                    class="shrink-0 rounded-md bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+                                    data-test="add-track-result-add"
+                                >{{ __('Add') }}</button>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+
+                <div class="flex justify-end">
+                    <flux:modal.close>
+                        <flux:button variant="filled" type="button">{{ __('Close') }}</flux:button>
+                    </flux:modal.close>
+                </div>
+            </form>
+        </flux:modal>
+    @endif
 </div>

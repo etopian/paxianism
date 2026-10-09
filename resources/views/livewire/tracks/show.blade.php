@@ -112,19 +112,40 @@
         </header>
 
         <section
+<section
             x-data="{
                 peaksUrl: @js($peaksUrl),
                 duration: @js(($track->duration_ms ?? 0) / 1000),
+                waveformLoaded: false,
+                wavesurfer: null,
+
                 init() {
-                    if (! this.peaksUrl || ! window.WaveSurfer) return;
-                    // Fetch the peaks JSON, extract the array, and render
-                    // a non-interactive waveform preview. The actual
-                    // playback happens in the global player.
+                    if (
+                        this.waveformLoaded ||
+                        !this.peaksUrl ||
+                        !window.WaveSurfer ||
+                        !this.$refs.preview
+                    ) return;
+
+                    // 1. Clean up any existing instance to prevent duplicates
+                    if (this.wavesurfer) {
+                        this.wavesurfer.destroy();
+                    }
+
+                    console.log('create');
+
+                    this.waveformLoaded = true;
+
+                    // Fetch peaks and render a non-interactive waveform preview.
                     fetch(this.peaksUrl, { headers: { Accept: 'application/json' } })
                         .then((r) => r.ok ? r.json() : null)
                         .then((payload) => {
-                            if (! payload || ! Array.isArray(payload.peaks)) return;
-                            WaveSurfer.create({
+                            if (!payload || !Array.isArray(payload.peaks)) {
+                                this.waveformLoaded = false;
+                                return;
+                            }
+
+                            this.wavesurfer = WaveSurfer.create({
                                 container: this.$refs.preview,
                                 peaks: [payload.peaks],
                                 duration: this.duration,
@@ -139,7 +160,10 @@
                                 interact: false,
                             });
                         })
-                        .catch(() => { /* preview is non-critical */ });
+                        .catch(() => {
+                            this.waveformLoaded = false;
+                            // Preview is non-critical.
+                        });
                 },
             }"
             class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700"

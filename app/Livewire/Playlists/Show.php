@@ -17,10 +17,13 @@ use Livewire\Component;
 
 /**
  * Public playlist page. Private playlists are 404 for non-owners.
- * The owner sees both public and private; the owner also gets an
- * "add tracks" picker and a remove button per track.
+ * The owner gets an "Add track" button that opens a search modal
+ * (title-only, public tracks only, 10-result cap) and a Remove
+ * button per track. Track-list editing lives here, NOT on the
+ * Edit page — that page is metadata-only.
  *
  * @property-read Collection<int, Track> $tracks
+ * @property-read Collection<int, Track> $trackResults
  */
 #[Layout('layouts.landing')]
 #[Title('Playlist')]
@@ -28,7 +31,11 @@ class Show extends Component
 {
     public Playlist $playlist;
 
-    public string $newTrackQuery = '';
+    /**
+     * Search query for the "Add track" modal. Bound to a debounced
+     * input; results re-fetch when it changes.
+     */
+    public string $trackSearch = '';
 
     public function mount(Playlist $playlist): void
     {
@@ -40,8 +47,7 @@ class Show extends Component
     }
 
     /**
-     * Tracks in this playlist, ordered by `position` (already in the
-     * relation definition).
+     * Tracks in this playlist, ordered by `position`.
      *
      * @return Collection<int, Track>
      */
@@ -51,6 +57,59 @@ class Show extends Component
         return $this->playlist->tracks()
             ->with('user:id,name,username,avatar_path')
             ->get();
+    }
+
+    /**
+     * Public tracks matching `trackSearch` (title LIKE), minus
+     * anything already in the playlist. Capped at 10 to keep
+     * the modal light. Returns an empty collection for empty
+     * queries.
+     *
+     * @return Collection<int, Track>
+     */
+    #[Computed]
+    public function trackResults(): Collection
+    {
+        $query = trim($this->trackSearch);
+
+        if ($query === '') {
+            /** @var Collection<int, Track> */
+            return new Collection;
+        }
+
+        $alreadyIn = $this->playlist->tracks()->pluck('tracks.id')->all();
+
+        return Track::query()
+            ->where('is_public', true)
+            ->where('title', 'like', '%'.$query.'%')
+            ->whereNotIn('id', $alreadyIn)
+            ->with('user:id,name,username,avatar_path')
+            ->orderByDesc('created_at')
+            ->limit(10)
+            ->get();
+    }
+
+    public function addTrack(int $trackId): void
+    {
+        // Authorization: only the playlist owner can add tracks.
+        if (Auth::id() !== $this->playlist->user_id) {
+            return;
+        }
+
+        $track = Track::find($trackId);
+
+        if ($track === null || ! $track->is_public) {
+            return;
+        }
+
+        (new ManagePlaylistTracks)->add($this->playlist, $track);
+
+        // Clear the search and invalidate the cached collections so
+        // the modal re-renders without the just-added track and
+        // the list re-orders it at the end.
+        $this->trackSearch = '';
+        unset($this->tracks, $this->trackResults);
+        $this->dispatch('close-modal', name: 'add-track');
     }
 
     public function removeTrack(int $trackId): void

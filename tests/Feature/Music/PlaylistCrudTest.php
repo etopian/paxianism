@@ -202,8 +202,11 @@ class PlaylistCrudTest extends TestCase
             ->assertSee('Title');
     }
 
-    public function test_create_form_saves_and_redirects_to_edit(): void
+    public function test_create_form_saves_and_redirects_to_show(): void
     {
+        // After creating, the owner lands on the playlist's show
+        // page (not the edit page) so they can add tracks without
+        // an extra click.
         $user = User::factory()->create();
 
         $this->actingAs($user);
@@ -215,11 +218,16 @@ class PlaylistCrudTest extends TestCase
             ->assertHasNoErrors()
             ->assertRedirect();
 
-        $this->assertDatabaseHas('playlists', [
-            'user_id' => $user->id,
-            'title' => 'My first mix',
-            'description' => 'opening set',
-        ]);
+        $playlist = Playlist::query()->where('user_id', $user->id)->first();
+        $this->assertNotNull($playlist);
+        $this->assertSame('My first mix', $playlist->title);
+        $this->assertSame('opening set', $playlist->description);
+
+        // The redirect must point at the show page so the owner can
+        // add tracks immediately.
+        $this->actingAs($user)
+            ->get(route('playlists.show', ['playlist' => $playlist->slug]))
+            ->assertOk();
     }
 
     public function test_edit_form_shows_existing_playlist(): void
@@ -276,7 +284,32 @@ class PlaylistCrudTest extends TestCase
             ->assertSee('Secret');
     }
 
-    public function test_edit_form_can_add_and_remove_tracks(): void
+    public function test_show_page_owner_sees_add_track_button(): void
+    {
+        $owner = User::factory()->create();
+        $playlist = Playlist::factory()->for($owner)->create();
+
+        $this->actingAs($owner);
+
+        Livewire::test(PlaylistShow::class, ['playlist' => $playlist])
+            ->assertSee('Add track')
+            ->assertSee('Edit details');
+    }
+
+    public function test_show_page_non_owner_does_not_see_add_track_button(): void
+    {
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+        $playlist = Playlist::factory()->for($owner)->create();
+
+        $this->actingAs($other);
+
+        Livewire::test(PlaylistShow::class, ['playlist' => $playlist])
+            ->assertDontSee('Add track')
+            ->assertDontSee('Edit details');
+    }
+
+    public function test_show_page_owner_can_add_track_via_modal(): void
     {
         $user = User::factory()->create();
         $playlist = Playlist::factory()->for($user)->create();
@@ -284,7 +317,7 @@ class PlaylistCrudTest extends TestCase
 
         $this->actingAs($user);
 
-        $component = Livewire::test(PlaylistEdit::class, ['playlist' => $playlist])
+        $component = Livewire::test(PlaylistShow::class, ['playlist' => $playlist])
             ->set('trackSearch', 'House')
             ->assertSee('House Vibes');
 
@@ -294,7 +327,7 @@ class PlaylistCrudTest extends TestCase
         $this->assertSame(1, $playlist->fresh()->tracks_count);
     }
 
-    public function test_add_track_from_edit_form_excludes_tracks_already_in_playlist(): void
+    public function test_show_page_search_excludes_tracks_already_in_playlist(): void
     {
         $user = User::factory()->create();
         $playlist = Playlist::factory()->for($user)->create();
@@ -303,8 +336,77 @@ class PlaylistCrudTest extends TestCase
 
         $this->actingAs($user);
 
-        Livewire::test(PlaylistEdit::class, ['playlist' => $playlist])
+        Livewire::test(PlaylistShow::class, ['playlist' => $playlist])
             ->set('trackSearch', 'Already')
-            ->assertSee('No matches');
+            // The just-added track is the only one matching "Already"
+            // and is already in the playlist, so no results render.
+            ->assertSee('No public tracks match');
+    }
+
+    public function test_show_page_search_excludes_private_tracks(): void
+    {
+        $user = User::factory()->create();
+        $playlist = Playlist::factory()->for($user)->create();
+        Track::factory()->for($user)->create(['title' => 'Public Hit', 'is_public' => true]);
+        Track::factory()->for(User::factory())->create(['title' => 'Public Hit Private', 'is_public' => false]);
+
+        $this->actingAs($user);
+
+        Livewire::test(PlaylistShow::class, ['playlist' => $playlist])
+            ->set('trackSearch', 'Public Hit')
+            ->assertSee('Public Hit')
+            ->assertDontSee('Public Hit Private');
+    }
+
+    public function test_show_page_search_returns_empty_for_blank_query(): void
+    {
+        $user = User::factory()->create();
+        $playlist = Playlist::factory()->for($user)->create();
+        Track::factory()->for($user)->create(['title' => 'Anything', 'is_public' => true]);
+
+        $this->actingAs($user);
+
+        Livewire::test(PlaylistShow::class, ['playlist' => $playlist])
+            // Empty search — modal should show the prompt, not the
+            // results, regardless of how many public tracks exist.
+            ->assertSet('trackSearch', '')
+            ->assertSee('Start typing to find tracks')
+            ->assertDontSee('Anything');
+    }
+
+    public function test_show_page_add_track_is_no_op_for_non_owner(): void
+    {
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+        $playlist = Playlist::factory()->for($owner)->create();
+        $track = Track::factory()->for($other)->create(['is_public' => true]);
+
+        $this->actingAs($other);
+
+        Livewire::test(PlaylistShow::class, ['playlist' => $playlist])
+            ->call('addTrack', $track->id)
+            ->assertHasNoErrors();
+
+        $this->assertSame(0, $playlist->fresh()->tracks_count);
+    }
+
+    public function test_show_page_add_track_rejects_private_track(): void
+    {
+        $user = User::factory()->create();
+        $playlist = Playlist::factory()->for($user)->create();
+        $private = Track::factory()->for($user)->create(['title' => 'Secret', 'is_public' => false]);
+
+        $this->actingAs($user);
+
+        Livewire::test(PlaylistShow::class, ['playlist' => $playlist])
+            ->set('trackSearch', 'Secret')
+            // Private track must not appear in the results.
+            ->assertSee('No public tracks match');
+
+        Livewire::test(PlaylistShow::class, ['playlist' => $playlist])
+            ->call('addTrack', $private->id)
+            ->assertHasNoErrors();
+
+        $this->assertSame(0, $playlist->fresh()->tracks_count);
     }
 }
