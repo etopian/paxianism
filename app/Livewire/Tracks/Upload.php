@@ -10,11 +10,13 @@ use App\Rules\SupportedAudioMime;
 use App\Rules\SupportedImageMime;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
+use RuntimeException;
 
 /**
  * Full-page upload form. Validates input, persists the audio + optional
@@ -92,10 +94,24 @@ class Upload extends Component
         $validated = $this->validate();
 
         $audioPath = $this->audio->store('audio', 'public');
+        // `store()` returns a path even in pathological cases (disk
+        // full, read-only filesystem, transient I/O error). Without
+        // this verification, the DB row would point to nothing and
+        // the track would be broken from the moment it's created.
+        $this->verifyFilePersisted(
+            $audioPath,
+            (int) $this->audio->getSize(),
+            'audio file',
+        );
 
         $coverPath = null;
         if ($this->cover !== null) {
             $coverPath = $this->cover->store('covers', 'public');
+            $this->verifyFilePersisted(
+                $coverPath,
+                (int) $this->cover->getSize(),
+                'cover image',
+            );
         }
 
         $tags = $this->normaliseTags($this->tags);
@@ -115,6 +131,51 @@ class Upload extends Component
         ProcessTrackAudio::dispatch($track->id);
 
         return redirect()->route('tracks.show', ['track' => $track->slug]);
+    }
+
+    /**
+     * Verify that a just-stored file actually exists on disk with the
+     * expected size. `store()` returns a path, but the write can
+     * silently fail in edge cases (quota, perms, SAPI-level rejection
+     * that Livewire didn't surface). If the file is missing or has the
+     * wrong size, we throw a clear error so the upload fails loudly
+     * instead of creating a track row that points to nothing.
+     *
+     * Throwing here means `Track::create()` never runs, so the user
+     * gets a visible error and the DB is left consistent.
+     *
+     * On a size mismatch we proactively delete the partial file so it
+     * can't masquerade as a valid upload later.
+     *
+     * @throws RuntimeException
+     */
+    public function verifyFilePersisted(string $path, int $expectedSize, string $label): void
+    {
+        $disk = Storage::disk('public');
+
+        if (! $disk->exists($path)) {
+            throw new RuntimeException(sprintf(
+                'The %s could not be saved to disk (expected at "%s"). '
+                .'This is usually a disk permission or quota issue. '
+                .'Please check storage/logs/laravel.log and try again.',
+                $label,
+                $path,
+            ));
+        }
+
+        $actualSize = $disk->size($path);
+        if ($actualSize !== $expectedSize) {
+            $disk->delete($path);
+
+            throw new RuntimeException(sprintf(
+                'The %s saved to "%s" is %d bytes, but the upload was %d bytes. '
+                .'The file is corrupt; the partial upload has been removed. Please try again.',
+                $label,
+                $path,
+                (int) $actualSize,
+                $expectedSize,
+            ));
+        }
     }
 
     /**
