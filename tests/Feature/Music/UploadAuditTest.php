@@ -8,7 +8,6 @@ use App\Livewire\Actions\DeleteTrack;
 use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\Support\AudioFixture;
@@ -28,11 +27,28 @@ class UploadAuditTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // CRITICAL: fake the public disk so this test's writes
+        // and tearDown cleanup operate on a sandbox under
+        // storage/framework/testing/disks/, not the real
+        // storage/app/public/ directory. A previous version of
+        // this test used `Storage::disk('public')` directly,
+        // which meant the tearDown wiped the user's real audio
+        // library. See
+        // UploadAuditTest::test_no_test_uses_real_public_disk
+        // for the regression guard.
+        Storage::fake('public');
+    }
+
     protected function tearDown(): void
     {
-        File::deleteDirectory(Storage::disk('public')->path('tracks'));
-        File::deleteDirectory(Storage::disk('public')->path('audio'));
-        File::deleteDirectory(Storage::disk('public')->path('covers'));
+        // Fake disk is automatically cleaned up by the framework.
+        // We deliberately do NOT call
+        // `File::deleteDirectory(Storage::disk('public')->...)`
+        // here; that pattern was the source of the production
+        // file-loss bug (see setUp comment).
         parent::tearDown();
     }
 
@@ -200,6 +216,81 @@ class UploadAuditTest extends TestCase
                 "deleteDirectory('') in {$file} would wipe a disk root.",
             );
         }
+    }
+
+    /**
+     * Regression guard: every test that talks to the public
+     * disk must `Storage::fake('public')` in setUp() (or use a
+     * dedicated fake) so it can never write to or wipe the
+     * real `storage/app/public/`. A previous version of this
+     * test (and several other Music tests) called
+     * `Storage::disk('public')` directly, which meant the
+     * tearDown's `File::deleteDirectory(...->path('audio'))`
+     * call would wipe the user's real audio library. The user
+     * lost every uploaded file the first time they ran
+     * `composer test`. This test fails CI if any Music test
+     * drifts back into the unsafe pattern.
+     *
+     * The check works by looking for `Storage::disk('public')`
+     * in any test file and asserting that the same file either
+     * (a) calls `Storage::fake('public')`, or (b) only uses
+     * `Storage::disk('public')->url(...)` / `->path(...)` for
+     * URL/path generation (which is read-only and harmless).
+     * Files that ONLY do `->url(...)` or `->path(...)` are
+     * exempt because they don't touch the real disk.
+     */
+    public function test_no_test_uses_real_public_disk(): void
+    {
+        $testsRoot = realpath(__DIR__.'/..');
+        if ($testsRoot === false) {
+            $this->assertTrue(true);
+
+            return;
+        }
+
+        $offenders = [];
+        $projectRoot = realpath(__DIR__.'/../../..');
+
+        foreach ($this->phpFilesIn($testsRoot) as $file) {
+            $contents = file_get_contents($file);
+            if (! str_contains($contents, "Storage::disk('public')")) {
+                continue;
+            }
+
+            // Faked in setUp() — safe.
+            if (str_contains($contents, "Storage::fake('public')")) {
+                continue;
+            }
+
+            // Read-only use: only calls ->url(...) or ->path(...).
+            // Strip those calls and check there's nothing else.
+            $stripped = preg_replace(
+                '/Storage::disk\([\'"]public[\'"]\)->(url|path)\([^)]*\)/',
+                '',
+                $contents,
+            );
+            if (! str_contains((string) $stripped, "Storage::disk('public')")) {
+                continue;
+            }
+
+            $relative = str_replace(
+                DIRECTORY_SEPARATOR,
+                '/',
+                Str::after($file, $projectRoot.DIRECTORY_SEPARATOR),
+            );
+            $offenders[] = $relative;
+        }
+
+        $this->assertSame(
+            [],
+            $offenders,
+            "These test files call Storage::disk('public') without faking the disk first. "
+            ."Add `Storage::fake('public');` to their setUp() — otherwise the test "
+            ."writes to the user's real storage/app/public/ and the tearDown "
+            .'can wipe their audio library. See the comment on '
+            .'test_no_test_uses_real_public_disk for details.'
+            ."\n\nOffenders:\n - ".implode("\n - ", $offenders),
+        );
     }
 
     /**

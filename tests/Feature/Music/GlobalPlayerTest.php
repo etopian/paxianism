@@ -15,6 +15,19 @@ class GlobalPlayerTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Fake the public disk so any URL/path generation that
+        // touches the disk doesn't read the user's real
+        // storage/app/public/. The test only calls
+        // `Storage::disk('public')->url(...)` for URL assertion,
+        // but consistency with the rest of the suite keeps the
+        // regression guard happy. See
+        // UploadAuditTest::test_no_test_uses_real_public_disk.
+        Storage::fake('public');
+    }
+
     public function test_audio_url_resolves_to_a_path_relative_url(): void
     {
         $user = User::factory()->create();

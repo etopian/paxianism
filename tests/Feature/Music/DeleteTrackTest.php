@@ -9,7 +9,6 @@ use App\Models\Track;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\AudioFixture;
 use Tests\TestCase;
@@ -31,10 +30,22 @@ class DeleteTrackTest extends TestCase
         return $track;
     }
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Fake the public disk so writes and cleanup operate
+        // on a sandbox, not the user's real storage/app/public/.
+        // See UploadAuditTest::test_no_test_uses_real_public_disk
+        // for the regression guard.
+        Storage::fake('public');
+    }
+
     protected function tearDown(): void
     {
-        File::deleteDirectory(Storage::disk('public')->path('tracks'));
-        File::deleteDirectory(Storage::disk('public')->path('audio'));
+        // Fake disk is auto-cleaned by the framework. Do not
+        // call File::deleteDirectory(Storage::disk('public')->...)
+        // here — that pattern was the source of the production
+        // file-loss bug.
         parent::tearDown();
     }
 

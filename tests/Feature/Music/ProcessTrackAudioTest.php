@@ -9,7 +9,6 @@ use App\Models\Track;
 use App\Models\User;
 use App\Support\PeakGenerator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\Group;
 use RuntimeException;
@@ -43,6 +42,15 @@ class ProcessTrackAudioTest extends TestCase
         $probe = Process::fromShellCommandline('command -v '.$binary);
         $probe->run();
         $this->ffmpegAvailable = $probe->isSuccessful();
+
+        // Fake the public disk so the fixture audio file we
+        // write and the job's `Storage::disk('public')->put(...)`
+        // both end up in a sandbox under
+        // storage/framework/testing/disks/, not the user's
+        // real storage/app/public/. See
+        // UploadAuditTest::test_no_test_uses_real_public_disk
+        // for the regression guard.
+        Storage::fake('public');
     }
 
     private function skipUnlessFfmpeg(): void
@@ -75,11 +83,11 @@ class ProcessTrackAudioTest extends TestCase
 
     protected function tearDown(): void
     {
-        // Clean up any fixture files we wrote. The DB is wiped by
-        // RefreshDatabase; storage is not.
-        File::deleteDirectory(Storage::disk('public')->path('audio'));
-        File::deleteDirectory(Storage::disk('public')->path('tracks'));
-
+        // Fake disk is auto-cleaned by the framework. The DB
+        // is wiped by RefreshDatabase. We deliberately do NOT
+        // call `File::deleteDirectory(Storage::disk('public')->
+        // ...)` here; that pattern was the source of the
+        // production file-loss bug (see setUp comment).
         parent::tearDown();
     }
 

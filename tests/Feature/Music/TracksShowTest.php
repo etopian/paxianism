@@ -13,7 +13,6 @@ use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\Support\AudioFixture;
@@ -43,9 +42,22 @@ class TracksShowTest extends TestCase
         return $track;
     }
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Fake the public disk so the fixture audio file we
+        // write and the track-show route's audioIsMissing check
+        // see the same sandboxed disk. See
+        // UploadAuditTest::test_no_test_uses_real_public_disk
+        // for the regression guard.
+        Storage::fake('public');
+    }
+
     protected function tearDown(): void
     {
-        File::deleteDirectory(Storage::disk('public')->path('tracks'));
+        // Fake disk is auto-cleaned by the framework. Do not
+        // call File::deleteDirectory(Storage::disk('public')->...)
+        // here.
         parent::tearDown();
     }
 

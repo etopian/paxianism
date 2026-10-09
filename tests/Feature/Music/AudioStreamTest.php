@@ -7,7 +7,6 @@ namespace Tests\Feature\Music;
 use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\AudioFixture;
 use Tests\TestCase;
@@ -34,9 +33,23 @@ class AudioStreamTest extends TestCase
         return $track;
     }
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Fake the public disk so the audio file we write and
+        // the routing layer's stream controller both see the
+        // same sandboxed disk. Without this, the test would
+        // write to and read from the user's real
+        // storage/app/public/ — and the tearDown would wipe
+        // their audio library.
+        Storage::fake('public');
+    }
+
     protected function tearDown(): void
     {
-        File::deleteDirectory(Storage::disk('public')->path('tracks'));
+        // Fake disk is auto-cleaned by the framework. Do not
+        // call File::deleteDirectory(Storage::disk('public')->...)
+        // here.
         parent::tearDown();
     }
 

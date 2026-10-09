@@ -7,7 +7,6 @@ namespace Tests\Feature\Music;
 use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\AudioFixture;
 use Tests\TestCase;
@@ -21,14 +20,32 @@ class CheckAudioIntegrityTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // CRITICAL: fake the public disk so the test's writes and
+        // tearDown cleanup operate on a sandbox under
+        // storage/framework/testing/disks/, not the real
+        // storage/app/public/ directory.
+        //
+        // A previous version of this test used
+        // `Storage::disk('public')` directly, which meant the
+        // tearDown's `File::deleteDirectory(...->path('audio'))`
+        // wiped the user's real audio library. The user lost
+        // every uploaded file the first time they ran `composer
+        // test` after this test was added. See
+        // UploadAuditTest::test_no_test_uses_real_public_disk
+        // for the regression guard.
+        Storage::fake('public');
         $this->user = User::factory()->create();
     }
 
     protected function tearDown(): void
     {
-        File::deleteDirectory(Storage::disk('public')->path('tracks'));
-        File::deleteDirectory(Storage::disk('public')->path('audio'));
-        File::deleteDirectory(Storage::disk('public')->path('covers'));
+        // Fake disk is automatically cleaned up by the framework
+        // — the on-disk sandbox under
+        // storage/framework/testing/disks/ is wiped between
+        // test runs. We deliberately do NOT call
+        // `File::deleteDirectory(Storage::disk('public')->...)`
+        // here; that pattern was the source of the production
+        // file-loss bug (see setUp comment).
         parent::tearDown();
     }
 
