@@ -327,6 +327,44 @@ class PlaylistCrudTest extends TestCase
         $this->assertSame(1, $playlist->fresh()->tracks_count);
     }
 
+    public function test_show_page_remove_track_refreshes_in_memory_tracks_count(): void
+    {
+        // Regression: ManagePlaylistTracks::remove() does
+        // $playlist->decrement('tracks_count') which updates
+        // the DB row but not the in-memory $this->playlist
+        // instance. The view reads
+        // `{{ $playlist->tracks_count }}` directly from the
+        // in-memory model, so without an explicit refresh
+        // the count stayed at the pre-remove value on the
+        // next render — the track was removed from the list
+        // but the header still said e.g. "3 tracks". The
+        // component now calls `$this->playlist->refresh()`
+        // after the remove, so the view sees the up-to-date
+        // count.
+        $user = User::factory()->create();
+        $playlist = Playlist::factory()->for($user)->create();
+        $track = Track::factory()->for($user)->create(['is_public' => true]);
+        (new ManagePlaylistTracks)->add($playlist, $track);
+
+        $this->actingAs($user);
+
+        $component = Livewire::test(PlaylistShow::class, ['playlist' => $playlist])
+            ->call('removeTrack', $track->id)
+            ->assertHasNoErrors();
+
+        // The in-memory playlist must show 0 tracks after
+        // the remove, not the stale 1 from before the call.
+        $viewPlaylist = $component->viewData('isOwner') !== null
+            ? $component->instance()->playlist
+            : $playlist;
+        $this->assertSame(0, $viewPlaylist->tracks_count);
+
+        // And adding again should bring the in-memory count
+        // back up to 1, also without stale-state lag.
+        $component->call('addTrack', $track->id)->assertHasNoErrors();
+        $this->assertSame(1, $component->instance()->playlist->tracks_count);
+    }
+
     public function test_show_page_search_excludes_tracks_already_in_playlist(): void
     {
         $user = User::factory()->create();

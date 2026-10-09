@@ -90,6 +90,17 @@ class Show extends Component
         }
 
         (new ToggleTrackLike)->toggle($this->track);
+
+        // The Like model's `created` / `deleted` event issues
+        // a single `UPDATE tracks SET likes_count = likes_count + 1`
+        // on the DB, but the in-memory $this->track still has
+        // the old `likes_count` attribute. The view reads
+        // `$track->likes_count` directly, so without a refresh
+        // the count appears to lag by one cycle (like shows
+        // 0 even though the row was created; unlike shows 1
+        // even though the row was deleted). Refresh the
+        // in-memory model so the next render sees the new value.
+        $this->track->refresh();
     }
 
     public function toggleRepost(): void
@@ -99,6 +110,7 @@ class Show extends Component
         }
 
         (new ToggleRepost)->toggle($this->track);
+        $this->track->refresh();
     }
 
     public function toggleFollow(): void
@@ -108,6 +120,12 @@ class Show extends Component
         }
 
         (new ToggleFollow)->toggle($this->track->user);
+        // The follower's `following_count` and the followed's
+        // `followers_count` are both incremented by the Follow
+        // model's `created` event. We display `followers_count`
+        // on the track page, so refresh the followed user to
+        // pick up the new count.
+        $this->track->user->refresh();
     }
 
     public function postComment(): void

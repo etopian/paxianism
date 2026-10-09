@@ -104,6 +104,16 @@ class Show extends Component
 
         (new ManagePlaylistTracks)->add($this->playlist, $track);
 
+        // ManagePlaylistTracks::add() does
+        // $playlist->increment('tracks_count') which updates
+        // the DB row but not the in-memory $this->playlist
+        // instance. The view reads
+        // `{{ $playlist->tracks_count }}` directly, so without
+        // a refresh the count would still show the pre-add
+        // value on the next render. Same for removeTrack
+        // below.
+        $this->playlist->refresh();
+
         // Clear the search and invalidate the cached collections so
         // the modal re-renders without the just-added track and
         // the list re-orders it at the end.
@@ -125,6 +135,7 @@ class Show extends Component
         }
 
         (new ManagePlaylistTracks)->remove($this->playlist, $track);
+        $this->playlist->refresh();
         unset($this->tracks);
     }
 

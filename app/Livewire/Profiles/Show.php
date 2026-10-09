@@ -78,6 +78,14 @@ class Show extends Component
         }
 
         (new ToggleFollow)->toggle($this->user);
+
+        // The Follow model's `created` / `deleted` event
+        // issues an `UPDATE users SET followers_count = ...` on
+        // the DB but doesn't update the in-memory $this->user
+        // instance. The view reads `{{ $user->followers_count }}`
+        // directly, so without a refresh the count lags by one
+        // cycle (follow shows 0, unfollow shows 1).
+        $this->user->refresh();
         unset($this->isFollowing);
     }
 

@@ -201,6 +201,61 @@ class TracksShowTest extends TestCase
         $this->assertSame(1, $track->fresh()->likes_count);
     }
 
+    public function test_toggle_like_refreshes_in_memory_likes_count(): void
+    {
+        // Regression: the Like model's `created` / `deleted`
+        // event issues a single `UPDATE tracks SET likes_count
+        // = likes_count + 1` on the DB, but the in-memory
+        // $this->track still has the old `likes_count`
+        // attribute. The view reads `$track->likes_count`
+        // directly, so without an explicit refresh the count
+        // appeared to lag by one cycle — like showed 0 even
+        // though the row was just created; unlike showed 1
+        // even though the row was just deleted. The component
+        // now calls `$this->track->refresh()` after the
+        // toggle, so the view sees the up-to-date count.
+        $user = User::factory()->create();
+        $track = $this->makeTrack($user);
+        $this->actingAs($user);
+
+        $component = Livewire::test(TracksShow::class, ['track' => $track])
+            ->call('toggleLike')
+            ->assertHasNoErrors();
+
+        // The view-data passed to the Blade view must contain
+        // the refreshed track with likes_count == 1, not the
+        // stale in-memory track from the mount-time
+        // route-model-binding.
+        $viewTrack = $component->viewData('track');
+        $this->assertSame(1, $viewTrack->likes_count);
+
+        // Untoggle: the in-memory model should also be
+        // refreshed so the count drops to 0.
+        $component->call('toggleLike')->assertHasNoErrors();
+        $this->assertSame(0, $component->viewData('track')->likes_count);
+    }
+
+    public function test_toggle_follow_refreshes_in_memory_followers_count(): void
+    {
+        // Same class of bug as test_toggle_like_refreshes_...,
+        // but on the track owner's user.followers_count.
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+        $track = $this->makeTrack($owner);
+        $this->actingAs($other);
+
+        $component = Livewire::test(TracksShow::class, ['track' => $track])
+            ->call('toggleFollow')
+            ->assertHasNoErrors();
+
+        // The view reads the owner's followers_count from the
+        // in-memory model. After the Follow model's
+        // `created` event fires, the in-memory owner is
+        // stale unless we refresh.
+        $viewTrack = $component->viewData('track');
+        $this->assertSame(1, $viewTrack->user->followers_count);
+    }
+
     public function test_toggle_follow_via_component(): void
     {
         $owner = User::factory()->create();
