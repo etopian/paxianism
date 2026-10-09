@@ -104,7 +104,9 @@
             {{ $slot }}
         </main>
 
-        <livewire:player.global-player />
+        @persist('player')
+            <livewire:player.global-player />
+        @endpersist
 
         @fluxScripts
     </body>

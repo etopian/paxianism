@@ -3,5 +3,7 @@
         {{ $slot }}
     </flux:main>
 
-    <livewire:player.global-player />
+    @persist('player')
+        <livewire:player.global-player />
+    @endpersist
 </x-layouts::app.sidebar>
