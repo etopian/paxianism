@@ -33,7 +33,16 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            // Disabled: when `serve` is true, Laravel 11+ registers a
+            // route at /storage/{path} that shadows the public disk's
+            // symlink. Requests for files that exist on the public
+            // disk work fine (the symlink serves them before Laravel
+            // sees the request), but the moment a file is missing
+            // the route kicks in, looks on the `local` disk, finds
+            // nothing, and returns 403 (dev) / 404 (prod). We serve
+            // the public disk via the `php artisan storage:link`
+            // symlink, so the route is redundant and harmful here.
+            'serve' => false,
             'throw' => false,
             'report' => false,
         ],
