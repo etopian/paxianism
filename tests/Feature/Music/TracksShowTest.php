@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Music;
 
+use App\Jobs\ProcessTrackAudio;
 use App\Livewire\Actions\DeleteTrack;
 use App\Livewire\Tracks\Show as TracksShow;
 use App\Models\Comment;
@@ -11,6 +12,7 @@ use App\Models\Track;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
@@ -448,5 +450,177 @@ class TracksShowTest extends TestCase
         Livewire::test(TracksShow::class, ['track' => $track])
             ->instance()
             ->deleteTrack();
+    }
+
+    public function test_stuck_processing_banner_shows_when_audio_exists_but_not_processed(): void
+    {
+        $owner = User::factory()->create();
+
+        $track = Track::factory()->for($owner)->create([
+            'audio_path' => 'tracks/stuck-'.$owner->id.'.wav',
+            'mime_type' => 'audio/wav',
+            'is_public' => true,
+            'duration_ms' => null,
+            'waveform_path' => null,
+        ]);
+        Storage::disk('public')->makeDirectory(dirname($track->audio_path));
+        AudioFixture::sineWav(Storage::disk('public')->path($track->audio_path));
+
+        $this->actingAs($owner);
+        Livewire::test(TracksShow::class, ['track' => $track])
+            ->assertSet('audioIsMissing', false)
+            ->assertSet('isStuckProcessing', true)
+            ->assertSee('Still processing', false)
+            ->assertSee('data-test="retry-processing-button"', false)
+            ->assertSee('data-test="banner-delete-track-button"', false);
+    }
+
+    public function test_needs_attention_banner_appears_for_owner_when_audio_missing(): void
+    {
+        $owner = User::factory()->create();
+
+        $track = Track::factory()->for($owner)->create([
+            'audio_path' => 'tracks/missing-'.$owner->id.'.wav',
+            'mime_type' => 'audio/wav',
+            'is_public' => true,
+        ]);
+        // Don't write the audio file.
+
+        $this->actingAs($owner);
+        Livewire::test(TracksShow::class, ['track' => $track])
+            ->assertSet('audioIsMissing', true)
+            ->assertSet('isStuckProcessing', false)
+            ->assertSee('Audio unavailable', false)
+            // No retry button when the audio is missing — re-running
+            // the job would just fail again.
+            ->assertDontSee('data-test="retry-processing-button"', false)
+            // Delete button is always there for the owner.
+            ->assertSee('data-test="banner-delete-track-button"', false);
+    }
+
+    public function test_needs_attention_banner_does_not_show_for_non_owner_with_missing_audio(): void
+    {
+        // Non-owners should see the page (it's a public track), but
+        // the banner should not contain action buttons.
+        $owner = User::factory()->create();
+        $visitor = User::factory()->create();
+
+        $track = Track::factory()->for($owner)->create([
+            'audio_path' => 'tracks/missing-'.$owner->id.'.wav',
+            'mime_type' => 'audio/wav',
+            'is_public' => true,
+        ]);
+
+        $this->actingAs($visitor);
+        Livewire::test(TracksShow::class, ['track' => $track])
+            ->assertSet('audioIsMissing', true)
+            ->assertSee('Audio unavailable', false)
+            ->assertDontSee('data-test="banner-delete-track-button"', false)
+            ->assertDontSee('data-test="retry-processing-button"', false);
+    }
+
+    public function test_needs_attention_banner_hidden_when_track_is_fully_processed(): void
+    {
+        $owner = User::factory()->create();
+        $track = $this->makeTrack($owner); // duration_ms + waveform_path are set
+
+        $this->actingAs($owner);
+        Livewire::test(TracksShow::class, ['track' => $track])
+            ->assertSet('audioIsMissing', false)
+            ->assertSet('isStuckProcessing', false)
+            ->assertDontSee('data-test="track-needs-attention-banner"', false);
+    }
+
+    public function test_retry_processing_dispatches_job_for_owner(): void
+    {
+        Bus::fake();
+
+        $owner = User::factory()->create();
+        $track = Track::factory()->for($owner)->create([
+            'audio_path' => 'tracks/stuck-'.$owner->id.'.wav',
+            'mime_type' => 'audio/wav',
+            'is_public' => true,
+            'duration_ms' => null,
+            'waveform_path' => null,
+        ]);
+        Storage::disk('public')->makeDirectory(dirname($track->audio_path));
+        AudioFixture::sineWav(Storage::disk('public')->path($track->audio_path));
+
+        $this->actingAs($owner);
+        Livewire::test(TracksShow::class, ['track' => $track])
+            ->call('retryProcessing')
+            ->assertHasNoErrors();
+
+        Bus::assertDispatched(
+            ProcessTrackAudio::class,
+            fn (object $job): bool => $job->trackId === $track->id,
+        );
+    }
+
+    public function test_retry_processing_is_no_op_for_non_owner(): void
+    {
+        Bus::fake();
+
+        $owner = User::factory()->create();
+        $visitor = User::factory()->create();
+        $track = Track::factory()->for($owner)->create([
+            'audio_path' => 'tracks/stuck-'.$owner->id.'.wav',
+            'mime_type' => 'audio/wav',
+            'is_public' => true,
+            'duration_ms' => null,
+            'waveform_path' => null,
+        ]);
+        Storage::disk('public')->makeDirectory(dirname($track->audio_path));
+        AudioFixture::sineWav(Storage::disk('public')->path($track->audio_path));
+
+        $this->actingAs($visitor);
+        Livewire::test(TracksShow::class, ['track' => $track])
+            ->call('retryProcessing')
+            ->assertHasNoErrors();
+
+        Bus::assertNotDispatched(ProcessTrackAudio::class);
+    }
+
+    public function test_retry_processing_is_no_op_for_guest(): void
+    {
+        Bus::fake();
+
+        $owner = User::factory()->create();
+        $track = Track::factory()->for($owner)->create([
+            'audio_path' => 'tracks/stuck-'.$owner->id.'.wav',
+            'mime_type' => 'audio/wav',
+            'is_public' => true,
+            'duration_ms' => null,
+            'waveform_path' => null,
+        ]);
+        Storage::disk('public')->makeDirectory(dirname($track->audio_path));
+        AudioFixture::sineWav(Storage::disk('public')->path($track->audio_path));
+
+        Livewire::test(TracksShow::class, ['track' => $track])
+            ->call('retryProcessing')
+            ->assertHasNoErrors();
+
+        Bus::assertNotDispatched(ProcessTrackAudio::class);
+    }
+
+    public function test_banner_delete_button_actually_deletes_the_track(): void
+    {
+        $owner = User::factory()->create();
+        $track = Track::factory()->for($owner)->create([
+            'audio_path' => 'tracks/missing-'.$owner->id.'.wav',
+            'mime_type' => 'audio/wav',
+            'is_public' => true,
+        ]);
+        // No file on disk — this is the "stuck" state the user
+        // sees. The banner's Delete button must still work even
+        // when the audio file is gone.
+        $this->actingAs($owner);
+
+        Livewire::test(TracksShow::class, ['track' => $track])
+            ->call('deleteTrack')
+            ->assertHasNoErrors()
+            ->assertRedirect(route('home'));
+
+        $this->assertDatabaseMissing('tracks', ['id' => $track->id]);
     }
 }

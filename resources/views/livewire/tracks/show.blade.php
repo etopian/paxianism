@@ -177,20 +177,72 @@
             </div>
         </section>
 
-        @if ($audioIsMissing)
+        @if ($audioIsMissing || $isStuckProcessing)
+            {{--
+              Unified "needs attention" banner for tracks that are
+              broken in some way: the audio file is missing on
+              disk, or processing is still pending.
+
+              Before this banner existed, the only way to delete a
+              broken track was a small button in the action bar
+              that was easy to miss when the main issue was the
+              broken state. Owners now have a prominent Delete
+              button right next to the failure message, plus a
+              Retry button when the audio exists and there's a
+              chance re-running ProcessTrackAudio will succeed
+              (e.g. the queue worker died between dispatch and
+              pickup).
+            --}}
             <div
-                class="rounded-md border border-rose-300 bg-rose-50 p-3 text-sm text-rose-900 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200"
+                class="rounded-md border p-3 text-sm {{ $audioIsMissing ? 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200' : 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200' }}"
                 role="alert"
-                data-test="audio-missing-banner"
+                data-test="track-needs-attention-banner"
             >
-                <p class="font-medium">{{ __('Audio unavailable') }}</p>
-                <p class="mt-1 text-xs">
-                    {{ __('The audio file for this track is missing on disk. The track row exists but the underlying file was never stored — most often because the original upload was rejected by PHP') }}
-                    (<code class="font-mono">upload_max_filesize</code>).
-                    @if ($isOwner)
-                        {{ __('You can delete this track and re-upload.') }}
+                <p class="font-medium">
+                    @if ($audioIsMissing)
+                        {{ __('Audio unavailable') }}
+                    @else
+                        {{ __('Still processing…') }}
                     @endif
                 </p>
+                <p class="mt-1 text-xs">
+                    @if ($audioIsMissing)
+                        {{ __('The audio file for this track is missing on disk. The track row exists but the underlying file was never stored — most often because the original upload was rejected by PHP') }}
+                        (<code class="font-mono">upload_max_filesize</code>).
+                        @if ($isOwner)
+                            {{ __('You can delete this track and re-upload.') }}
+                        @endif
+                    @else
+                        {{ __('This track is still being processed in the background. If it doesn\u2019t finish in a few seconds, you can retry processing or delete the track and re-upload.') }}
+                    @endif
+                </p>
+
+                @if ($isOwner)
+                    <div class="mt-3 flex flex-wrap items-center gap-2">
+                        @if ($isStuckProcessing)
+                            <button
+                                type="button"
+                                wire:click="retryProcessing"
+                                class="inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950 dark:hover:bg-amber-900"
+                                data-test="retry-processing-button"
+                                wire:loading.attr="disabled"
+                                wire:target="retryProcessing"
+                            >
+                                <span wire:loading.remove wire:target="retryProcessing">{{ __('Retry processing') }}</span>
+                                <span wire:loading wire:target="retryProcessing">{{ __('Retrying…') }}</span>
+                            </button>
+                        @endif
+                        <button
+                            type="button"
+                            wire:click="deleteTrack"
+                            wire:confirm="{{ __('Delete this track? This cannot be undone.') }}"
+                            class="inline-flex items-center gap-1.5 rounded-md border border-rose-300 bg-white px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100 dark:border-rose-700 dark:bg-rose-950 dark:text-rose-300 dark:hover:bg-rose-900"
+                            data-test="banner-delete-track-button"
+                        >
+                            {{ __('Delete this track') }}
+                        </button>
+                    </div>
+                @endif
             </div>
         @endif
 

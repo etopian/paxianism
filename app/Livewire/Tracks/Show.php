@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Livewire\Tracks;
 
+use App\Jobs\ProcessTrackAudio;
 use App\Livewire\Actions\DeleteTrack;
 use App\Livewire\Actions\PostComment;
 use App\Livewire\Actions\ToggleFollow;
@@ -30,6 +31,7 @@ use Livewire\Component;
  *
  * @property-read Collection<int, Comment> $comments
  * @property-read bool $audioIsMissing
+ * @property-read bool $isStuckProcessing
  */
 #[Layout('layouts.app')]
 #[Title('Track')]
@@ -81,6 +83,28 @@ class Show extends Component
         }
 
         return ! Storage::disk('public')->exists($path);
+    }
+
+    /**
+     * True when the audio file is on disk but the waveform peaks
+     * haven't been generated yet. Catches the case where the
+     * ProcessTrackAudio job was dispatched, the queue worker
+     * died, the job threw a transient error, or processing was
+     * queued but never picked up. The track page surfaces a
+     * "still processing" banner with retry + delete actions so
+     * the owner isn't stuck on a broken track.
+     *
+     * Distinct from `audioIsMissing`: the audio file exists, so
+     * the user can re-dispatch the job and it might succeed.
+     */
+    #[Computed]
+    public function isStuckProcessing(): bool
+    {
+        if ($this->track->isProcessed()) {
+            return false;
+        }
+
+        return ! $this->audioIsMissing;
     }
 
     public function toggleLike(): void
@@ -196,6 +220,32 @@ class Show extends Component
         $this->redirectRoute('home', navigate: true);
     }
 
+    /**
+     * Re-dispatch the background processing job for a track that's
+     * stuck in the "still processing" state. Owner-only — a
+     * non-owner clicking through would get a no-op, and the policy
+     * gate inside `DeleteTrack` is mirrored here as a defensive
+     * measure.
+     *
+     * The job is idempotent: it overwrites the peaks JSON and
+     * re-probes duration on every run, so re-dispatching after a
+     * previous failure is safe.
+     */
+    public function retryProcessing(): void
+    {
+        if (Auth::id() === null) {
+            return;
+        }
+
+        if (Auth::id() !== $this->track->user_id) {
+            return;
+        }
+
+        ProcessTrackAudio::dispatch($this->track->id);
+
+        $this->track->refresh();
+    }
+
     public function render(): View
     {
         return view('livewire.tracks.show', [
@@ -203,6 +253,7 @@ class Show extends Component
             'isOwner' => Auth::id() === $this->track->user_id,
             'authId' => Auth::id(),
             'audioIsMissing' => $this->audioIsMissing,
+            'isStuckProcessing' => $this->isStuckProcessing,
             // Path-relative URL so the browser resolves it against
             // the current page's origin. An absolute URL built from
             // APP_URL would cause CORS failures when the user browses
