@@ -74,6 +74,30 @@ class TracksShowTest extends TestCase
         $this->assertStringNotContainsString('://', $peaksUrl);
     }
 
+    public function test_audio_is_missing_computed_flag(): void
+    {
+        $user = User::factory()->create();
+
+        // Case 1: the file is on disk -> not missing.
+        $trackWithFile = $this->makeTrack($user);
+        Livewire::test(TracksShow::class, ['track' => $trackWithFile])
+            ->assertSet('audioIsMissing', false)
+            ->assertDontSee('Audio unavailable', false);
+
+        // Case 2: the path is set but the file is gone -> missing.
+        // We create the row directly so the audio file is never
+        // written to disk, simulating the broken-state a user sees
+        // after a failed upload.
+        $trackWithoutFile = Track::factory()->for($user)->create([
+            'audio_path' => 'tracks/missing-'.$user->id.'.wav',
+            'mime_type' => 'audio/wav',
+            'is_public' => true,
+        ]);
+        Livewire::test(TracksShow::class, ['track' => $trackWithoutFile])
+            ->assertSet('audioIsMissing', true)
+            ->assertSee('Audio unavailable', false);
+    }
+
     public function test_page_returns_404_for_private_track_to_non_owner(): void
     {
         $owner = User::factory()->create();

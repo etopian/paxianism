@@ -173,6 +173,23 @@
             </div>
         </section>
 
+        @if ($audioIsMissing)
+            <div
+                class="rounded-md border border-rose-300 bg-rose-50 p-3 text-sm text-rose-900 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200"
+                role="alert"
+                data-test="audio-missing-banner"
+            >
+                <p class="font-medium">{{ __('Audio unavailable') }}</p>
+                <p class="mt-1 text-xs">
+                    {{ __('The audio file for this track is missing on disk. The track row exists but the underlying file was never stored — most often because the original upload was rejected by PHP') }}
+                    (<code class="font-mono">upload_max_filesize</code>).
+                    @if ($isOwner)
+                        {{ __('You can delete this track and re-upload.') }}
+                    @endif
+                </p>
+            </div>
+        @endif
+
         <section class="space-y-4">
             <h2 class="text-lg font-medium">{{ __('Comments') }} <span class="text-zinc-500">·</span> <span class="text-zinc-500">{{ $track->comments_count }}</span></h2>
 

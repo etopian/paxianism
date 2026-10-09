@@ -15,6 +15,7 @@ use App\Support\StorageUrl;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -26,6 +27,9 @@ use Livewire\Component;
  * actions; the actual audio playback happens in
  * `App\Livewire\Player\GlobalPlayer` (sticky bottom bar) so playback
  * survives navigation.
+ *
+ * @property-read Collection<int, Comment> $comments
+ * @property-read bool $audioIsMissing
  */
 #[Layout('layouts.app')]
 #[Title('Track')]
@@ -57,6 +61,26 @@ class Show extends Component
             ->with('user:id,name,username,avatar_path')
             ->latest()
             ->get();
+    }
+
+    /**
+     * True when the audio file is missing on disk. Catches the case
+     * where a track row exists but the underlying file was never
+     * persisted (e.g. the original upload was rejected by PHP at the
+     * SAPI level, or the storage was reset out from under us). The
+     * page shows a clear "audio unavailable" state instead of
+     * letting the player fail silently with a 404.
+     */
+    #[Computed]
+    public function audioIsMissing(): bool
+    {
+        $path = $this->track->audio_path;
+
+        if ($path === '') {
+            return true;
+        }
+
+        return ! Storage::disk('public')->exists($path);
     }
 
     public function toggleLike(): void
@@ -142,6 +166,7 @@ class Show extends Component
             'track' => $this->track,
             'isOwner' => Auth::id() === $this->track->user_id,
             'authId' => Auth::id(),
+            'audioIsMissing' => $this->audioIsMissing,
             // Path-relative URL so the browser resolves it against
             // the current page's origin. An absolute URL built from
             // APP_URL would cause CORS failures when the user browses
