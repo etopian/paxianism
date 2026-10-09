@@ -43,11 +43,18 @@ export function registerTrackPagePlayer(Alpine) {
         // window were silently dropped by `if (! this.wavesurfer)
         // return;`).
         isReady: false,
-        // `peaksLoadFailed` becomes true when the pre-computed
-        // peaks JSON can't be fetched. The wavesurfer still
-        // works (it falls back to decoding the audio itself)
-        // but the user might see a brief re-render of the
-        // waveform. Exposed for completeness; not surfaced in UI.
+        // `peaksLoadFailed` is no longer set — the inline
+        // track-page player now uses WaveSurfer's audio-derived
+        // peaks at creation time and never swaps to the cached
+        // peaks JSON. Swapping was a footgun: WaveSurfer 7's
+        // `load()` is the only way to set pre-computed peaks,
+        // and calling it on an already-loaded instance resets
+        // position to 0 and re-fires `ready`, which interrupts
+        // any in-progress playback. The global player still
+        // uses the cached peaks because it constructs a fresh
+        // WaveSurfer on each track load, so there's nothing
+        // to interrupt. Field retained for backwards compat
+        // with the Alpine data contract.
         peaksLoadFailed: false,
 
         init() {
@@ -99,6 +106,7 @@ export function registerTrackPagePlayer(Alpine) {
                     container: this.$refs.waveform,
                     url: this.audioUrl,
                     duration: this.duration,
+                    peaks: this.initialPeaks,
                     height: 64,
                     waveColor: '#a1a1aa',
                     progressColor: '#f43f5e',
@@ -119,37 +127,7 @@ export function registerTrackPagePlayer(Alpine) {
                 this.wavesurfer.on('pause', () => { this.isPlaying = false; });
                 this.wavesurfer.on('finish', () => { this.isPlaying = false; });
                 this.wavesurfer.on('timeupdate', (t) => { this.position = t; });
-
-                // Best-effort: fetch the pre-computed peaks JSON
-                // in the background and recreate the waveform
-                // with the cached peaks. This avoids a brief
-                // re-render flash on slow connections. If the
-                // fetch fails or the file is missing, the
-                // wavesurfer keeps the audio-derived waveform it
-                // already has.
-                this._maybeSwapToCachedPeaks();
             });
-        },
-
-        _maybeSwapToCachedPeaks() {
-            if (! this.peaksUrl || ! this.wavesurfer) return;
-
-            fetch(this.peaksUrl, { headers: { Accept: 'application/json' } })
-                .then((r) => r.ok ? r.json() : null)
-                .catch(() => null)
-                .then((payload) => {
-                    if (! this.wavesurfer) return;
-                    if (! payload || ! Array.isArray(payload.peaks)) {
-                        this.peaksLoadFailed = true;
-                        return;
-                    }
-                    // WaveSurfer's `peaks` option is a
-                    // constructor-only option. To swap to cached
-                    // peaks we have to reload the audio. We pass
-                    // the duration so it doesn't have to re-decode
-                    // it for the metadata.
-                    this.wavesurfer.load(this.audioUrl, [payload.peaks], this.duration);
-                });
         },
 
         togglePlay() {
