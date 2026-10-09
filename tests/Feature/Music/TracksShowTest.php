@@ -57,19 +57,21 @@ class TracksShowTest extends TestCase
             ->assertSee($track->title);
     }
 
-    public function test_page_does_not_render_an_inline_waveform_preview(): void
+    public function test_peaks_url_is_path_relative(): void
     {
-        // The track page used to mount its own WaveSurfer render at
-        // x-ref="preview" on top of the global player. Two waveforms
-        // on one screen is confusing. The page should now defer to
-        // the global player entirely.
         $user = User::factory()->create();
         $track = $this->makeTrack($user);
+        $track->update(['waveform_path' => 'tracks/peaks-'.$user->id.'.json']);
 
-        Livewire::test(TracksShow::class, ['track' => $track])
-            ->assertOk()
-            ->assertDontSee('x-ref="preview"', false)
-            ->assertDontSee('track-waveform-preview', false);
+        $component = Livewire::test(TracksShow::class, ['track' => $track]);
+        $peaksUrl = $component->viewData('peaksUrl');
+
+        // Path-relative: no scheme, no host. The browser resolves
+        // it against the current page's origin, so we never hit
+        // CORS even when APP_URL disagrees with the user's host.
+        $this->assertIsString($peaksUrl);
+        $this->assertStringStartsWith('/storage/', $peaksUrl);
+        $this->assertStringNotContainsString('://', $peaksUrl);
     }
 
     public function test_audio_is_missing_computed_flag(): void

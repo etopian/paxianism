@@ -112,9 +112,41 @@
         </header>
 
         <section
+            x-data="{
+                peaksUrl: @js($peaksUrl),
+                duration: @js(($track->duration_ms ?? 0) / 1000),
+                init() {
+                    if (! this.peaksUrl || ! window.WaveSurfer) return;
+                    // Fetch the peaks JSON, extract the array, and render
+                    // a non-interactive waveform preview. The actual
+                    // playback happens in the global player.
+                    fetch(this.peaksUrl, { headers: { Accept: 'application/json' } })
+                        .then((r) => r.ok ? r.json() : null)
+                        .then((payload) => {
+                            if (! payload || ! Array.isArray(payload.peaks)) return;
+                            WaveSurfer.create({
+                                container: this.$refs.preview,
+                                peaks: [payload.peaks],
+                                duration: this.duration,
+                                height: 64,
+                                waveColor: '#a1a1aa',
+                                progressColor: '#e4e4e7',
+                                cursorWidth: 0,
+                                barWidth: 2,
+                                barGap: 1,
+                                barRadius: 1,
+                                normalize: true,
+                                interact: false,
+                            });
+                        })
+                        .catch(() => { /* preview is non-critical */ });
+                },
+            }"
             class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700"
         >
-            <div class="flex items-center gap-3">
+            <div x-ref="preview" class="h-16 w-full" data-test="track-waveform-preview"></div>
+
+            <div class="mt-3 flex items-center gap-3">
                 <button
                     type="button"
                     @click="startPlayback"

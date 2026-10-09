@@ -11,6 +11,7 @@ use App\Livewire\Actions\ToggleRepost;
 use App\Livewire\Actions\ToggleTrackLike;
 use App\Models\Comment;
 use App\Models\Track;
+use App\Support\StorageUrl;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -166,6 +167,14 @@ class Show extends Component
             'isOwner' => Auth::id() === $this->track->user_id,
             'authId' => Auth::id(),
             'audioIsMissing' => $this->audioIsMissing,
+            // Path-relative URL so the browser resolves it against
+            // the current page's origin. An absolute URL built from
+            // APP_URL would cause CORS failures when the user browses
+            // on a hostname that doesn't match APP_URL (a common
+            // local-dev gotcha with 127.0.0.1 vs localhost).
+            'peaksUrl' => $this->track->waveform_path
+                ? StorageUrl::public($this->track->waveform_path)
+                : null,
         ]);
     }
 }
