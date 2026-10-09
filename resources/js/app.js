@@ -1,5 +1,6 @@
 import WaveSurfer from 'wavesurfer.js';
 import { registerGlobalPlayer } from './player/global-player.js';
+import { registerTrackPagePlayer } from './player/track-page-player.js';
 
 // Expose WaveSurfer globally so the Alpine data components in
 // resources/views/livewire/player/global-player.blade.php and
@@ -7,15 +8,15 @@ import { registerGlobalPlayer } from './player/global-player.js';
 // having to import the module from a Blade stack.
 window.WaveSurfer = WaveSurfer;
 
-// Register the `globalPlayer` Alpine data factory. We hook into
-// `alpine:init` (fired by Alpine just before Alpine.start()) so the
-// data is available the moment Flux mounts our root component.
-// Doing this from app.js (a Vite-bundled module in <head>) is
-// reliable; a Blade @push('head') inline script would race against
-// Alpine.start() and the head partial doesn't render @stack('head')
-// anyway.
+// Register Alpine data factories. We hook into `alpine:init` (fired
+// by Alpine just before Alpine.start()) so the data is available
+// the moment Flux mounts our root components. Doing this from
+// app.js (a Vite-bundled module in <head>) is reliable; a Blade
+// @push('head') inline script would race against Alpine.start()
+// and the head partial doesn't render @stack('head') anyway.
 document.addEventListener('alpine:init', () => {
     if (window.Alpine) {
         registerGlobalPlayer(window.Alpine);
+        registerTrackPagePlayer(window.Alpine);
     }
 });

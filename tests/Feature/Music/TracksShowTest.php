@@ -57,6 +57,28 @@ class TracksShowTest extends TestCase
             ->assertSee($track->title);
     }
 
+    public function test_page_renders_both_player_controls(): void
+    {
+        // The track page now has TWO independent players:
+        // - a local player (trackPagePlayer Alpine data, with its
+        //   own play/pause button bound to the page's own
+        //   WaveSurfer instance)
+        // - a button that fires up the persistent global player
+        // The two coordinate via window events so only one
+        // stream is audible at a time.
+        $user = User::factory()->create();
+        $track = $this->makeTrack($user);
+
+        Livewire::test(TracksShow::class, ['track' => $track])
+            ->assertOk()
+            // Local player: Alpine data factory + play button.
+            ->assertSee('x-data="trackPagePlayer(', false)
+            ->assertSee('data-test="play-button"', false)
+            // Global player handoff.
+            ->assertSee('data-test="play-on-global-button"', false)
+            ->assertSee('Play on global player');
+    }
+
     public function test_peaks_url_is_path_relative(): void
     {
         $user = User::factory()->create();

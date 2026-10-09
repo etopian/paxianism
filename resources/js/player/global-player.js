@@ -39,6 +39,15 @@ export function registerGlobalPlayer(Alpine) {
                     localStorage.removeItem(this.storageKey);
                 }
             }
+
+            // Coordinate with the inline track-page player:
+            // when the local player starts, pause the global
+            // player so the two streams don't overlap.
+            window.addEventListener('local-track-playing', () => {
+                if (this.wavesurfer && ! this.wavesurfer.paused) {
+                    this.wavesurfer.pause();
+                }
+            });
         },
 
         async load(track) {
@@ -102,7 +111,15 @@ export function registerGlobalPlayer(Alpine) {
                     }
                 });
 
-                this.wavesurfer.on('play',  () => { this.isPlaying = true;  });
+                this.wavesurfer.on('play',  () => {
+                    this.isPlaying = true;
+                    // Tell the track-page player (if any) to
+                    // pause so the user doesn't hear two streams
+                    // at once.
+                    window.dispatchEvent(new CustomEvent('global-track-playing', {
+                        detail: { track: this.currentTrack },
+                    }));
+                });
                 this.wavesurfer.on('pause', () => { this.isPlaying = false; });
                 this.wavesurfer.on('finish', () => { this.isPlaying = false; });
                 this.wavesurfer.on('timeupdate', (t) => {

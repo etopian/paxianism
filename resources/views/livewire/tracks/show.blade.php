@@ -8,7 +8,7 @@
                 artist: @js($track->user->name),
                 duration_ms: @js($track->duration_ms),
             },
-            startPlayback() {
+            startGlobalPlayback() {
                 window.dispatchEvent(new CustomEvent('track-selected', { detail: this.track }));
             },
         }"
@@ -112,82 +112,61 @@
         </header>
 
         <section
-<section
-            x-data="{
+            x-data="trackPagePlayer({
+                track: {
+                    id: @js($track->id),
+                    slug: @js($track->slug),
+                    title: @js($track->title),
+                    artist: @js($track->user->name),
+                    duration_ms: @js($track->duration_ms),
+                },
                 peaksUrl: @js($peaksUrl),
                 duration: @js(($track->duration_ms ?? 0) / 1000),
-                waveformLoaded: false,
-                wavesurfer: null,
-
-                init() {
-                    if (
-                        this.waveformLoaded ||
-                        !this.peaksUrl ||
-                        !window.WaveSurfer ||
-                        !this.$refs.preview
-                    ) return;
-
-                    // 1. Clean up any existing instance to prevent duplicates
-                    if (this.wavesurfer) {
-                        this.wavesurfer.destroy();
-                    }
-
-                    console.log('create');
-
-                    this.waveformLoaded = true;
-
-                    // Fetch peaks and render a non-interactive waveform preview.
-                    fetch(this.peaksUrl, { headers: { Accept: 'application/json' } })
-                        .then((r) => r.ok ? r.json() : null)
-                        .then((payload) => {
-                            if (!payload || !Array.isArray(payload.peaks)) {
-                                this.waveformLoaded = false;
-                                return;
-                            }
-
-                            this.wavesurfer = WaveSurfer.create({
-                                container: this.$refs.preview,
-                                peaks: [payload.peaks],
-                                duration: this.duration,
-                                height: 64,
-                                waveColor: '#a1a1aa',
-                                progressColor: '#e4e4e7',
-                                cursorWidth: 0,
-                                barWidth: 2,
-                                barGap: 1,
-                                barRadius: 1,
-                                normalize: true,
-                                interact: false,
-                            });
-                        })
-                        .catch(() => {
-                            this.waveformLoaded = false;
-                            // Preview is non-critical.
-                        });
-                },
-            }"
+            })"
             class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700"
+            data-test="track-page-player"
         >
-            <div x-ref="preview" class="h-16 w-full" data-test="track-waveform-preview"></div>
+            <div
+                x-ref="waveform"
+                class="h-16 w-full"
+                data-test="track-waveform-preview"
+            ></div>
 
-            <div class="mt-3 flex items-center gap-3">
+            <div class="mt-3 flex flex-wrap items-center gap-3">
                 <button
                     type="button"
-                    @click="startPlayback"
+                    @click="togglePlay"
                     class="inline-flex items-center gap-2 rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+                    :aria-label="isPlaying ? 'Pause' : 'Play'"
+                    :aria-pressed="isPlaying ? 'true' : 'false'"
                     data-test="play-button"
                 >
-                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+                    <svg x-show="! isPlaying" class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
                         <path d="M8 5v14l11-7z"/>
                     </svg>
+                    <svg x-show="isPlaying" x-cloak class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M6 5h4v14H6zm8 0h4v14h-4z"/>
+                    </svg>
+                    <span x-text="isPlaying ? '{{ __('Pause') }}' : '{{ __('Play') }}'"></span>
+                </button>
+
+                <button
+                    type="button"
+                    @click="startGlobalPlayback"
+                    class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                    data-test="play-on-global-button"
+                >
                     {{ __('Play on global player') }}
                 </button>
 
-                @if ($track->duration_ms)
-                    <span class="text-sm tabular-nums text-zinc-500 dark:text-zinc-400">
-                        {{ number_format($track->duration_ms / 1000, 2) }} {{ __('s') }}
-                    </span>
-                @endif
+                <span
+                    class="text-sm tabular-nums text-zinc-500 dark:text-zinc-400"
+                    aria-live="polite"
+                >
+                    <span x-text="formatTime(position)"></span>
+                    <span> / </span>
+                    <span x-text="formatTime(duration)"></span>
+                </span>
 
                 @if (! $track->isProcessed())
                     <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800 dark:bg-amber-900 dark:text-amber-200">

@@ -23,6 +23,27 @@ class JsModulesTest extends TestCase
         $this->assertStringContainsString('registerGlobalPlayer(window.Alpine)', $appJs);
     }
 
+    public function test_app_js_also_registers_track_page_player(): void
+    {
+        $appJs = file_get_contents(base_path('resources/js/app.js'));
+
+        $this->assertStringContainsString("import { registerTrackPagePlayer } from './player/track-page-player.js'", $appJs);
+        $this->assertStringContainsString('registerTrackPagePlayer(window.Alpine)', $appJs);
+    }
+
+    public function test_track_page_player_module_exposes_register_function(): void
+    {
+        $module = file_get_contents(base_path('resources/js/player/track-page-player.js'));
+
+        $this->assertStringContainsString('export function registerTrackPagePlayer(Alpine)', $module);
+        $this->assertStringContainsString("Alpine.data('trackPagePlayer'", $module);
+        // Coordination events: the two players must broadcast
+        // and listen on the same event names or the user will
+        // hear two streams at once.
+        $this->assertStringContainsString("'local-track-playing'", $module);
+        $this->assertStringContainsString("'global-track-playing'", $module);
+    }
+
     public function test_global_player_module_exposes_register_function(): void
     {
         $module = file_get_contents(base_path('resources/js/player/global-player.js'));
@@ -52,5 +73,16 @@ class JsModulesTest extends TestCase
         );
 
         $this->assertStringContainsString('x-data="globalPlayer()"', $view);
+    }
+
+    public function test_track_page_uses_track_page_player_data_factory(): void
+    {
+        $view = file_get_contents(
+            base_path('resources/views/livewire/tracks/show.blade.php'),
+        );
+
+        $this->assertStringContainsString('x-data="trackPagePlayer(', $view);
+        $this->assertStringContainsString('data-test="play-button"', $view);
+        $this->assertStringContainsString('data-test="play-on-global-button"', $view);
     }
 }
