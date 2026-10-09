@@ -47,6 +47,31 @@ MEDIA_FFMPEG_PATH=/opt/homebrew/bin/ffmpeg
 MEDIA_FFPROBE_PATH=/opt/homebrew/bin/ffprobe
 ```
 
+### PHP upload limits
+
+The upload form accepts audio files up to **50 MB** (configurable in
+`config/media.php`). PHP's built-in defaults are much lower
+(`upload_max_filesize=2M`, `post_max_size=8M` on most distros), which
+will reject anything bigger **before** the app sees it. The upload
+form detects this and surfaces a hint when the PHP cap is too low,
+but the underlying fix is in `php.ini`:
+
+```ini
+; /etc/php/8.3/cli/php.ini  (and /etc/php/8.3/fpm/php.ini if using FPM)
+upload_max_filesize = 50M
+post_max_size = 60M
+```
+
+For local dev with `php artisan serve` (which uses the CLI ini), you
+can override per-invocation without editing the system file:
+
+```bash
+php -d upload_max_filesize=50M -d post_max_size=60M artisan serve
+```
+
+The Livewire temp-upload cap in `config/livewire.php` (`max:51200`
+kilobytes) tracks the media cap; bump both if you change the limit.
+
 ## Audio processing
 
 Track uploads do not block the user on processing. The flow:

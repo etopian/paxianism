@@ -16,6 +16,12 @@
                 <flux:description>
                     {{ __('Max') }} {{ \App\Support\HumanFileSize::forHumans((int) config('media.audio.max_bytes')) }}.
                     {{ __('Accepted formats') }}: mp3, m4a, ogg, wav, webm, flac.
+                    @if ((int) ini_get('upload_max_filesize') < ((int) config('media.audio.max_bytes') / 1024 / 1024))
+                        <span class="mt-1 block rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200" data-test="php-ini-warning">
+                            {{ __('PHP') }} <code class="font-mono">upload_max_filesize</code> = {{ ini_get('upload_max_filesize') }}.
+                            {{ __('Bump it (and') }} <code class="font-mono">post_max_size</code>{{ __(') in php.ini to allow larger audio files.') }}
+                        </span>
+                    @endif
                 </flux:description>
             </flux:field>
 
