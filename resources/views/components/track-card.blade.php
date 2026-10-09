@@ -19,7 +19,7 @@
 >
     @if ($track->cover_image_path)
         <img
-            src="{{ Storage::disk('public')->url($track->cover_image_path) }}"
+            src="{{ \App\Support\StorageUrl::public($track->cover_image_path) }}"
             alt="{{ $track->title }}"
             class="{{ $sizeClasses }} shrink-0 rounded object-cover"
             loading="lazy"

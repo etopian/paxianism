@@ -18,7 +18,7 @@
             <div class="flex items-start gap-4">
                 @if ($track->cover_image_path)
                     <img
-                        src="{{ Storage::disk('public')->url($track->cover_image_path) }}"
+                        src="{{ \App\Support\StorageUrl::public($track->cover_image_path) }}"
                         alt="{{ $track->title }}"
                         class="h-24 w-24 shrink-0 rounded-lg object-cover shadow"
                     />

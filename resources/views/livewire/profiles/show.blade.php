@@ -2,7 +2,7 @@
     <header class="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:gap-6">
         @if ($user->avatar_path)
             <img
-                src="{{ Storage::disk('public')->url($user->avatar_path) }}"
+                src="{{ \App\Support\StorageUrl::public($user->avatar_path) }}"
                 alt="{{ $user->name }}"
                 class="h-24 w-24 shrink-0 rounded-full object-cover shadow"
             />

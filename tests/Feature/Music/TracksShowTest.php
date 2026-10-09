@@ -57,6 +57,23 @@ class TracksShowTest extends TestCase
             ->assertSee($track->title);
     }
 
+    public function test_peaks_url_is_path_relative(): void
+    {
+        $user = User::factory()->create();
+        $track = $this->makeTrack($user);
+        $track->update(['waveform_path' => 'tracks/peaks-'.$user->id.'.json']);
+
+        $component = Livewire::test(TracksShow::class, ['track' => $track]);
+        $peaksUrl = $component->viewData('peaksUrl');
+
+        // Path-relative: no scheme, no host. The browser resolves
+        // it against the current page's origin, so we never hit
+        // CORS even when APP_URL disagrees with the user's host.
+        $this->assertIsString($peaksUrl);
+        $this->assertStringStartsWith('/storage/', $peaksUrl);
+        $this->assertStringNotContainsString('://', $peaksUrl);
+    }
+
     public function test_page_returns_404_for_private_track_to_non_owner(): void
     {
         $owner = User::factory()->create();

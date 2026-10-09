@@ -6,8 +6,8 @@ namespace App\Livewire\Player;
 
 use App\Livewire\Actions\RecordListen;
 use App\Models\Track;
+use App\Support\StorageUrl;
 use Illuminate\Contracts\View\View;
-use Illuminate\Support\Facades\Storage;
 use Livewire\Component;
 
 /**
@@ -63,10 +63,7 @@ class GlobalPlayer extends Component
             return null;
         }
 
-        return parse_url(
-            Storage::disk('public')->url($track->waveform_path),
-            PHP_URL_PATH,
-        ) ?: null;
+        return StorageUrl::public($track->waveform_path) ?: null;
     }
 
     /**

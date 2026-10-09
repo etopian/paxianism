@@ -38,7 +38,7 @@
                     @foreach ($this->users as $user)
                         <li class="flex items-center gap-3 rounded-md p-2 transition hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
                             @if ($user->avatar_path)
-                                <img src="{{ Storage::disk('public')->url($user->avatar_path) }}" alt="{{ $user->name }}" class="h-10 w-10 rounded-full object-cover" />
+                                <img src="{{ \App\Support\StorageUrl::public($user->avatar_path) }}" alt="{{ $user->name }}" class="h-10 w-10 rounded-full object-cover" />
                             @else
                                 <div class="flex h-10 w-10 items-center justify-center rounded-full bg-rose-500 text-sm font-medium text-white">{{ $user->initials() }}</div>
                             @endif

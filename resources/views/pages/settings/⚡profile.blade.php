@@ -138,7 +138,7 @@ new #[Title('Profile settings')] class extends Component {
                         />
                     @elseif (Auth::user()->avatar_path)
                         <img
-                            src="{{ Storage::disk('public')->url(Auth::user()->avatar_path) }}"
+                            src="{{ \App\Support\StorageUrl::public(Auth::user()->avatar_path) }}"
                             alt="{{ Auth::user()->name }}"
                             class="h-20 w-20 rounded-full object-cover"
                         />
