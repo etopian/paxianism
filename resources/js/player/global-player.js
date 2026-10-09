@@ -148,19 +148,6 @@ export function registerGlobalPlayer(Alpine) {
             this.wavesurfer.setTime(next);
         },
 
-        stop() {
-            if (this.wavesurfer) {
-                this.wavesurfer.destroy();
-                this.wavesurfer = null;
-            }
-            this.currentTrack = null;
-            this.isPlaying = false;
-            this.position = 0;
-            this.duration = 0;
-            localStorage.removeItem(this.storageKey);
-            localStorage.removeItem(this.positionKey);
-        },
-
         formatTime(seconds) {
             if (! Number.isFinite(seconds)) return '0:00';
             const m = Math.floor(seconds / 60);

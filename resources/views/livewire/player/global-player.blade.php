@@ -3,11 +3,11 @@
     x-init="init()"
     @track-selected.window="load($event.detail)"
     @track-resumed.window="resume()"
-    class="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-4"
+    class="pointer-events-none fixed inset-x-0 bottom-0 z-40"
 >
     <template x-if="currentTrack">
         <div
-            class="pointer-events-auto w-full max-w-3xl rounded-xl border border-zinc-200 bg-white/95 shadow-lg backdrop-blur focus-within:ring-2 focus-within:ring-rose-500 dark:border-zinc-700 dark:bg-zinc-900/95"
+            class="pointer-events-auto w-full border-t border-zinc-200 bg-white shadow-[0_-4px_12px_-4px_rgba(0,0,0,0.08)] dark:border-zinc-700 dark:bg-zinc-900"
             data-test="global-player"
             role="region"
             aria-label="Audio player"
@@ -17,7 +17,7 @@
             @keydown.arrow-left.prevent="seekBy(-5)"
             @keydown.arrow-right.prevent="seekBy(5)"
         >
-            <div class="flex items-center gap-4 p-3">
+            <div class="mx-auto flex max-w-7xl items-center gap-4 px-4 py-3">
                 <button
                     type="button"
                     @click="togglePlay"
@@ -54,17 +54,6 @@
                     <span> / </span>
                     <span x-text="formatTime(duration)"></span>
                 </div>
-
-                <button
-                    type="button"
-                    @click="stop"
-                    class="shrink-0 rounded-md p-2 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-                    aria-label="Close player"
-                >
-                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 6l12 12M18 6L6 18"/>
-                    </svg>
-                </button>
             </div>
         </div>
     </template>
