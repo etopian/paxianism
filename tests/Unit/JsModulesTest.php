@@ -44,6 +44,28 @@ class JsModulesTest extends TestCase
         $this->assertStringContainsString("'global-track-playing'", $module);
     }
 
+    public function test_track_page_player_does_not_call_wire_audio_url(): void
+    {
+        // Regression: the module previously called
+        // `this.$wire.audioUrl(track.id)` from init(). On the
+        // track page $wire is Tracks\\Show, which has no
+        // audioUrl method, so Livewire threw
+        // MethodNotFoundException as soon as the user clicked
+        // any other component action (e.g. Delete). The URL
+        // must now be read from initial state, not via $wire.
+        //
+        // We strip line comments first because the regression
+        // note inside the source file mentions $wire.audioUrl
+        // in a comment, and the module might mention the symbol
+        // there in the future too. The contract is "no code
+        // path calls it" — comments don't count.
+        $raw = file_get_contents(base_path('resources/js/player/track-page-player.js'));
+        $code = preg_replace('/^\s*\/\/.*$/m', '', (string) $raw);
+
+        $this->assertStringNotContainsString('$wire.audioUrl(', $code);
+        $this->assertStringContainsString('initial.audioUrl', $code);
+    }
+
     public function test_global_player_module_exposes_register_function(): void
     {
         $module = file_get_contents(base_path('resources/js/player/global-player.js'));

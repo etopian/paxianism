@@ -79,6 +79,50 @@ class TracksShowTest extends TestCase
             ->assertSee('Play on global player');
     }
 
+    public function test_page_passes_audio_url_as_initial_state_to_alpine(): void
+    {
+        // Regression: the trackPagePlayer Alpine data previously
+        // called `$wire.audioUrl(this.track.id)` from its
+        // init() to ask the Livewire root for the audio URL.
+        // But on the track page $wire is Tracks\\Show, which
+        // has no audioUrl method (only GlobalPlayer does), so
+        // Livewire threw MethodNotFoundException as soon as the
+        // user clicked anything that triggered a roundtrip
+        // (e.g. "Delete"). The URL must now be passed as
+        // initial state from the Blade view, not fetched
+        // via $wire.
+        //
+        // We assert against the resolved rendered HTML rather
+        // than the Blade source because `@js(...)` is evaluated
+        // at render time — the directive itself never reaches
+        // the browser, only the JSON-encoded URL it produces.
+        $user = User::factory()->create();
+        $track = $this->makeTrack($user);
+
+        $component = Livewire::test(TracksShow::class, ['track' => $track]);
+        $html = (string) $component->html();
+
+        // The Alpine data factory is invoked with the audioUrl
+        // property set to a path-relative stream URL. `@js()`
+        // runs json_encode() on the value, which escapes `/` as
+        // `\/` — so the literal text in the rendered HTML
+        // contains backslashes before the slashes. In PHP,
+        // `\\/` is the way to write that single-backslash-plus-
+        // slash sequence in a double-quoted string.
+        $this->assertStringContainsString(
+            "audioUrl: '\\/audio\\/{$track->slug}'",
+            $html,
+        );
+        // Defense-in-depth: confirm peaksUrl is also wired up
+        // (this has worked for a while, but it's the same
+        // initial-state pattern, so a single regression test
+        // covers both).
+        $this->assertStringContainsString(
+            "peaksUrl: '\\/storage\\/tracks\\/show-{$user->id}.peaks.json'",
+            $html,
+        );
+    }
+
     public function test_peaks_url_is_path_relative(): void
     {
         $user = User::factory()->create();

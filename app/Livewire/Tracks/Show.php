@@ -175,6 +175,21 @@ class Show extends Component
             'peaksUrl' => $this->track->waveform_path
                 ? StorageUrl::public($this->track->waveform_path)
                 : null,
+            // Same rationale as peaksUrl. The trackPagePlayer
+            // Alpine data needs both the audio URL and the peaks
+            // URL at init time to create its WaveSurfer instance,
+            // so we pre-compute them server-side and pass them as
+            // initial state. (The old code called
+            // `$wire.audioUrl(...)` from Alpine.init, but $wire on
+            // the track page is Tracks\Show, which doesn't have an
+            // audioUrl method — that's on the GlobalPlayer
+            // component. Avoids the whole misdirection.)
+            'audioUrl' => $this->track->audio_path
+                ? (parse_url(
+                    route('audio.stream', ['track' => $this->track->slug]),
+                    PHP_URL_PATH,
+                ) ?: null)
+                : null,
         ]);
     }
 }

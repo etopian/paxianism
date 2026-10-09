@@ -120,6 +120,7 @@
                     artist: @js($track->user->name),
                     duration_ms: @js($track->duration_ms),
                 },
+                audioUrl: @js($audioUrl),
                 peaksUrl: @js($peaksUrl),
                 duration: @js(($track->duration_ms ?? 0) / 1000),
             })"

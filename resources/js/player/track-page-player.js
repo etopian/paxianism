@@ -19,8 +19,16 @@
 export function registerTrackPagePlayer(Alpine) {
     Alpine.data('trackPagePlayer', (initial) => ({
         track: initial.track,
-        audioUrl: null,
-        peaksUrl: initial.peaksUrl,
+        // URLs are computed server-side at render time and
+        // passed in as initial state. We do NOT call
+        // $wire.audioUrl(...) because on the track page $wire is
+        // Tracks\\Show, not GlobalPlayer — Tracks\\Show has no
+        // audioUrl method and Livewire throws
+        // MethodNotFoundException when init runs. The GlobalPlayer
+        // component is a separate Livewire root; we don't depend
+        // on it from here.
+        audioUrl: initial.audioUrl ?? null,
+        peaksUrl: initial.peaksUrl ?? null,
         duration: initial.duration,
         wavesurfer: null,
         isPlaying: false,
@@ -28,13 +36,14 @@ export function registerTrackPagePlayer(Alpine) {
         isReady: false,
 
         init() {
-            // Ask the server for the audio URL (it can be 404 if
-            // the file is missing — handled gracefully).
-            this.$wire.audioUrl(this.track.id).then((url) => {
-                if (! url) return;
-                this.audioUrl = url;
-                this.$nextTick(() => this._setupWaveSurfer());
-            });
+            if (! this.audioUrl) {
+                // Audio file is missing on disk. Don't try to
+                // create a WaveSurfer; the page already shows the
+                // "audio unavailable" banner.
+                return;
+            }
+
+            this.$nextTick(() => this._setupWaveSurfer());
 
             window.addEventListener('local-track-playing', () => {
                 // A different track-page player is playing
