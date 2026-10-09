@@ -137,18 +137,28 @@
                 <button
                     type="button"
                     @click="togglePlay"
-                    class="inline-flex items-center gap-2 rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+                    :disabled="! isReady"
+                    :class="! isReady ? 'inline-flex cursor-not-allowed items-center gap-2 rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white opacity-50 dark:bg-white dark:text-zinc-900' : 'inline-flex items-center gap-2 rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200'"
                     :aria-label="isPlaying ? 'Pause' : 'Play'"
                     :aria-pressed="isPlaying ? 'true' : 'false'"
                     data-test="play-button"
                 >
-                    <svg x-show="! isPlaying" class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
-                        <path d="M8 5v14l11-7z"/>
-                    </svg>
-                    <svg x-show="isPlaying" x-cloak class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
-                        <path d="M6 5h4v14H6zm8 0h4v14h-4z"/>
-                    </svg>
-                    <span x-text="isPlaying ? '{{ __('Pause') }}' : '{{ __('Play') }}'"></span>
+                    <template x-if="! isReady">
+                        <svg class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                            <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" stroke-dasharray="32" stroke-dashoffset="16" stroke-linecap="round"/>
+                        </svg>
+                    </template>
+                    <template x-if="isReady && ! isPlaying">
+                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M8 5v14l11-7z"/>
+                        </svg>
+                    </template>
+                    <template x-if="isReady && isPlaying">
+                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M6 5h4v14H6zm8 0h4v14h-4z"/>
+                        </svg>
+                    </template>
+                    <span x-text="! isReady ? '{{ __('Loading…') }}' : (isPlaying ? '{{ __('Pause') }}' : '{{ __('Play') }}')"></span>
                 </button>
 
                 <button
