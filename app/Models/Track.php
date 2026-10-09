@@ -163,6 +163,18 @@ class Track extends Model
     }
 
     /**
+     * Play-queue entries referencing this track. Cascade on
+     * the FK removes them automatically when a track is
+     * deleted, so a track can't outlive its queue entries.
+     *
+     * @return HasMany<PlayQueueItem, $this>
+     */
+    public function playQueueItems(): HasMany
+    {
+        return $this->hasMany(PlayQueueItem::class);
+    }
+
+    /**
      * Use the slug as the route key.
      */
     public function getRouteKeyName(): string

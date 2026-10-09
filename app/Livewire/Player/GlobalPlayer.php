@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace App\Livewire\Player;
 
+use App\Livewire\Actions\AddToQueue;
 use App\Livewire\Actions\RecordListen;
+use App\Livewire\Actions\RemoveFromQueue;
+use App\Livewire\Actions\ReorderQueue;
+use App\Models\PlayQueueItem;
 use App\Models\Track;
 use App\Support\StorageUrl;
 use Illuminate\Contracts\View\View;
@@ -12,18 +16,46 @@ use Livewire\Component;
 
 /**
  * Persistent audio player shown at the bottom of every page that uses
- * the `layouts.app` layout.
+ * the `layouts.app` or `layouts.landing` layout.
  *
  * The actual WaveSurfer.js instance is created and torn down by Alpine
- * on the client; this component is just the data layer — it provides
- * the URLs (audio stream + waveform peaks) and a single Livewire
- * action (`loadTrack`) that a page can dispatch to start playback.
+ * on the client; this component is the data layer — it provides the
+ * URLs (audio stream + waveform peaks), a single Livewire action
+ * (`loadTrack`) that a page can dispatch to start playback, and the
+ * "now playing" queue that backs the global player.
  *
  * Playback state (currentTrackId, position) lives in localStorage so
- * the audio survives page navigation without a server roundtrip.
+ * the audio survives page navigation without a server roundtrip. The
+ * queue itself is DB-backed (one row per user-track, ordered by
+ * position) so it survives hard refreshes and is per-user across
+ * devices.
  */
 class GlobalPlayer extends Component
 {
+    /**
+     * Whether the queue panel is currently open. Bound to a
+     * `<flux:modal wire:model="showQueue">` so the modal opens
+     * and closes with this flag.
+     */
+    public bool $showQueue = false;
+
+    /**
+     * The user's play queue, ordered by position. Each entry has
+     * the track fields Alpine needs to render the queue panel
+     * (no audio_url — the panel doesn't play, only the bar does).
+     *
+     * @var list<array{
+     *     id: int,
+     *     queue_item_id: int,
+     *     slug: string,
+     *     title: string,
+     *     artist: string,
+     *     cover_image_path: ?string,
+     *     duration_ms: ?int,
+     * }>
+     */
+    public array $queue = [];
+
     /**
      * Public URL of the audio stream endpoint for the given track.
      * Kept as a Livewire method (not a computed property) so it can be
@@ -106,8 +138,220 @@ class GlobalPlayer extends Component
         (new RecordListen)->record($track, request());
     }
 
+    /**
+     * Hydrate the queue from the DB on mount. Guests have no queue.
+     */
+    public function mount(): void
+    {
+        $this->refreshQueue();
+    }
+
+    /**
+     * Reload the queue from the DB. Called after any mutation
+     * (add/remove/reorder) so the panel re-renders with the
+     * new state.
+     */
+    public function refreshQueue(): void
+    {
+        if (! auth()->check()) {
+            $this->queue = [];
+
+            return;
+        }
+
+        $this->queue = array_values(auth()->user()
+            ->queueItems()
+            ->with('track.user:id,name')
+            ->get()
+            ->map(fn ($item) => [
+                'id' => (int) $item->track->id,
+                'queue_item_id' => (int) $item->id,
+                'slug' => $item->track->slug,
+                'title' => $item->track->title,
+                'artist' => $item->track->user->name,
+                'cover_image_path' => $item->track->cover_image_path,
+                'duration_ms' => $item->track->duration_ms,
+            ])
+            ->all());
+    }
+
+    /**
+     * Append a track to the queue. Idempotent on the action layer
+     * (re-adding is a no-op). Guests are silently ignored — the
+     * "Add to queue" button on track cards isn't shown to guests.
+     */
+    public function addToQueue(int $trackId): void
+    {
+        if (! auth()->check()) {
+            return;
+        }
+
+        $track = Track::find($trackId);
+
+        if ($track === null) {
+            return;
+        }
+
+        (new AddToQueue)->execute((int) auth()->id(), $track);
+        $this->refreshQueue();
+    }
+
+    /**
+     * Replace the entire queue with the given list of track IDs,
+     * in order, and start playing the first one. Used by the
+     * play handler on track cards: clicking play on a track
+     * "starts a fresh queue" rather than appending to whatever
+     * the user had queued.
+     *
+     * Existing positions are removed first; new positions start
+     * at 1 and are dense. Any tracks in the old queue that the
+     * caller didn't pass in are gone (the caller is the source
+     * of truth for "what's in the queue now").
+     *
+     * @param  list<int>  $trackIds
+     */
+    public function replaceQueue(array $trackIds): void
+    {
+        if (! auth()->check()) {
+            return;
+        }
+
+        $userId = (int) auth()->id();
+
+        // Resolve + dedupe + filter to tracks that exist and
+        // are visible to this user. We don't enforce visibility
+        // here because queue items are private to the user and
+        // the public-track check is the only "visibility" rule
+        // we have; private tracks can still be queued.
+        $validIds = Track::query()
+            ->whereIn('id', array_values(array_unique($trackIds)))
+            ->pluck('id')
+            ->all();
+
+        // Preserve the caller's order rather than the natural DB
+        // order — if the caller says [3, 1, 2], the queue should
+        // be 3, 1, 2.
+        $orderedIds = array_filter(
+            array_unique($trackIds),
+            fn ($id) => in_array((int) $id, $validIds, true),
+        );
+
+        \DB::transaction(function () use ($userId, $orderedIds): void {
+            PlayQueueItem::query()
+                ->where('user_id', $userId)
+                ->delete();
+
+            foreach (array_values($orderedIds) as $i => $trackId) {
+                PlayQueueItem::query()->create([
+                    'user_id' => $userId,
+                    'track_id' => (int) $trackId,
+                    'position' => $i + 1,
+                ]);
+            }
+        });
+
+        $this->refreshQueue();
+    }
+
+    /**
+     * Remove a queue item by its id. Silently no-ops for items
+     * the user doesn't own (the Livewire layer is the only
+     * caller and we don't expose this to direct input).
+     */
+    public function removeFromQueue(int $queueItemId): void
+    {
+        if (! auth()->check()) {
+            return;
+        }
+
+        (new RemoveFromQueue)->execute((int) auth()->id(), $queueItemId);
+        $this->refreshQueue();
+    }
+
+    /**
+     * Move a queue item up by one position. Bounded at the top.
+     */
+    public function moveQueueItemUp(int $queueItemId): void
+    {
+        if (! auth()->check()) {
+            return;
+        }
+
+        (new ReorderQueue)->execute(
+            (int) auth()->id(),
+            $queueItemId,
+            ReorderQueue::DIRECTION_UP,
+        );
+        $this->refreshQueue();
+    }
+
+    /**
+     * Move a queue item down by one position. Bounded at the bottom.
+     */
+    public function moveQueueItemDown(int $queueItemId): void
+    {
+        if (! auth()->check()) {
+            return;
+        }
+
+        (new ReorderQueue)->execute(
+            (int) auth()->id(),
+            $queueItemId,
+            ReorderQueue::DIRECTION_DOWN,
+        );
+        $this->refreshQueue();
+    }
+
+    /**
+     * Clear the entire queue. Wired to a "Clear" button in the
+     * queue panel; not currently exposed in the UI but cheap to
+     * keep for future use.
+     */
+    public function clearQueue(): void
+    {
+        if (! auth()->check()) {
+            return;
+        }
+
+        PlayQueueItem::query()
+            ->where('user_id', (int) auth()->id())
+            ->delete();
+
+        $this->refreshQueue();
+    }
+
+    /**
+     * Open the queue panel. Wired to a button in the global
+     * player bar; closes via the modal's close button.
+     */
+    public function openQueue(): void
+    {
+        $this->showQueue = true;
+    }
+
+    /**
+     * Open the queue panel AND dispatch a `track-selected`
+     * event so the global player jumps to the clicked track
+     * (and starts playing it). Called from the queue panel
+     * when the user clicks a track in the list.
+     */
+    public function playFromQueue(int $trackId): void
+    {
+        if (! auth()->check()) {
+            return;
+        }
+
+        $this->dispatch('track-selected', id: $trackId);
+        $this->showQueue = false;
+    }
+
     public function render(): View
     {
-        return view('livewire.player.global-player');
+        return view('livewire.player.global-player', [
+            // Pass the queue to Alpine as initial state so the
+            // JS layer can auto-advance to the next item on
+            // 'finish' without a server roundtrip.
+            'initialQueue' => $this->queue,
+        ]);
     }
 }

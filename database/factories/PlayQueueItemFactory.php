@@ -1,0 +1,30 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Database\Factories;
+
+use App\Models\PlayQueueItem;
+use App\Models\Track;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Factories\Factory;
+
+/**
+ * @extends Factory<PlayQueueItem>
+ */
+class PlayQueueItemFactory extends Factory
+{
+    protected $model = PlayQueueItem::class;
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function definition(): array
+    {
+        return [
+            'user_id' => User::factory(),
+            'track_id' => Track::factory(),
+            'position' => 1,
+        ];
+    }
+}

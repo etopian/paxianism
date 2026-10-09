@@ -94,7 +94,11 @@ class JsModulesTest extends TestCase
             base_path('resources/views/livewire/player/global-player.blade.php'),
         );
 
-        $this->assertStringContainsString('x-data="globalPlayer()"', $view);
+        // The factory is called with an initial-state object
+        // (containing the user's queue) so the player can
+        // auto-advance without a server roundtrip.
+        $this->assertStringContainsString('x-data="globalPlayer(', $view);
+        $this->assertStringContainsString('$initialQueue', $view);
     }
 
     public function test_track_page_uses_track_page_player_data_factory(): void

@@ -1,7 +1,7 @@
 <div
-    x-data="globalPlayer()"
+    x-data="globalPlayer({ queue: @js($initialQueue ?? []) })"
     x-init="init()"
-    @track-selected.window="load($event.detail)"
+    @track-selected.window="playTrack($event.detail)"
     @track-resumed.window="resume()"
     class="pointer-events-none fixed inset-x-0 bottom-0 z-40"
 >
@@ -17,7 +17,7 @@
             @keydown.arrow-left.prevent="seekBy(-5)"
             @keydown.arrow-right.prevent="seekBy(5)"
         >
-            <div class="mx-auto flex max-w-7xl items-center gap-4 px-4 py-3">
+            <div class="mx-auto flex max-w-7xl items-center gap-3 px-4 py-3">
                 <button
                     type="button"
                     @click="togglePlay"
@@ -31,6 +31,32 @@
                     </svg>
                     <svg x-show="isPlaying" x-cloak class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
                         <path d="M6 5h4v14H6zm8 0h4v14h-4z"/>
+                    </svg>
+                </button>
+
+                <button
+                    type="button"
+                    @click="previous()"
+                    :disabled="currentIndex <= 0 && ! wavesurfer"
+                    class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-700 transition hover:bg-zinc-100 disabled:opacity-30 disabled:hover:bg-transparent dark:text-zinc-300 dark:hover:bg-zinc-800"
+                    aria-label="Previous track"
+                    data-test="global-player-previous"
+                >
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/>
+                    </svg>
+                </button>
+
+                <button
+                    type="button"
+                    @click="next()"
+                    :disabled="currentIndex < 0 || currentIndex >= queue.length - 1"
+                    class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-700 transition hover:bg-zinc-100 disabled:opacity-30 disabled:hover:bg-transparent dark:text-zinc-300 dark:hover:bg-zinc-800"
+                    aria-label="Next track"
+                    data-test="global-player-next"
+                >
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M6 18l8.5-6L6 6v12zM16 6h2v12h-2z"/>
                     </svg>
                 </button>
 
@@ -54,7 +80,126 @@
                     <span> / </span>
                     <span x-text="formatTime(duration)"></span>
                 </div>
+
+                <button
+                    type="button"
+                    @click="openQueue()"
+                    class="relative flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-zinc-200 px-2.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                    aria-label="Open queue"
+                    data-test="global-player-queue-button"
+                >
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M3 10h11v2H3zm0-4h11v2H3zm0 8h7v2H3zm14-1.5l5 3-5 3z"/>
+                    </svg>
+                    <span class="hidden sm:inline">Queue</span>
+                    <span
+                        x-show="queue.length > 0"
+                        x-cloak
+                        class="rounded-full bg-zinc-900 px-1.5 text-[10px] font-semibold tabular-nums text-white dark:bg-white dark:text-zinc-900"
+                        x-text="queue.length"
+                        data-test="global-player-queue-count"
+                    ></span>
+                </button>
             </div>
         </div>
     </template>
+
+    {{-- Queue panel. Bound to `$wire.showQueue` so the modal
+         opens/closes via Livewire state. Reads the queue from
+         `$wire.queue` directly so it always shows the current
+         server state, not the Alpine-mirrored copy. --}}
+    <flux:modal wire:model="showQueue" class="max-w-lg">
+        <div data-test="queue-panel">
+            <div class="mb-3 flex items-baseline justify-between">
+                <flux:heading size="lg">Up next</flux:heading>
+                <span class="text-xs text-zinc-500 dark:text-zinc-400" data-test="queue-panel-count">
+                    {{ count($queue) }} {{ count($queue) === 1 ? 'track' : 'tracks' }}
+                </span>
+            </div>
+
+            @if (empty($queue))
+                <p class="rounded-md border border-dashed border-zinc-200 p-6 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400" data-test="queue-panel-empty">
+                    Your queue is empty. Hit <span class="font-medium">Add to queue</span> on any track to start building one.
+                </p>
+            @else
+                <ol class="max-h-96 space-y-1 overflow-y-auto" data-test="queue-panel-list">
+                    @foreach ($queue as $index => $item)
+                        <li
+                            wire:key="queue-item-{{ $item['queue_item_id'] }}"
+                            class="group flex items-center gap-2 rounded-md p-2 hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
+                            data-test="queue-panel-item"
+                            data-track-id="{{ $item['id'] }}"
+                        >
+                            @if (! empty($item['cover_image_path']))
+                                <img
+                                    src="{{ \App\Support\StorageUrl::public($item['cover_image_path']) }}"
+                                    alt="{{ $item['title'] }}"
+                                    class="h-10 w-10 shrink-0 rounded object-cover"
+                                    loading="lazy"
+                                />
+                            @else
+                                <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-zinc-200 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
+                                    <flux:icon.musical-note class="h-5 w-5" />
+                                </div>
+                            @endif
+
+                            <button
+                                type="button"
+                                wire:click="playFromQueue({{ $item['id'] }})"
+                                class="min-w-0 flex-1 text-left"
+                                data-test="queue-panel-item-play"
+                            >
+                                <p class="truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                                    {{ $item['title'] }}
+                                </p>
+                                <p class="truncate text-xs text-zinc-500 dark:text-zinc-400">
+                                    {{ $item['artist'] }}
+                                </p>
+                            </button>
+
+                            <div class="flex shrink-0 items-center gap-0.5 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
+                                <button
+                                    type="button"
+                                    wire:click="moveQueueItemUp({{ $item['queue_item_id'] }})"
+                                    @disabled($index === 0)
+                                    class="flex h-7 w-7 items-center justify-center rounded text-zinc-600 hover:bg-zinc-200 disabled:opacity-30 disabled:hover:bg-transparent dark:text-zinc-400 dark:hover:bg-zinc-700"
+                                    aria-label="Move up"
+                                    data-test="queue-panel-item-up"
+                                >
+                                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
+                                        <path d="M7 14l5-5 5 5z"/>
+                                    </svg>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    wire:click="moveQueueItemDown({{ $item['queue_item_id'] }})"
+                                    @disabled($index === count($queue) - 1)
+                                    class="flex h-7 w-7 items-center justify-center rounded text-zinc-600 hover:bg-zinc-200 disabled:opacity-30 disabled:hover:bg-transparent dark:text-zinc-400 dark:hover:bg-zinc-700"
+                                    aria-label="Move down"
+                                    data-test="queue-panel-item-down"
+                                >
+                                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
+                                        <path d="M7 10l5 5 5-5z"/>
+                                    </svg>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    wire:click="removeFromQueue({{ $item['queue_item_id'] }})"
+                                    class="flex h-7 w-7 items-center justify-center rounded text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/30"
+                                    aria-label="Remove from queue"
+                                    data-test="queue-panel-item-remove"
+                                >
+                                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
+                                        <path d="M19 13H5v-2h14v2z"/>
+                                    </svg>
+                                </button>
+                            </div>
+                        </li>
+                    @endforeach
+                </ol>
+            @endif
+        </div>
+    </flux:modal>
 </div>

@@ -48,6 +48,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property-read Collection<int, Playlist> $playlists
  * @property-read Collection<int, Follow> $followers
  * @property-read Collection<int, Follow> $following
+ * @property-read Collection<int, PlayQueueItem> $queueItems
  */
 #[Fillable(['name', 'username', 'bio', 'avatar_path', 'email', 'password', 'current_team_id'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
@@ -187,6 +188,17 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     public function reposts(): HasMany
     {
         return $this->hasMany(Repost::class);
+    }
+
+    /**
+     * Get the items in this user's "now playing" queue,
+     * ordered by position. Backs the persistent global player.
+     *
+     * @return HasMany<PlayQueueItem, $this>
+     */
+    public function queueItems(): HasMany
+    {
+        return $this->hasMany(PlayQueueItem::class)->orderBy('position');
     }
 
     /**

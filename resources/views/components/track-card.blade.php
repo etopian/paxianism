@@ -63,6 +63,21 @@
 
         <button
             type="button"
+            @click="window.dispatchEvent(new CustomEvent('track-queued', { detail: {
+                id: @js($track->id),
+            }}))"
+            class="inline-flex h-7 w-7 items-center justify-center rounded-full text-zinc-500 opacity-0 transition group-hover:opacity-100 focus:opacity-100 hover:bg-zinc-200 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
+            :aria-label="`Add ${@js($track->title)} to queue`"
+            aria-label="{{ __('Add to queue') }}"
+            data-test="track-card-add-to-queue"
+        >
+            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M14 10H3v2h11v-2zm0-4H3v2h11V6zm4 8v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4z"/>
+            </svg>
+        </button>
+
+        <button
+            type="button"
             @click="window.dispatchEvent(new CustomEvent('track-selected', { detail: {
                 id: @js($track->id),
                 slug: @js($track->slug),
@@ -70,7 +85,7 @@
                 artist: @js($track->user->name),
                 duration_ms: @js($track->duration_ms),
             }}))"
-            class="ml-1 inline-flex h-7 w-7 items-center justify-center rounded-full bg-zinc-900 text-white opacity-0 transition group-hover:opacity-100 focus:opacity-100 dark:bg-white dark:text-zinc-900"
+            class="inline-flex h-7 w-7 items-center justify-center rounded-full bg-zinc-900 text-white opacity-0 transition group-hover:opacity-100 focus:opacity-100 dark:bg-white dark:text-zinc-900"
             aria-label="{{ __('Play track') }}"
             data-test="track-card-play"
         >
