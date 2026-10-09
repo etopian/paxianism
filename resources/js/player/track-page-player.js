@@ -33,6 +33,14 @@ export function registerTrackPagePlayer(Alpine) {
         wavesurfer: null,
         isPlaying: false,
         position: 0,
+        // Unique ID for this player instance. Used to ignore
+        // coordination events that we dispatched ourselves
+        // (e.g. when this player starts, the play handler
+        // fires `local-track-playing` and our own listener
+        // would otherwise see it and pause us right back
+        // down — the bug that broke the track-page player
+        // on Oct 9 2026).
+        playerId: Math.random().toString(36).slice(2, 10),
         // `isReady` is false until the WaveSurfer instance has
         // finished loading the audio and decoding the waveform.
         // Before that, the Play button is disabled and shows
@@ -67,10 +75,18 @@ export function registerTrackPagePlayer(Alpine) {
 
             this._setupWaveSurfer();
 
-            window.addEventListener('local-track-playing', () => {
-                // A different track-page player is playing
-                // (shouldn't happen on this page, but stay
-                // defensive).
+            window.addEventListener('local-track-playing', (e) => {
+                // A *different* track-page player is playing.
+                // Ignore events from ourselves — the play
+                // handler below dispatches `local-track-playing`
+                // for cross-player coordination, and without
+                // this guard we'd pause ourselves in the same
+                // event-loop tick. The playerId is included
+                // in the event detail precisely so this is
+                // cheap to check.
+                if (e && e.detail && e.detail.playerId === this.playerId) {
+                    return;
+                }
                 if (this.wavesurfer && ! this.wavesurfer.paused) {
                     this.wavesurfer.pause();
                 }
@@ -79,7 +95,9 @@ export function registerTrackPagePlayer(Alpine) {
             window.addEventListener('global-track-playing', (e) => {
                 // The global player is starting playback. Pause
                 // our local instance so the user doesn't hear
-                // two streams at once.
+                // two streams at once. We never dispatch this
+                // event ourselves, so no self-pause guard is
+                // needed here.
                 if (this.wavesurfer && ! this.wavesurfer.paused) {
                     this.wavesurfer.pause();
                 }
@@ -129,25 +147,84 @@ export function registerTrackPagePlayer(Alpine) {
                 this.wavesurfer.on('ready', () => {
                     this.duration = this.wavesurfer.getDuration();
                     this.isReady = true;
+                    // TEMP debug logging — remove once we confirm play works
+                    // eslint-disable-next-line no-console
+                    console.log('[trackPagePlayer] wavesurfer ready', {
+                        duration: this.duration,
+                        hasMediaElement: !! this.wavesurfer.getMediaElement(),
+                        src: this.wavesurfer.getMediaElement()?.src,
+                        readyState: this.wavesurfer.getMediaElement()?.readyState,
+                    });
                 });
 
-                this.wavesurfer.on('play',  () => { this.isPlaying = true;  this._announce(); });
-                this.wavesurfer.on('pause', () => { this.isPlaying = false; });
-                this.wavesurfer.on('finish', () => { this.isPlaying = false; });
+                this.wavesurfer.on('play',  () => {
+                    this.isPlaying = true;
+                    // TEMP debug logging
+                    // eslint-disable-next-line no-console
+                    console.log('[trackPagePlayer] play event');
+                    this._announce();
+                });
+                this.wavesurfer.on('pause', () => {
+                    this.isPlaying = false;
+                    // TEMP debug logging
+                    // eslint-disable-next-line no-console
+                    console.log('[trackPagePlayer] pause event');
+                });
+                this.wavesurfer.on('finish', () => {
+                    this.isPlaying = false;
+                    // TEMP debug logging
+                    // eslint-disable-next-line no-console
+                    console.log('[trackPagePlayer] finish event');
+                });
                 this.wavesurfer.on('timeupdate', (t) => { this.position = t; });
+
+                this.wavesurfer.on('error', (err) => {
+                    // TEMP debug logging — surface decoder/load failures
+                    // eslint-disable-next-line no-console
+                    console.error('[trackPagePlayer] wavesurfer error', err);
+                });
+
+                this.wavesurfer.on('decode', () => {
+                    // TEMP debug logging
+                    // eslint-disable-next-line no-console
+                    console.log('[trackPagePlayer] wavesurfer decode event');
+                });
+
+                this.wavesurfer.on('loading', (pct) => {
+                    // TEMP debug logging
+                    // eslint-disable-next-line no-console
+                    console.log('[trackPagePlayer] wavesurfer loading', pct);
+                });
             });
         },
 
         togglePlay() {
+            // TEMP debug logging — remove once we confirm play works
+            // eslint-disable-next-line no-console
+            console.log('[trackPagePlayer] togglePlay', {
+                hasWavesurfer: !! this.wavesurfer,
+                isReady: this.isReady,
+                isPlaying: this.isPlaying,
+                audioUrl: this.audioUrl,
+            });
             if (! this.wavesurfer || ! this.isReady) return;
-            this.wavesurfer.playPause();
+            const result = this.wavesurfer.playPause();
+            // playPause returns a Promise — surface rejections
+            if (result && typeof result.catch === 'function') {
+                result.catch((err) => {
+                    // eslint-disable-next-line no-console
+                    console.error('[trackPagePlayer] playPause rejected', err);
+                });
+            }
         },
 
         // Broadcast that we just started. The global player
         // listens and pauses itself so the two don't overlap.
+        // The playerId lets the listener ignore events from
+        // itself (see init()'s local-track-playing handler).
         _announce() {
             window.dispatchEvent(new CustomEvent('local-track-playing', {
-                detail: { track: this.track },
+                detail: { track: this.track, playerId: this.playerId },
             }));
         },
 
