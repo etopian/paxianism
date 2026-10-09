@@ -106,7 +106,15 @@ export function registerTrackPagePlayer(Alpine) {
                     container: this.$refs.waveform,
                     url: this.audioUrl,
                     duration: this.duration,
-                    peaks: this.initialPeaks,
+                    // No pre-computed peaks: WaveSurfer
+                    // decodes them from the audio. We tried
+                    // swapping in the cached peaks.json
+                    // after creation, but WaveSurfer 7's
+                    // load() resets position to 0 and
+                    // re-fires 'ready', which interrupted
+                    // playback. The cached peaks JSON is
+                    // still passed in (peaksUrl) and is
+                    // used by the global player.
                     height: 64,
                     waveColor: '#a1a1aa',
                     progressColor: '#f43f5e',
