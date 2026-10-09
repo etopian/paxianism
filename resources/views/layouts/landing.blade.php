@@ -100,7 +100,10 @@
             </div>
         </header>
 
-        <main class="mx-auto max-w-7xl px-4 pb-24 pt-6">
+        {{-- pb-32 reserves enough vertical space below the content
+             for the fixed-position global player (~76 px tall) so
+             the last row of content is never hidden behind it. --}}
+        <main class="mx-auto max-w-7xl px-4 pb-32 pt-6">
             {{ $slot }}
         </main>
 
