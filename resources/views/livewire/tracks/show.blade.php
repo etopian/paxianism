@@ -198,9 +198,44 @@
             <h2 class="text-lg font-medium">{{ __('Comments') }} <span class="text-zinc-500">·</span> <span class="text-zinc-500">{{ $track->comments_count }}</span></h2>
 
             @auth
-                <form wire:submit="postComment" class="flex items-start gap-2">
+                {{--
+                  The form's submit handler used to be
+                  `wire:submit="postComment"` paired with a plain
+                  `wire:model="newCommentBody"` on the textarea.
+                  That combination was buggy: after the first
+                  successful post, the server resets
+                  `newCommentBody` to '', which disables the
+                  button via `@disabled(trim($newCommentBody) === '')`.
+                  The next time the user typed a new comment and
+                  clicked Post, the textarea's text was in the
+                  DOM but had not yet been pushed to the
+                  server-side Livewire state (no `.live` on
+                  `wire:model`). The form submit handler then
+                  read the stale `newCommentBody === ''` and
+                  bailed in the action's `if ($body === '')
+                  return;` guard. The comment never posted.
+
+                  Two fixes, applied together:
+                    1. `wire:model.live` so the server state is
+                       in sync the moment the user stops typing.
+                    2. Alpine `x-bind:disabled` on the button so
+                       its enabled/disabled state updates
+                       instantly on every keystroke without
+                       waiting for a server roundtrip — this
+                       also matches what the user expects.
+                    3. `wire:submit.prevent` to make the
+                       no-default-form-submission explicit; with
+                       Livewire 4's reactive forms, this is
+                       belt-and-braces.
+                --}}
+                <form
+                    wire:submit.prevent="postComment"
+                    class="flex items-start gap-2"
+                    x-data="{ body: @entangle('newCommentBody') }"
+                >
                     <textarea
-                        wire:model="newCommentBody"
+                        wire:model.live.debounce.150ms="newCommentBody"
+                        x-model="body"
                         rows="2"
                         maxlength="2000"
                         placeholder="{{ __('Add a comment…') }}"
@@ -209,7 +244,7 @@
                     <button
                         type="submit"
                         class="self-end inline-flex items-center gap-2 rounded-md bg-zinc-900 px-3 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-50 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
-                        @disabled(trim($newCommentBody) === '')
+                        x-bind:disabled="body.trim() === ''"
                         data-test="comment-submit"
                         wire:loading.attr="disabled"
                         wire:target="postComment"

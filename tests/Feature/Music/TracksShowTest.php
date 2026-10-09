@@ -248,6 +248,57 @@ class TracksShowTest extends TestCase
         $this->assertSame(0, $track->fresh()->comments_count);
     }
 
+    public function test_user_can_post_two_consecutive_comments(): void
+    {
+        // Regression: the comment form used to be
+        // `<form wire:submit="postComment">` with
+        // `wire:model="newCommentBody"` (no `.live`). After the
+        // first successful post, the server reset
+        // newCommentBody to '' and re-rendered the page with
+        // the Post button disabled. When the user typed a
+        // new comment and clicked Post, the textarea had the
+        // new text in the DOM but the server-side Livewire
+        // state was still '' (no sync happened between
+        // typing and clicking). The action bailed on
+        // `if ($body === '') return;` and the second comment
+        // never posted.
+        //
+        // The fix is `wire:model.live` (server is in sync the
+        // moment the user stops typing) plus Alpine
+        // x-bind:disabled for instant client-side feedback.
+        // The test below exercises the full component twice in
+        // a row to lock the behavior in.
+        $user = User::factory()->create();
+        $track = $this->makeTrack($user);
+
+        $this->actingAs($user);
+
+        $component = Livewire::test(TracksShow::class, ['track' => $track])
+            ->set('newCommentBody', 'First comment')
+            ->call('postComment')
+            ->assertHasNoErrors()
+            ->assertSet('newCommentBody', '');
+
+        $this->assertSame(1, $track->fresh()->comments_count);
+        $this->assertSame('First comment', Comment::first()->body);
+
+        // Second post on the same component instance. Before
+        // the fix, this call would silently no-op because
+        // $body would be '' on the server even though the
+        // user typed 'Second comment' in the DOM.
+        $component
+            ->set('newCommentBody', 'Second comment')
+            ->call('postComment')
+            ->assertHasNoErrors()
+            ->assertSet('newCommentBody', '');
+
+        $this->assertSame(2, $track->fresh()->comments_count);
+        $this->assertSame(
+            ['First comment', 'Second comment'],
+            Comment::orderBy('id')->pluck('body')->all(),
+        );
+    }
+
     public function test_comment_author_can_delete_their_own_comment(): void
     {
         $author = User::factory()->create();

@@ -123,8 +123,20 @@ class Show extends Component
         }
 
         (new PostComment)->post($this->track, $body);
+
+        // Reset the textarea immediately so the next comment
+        // starts from a clean state. The view's Alpine
+        // `x-bind:disabled` watches this property through
+        // `@entangle` and will re-enable the Post button the
+        // moment the user starts typing again.
         $this->newCommentBody = '';
-        // Re-render so the new comment appears.
+        $this->resetErrorBag();
+
+        // Refresh the track so the in-memory comments_count
+        // matches the DB (Comment model's `created` event
+        // fires an `increment`, which doesn't update the
+        // in-memory Eloquent instance).
+        $this->track->refresh();
         unset($this->comments);
     }
 
@@ -148,6 +160,12 @@ class Show extends Component
         }
 
         $comment->delete();
+
+        // Refresh the track so the in-memory comments_count
+        // matches the DB (Comment model's `deleted` event
+        // fires a `decrement`, which doesn't update the
+        // in-memory Eloquent instance).
+        $this->track->refresh();
         unset($this->comments);
     }
 
