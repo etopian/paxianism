@@ -28,6 +28,13 @@ class GlobalPlayer extends Component
      * Public URL of the audio stream endpoint for the given track.
      * Kept as a Livewire method (not a computed property) so it can be
      * invoked directly from Alpine: `$wire.call('audioUrl', trackId)`.
+     *
+     * Returns a path-relative URL (e.g. `/audio/my-track`) so the
+     * browser resolves it against the current page's origin. This
+     * avoids CORS failures when `APP_URL` (which `route()` uses to
+     * build absolute URLs) disagrees with the host the user is
+     * actually browsing on — a common local-dev gotcha when switching
+     * between `http://localhost:8000` and `http://127.0.0.1:8000`.
      */
     public function audioUrl(int $trackId): ?string
     {
@@ -37,12 +44,16 @@ class GlobalPlayer extends Component
             return null;
         }
 
-        return route('audio.stream', ['track' => $track->slug]);
+        return parse_url(
+            route('audio.stream', ['track' => $track->slug]),
+            PHP_URL_PATH,
+        ) ?: null;
     }
 
     /**
      * Public URL of the waveform peaks JSON for the given track.
-     * Same invocation pattern as audioUrl.
+     * Same invocation pattern as audioUrl. Returns a path-relative
+     * URL for the same reason.
      */
     public function peaksUrl(int $trackId): ?string
     {
@@ -52,7 +63,10 @@ class GlobalPlayer extends Component
             return null;
         }
 
-        return Storage::disk('public')->url($track->waveform_path);
+        return parse_url(
+            Storage::disk('public')->url($track->waveform_path),
+            PHP_URL_PATH,
+        ) ?: null;
     }
 
     /**

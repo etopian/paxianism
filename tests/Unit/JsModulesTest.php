@@ -1,0 +1,56 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Unit;
+
+use Tests\TestCase;
+
+/**
+ * Sanity checks on the Vite-bundled JS modules. These tests don't
+ * execute JS — they verify that the source files we hand to Vite
+ * are wired up the way the Blade views expect, so a missing import
+ * or a typo in the registration name is caught before runtime.
+ */
+class JsModulesTest extends TestCase
+{
+    public function test_app_js_imports_and_registers_global_player(): void
+    {
+        $appJs = file_get_contents(base_path('resources/js/app.js'));
+
+        $this->assertStringContainsString("import { registerGlobalPlayer } from './player/global-player.js'", $appJs);
+        $this->assertStringContainsString("document.addEventListener('alpine:init'", $appJs);
+        $this->assertStringContainsString('registerGlobalPlayer(window.Alpine)', $appJs);
+    }
+
+    public function test_global_player_module_exposes_register_function(): void
+    {
+        $module = file_get_contents(base_path('resources/js/player/global-player.js'));
+
+        $this->assertStringContainsString('export function registerGlobalPlayer(Alpine)', $module);
+        $this->assertStringContainsString("Alpine.data('globalPlayer'", $module);
+    }
+
+    public function test_blade_view_no_longer_inlines_a_dead_script(): void
+    {
+        $view = file_get_contents(
+            base_path('resources/views/livewire/player/global-player.blade.php'),
+        );
+
+        // The old @push('head') + @once block was silently dropped
+        // because the head partial doesn't render @stack('head'). If
+        // it ever comes back, the registration has to live in
+        // resources/js/app.js — not inline.
+        $this->assertStringNotContainsString("@push('head')", $view);
+        $this->assertStringNotContainsString('Alpine.data(\'globalPlayer\'', $view);
+    }
+
+    public function test_blade_view_still_uses_global_player_data_factory(): void
+    {
+        $view = file_get_contents(
+            base_path('resources/views/livewire/player/global-player.blade.php'),
+        );
+
+        $this->assertStringContainsString('x-data="globalPlayer()"', $view);
+    }
+}

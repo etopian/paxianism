@@ -15,7 +15,7 @@ class GlobalPlayerTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_audio_url_resolves_to_the_stream_endpoint(): void
+    public function test_audio_url_resolves_to_a_path_relative_url(): void
     {
         $user = User::factory()->create();
         $track = Track::factory()->for($user)->create();
@@ -23,7 +23,11 @@ class GlobalPlayerTest extends TestCase
         $component = new GlobalPlayer;
         $url = $component->audioUrl($track->id);
 
-        $this->assertSame(route('audio.stream', ['track' => $track->slug]), $url);
+        // Path-relative: no scheme, no host. The browser resolves it
+        // against the page's origin, which is what we want.
+        $this->assertSame(parse_url(route('audio.stream', ['track' => $track->slug]), PHP_URL_PATH), $url);
+        $this->assertStringStartsWith('/', (string) $url);
+        $this->assertStringNotContainsString('://', (string) $url);
     }
 
     public function test_audio_url_returns_null_for_missing_track(): void
@@ -33,7 +37,7 @@ class GlobalPlayerTest extends TestCase
         $this->assertNull($component->audioUrl(99_999));
     }
 
-    public function test_peaks_url_resolves_to_the_public_storage_url(): void
+    public function test_peaks_url_resolves_to_a_path_relative_url(): void
     {
         $user = User::factory()->create();
         $track = Track::factory()->for($user)->create([
@@ -43,7 +47,9 @@ class GlobalPlayerTest extends TestCase
         $component = new GlobalPlayer;
         $url = $component->peaksUrl($track->id);
 
-        $this->assertSame(Storage::disk('public')->url($track->waveform_path), $url);
+        $this->assertSame(parse_url(Storage::disk('public')->url($track->waveform_path), PHP_URL_PATH), $url);
+        $this->assertStringStartsWith('/storage/', (string) $url);
+        $this->assertStringNotContainsString('://', (string) $url);
     }
 
     public function test_peaks_url_returns_null_when_no_waveform(): void
