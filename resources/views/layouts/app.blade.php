@@ -1,4 +1,4 @@
-<x-layouts::app.sidebar :title="$title ?? null">
+<x-layouts::app.header :title="$title ?? null">
     {{-- The fixed-position global player is ~76 px tall; we
          reserve that much (plus 1 rem of visual breath) at the
          bottom of the main so the last row of content is never
@@ -12,8 +12,9 @@
     <flux:main class="pb-[calc(var(--player-height,6rem)+1rem)]">
         {{ $slot }}
     </flux:main>
-
     @persist('player')
         <livewire:player.global-player />
     @endpersist
-</x-layouts::app.sidebar>
+
+
+</x-layouts::app.header>

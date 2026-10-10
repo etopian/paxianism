@@ -25,6 +25,11 @@
         </div>
         <flux:menu.separator />
         <flux:menu.radio.group>
+            @auth
+                <flux:menu.item :href="route('profile.show', ['user' => auth()->user()->username])" icon="user" wire:navigate>
+                    {{ __('My profile') }}
+                </flux:menu.item>
+            @endauth
             <flux:menu.item :href="route('profile.edit')" icon="cog" wire:navigate>
                 {{ __('Settings') }}
             </flux:menu.item>

@@ -13,6 +13,29 @@
                 <flux:navbar.item icon="layout-grid" :href="route('dashboard')" :current="request()->routeIs('dashboard')" wire:navigate>
                     {{ __('Dashboard') }}
                 </flux:navbar.item>
+                <flux:navbar.item icon="musical-note" :href="route('stream.index')" :current="request()->routeIs('stream.index', 'home')" wire:navigate>
+                    {{ __('Stream') }}
+                </flux:navbar.item>
+                <flux:navbar.item icon="arrow-up-tray" :href="route('tracks.upload')" :current="request()->routeIs('tracks.upload')" wire:navigate>
+                    {{ __('Upload') }}
+                </flux:navbar.item>
+
+                @auth
+                    <flux:dropdown position="bottom" align="start">
+                        <flux:navbar.item icon="rectangle-stack" :label="__('Library')" />
+                        <flux:menu>
+                            <flux:menu.item icon="queue-list" :href="route('library.tracks')" :current="request()->routeIs('library.tracks')" wire:navigate>
+                                {{ __('Tracks') }}
+                            </flux:menu.item>
+                            <flux:menu.item icon="heart" :href="route('library.likes')" :current="request()->routeIs('library.likes')" wire:navigate>
+                                {{ __('Likes') }}
+                            </flux:menu.item>
+                            <flux:menu.item icon="rectangle-stack" :href="route('library.playlists')" :current="request()->routeIs('library.playlists')" wire:navigate>
+                                {{ __('Playlists') }}
+                            </flux:menu.item>
+                        </flux:menu>
+                    </flux:dropdown>
+                @endauth
             </flux:navbar>
 
             <flux:spacer />
@@ -62,6 +85,34 @@
                     <flux:sidebar.item icon="layout-grid" :href="route('dashboard')" :current="request()->routeIs('dashboard')" wire:navigate>
                         {{ __('Dashboard')  }}
                     </flux:sidebar.item>
+                </flux:sidebar.group>
+
+                <flux:sidebar.group :heading="__('Music')" class="grid">
+                    <flux:sidebar.item icon="musical-note" :href="route('stream.index')" :current="request()->routeIs('stream.index', 'home')" wire:navigate>
+                        {{ __('Stream') }}
+                    </flux:sidebar.item>
+
+                    <flux:sidebar.item icon="arrow-up-tray" :href="route('tracks.upload')" :current="request()->routeIs('tracks.upload')" wire:navigate>
+                        {{ __('Upload') }}
+                    </flux:sidebar.item>
+
+                    @auth
+                        <flux:sidebar.item icon="user" :href="route('profile.show', ['user' => auth()->user()->username])" :current="request()->routeIs('profile.show') && request()->route('user') === auth()->user()->username" wire:navigate>
+                            {{ __('My profile') }}
+                        </flux:sidebar.item>
+
+                        <flux:sidebar.group expandable :heading="__('Library')" class="grid">
+                            <flux:sidebar.item icon="queue-list" :href="route('library.tracks')" :current="request()->routeIs('library.tracks')" wire:navigate>
+                                {{ __('Tracks') }}
+                            </flux:sidebar.item>
+                            <flux:sidebar.item icon="heart" :href="route('library.likes')" :current="request()->routeIs('library.likes')" wire:navigate>
+                                {{ __('Likes') }}
+                            </flux:sidebar.item>
+                            <flux:sidebar.item icon="rectangle-stack" :href="route('library.playlists')" :current="request()->routeIs('library.playlists')" wire:navigate>
+                                {{ __('Playlists') }}
+                            </flux:sidebar.item>
+                        </flux:sidebar.group>
+                    @endauth
                 </flux:sidebar.group>
             </flux:sidebar.nav>
 
