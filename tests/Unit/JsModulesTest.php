@@ -398,4 +398,75 @@ class JsModulesTest extends TestCase
         $this->assertStringContainsString('var(--player-height', $sidebar);
         $this->assertStringContainsString('100dvh', $sidebar);
     }
+
+    public function test_main_paddings_clear_the_player_bar(): void
+    {
+        // The full contract for the bottom padding is:
+        //   pb-[calc(var(--player-height, 3rem) + 0.5rem)]
+        //
+        // The 3rem fallback matches the 48 px bar height so
+        // the first paint (before Alpine has had a chance to
+        // publish --player-height) already has enough room.
+        // The 0.5rem is the visual breath between the last
+        // row of content and the top of the bar.
+        //
+        // Both halves matter: a too-small fallback causes a
+        // flash of clipped content, and a too-small breath
+        // makes the bar feel glued to the content. Lock both
+        // values so a future "tidy up" can't silently regress
+        // the contract.
+        $app = file_get_contents(base_path('resources/views/layouts/app.blade.php'));
+        $landing = file_get_contents(base_path('resources/views/layouts/landing.blade.php'));
+
+        foreach (['app' => $app, 'landing' => $landing] as $name => $layout) {
+            $this->assertMatchesRegularExpression(
+                '/pb-\[calc\(var\(--player-height,\s*3rem\)\+([0-9.]+)rem\)\]/',
+                $layout,
+                "{$name} layout must use pb-[calc(var(--player-height,3rem)+Nrem)] so content never gets clipped by the player",
+            );
+
+            preg_match(
+                '/pb-\[calc\(var\(--player-height,\s*3rem\)\+([0-9.]+)rem\)\]/',
+                $layout,
+                $m,
+            );
+            $breath = (float) $m[1];
+            $this->assertGreaterThanOrEqual(
+                0.5,
+                $breath,
+                "{$name} layout breath ({$breath}rem) must be at least 0.5rem so the bar does not visually touch the content",
+            );
+        }
+    }
+
+    public function test_sidebar_max_height_also_clears_the_player_bar(): void
+    {
+        // Same contract as test_main_paddings_clear_the_player_bar
+        // but for the sidebar's !max-h override. The formula
+        // is 100dvh - player-height - breath, so both the
+        // --player-height reference and a breath term must be
+        // present (the breath term keeps the bottom nav items
+        // from being flush against the bar).
+        $sidebar = file_get_contents(
+            base_path('resources/views/layouts/app/sidebar.blade.php'),
+        );
+
+        $this->assertMatchesRegularExpression(
+            '/!max-h-\[calc\(100dvh-var\(--player-height,\s*3rem\)-([0-9.]+)rem\)\]/',
+            $sidebar,
+            'sidebar must use !max-h-[calc(100dvh-var(--player-height,3rem)-Nrem)] so bottom nav items are not hidden behind the player',
+        );
+
+        preg_match(
+            '/!max-h-\[calc\(100dvh-var\(--player-height,\s*3rem\)-([0-9.]+)rem\)\]/',
+            $sidebar,
+            $m,
+        );
+        $breath = (float) $m[1];
+        $this->assertGreaterThanOrEqual(
+            0.5,
+            $breath,
+            "sidebar breath ({$breath}rem) must be at least 0.5rem so the bottom nav does not sit flush against the bar",
+        );
+    }
 }
