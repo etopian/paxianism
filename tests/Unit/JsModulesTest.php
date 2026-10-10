@@ -310,6 +310,47 @@ class JsModulesTest extends TestCase
         $this->assertStringNotContainsString('peaksUrl(this.currentTrack.id)', $module);
     }
 
+    public function test_setup_wave_surfer_uses_slug_based_audio_url(): void
+    {
+        // _setupWaveSurfer used to call $wire.audioUrl(id)
+        // for every track load, which hit Track::find + route()
+        // on the server. The track card already sends the slug
+        // in the track-selected event, so we build the URL
+        // on the client as `/audio/{slug}` and skip the
+        // round-trip. Pin that path so a future refactor
+        // can't silently put the Livewire call back.
+        $module = file_get_contents(
+            base_path('resources/js/player/global-player.js'),
+        );
+
+        $this->assertStringContainsString(
+            'this.currentTrack.slug',
+            $module,
+        );
+        $this->assertStringContainsString(
+            '`/audio/${encodeURIComponent(this.currentTrack.slug)}`',
+            $module,
+        );
+    }
+
+    public function test_setup_wave_surfer_falls_back_to_livewire_for_missing_slug(): void
+    {
+        // The slug-based path is the fast path, but we still
+        // want the Livewire fallback if a future caller passes
+        // a track summary that doesn't have a slug (e.g. an
+        // older localStorage payload). Pin the fallback so
+        // the Livewire call is still available as a safety
+        // net rather than being deleted entirely.
+        $module = file_get_contents(
+            base_path('resources/js/player/global-player.js'),
+        );
+
+        $this->assertStringContainsString(
+            '$wire.audioUrl',
+            $module,
+        );
+    }
+
     public function test_app_layout_uses_dynamic_player_height_padding(): void
     {
         $layout = file_get_contents(

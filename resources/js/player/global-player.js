@@ -211,15 +211,28 @@ export function registerGlobalPlayer(Alpine) {
             }
             if (! this.currentTrack) return;
 
-            const $wire = this.$wire;
-            // Only the audio URL is needed now: WaveSurfer is
-            // used purely as the audio engine (decoding,
-            // playback, position/duration reporting). The
-            // waveform is hidden via `class="hidden"` on the
-            // container in the Blade view, so the pre-computed
-            // peaks JSON is no longer fetched — saves one
-            // round-trip per track load.
-            $wire.audioUrl(this.currentTrack.id).then((audioUrl) => {
+            // The track-selected event from a track card (and
+            // trackSummary from the Livewire component when
+            // restoring from localStorage) both carry the slug.
+            // The audio stream route is /audio/{track:slug}
+            // (see routes/web.php), so we can build the URL
+            // on the client and skip the $wire.audioUrl()
+            // round-trip that previously went Track::find +
+            // route() for every click. That round-trip is what
+            // made the bar feel like it took a beat to react
+            // to a play click. Fall back to the Livewire call
+            // for any path that doesn't have a slug yet (e.g.
+            // a future caller that only knows the id).
+            let audioUrlPromise;
+            if (this.currentTrack.slug) {
+                audioUrlPromise = Promise.resolve(
+                    `/audio/${encodeURIComponent(this.currentTrack.slug)}`,
+                );
+            } else {
+                audioUrlPromise = this.$wire.audioUrl(this.currentTrack.id);
+            }
+
+            audioUrlPromise.then((audioUrl) => {
                 if (! audioUrl) return;
 
                 if(!this.wavesurfer){
