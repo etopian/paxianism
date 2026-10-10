@@ -188,6 +188,23 @@ class JsModulesTest extends TestCase
         );
     }
 
+    public function test_root_font_size_is_14px(): void
+    {
+        // The application overrides the browser default root
+        // font-size (16px) down to 14px so every Tailwind
+        // rem-based utility (text-*, h-*, p-*, gap-*, etc.)
+        // renders at 87.5% of its default size. Pin the rule
+        // so a future CSS edit can't silently snap the app
+        // back to the 16px browser default.
+        $css = file_get_contents(base_path('resources/css/app.css'));
+
+        $this->assertMatchesRegularExpression(
+            '/html\s*\{\s*font-size:\s*14px\s*;?\s*\}/',
+            $css,
+            'resources/css/app.css must contain a `html { font-size: 14px; }` rule in @layer base so rem-based utilities render at 14px',
+        );
+    }
+
     public function test_waveform_height_config_is_removed(): void
     {
         // The waveform_height setting (and its PLAYER_WAVEFORM_HEIGHT
