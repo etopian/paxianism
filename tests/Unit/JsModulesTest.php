@@ -214,6 +214,72 @@ class JsModulesTest extends TestCase
         $this->assertStringContainsString(':style="`width: ${progressPercent}%`"', $blade);
     }
 
+    public function test_global_player_progress_bar_is_visible(): void
+    {
+        // Earlier shipped the slider with h-0.5 (2 px),
+        // bg-zinc-200, and an opacity-0 hover-only handle.
+        // That rendered as a nearly-invisible hairline that
+        // users kept reporting as "I don't see a progress
+        // slider". Pin the visible version: taller track,
+        // stronger contrast, always-on handle.
+        $blade = file_get_contents(
+            base_path('resources/views/livewire/player/global-player.blade.php'),
+        );
+
+        $bar = $this->extractProgressBar($blade);
+
+        $this->assertStringContainsString('h-1', $bar, 'track must be h-1 (4 px) so it reads as a real bar, not a hairline');
+        $this->assertStringContainsString('bg-zinc-300', $bar, 'track needs enough contrast against the white bar to be visible');
+        $this->assertStringContainsString('dark:bg-zinc-600', $bar, 'dark-mode track also needs visible contrast');
+
+        $handle = $this->extractProgressHandle($blade);
+        $this->assertStringNotContainsString(
+            'opacity-0',
+            $handle,
+            'handle must be visible by default (no opacity-0), not just on hover',
+        );
+        $this->assertStringContainsString('h-3 w-3', $handle, 'handle must be 12 px so it reads as a grabbable dot');
+    }
+
+    private function extractProgressBar(string $blade): string
+    {
+        // Match the full opening tag of the element with
+        // data-test="global-player-progress-bar" first —
+        // attribute order in the Blade file is class
+        // first, role/aria/click/data-test later, so a naive
+        // /data-test=...[^>]*class=.../ regex would fail.
+        if (! preg_match(
+            '/<div\b[^>]*data-test="global-player-progress-bar"[^>]*>/',
+            $blade,
+            $tagMatch,
+        )) {
+            $this->fail('Could not find the progress bar element in the blade view');
+        }
+
+        if (! preg_match('/\bclass="([^"]+)"/', $tagMatch[0], $classMatch)) {
+            $this->fail('Progress bar element has no class attribute');
+        }
+
+        return $classMatch[1];
+    }
+
+    private function extractProgressHandle(string $blade): string
+    {
+        if (! preg_match(
+            '/<div\b[^>]*data-test="global-player-progress-handle"[^>]*>/',
+            $blade,
+            $tagMatch,
+        )) {
+            $this->fail('Could not find the progress handle element in the blade view');
+        }
+
+        if (! preg_match('/\bclass="([^"]+)"/', $tagMatch[0], $classMatch)) {
+            $this->fail('Progress handle element has no class attribute');
+        }
+
+        return $classMatch[1];
+    }
+
     public function test_global_player_seek_handlers_are_wired_in_alpine_module(): void
     {
         // The Blade view dispatches to two Alpine methods on

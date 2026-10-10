@@ -77,7 +77,7 @@
                         <span class="shrink-0 text-xs tabular-nums text-zinc-500 dark:text-zinc-400" x-text="formatTime(position)" data-test="global-player-progress-position"></span>
 
                         <div
-                            class="group relative h-0.5 flex-1 cursor-pointer overflow-visible rounded-full bg-zinc-200 dark:bg-zinc-700"
+                            class="group relative h-1 flex-1 cursor-pointer overflow-visible rounded-full bg-zinc-300 dark:bg-zinc-600"
                             role="slider"
                             :aria-valuemin="0"
                             :aria-valuemax="duration || 0"
@@ -93,7 +93,7 @@
                                 data-test="global-player-progress-fill"
                             ></div>
                             <div
-                                class="pointer-events-none absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-rose-500 opacity-0 transition-opacity group-hover:opacity-100"
+                                class="pointer-events-none absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-rose-500 bg-white shadow-sm transition-transform group-hover:scale-110 dark:bg-zinc-900"
                                 :style="`left: ${progressPercent}%`"
                                 data-test="global-player-progress-handle"
                             ></div>
