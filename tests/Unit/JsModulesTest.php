@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
+use App\Livewire\Player\GlobalPlayer;
 use Tests\TestCase;
 
 /**
@@ -140,6 +141,81 @@ class JsModulesTest extends TestCase
         );
 
         $this->assertStringContainsString('h-12', $blade);
+    }
+
+    public function test_player_config_exposes_waveform_height_setting(): void
+    {
+        // The waveform height is the one knob the user can
+        // turn to change how much vertical space the WaveSurfer
+        // peak bars take inside the 48 px bar. If this entry
+        // is ever renamed/removed the globalPlayer will fall
+        // back to the Livewire default (16) and the env override
+        // will silently stop working — lock the contract.
+        $this->assertFileExists(base_path('config/player.php'));
+
+        $config = require base_path('config/player.php');
+
+        $this->assertIsArray($config);
+        $this->assertArrayHasKey('waveform_height', $config);
+        $this->assertIsInt($config['waveform_height']);
+        $this->assertGreaterThan(0, $config['waveform_height']);
+        $this->assertLessThanOrEqual(
+            32,
+            $config['waveform_height'],
+            'waveform_height must be <= 32 px so the bar does not overflow its 48 px row',
+        );
+    }
+
+    public function test_global_player_blade_uses_configured_waveform_height(): void
+    {
+        // The WaveSurfer container must take its height from
+        // the Livewire $waveformHeight property (which is loaded
+        // from config('player.waveform_height')) rather than a
+        // hard-coded h-X class. Pin both halves of the contract:
+        // the inline-style binding AND the property name.
+        $blade = file_get_contents(
+            base_path('resources/views/livewire/player/global-player.blade.php'),
+        );
+
+        $this->assertStringContainsString(
+            'style="height: {{ $waveformHeight }}px"',
+            $blade,
+        );
+        $this->assertStringContainsString('$waveformHeight', $blade);
+
+        // Defensive: the previous hard-coded class must be gone,
+        // otherwise the inline style is being overridden silently.
+        $this->assertStringNotContainsString(
+            'h-10',
+            $this->waveformClass($blade),
+            'waveform must not use a hard-coded h-X class anymore',
+        );
+    }
+
+    public function test_global_player_component_loads_waveform_height_from_config(): void
+    {
+        // Round-trip the config into the Livewire component so
+        // changing config('player.waveform_height') (or the
+        // PLAYER_WAVEFORM_HEIGHT env var) actually flows through
+        // to the rendered waveform container.
+        config()->set('player.waveform_height', 24);
+
+        $component = new GlobalPlayer;
+        $component->mount();
+
+        $this->assertSame(24, $component->waveformHeight);
+    }
+
+    private function waveformClass(string $blade): string
+    {
+        // Extract just the waveform container's class attribute
+        // so the "must not contain h-X" assertion is scoped to
+        // the right element and not the rest of the bar.
+        if (! preg_match('/x-ref="waveform"[^>]*class="([^"]+)"/', $blade, $m)) {
+            $this->fail('Could not find the waveform container class in the blade view');
+        }
+
+        return $m[1];
     }
 
     public function test_app_layout_uses_dynamic_player_height_padding(): void

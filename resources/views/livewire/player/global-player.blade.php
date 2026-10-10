@@ -68,7 +68,8 @@
 
                     <div
                         x-ref="waveform"
-                        class="mt-0.5 h-6 w-full"
+                        class="mt-0.5 w-full"
+                        style="height: {{ $waveformHeight }}px"
                         role="img"
                         :aria-label="`Audio waveform for ${currentTrack.title}`"
                         data-test="global-player-waveform"

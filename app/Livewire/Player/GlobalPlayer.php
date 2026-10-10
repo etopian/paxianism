@@ -40,6 +40,15 @@ class GlobalPlayer extends Component
     public bool $showQueue = false;
 
     /**
+     * Vertical height of the WaveSurfer waveform inside the bar,
+     * in pixels. Loaded from `config('player.waveform_height')`
+     * on mount and written into the waveform container's inline
+     * style. The bar itself is `h-12` (48 px), so keep this in
+     * the 12 - 32 px range to avoid clipping the title line.
+     */
+    public int $waveformHeight = 16;
+
+    /**
      * The user's play queue, ordered by position. Each entry has
      * the track fields Alpine needs to render the queue panel
      * (no audio_url — the panel doesn't play, only the bar does).
@@ -143,6 +152,7 @@ class GlobalPlayer extends Component
      */
     public function mount(): void
     {
+        $this->waveformHeight = (int) config('player.waveform_height', 16);
         $this->refreshQueue();
     }
 
@@ -352,6 +362,11 @@ class GlobalPlayer extends Component
             // JS layer can auto-advance to the next item on
             // 'finish' without a server roundtrip.
             'initialQueue' => $this->queue,
+            // Waveform height in pixels, from config('player.waveform_height').
+            // Applied as inline style on the WaveSurfer container so the
+            // bar's 48 px row can fit a smaller (or larger) waveform
+            // without re-laying-out the rest of the row.
+            'waveformHeight' => $this->waveformHeight,
         ]);
     }
 }
