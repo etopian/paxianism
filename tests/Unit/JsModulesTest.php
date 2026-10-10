@@ -159,6 +159,35 @@ class JsModulesTest extends TestCase
         );
     }
 
+    public function test_published_flux_header_uses_min_h_8(): void
+    {
+        // We published vendor/livewire/flux/stubs/.../header.blade.php
+        // to resources/views/flux/header.blade.php so we could
+        // override the default height. The Flux stub originally
+        // hardcoded min-h-14 (56 px); we want min-h-8 (32 px) so
+        // the top bar is noticeably more compact.
+        //
+        // Pin both halves: min-h-8 must be present AND the
+        // older min-h-14 must be gone. A future
+        // 'php artisan flux:publish' would re-copy the vendor
+        // stub and silently bring min-h-14 back; this test
+        // fails first so the regression is visible.
+        $this->assertFileExists(
+            base_path('resources/views/flux/header.blade.php'),
+        );
+
+        $stub = file_get_contents(
+            base_path('resources/views/flux/header.blade.php'),
+        );
+
+        $this->assertStringContainsString('min-h-8', $stub);
+        $this->assertStringNotContainsString(
+            'min-h-14',
+            $stub,
+            'published flux header stub must not still contain min-h-14',
+        );
+    }
+
     public function test_waveform_height_config_is_removed(): void
     {
         // The waveform_height setting (and its PLAYER_WAVEFORM_HEIGHT
