@@ -51,6 +51,33 @@ export function registerGlobalPlayer(Alpine) {
                 this._reconcileIndex();
             });
 
+            // Keep the layout's bottom padding in sync with the
+            // actual player height. The layouts use
+            // `padding-bottom: calc(var(--player-height) + 1rem)`,
+            // so the last row of content never gets clipped by the
+            // bar. The bar's height is measured from
+            // getBoundingClientRect (which includes its border +
+            // padding, not its box-shadow), and a ResizeObserver
+            // keeps the var fresh if the bar ever changes height
+            // (e.g. responsive layout, future button additions).
+            this.$watch('currentTrack', (value) => {
+                if (value) {
+                    this.$nextTick(() => this._syncPlayerHeight());
+                } else {
+                    document.body.style.setProperty('--player-height', '0px');
+                    if (this._resizeObserver) {
+                        this._resizeObserver.disconnect();
+                        this._resizeObserver = null;
+                    }
+                }
+            });
+            // Handle the case where a track is already restored
+            // from localStorage on first paint — $watch doesn't
+            // fire for the initial value, so kick it manually.
+            if (this.currentTrack) {
+                this.$nextTick(() => this._syncPlayerHeight());
+            }
+
             const stored = localStorage.getItem(this.storageKey);
             if (stored) {
                 try {
@@ -123,6 +150,40 @@ export function registerGlobalPlayer(Alpine) {
             }
             const idx = this.queue.findIndex((t) => t.id === this.currentTrack.id);
             this.currentIndex = idx;
+        },
+
+        // Measure the rendered player bar and publish the height
+        // as a CSS custom property on <body> so the layout's
+        // `padding-bottom: calc(var(--player-height) + 1rem)`
+        // always matches. Uses a ResizeObserver so the layout
+        // adapts automatically if the bar ever changes height
+        // (responsive breakpoints, future button additions, font
+        // loading shifting the title row, etc.).
+        //
+        // Called from the $watch on currentTrack and from init()
+        // when a track is restored from localStorage. When no
+        // track is loaded the bar isn't in the DOM at all (it's
+        // inside a <template x-if>), so we fall back to 0px and
+        // the layout collapses to a normal 1 rem bottom padding.
+        _syncPlayerHeight() {
+            const el = document.querySelector('[data-test="global-player"]');
+            if (! el) {
+                document.body.style.setProperty('--player-height', '0px');
+                return;
+            }
+
+            if (this._resizeObserver) {
+                this._resizeObserver.disconnect();
+            }
+
+            const update = () => {
+                const height = el.getBoundingClientRect().height;
+                document.body.style.setProperty('--player-height', `${height}px`);
+            };
+
+            update();
+            this._resizeObserver = new ResizeObserver(update);
+            this._resizeObserver.observe(el);
         },
 
         resume() {

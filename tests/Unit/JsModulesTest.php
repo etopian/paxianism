@@ -111,4 +111,37 @@ class JsModulesTest extends TestCase
         $this->assertStringContainsString('data-test="play-button"', $view);
         $this->assertStringContainsString('data-test="play-on-global-button"', $view);
     }
+
+    public function test_global_player_module_syncs_height_to_css_variable(): void
+    {
+        // The bottom padding on the main content area uses
+        // var(--player-height), which the Alpine data factory
+        // writes from the actual rendered bar height. If the
+        // factory ever stops publishing that var, content will
+        // be clipped behind the fixed bar. Lock the contract.
+        $module = file_get_contents(base_path('resources/js/player/global-player.js'));
+
+        $this->assertStringContainsString('_syncPlayerHeight', $module);
+        $this->assertStringContainsString("'--player-height'", $module);
+        $this->assertStringContainsString('ResizeObserver', $module);
+        $this->assertStringContainsString('getBoundingClientRect', $module);
+    }
+
+    public function test_app_layout_uses_dynamic_player_height_padding(): void
+    {
+        $layout = file_get_contents(
+            base_path('resources/views/layouts/app.blade.php'),
+        );
+
+        $this->assertStringContainsString('var(--player-height', $layout);
+    }
+
+    public function test_landing_layout_uses_dynamic_player_height_padding(): void
+    {
+        $layout = file_get_contents(
+            base_path('resources/views/layouts/landing.blade.php'),
+        );
+
+        $this->assertStringContainsString('var(--player-height', $layout);
+    }
 }

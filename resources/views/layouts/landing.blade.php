@@ -100,10 +100,15 @@
             </div>
         </header>
 
-        {{-- pb-32 reserves enough vertical space below the content
-             for the fixed-position global player (~76 px tall) so
-             the last row of content is never hidden behind it. --}}
-        <main class="mx-auto max-w-7xl px-4 pb-32 pt-6">
+        {{-- The fixed-position global player is ~76 px tall; we
+             reserve that much (plus 1 rem of visual breath) at the
+             bottom of the main so the last row of content is never
+             hidden behind it. The exact height is published at
+             runtime as --player-height by the globalPlayer Alpine
+             data (see resources/js/player/global-player.js
+             _syncPlayerHeight), with a 0px default when no track
+             is loaded so the padding collapses to a normal 1 rem. --}}
+        <main class="mx-auto max-w-7xl px-4 pt-6 pb-[calc(var(--player-height,0px)+1rem)]">
             {{ $slot }}
         </main>
 

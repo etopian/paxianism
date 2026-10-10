@@ -1,10 +1,13 @@
 <x-layouts::app.sidebar :title="$title ?? null">
-    {{-- pb-32 reserves enough vertical space below the content
-         for the fixed-position global player (which is ~76 px
-         tall: 1 px border + 12 px py-3 + 40 px content + 12 px
-         py-3 + ~10 px safety margin) so the last row of the
-         content is never hidden behind it. --}}
-    <flux:main class="pb-32">
+    {{-- The fixed-position global player is ~76 px tall; we
+         reserve that much (plus 1 rem of visual breath) at the
+         bottom of the main so the last row of content is never
+         hidden behind it. The exact height is published at
+         runtime as --player-height by the globalPlayer Alpine
+         data (see resources/js/player/global-player.js
+         _syncPlayerHeight), with a 0px default when no track
+         is loaded so the padding collapses to a normal 1 rem. --}}
+    <flux:main class="pb-[calc(var(--player-height,0px)+1rem)]">
         {{ $slot }}
     </flux:main>
 
