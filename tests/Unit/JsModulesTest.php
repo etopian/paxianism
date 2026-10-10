@@ -292,6 +292,89 @@ class JsModulesTest extends TestCase
         );
     }
 
+    public function test_published_flux_modal_matches_installed_flux_version(): void
+    {
+        // The Flux <flux:modal> JS is compiled against a
+        // specific vendor stub. If the published stubs in
+        // resources/views/flux/modal/ drift from
+        // vendor/livewire/flux/stubs/.../modal/, the click
+        // handler on <ui-close data-flux-modal-close> stops
+        // matching what the JS expects and the close button
+        // silently breaks (the X button stops closing the
+        // modal, click-outside stops working, etc.).
+        //
+        // This test pins byte-equality between the
+        // published modal stubs and the installed Flux
+        // version's vendor stubs. If someone runs
+        // `php artisan flux:publish Modal --force` and the
+        // publish silently pulls from a different source
+        // (which is what happened in the incident that
+        // prompted this test), the diff fails at CI time
+        // with a clear message instead of being discovered
+        // as 'the modal close button is broken' in the
+        // browser.
+        $installedVersion = trim(shell_exec(
+            'composer show livewire/flux 2>/dev/null | grep "^versions" | head -1 | awk "{print \$3}"',
+        ));
+
+        $this->assertNotEmpty(
+            $installedVersion,
+            'could not determine installed livewire/flux version',
+        );
+
+        $publishedDir = base_path('resources/views/flux/modal');
+        $vendorDir = base_path('vendor/livewire/flux/stubs/resources/views/flux/modal');
+
+        $this->assertDirectoryExists(
+            $publishedDir,
+            'resources/views/flux/modal must exist (run `php artisan flux:publish Modal`)',
+        );
+        $this->assertDirectoryExists(
+            $vendorDir,
+            'vendor modal stubs must exist (livewire/flux not properly installed?)',
+        );
+
+        $publishedFiles = glob($publishedDir.'/*.blade.php') ?: [];
+        $vendorFiles = glob($vendorDir.'/*.blade.php') ?: [];
+
+        $this->assertNotEmpty(
+            $publishedFiles,
+            'no .blade.php files found in resources/views/flux/modal',
+        );
+
+        // Every published file must byte-match its vendor
+        // counterpart. Both filenames and contents are
+        // checked so a publish that drops/renames a file
+        // also fails.
+        $publishedNames = array_map('basename', $publishedFiles);
+        $vendorNames = array_map('basename', $vendorFiles);
+        sort($publishedNames);
+        sort($vendorNames);
+        $this->assertSame(
+            $vendorNames,
+            $publishedNames,
+            "published modal stubs have different filenames than the installed Flux {$installedVersion} vendor stubs: "
+                .'published='.implode(',', $publishedNames).' vendor='.implode(',', $vendorNames),
+        );
+
+        foreach ($vendorFiles as $vendorFile) {
+            $name = basename($vendorFile);
+            $publishedFile = $publishedDir.'/'.$name;
+
+            $this->assertFileExists(
+                $publishedFile,
+                "published stub missing: {$name}",
+            );
+
+            $this->assertSame(
+                file_get_contents($vendorFile),
+                file_get_contents($publishedFile),
+                "published modal stub {$name} has drifted from the Flux {$installedVersion} vendor stub. "
+                    ."Re-copy the vendor stub with: cp vendor/livewire/flux/stubs/resources/views/flux/modal/{$name} resources/views/flux/modal/{$name}",
+            );
+        }
+    }
+
     public function test_waveform_height_config_is_removed(): void
     {
         // The waveform_height setting (and its PLAYER_WAVEFORM_HEIGHT
