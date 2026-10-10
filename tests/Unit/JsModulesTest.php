@@ -205,6 +205,43 @@ class JsModulesTest extends TestCase
         );
     }
 
+    public function test_published_flux_button_defaults_to_size_sm(): void
+    {
+        // We published vendor/livewire/flux/stubs/.../button/
+        // to resources/views/flux/button/ so we could change
+        // the default button size from 'base' (h-10 = 40 px)
+        // to 'sm' (h-8 = 32 px). With the 14px root font-size
+        // these become 35 px and 28 px respectively, so the
+        // sm default gives a noticeably more compact feel
+        // across every <flux:button> in the app that doesn't
+        // pass its own size prop.
+        //
+        // Pin both halves: 'sm' must be the default AND the
+        // older 'base' default must be gone. A future
+        // 'php artisan flux:publish' would re-copy the vendor
+        // stub and silently bring 'base' back; this test
+        // fails first so the regression is visible.
+        $this->assertFileExists(
+            base_path('resources/views/flux/button/index.blade.php'),
+        );
+
+        $stub = file_get_contents(
+            base_path('resources/views/flux/button/index.blade.php'),
+        );
+
+        $this->assertMatchesRegularExpression(
+            "/'size'\s*=>\s*'sm'\s*,/",
+            $stub,
+            'published flux button stub must default to size "sm" (h-8) for the compact feel',
+        );
+
+        $this->assertDoesNotMatchRegularExpression(
+            "/'size'\s*=>\s*'base'\s*,/",
+            $stub,
+            'published flux button stub must no longer default to size "base" (h-10) — use size="lg" or size="xl" explicitly when needed',
+        );
+    }
+
     public function test_waveform_height_config_is_removed(): void
     {
         // The waveform_height setting (and its PLAYER_WAVEFORM_HEIGHT
