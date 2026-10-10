@@ -4,7 +4,21 @@
         @include('partials.head')
     </head>
     <body class="min-h-screen bg-white dark:bg-zinc-800">
-        <flux:sidebar sticky collapsible="mobile" class="border-e border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900">
+        {{-- `sticky` on the flux sidebar adds `max-h-dvh
+             overflow-y-auto overscroll-contain` internally. The
+             `max-h-dvh` (100 dvh) lets the bottom of the sidebar
+             extend behind the fixed global player, hiding the
+             Repository / Documentation / user-menu items when
+             the page is shorter than the viewport. We override
+             the max-h with the same --player-height variable
+             the main content uses, so the sidebar's scroll
+             container is sized to `viewport − player − 1 rem`
+             and its bottom nav items stay above the bar. The
+             `!` prefix wins over the flux-emitted `max-h-dvh`
+             regardless of utility-emission order. The fallback
+             6 rem mirrors the main-content fallback so first
+             paint is consistent. --}}
+        <flux:sidebar sticky collapsible="mobile" class="!max-h-[calc(100dvh-var(--player-height,6rem)-1rem)] border-e border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900">
             <flux:sidebar.header>
                 <x-app-logo :sidebar="true" href="{{ route('dashboard') }}" wire:navigate />
                 <flux:sidebar.collapse class="lg:hidden" />

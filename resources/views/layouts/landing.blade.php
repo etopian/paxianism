@@ -106,9 +106,11 @@
              hidden behind it. The exact height is published at
              runtime as --player-height by the globalPlayer Alpine
              data (see resources/js/player/global-player.js
-             _syncPlayerHeight), with a 0px default when no track
-             is loaded so the padding collapses to a normal 1 rem. --}}
-        <main class="mx-auto max-w-7xl px-4 pt-6 pb-[calc(var(--player-height,0px)+1rem)]">
+             _syncPlayerHeight). The fallback is 6 rem (96 px) —
+             generous enough to clear the bar on first paint before
+             Alpine has had a chance to publish the real value, so
+             we never flash a clipped page. --}}
+        <main class="mx-auto max-w-7xl px-4 pt-6 pb-[calc(var(--player-height,6rem)+1rem)]">
             {{ $slot }}
         </main>
 

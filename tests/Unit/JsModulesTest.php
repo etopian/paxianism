@@ -144,4 +144,34 @@ class JsModulesTest extends TestCase
 
         $this->assertStringContainsString('var(--player-height', $layout);
     }
+
+    public function test_main_paddings_have_generous_fallback_to_prevent_first_paint_clip(): void
+    {
+        // On first paint --player-height is unset (Alpine init
+        // hasn't run yet). The fallback in the var() call must
+        // be at least the height of the bar so the page never
+        // flashes with the bottom row of content hidden behind
+        // the player.
+        $app = file_get_contents(base_path('resources/views/layouts/app.blade.php'));
+        $landing = file_get_contents(base_path('resources/views/layouts/landing.blade.php'));
+
+        $this->assertStringContainsString('var(--player-height,6rem)', $app);
+        $this->assertStringContainsString('var(--player-height,6rem)', $landing);
+    }
+
+    public function test_sidebar_max_height_accounts_for_player(): void
+    {
+        // The flux:sidebar with `sticky` adds max-h-dvh
+        // internally, which lets its bottom extend behind the
+        // global player. The layout must override that with a
+        // dynamic value derived from --player-height so the
+        // bottom nav items (Repository / Documentation / user
+        // menu) stay accessible.
+        $sidebar = file_get_contents(
+            base_path('resources/views/layouts/app/sidebar.blade.php'),
+        );
+
+        $this->assertStringContainsString('var(--player-height', $sidebar);
+        $this->assertStringContainsString('100dvh', $sidebar);
+    }
 }
