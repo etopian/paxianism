@@ -38,6 +38,12 @@ export function registerGlobalPlayer(Alpine) {
         isPlaying: false,
         position: 0,
         duration: 0,
+        // 0-100. Read by the line-style progress bar in the
+        // Blade view. Updated on every wavesurfer 'timeupdate'
+        // and 'ready' event so the fill width stays in lockstep
+        // with the actual audio position. Reset to 0 whenever
+        // the track changes.
+        progressPercent: 0,
         playCounted: false,
 
         init() {
@@ -134,6 +140,9 @@ export function registerGlobalPlayer(Alpine) {
             localStorage.setItem(this.storageKey, JSON.stringify(track.id));
             localStorage.removeItem(this.positionKey);
             this.playCounted = false;
+            this.progressPercent = 0;
+            this.position = 0;
+            this.duration = 0;
             this._reconcileIndex();
             this.$nextTick(() => this._setupWaveSurfer(true));
         },
@@ -203,17 +212,29 @@ export function registerGlobalPlayer(Alpine) {
             if (! this.currentTrack) return;
 
             const $wire = this.$wire;
-            Promise.all([
-                $wire.audioUrl(this.currentTrack.id),
-                $wire.peaksUrl(this.currentTrack.id),
-            ]).then(([audioUrl, peaksUrl]) => {
+            // Only the audio URL is needed now: WaveSurfer is
+            // used purely as the audio engine (decoding,
+            // playback, position/duration reporting). The
+            // waveform is hidden via `class="hidden"` on the
+            // container in the Blade view, so the pre-computed
+            // peaks JSON is no longer fetched — saves one
+            // round-trip per track load.
+            $wire.audioUrl(this.currentTrack.id).then((audioUrl) => {
                 if (! audioUrl) return;
 
                 if(!this.wavesurfer){
                     this.wavesurfer = window.WaveSurfer.create({
                         container: this.$refs.waveform,
                         url: audioUrl,
-                        height: 40,
+                        // Render at 0 px since the container is
+                        // hidden — keeps the audio engine happy
+                        // without spending cycles drawing peak
+                        // bars the user will never see.
+                        height: 0,
+                        // Still need *some* colours so WaveSurfer
+                        // doesn't throw if it ever does try to
+                        // paint; values are irrelevant because
+                        // height: 0 produces a 0 px canvas.
                         waveColor: '#a1a1aa',
                         progressColor: '#f43f5e',
                         cursorColor: '#18181b',
@@ -227,6 +248,7 @@ export function registerGlobalPlayer(Alpine) {
 
                 this.wavesurfer.on('ready', () => {
                     this.duration = this.wavesurfer.getDuration();
+                    this._updateProgressBar();
                     const stored = parseFloat(localStorage.getItem(this.positionKey) || '0');
                     if (stored > 0 && stored < this.duration) {
                         this.wavesurfer.setTime(stored);
@@ -248,6 +270,7 @@ export function registerGlobalPlayer(Alpine) {
                 this.wavesurfer.on('pause', () => { this.isPlaying = false; });
                 this.wavesurfer.on('finish', () => {
                     this.isPlaying = false;
+                    this.progressPercent = 0;
                     // Auto-advance to the next item in the queue.
                     // If there's no next item (or the current
                     // track was removed from the queue), just
@@ -258,6 +281,7 @@ export function registerGlobalPlayer(Alpine) {
                 });
                 this.wavesurfer.on('timeupdate', (t) => {
                     this.position = t;
+                    this._updateProgressBar();
                     localStorage.setItem(this.positionKey, String(t));
                     if (! this.playCounted && t >= 30) {
                         this.playCounted = true;
@@ -265,6 +289,43 @@ export function registerGlobalPlayer(Alpine) {
                     }
                 });
             });
+        },
+
+        // Recompute progressPercent from the wavesurfer's
+        // currentTime / duration. Called on 'ready' (so the
+        // bar reflects the freshly-decoded duration) and on
+        // every 'timeupdate' (so the fill tracks playback in
+        // real time). Clamps to [0, 100] so a seek past the
+        // end (which can briefly produce > 100 % from
+        // wavesurfer's internal state) never overflows the
+        // bar visually.
+        _updateProgressBar() {
+            if (! this.wavesurfer) return;
+            const dur = this.wavesurfer.getDuration();
+            if (! Number.isFinite(dur) || dur <= 0) {
+                this.progressPercent = 0;
+                return;
+            }
+            const ratio = this.wavesurfer.getCurrentTime() / dur;
+            this.progressPercent = Math.max(0, Math.min(100, ratio * 100));
+        },
+
+        // Translate a click anywhere along the progress bar
+        // into a wavesurfer seek. The click's x coordinate
+        // relative to the bar's bounding box is the seek
+        // percentage. Called via `@click` on the progress bar
+        // container in the Blade view. If wavesurfer hasn't
+        // finished loading yet (no duration), the call is a
+        // no-op so the user doesn't get a frozen UI.
+        _seekFromClick(event) {
+            if (! this.wavesurfer) return;
+            const dur = this.wavesurfer.getDuration();
+            if (! Number.isFinite(dur) || dur <= 0) return;
+            const bar = event.currentTarget;
+            const rect = bar.getBoundingClientRect();
+            const x = event.clientX - rect.left;
+            const ratio = Math.max(0, Math.min(1, x / rect.width));
+            this.wavesurfer.seekTo(ratio);
         },
 
         // Move to the next item in the queue (or no-op if there

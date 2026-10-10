@@ -68,18 +68,39 @@
 
                     <div
                         x-ref="waveform"
-                        class="mt-0.5 w-full"
-                        style="height: {{ $waveformHeight }}px"
-                        role="img"
-                        :aria-label="`Audio waveform for ${currentTrack.title}`"
+                        class="hidden"
                         data-test="global-player-waveform"
+                        aria-hidden="true"
                     ></div>
-                </div>
 
-                <div class="shrink-0 text-xs tabular-nums text-zinc-500 dark:text-zinc-400" aria-live="polite">
-                    <span x-text="formatTime(position)"></span>
-                    <span> / </span>
-                    <span x-text="formatTime(duration)"></span>
+                    <div class="mt-0.5 flex items-center gap-2" data-test="global-player-progress">
+                        <span class="shrink-0 text-xs tabular-nums text-zinc-500 dark:text-zinc-400" x-text="formatTime(position)" data-test="global-player-progress-position"></span>
+
+                        <div
+                            class="group relative h-0.5 flex-1 cursor-pointer overflow-visible rounded-full bg-zinc-200 dark:bg-zinc-700"
+                            role="slider"
+                            :aria-valuemin="0"
+                            :aria-valuemax="duration || 0"
+                            :aria-valuenow="position || 0"
+                            :aria-valuetext="`${formatTime(position)} of ${formatTime(duration)}`"
+                            aria-label="Seek"
+                            @click="_seekFromClick($event)"
+                            data-test="global-player-progress-bar"
+                        >
+                            <div
+                                class="absolute inset-y-0 left-0 rounded-full bg-rose-500"
+                                :style="`width: ${progressPercent}%`"
+                                data-test="global-player-progress-fill"
+                            ></div>
+                            <div
+                                class="pointer-events-none absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-rose-500 opacity-0 transition-opacity group-hover:opacity-100"
+                                :style="`left: ${progressPercent}%`"
+                                data-test="global-player-progress-handle"
+                            ></div>
+                        </div>
+
+                        <span class="shrink-0 text-xs tabular-nums text-zinc-500 dark:text-zinc-400" x-text="formatTime(duration)" data-test="global-player-progress-duration"></span>
+                    </div>
                 </div>
 
                 <button

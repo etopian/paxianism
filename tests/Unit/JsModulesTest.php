@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Tests\Unit;
 
-use App\Livewire\Player\GlobalPlayer;
 use Tests\TestCase;
 
 /**
@@ -143,79 +142,106 @@ class JsModulesTest extends TestCase
         $this->assertStringContainsString('h-12', $blade);
     }
 
-    public function test_player_config_exposes_waveform_height_setting(): void
+    public function test_waveform_container_is_hidden(): void
     {
-        // The waveform height is the one knob the user can
-        // turn to change how much vertical space the WaveSurfer
-        // peak bars take inside the 48 px bar. If this entry
-        // is ever renamed/removed the globalPlayer will fall
-        // back to the Livewire default (16) and the env override
-        // will silently stop working — lock the contract.
-        $this->assertFileExists(base_path('config/player.php'));
+        // The WaveSurfer container is kept in the DOM as the
+        // audio engine's render target, but the waveform
+        // visualization itself is no longer shown. Pin the
+        // `hidden` class so a future edit can't silently
+        // re-enable the peak bars.
+        $blade = file_get_contents(
+            base_path('resources/views/livewire/player/global-player.blade.php'),
+        );
 
-        $config = require base_path('config/player.php');
-
-        $this->assertIsArray($config);
-        $this->assertArrayHasKey('waveform_height', $config);
-        $this->assertIsInt($config['waveform_height']);
-        $this->assertGreaterThan(0, $config['waveform_height']);
-        $this->assertLessThanOrEqual(
-            32,
-            $config['waveform_height'],
-            'waveform_height must be <= 32 px so the bar does not overflow its 48 px row',
+        $this->assertMatchesRegularExpression(
+            '/x-ref="waveform"[^>]*class="[^"]*\bhidden\b/',
+            $blade,
         );
     }
 
-    public function test_global_player_blade_uses_configured_waveform_height(): void
+    public function test_waveform_height_config_is_removed(): void
     {
-        // The WaveSurfer container must take its height from
-        // the Livewire $waveformHeight property (which is loaded
-        // from config('player.waveform_height')) rather than a
-        // hard-coded h-X class. Pin both halves of the contract:
-        // the inline-style binding AND the property name.
+        // The waveform_height setting (and its PLAYER_WAVEFORM_HEIGHT
+        // env var) are gone now that the waveform is hidden.
+        // Pin their removal so a stale .env override can't
+        // silently re-enable the old behavior.
+        $this->assertFileDoesNotExist(base_path('config/player.php'));
+
+        $env = file_get_contents(base_path('.env.example'));
+        $this->assertStringNotContainsString('PLAYER_WAVEFORM_HEIGHT', $env);
+    }
+
+    public function test_global_player_renders_a_line_progress_bar(): void
+    {
+        // The bar must contain a SoundCloud-style line
+        // progress bar: position time + fillable track +
+        // handle + duration. Lock the four data-test
+        // attributes and the role=slider that drive the
+        // seek behaviour.
         $blade = file_get_contents(
             base_path('resources/views/livewire/player/global-player.blade.php'),
         );
 
         $this->assertStringContainsString(
-            'style="height: {{ $waveformHeight }}px"',
+            'data-test="global-player-progress"',
             $blade,
         );
-        $this->assertStringContainsString('$waveformHeight', $blade);
-
-        // Defensive: the previous hard-coded class must be gone,
-        // otherwise the inline style is being overridden silently.
-        $this->assertStringNotContainsString(
-            'h-10',
-            $this->waveformClass($blade),
-            'waveform must not use a hard-coded h-X class anymore',
+        $this->assertStringContainsString(
+            'data-test="global-player-progress-bar"',
+            $blade,
         );
+        $this->assertStringContainsString(
+            'data-test="global-player-progress-fill"',
+            $blade,
+        );
+        $this->assertStringContainsString(
+            'data-test="global-player-progress-handle"',
+            $blade,
+        );
+        $this->assertStringContainsString(
+            'data-test="global-player-progress-position"',
+            $blade,
+        );
+        $this->assertStringContainsString(
+            'data-test="global-player-progress-duration"',
+            $blade,
+        );
+
+        // The bar must be a slider (for screen readers) and
+        // must wire the click through to Alpine's seek method.
+        $this->assertStringContainsString('role="slider"', $blade);
+        $this->assertStringContainsString('@click="_seekFromClick($event)"', $blade);
+        $this->assertStringContainsString(':style="`width: ${progressPercent}%`"', $blade);
     }
 
-    public function test_global_player_component_loads_waveform_height_from_config(): void
+    public function test_global_player_seek_handlers_are_wired_in_alpine_module(): void
     {
-        // Round-trip the config into the Livewire component so
-        // changing config('player.waveform_height') (or the
-        // PLAYER_WAVEFORM_HEIGHT env var) actually flows through
-        // to the rendered waveform container.
-        config()->set('player.waveform_height', 24);
+        // The Blade view dispatches to two Alpine methods on
+        // the progress bar (the click handler) and to the
+        // progress fill's width binding. The Alpine data
+        // factory must expose the matching state + helpers
+        // so the binding has something to read.
+        $module = file_get_contents(
+            base_path('resources/js/player/global-player.js'),
+        );
 
-        $component = new GlobalPlayer;
-        $component->mount();
-
-        $this->assertSame(24, $component->waveformHeight);
+        $this->assertStringContainsString('progressPercent: 0', $module);
+        $this->assertStringContainsString('_updateProgressBar', $module);
+        $this->assertStringContainsString('_seekFromClick', $module);
     }
 
-    private function waveformClass(string $blade): string
+    public function test_waveform_module_drops_peaks_url_call(): void
     {
-        // Extract just the waveform container's class attribute
-        // so the "must not contain h-X" assertion is scoped to
-        // the right element and not the rest of the bar.
-        if (! preg_match('/x-ref="waveform"[^>]*class="([^"]+)"/', $blade, $m)) {
-            $this->fail('Could not find the waveform container class in the blade view');
-        }
+        // We no longer render the WaveSurfer waveform, so the
+        // pre-computed peaks JSON is dead weight on every
+        // track load. Pin the removal so it can't quietly
+        // come back.
+        $module = file_get_contents(
+            base_path('resources/js/player/global-player.js'),
+        );
 
-        return $m[1];
+        $this->assertStringNotContainsString('peaksUrl', $module);
+        $this->assertStringNotContainsString('peaksUrl(this.currentTrack.id)', $module);
     }
 
     public function test_app_layout_uses_dynamic_player_height_padding(): void
