@@ -334,6 +334,29 @@
             <ul class="space-y-3">
                 @forelse ($this->comments as $comment)
                     <li class="flex gap-3 rounded-md border border-zinc-200 p-3 dark:border-zinc-700" data-test="comment-row">
+                        <a
+                            href="/u/{{ $comment->user->username }}"
+                            wire:navigate
+                            class="shrink-0"
+                            aria-label="{{ __('View :name\'s profile', ['name' => $comment->user->name]) }}"
+                            data-test="comment-avatar-link"
+                        >
+                            @if ($comment->user->avatar_path)
+                                <img
+                                    src="{{ \App\Support\StorageUrl::public($comment->user->avatar_path) }}"
+                                    alt="{{ $comment->user->name }}"
+                                    class="h-10 w-10 rounded-full object-cover"
+                                    data-test="comment-avatar-image"
+                                />
+                            @else
+                                <div
+                                    class="flex h-10 w-10 items-center justify-center rounded-full bg-rose-500 text-sm font-medium text-white"
+                                    data-test="comment-avatar-initials"
+                                >
+                                    {{ $comment->user->initials() }}
+                                </div>
+                            @endif
+                        </a>
                         <div class="min-w-0 flex-1">
                             <p class="text-sm">
                                 <a href="/u/{{ $comment->user->username }}" class="font-medium underline" wire:navigate>{{ $comment->user->name }}</a>

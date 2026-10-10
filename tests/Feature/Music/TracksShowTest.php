@@ -889,4 +889,82 @@ class TracksShowTest extends TestCase
         $this->assertFalse($component->get('editRemoveCover'));
         $this->assertNull($component->get('editCover'));
     }
+
+    public function test_comment_row_renders_avatar_image_when_user_has_one(): void
+    {
+        // When the comment author has an avatar_path, the
+        // comment row must show an <img> with the avatar URL
+        // (routed through StorageUrl::public for the public
+        // disk) and a link to the user's profile.
+        Storage::fake('public');
+
+        $avatarPath = 'avatars/commenter-avatar.jpg';
+        Storage::disk('public')->put($avatarPath, 'avatar-bytes');
+
+        $trackOwner = User::factory()->create();
+        $commenter = User::factory()->create([
+            'name' => 'Casey Commenter',
+            'avatar_path' => $avatarPath,
+        ]);
+        $track = $this->makeTrack($trackOwner);
+        Comment::factory()->create([
+            'track_id' => $track->id,
+            'user_id' => $commenter->id,
+            'body' => 'Nice track!',
+        ]);
+
+        Livewire::actingAs($trackOwner)
+            ->test(TracksShow::class, ['track' => $track])
+            ->assertSee('data-test="comment-avatar-image"', false)
+            ->assertSee('data-test="comment-avatar-link"', false)
+            ->assertDontSee('data-test="comment-avatar-initials"', false)
+            ->assertSee(Storage::disk('public')->url($avatarPath), false);
+    }
+
+    public function test_comment_row_renders_initials_avatar_when_user_has_no_avatar(): void
+    {
+        // When the comment author has no avatar_path, the
+        // comment row must show a colored circle with the
+        // user's initials (via User::initials()) instead of
+        // an <img>. Pin this so a future edit can't silently
+        // leave a broken <img src=''> tag in the markup.
+        $trackOwner = User::factory()->create();
+        $commenter = User::factory()->create([
+            'name' => 'Dana Noavatar',
+            'avatar_path' => null,
+        ]);
+        $track = $this->makeTrack($trackOwner);
+        Comment::factory()->create([
+            'track_id' => $track->id,
+            'user_id' => $commenter->id,
+            'body' => 'Great vibe',
+        ]);
+
+        Livewire::actingAs($trackOwner)
+            ->test(TracksShow::class, ['track' => $track])
+            ->assertSee('data-test="comment-avatar-initials"', false)
+            ->assertDontSee('data-test="comment-avatar-image"', false)
+            ->assertSee('DN', false); // Dana Noavatar -> D + N
+    }
+
+    public function test_comment_avatar_links_to_user_profile(): void
+    {
+        // The avatar (image or initials) must be a link to
+        // the commenter's profile page. Pin the href so a
+        // future edit can't drop the wire:navigate and
+        // break SPA-style navigation.
+        $trackOwner = User::factory()->create();
+        $commenter = User::factory()->create([
+            'username' => 'casey-c',
+        ]);
+        $track = $this->makeTrack($trackOwner);
+        Comment::factory()->create([
+            'track_id' => $track->id,
+            'user_id' => $commenter->id,
+        ]);
+
+        Livewire::actingAs($trackOwner)
+            ->test(TracksShow::class, ['track' => $track])
+            ->assertSee('href="/u/casey-c"', false);
+    }
 }
