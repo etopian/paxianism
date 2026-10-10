@@ -447,4 +447,66 @@ class PlaylistCrudTest extends TestCase
 
         $this->assertSame(0, $playlist->fresh()->tracks_count);
     }
+
+    public function test_show_page_modal_close_button_uses_compact_size(): void
+    {
+        // Regression: the "Add track" modal on the playlist
+        // show page has a Close button at the bottom wrapped
+        // in <flux:modal.close>. It must pick up the compact
+        // 'sm' size that <flux:button> defaults to (from the
+        // published stub), NOT the old 'base' size.
+        //
+        // Without this test, a stale compiled view cache
+        // (storage/framework/views/*.php) can silently serve
+        // the old h-10/rounded-lg classes and the button
+        // looks visibly oversized next to the X button in the
+        // top-right corner (which passes size="sm" explicitly
+        // and so always renders correctly).
+        $user = User::factory()->create();
+        $playlist = Playlist::factory()->for($user)->create();
+
+        $component = Livewire::actingAs($user)
+            ->test(PlaylistShow::class, ['playlist' => $playlist]);
+
+        $html = (string) $component->html();
+
+        // The bottom Close button is inside a <ui-close>
+        // wrapper. Extract the <button> tag that contains
+        // the text "Close" and assert it has the sm size
+        // classes (h-8 rounded-md) and NOT the old base size
+        // (h-10 rounded-lg).
+        $this->assertMatchesRegularExpression(
+            '/<ui-close[^>]*>\s*<button[^>]*>\s*Close\s*<\/button>/s',
+            $html,
+            'playlist show page must render a <flux:modal.close> wrapping a Close button',
+        );
+
+        preg_match(
+            '/<ui-close[^>]*>\s*<button([^>]*)>\s*Close\s*<\/button>/s',
+            $html,
+            $m,
+        );
+        $buttonAttrs = $m[1];
+
+        $this->assertStringContainsString(
+            'h-8',
+            $buttonAttrs,
+            'Close button must use h-8 (sm size), not h-10 (base size). A stale compiled view cache can re-introduce the old h-10 default; run `php artisan view:clear` if this test fails after editing the Flux button stub.',
+        );
+        $this->assertStringContainsString(
+            'rounded-md',
+            $buttonAttrs,
+            'Close button must use rounded-md (sm size), not rounded-lg (base size)',
+        );
+        $this->assertStringNotContainsString(
+            'h-10',
+            $buttonAttrs,
+            'Close button must NOT use h-10 (base size) — that was the old default',
+        );
+        $this->assertStringNotContainsString(
+            'rounded-lg',
+            $buttonAttrs,
+            'Close button must NOT use rounded-lg (base size) — that was the old default',
+        );
+    }
 }
