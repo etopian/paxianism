@@ -242,6 +242,56 @@ class JsModulesTest extends TestCase
         );
     }
 
+    public function test_published_flux_button_base_size_is_compact(): void
+    {
+        // We shrunk the 'base' size in the published stub by
+        // one step so the scale is tighter:
+        //
+        //   Before:  base = h-10 w-10 rounded-lg
+        //   After:   base = h-9  w-9  rounded-md
+        //
+        // No <flux:button> in the project uses size="base"
+        // explicitly right now (the default is 'sm'), but
+        // future opt-ins should still get the compact
+        // treatment. Pin all six values that changed so a
+        // future 'php artisan flux:publish' can't silently
+        // snap 'base' back to the h-10 / rounded-lg default.
+        $stub = file_get_contents(
+            base_path('resources/views/flux/button/index.blade.php'),
+        );
+
+        // Size block: base arm
+        $this->assertStringContainsString(
+            "'base' => 'h-9 text-sm rounded-md gap-2'",
+            $stub,
+            "'base' size arm must be h-9 rounded-md (was h-10 rounded-lg)",
+        );
+        $this->assertStringContainsString(
+            "\$square\n                ? 'w-9'",
+            $stub,
+            "'base' square width must be w-9 (was w-10)",
+        );
+
+        // Inset block: base arm
+        $this->assertStringContainsString(
+            "Flux::applyInset(\$inset, top: '-mt-2', right: '-me-2', bottom: '-mb-2', left: '-ms-2')",
+            $stub,
+            "'base' square inset must be -mt-2/-me-2/-mb-2/-ms-2 (was -mt-2.5/-me-2.5/-mb-2.5/-ms-2.5)",
+        );
+
+        // Negative assertions: the old values must be gone
+        $this->assertStringNotContainsString(
+            "'base' => 'h-10 text-sm rounded-lg gap-2'",
+            $stub,
+            "'base' size arm must no longer be h-10 rounded-lg",
+        );
+        $this->assertDoesNotMatchRegularExpression(
+            "/'base'\s*=>\s*\\\$square\s*\?\s*'w-10'/",
+            $stub,
+            "'base' square width must no longer be w-10",
+        );
+    }
+
     public function test_waveform_height_config_is_removed(): void
     {
         // The waveform_height setting (and its PLAYER_WAVEFORM_HEIGHT
