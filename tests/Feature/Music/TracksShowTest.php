@@ -12,6 +12,7 @@ use App\Models\Track;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
@@ -634,5 +635,258 @@ class TracksShowTest extends TestCase
             ->assertRedirect(route('home'));
 
         $this->assertDatabaseMissing('tracks', ['id' => $track->id]);
+    }
+
+    public function test_owner_sees_edit_button_on_their_track(): void
+    {
+        $owner = User::factory()->create();
+        $track = $this->makeTrack($owner);
+
+        Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['track' => $track])
+            ->assertSee('data-test="edit-track-button"', false);
+    }
+
+    public function test_non_owner_does_not_see_edit_button(): void
+    {
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+        $track = $this->makeTrack($owner);
+
+        Livewire::actingAs($other)
+            ->test(TracksShow::class, ['track' => $track])
+            ->assertDontSee('data-test="edit-track-button"', false);
+    }
+
+    public function test_open_edit_modal_prefills_form_with_current_values(): void
+    {
+        $owner = User::factory()->create();
+        $track = Track::factory()->for($owner)->create([
+            'title' => 'Original Title',
+            'description' => 'Original description text',
+            'tags' => ['rock', 'indie'],
+            'is_public' => true,
+        ]);
+
+        $component = Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['track' => $track])
+            ->call('openEditModal');
+
+        $this->assertTrue($component->get('showEditModal'));
+        $this->assertSame('Original Title', $component->get('editTitle'));
+        $this->assertSame('Original description text', $component->get('editDescription'));
+        $this->assertSame('rock, indie', $component->get('editTags'));
+        $this->assertTrue($component->get('editIsPublic'));
+    }
+
+    public function test_open_edit_modal_is_no_op_for_non_owner(): void
+    {
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+        $track = Track::factory()->for($owner)->create();
+
+        $component = Livewire::actingAs($other)
+            ->test(TracksShow::class, ['track' => $track])
+            ->call('openEditModal');
+
+        $this->assertFalse($component->get('showEditModal'));
+    }
+
+    public function test_save_edit_updates_title_description_tags_and_visibility(): void
+    {
+        $owner = User::factory()->create();
+        $track = Track::factory()->for($owner)->create([
+            'title' => 'Old Title',
+            'description' => 'Old description',
+            'tags' => ['old'],
+            'is_public' => true,
+        ]);
+
+        Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['track' => $track])
+            ->call('openEditModal')
+            ->set('editTitle', 'New Title')
+            ->set('editDescription', 'New description text')
+            ->set('editTags', 'electronic, ambient, chill')
+            ->set('editIsPublic', false)
+            ->call('saveEdit')
+            ->assertHasNoErrors();
+
+        $track->refresh();
+        $this->assertSame('New Title', $track->title);
+        $this->assertSame('New description text', $track->description);
+        $this->assertSame(['electronic', 'ambient', 'chill'], $track->tags);
+        $this->assertFalse($track->is_public);
+    }
+
+    public function test_save_edit_deduplicates_and_trims_tags(): void
+    {
+        $owner = User::factory()->create();
+        $track = Track::factory()->for($owner)->create();
+
+        Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['track' => $track])
+            ->set('editTitle', 'Tagged')
+            ->set('editTags', '  rock , indie,rock ,  punk ')
+            ->call('saveEdit')
+            ->assertHasNoErrors();
+
+        $this->assertSame(
+            ['rock', 'indie', 'punk'],
+            $track->fresh()->tags,
+        );
+    }
+
+    public function test_save_edit_closes_the_modal_on_success(): void
+    {
+        $owner = User::factory()->create();
+        $track = Track::factory()->for($owner)->create();
+
+        $component = Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['track' => $track])
+            ->call('openEditModal')
+            ->set('editTitle', 'New Title')
+            ->call('saveEdit')
+            ->assertHasNoErrors();
+
+        $this->assertFalse($component->get('showEditModal'));
+    }
+
+    public function test_save_edit_validates_required_title(): void
+    {
+        $owner = User::factory()->create();
+        $track = Track::factory()->for($owner)->create();
+
+        Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['track' => $track])
+            ->set('editTitle', '')
+            ->call('saveEdit')
+            ->assertHasErrors(['editTitle' => 'required']);
+
+        // Title should be unchanged.
+        $this->assertSame($track->title, $track->fresh()->title);
+    }
+
+    public function test_save_edit_validates_title_max_length(): void
+    {
+        $owner = User::factory()->create();
+        $track = Track::factory()->for($owner)->create();
+
+        Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['track' => $track])
+            ->set('editTitle', str_repeat('a', 256))
+            ->call('saveEdit')
+            ->assertHasErrors(['editTitle' => 'max']);
+
+        $this->assertSame($track->title, $track->fresh()->title);
+    }
+
+    public function test_save_edit_is_no_op_for_non_owner(): void
+    {
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+        $track = Track::factory()->for($owner)->create([
+            'title' => 'Owner Title',
+        ]);
+
+        Livewire::actingAs($other)
+            ->test(TracksShow::class, ['track' => $track])
+            ->set('editTitle', 'Hijacked Title')
+            ->call('saveEdit')
+            ->assertHasNoErrors();
+
+        $this->assertSame('Owner Title', $track->fresh()->title);
+    }
+
+    public function test_save_edit_can_remove_cover_image(): void
+    {
+        Storage::fake('public');
+
+        $owner = User::factory()->create();
+        $oldCover = 'covers/old-cover.jpg';
+        Storage::disk('public')->put($oldCover, 'old-cover-bytes');
+        $track = Track::factory()->for($owner)->create([
+            'cover_image_path' => $oldCover,
+        ]);
+
+        Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['track' => $track])
+            ->set('editTitle', $track->title)
+            ->set('editRemoveCover', true)
+            ->call('saveEdit')
+            ->assertHasNoErrors();
+
+        $track->refresh();
+        $this->assertNull($track->cover_image_path);
+        Storage::disk('public')->assertMissing($oldCover);
+    }
+
+    public function test_save_edit_can_upload_a_new_cover(): void
+    {
+        Storage::fake('public');
+
+        $owner = User::factory()->create();
+        $oldCover = 'covers/old-cover.jpg';
+        Storage::disk('public')->put($oldCover, 'old-cover-bytes');
+        $track = Track::factory()->for($owner)->create([
+            'cover_image_path' => $oldCover,
+        ]);
+
+        $upload = UploadedFile::fake()->image('new-cover.jpg', 500, 500);
+
+        Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['track' => $track])
+            ->set('editTitle', $track->title)
+            ->set('editCover', $upload)
+            ->call('saveEdit')
+            ->assertHasNoErrors();
+
+        $track->refresh();
+        $this->assertNotNull($track->cover_image_path);
+        $this->assertNotSame($oldCover, $track->cover_image_path);
+        Storage::disk('public')->assertExists($track->cover_image_path);
+        Storage::disk('public')->assertMissing($oldCover);
+    }
+
+    public function test_save_edit_keeps_existing_cover_when_no_new_one_provided(): void
+    {
+        Storage::fake('public');
+
+        $owner = User::factory()->create();
+        $existingCover = 'covers/existing.jpg';
+        Storage::disk('public')->put($existingCover, 'existing-bytes');
+        $track = Track::factory()->for($owner)->create([
+            'cover_image_path' => $existingCover,
+        ]);
+
+        Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['track' => $track])
+            ->set('editTitle', 'New Title')
+            ->call('saveEdit')
+            ->assertHasNoErrors();
+
+        $track->refresh();
+        $this->assertSame($existingCover, $track->cover_image_path);
+        Storage::disk('public')->assertExists($existingCover);
+    }
+
+    public function test_close_edit_modal_clears_form_state(): void
+    {
+        $owner = User::factory()->create();
+        $track = Track::factory()->for($owner)->create();
+
+        $component = Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['track' => $track])
+            ->call('openEditModal')
+            ->set('editTitle', 'Something')
+            ->call('closeEditModal');
+
+        $this->assertFalse($component->get('showEditModal'));
+        $this->assertSame('', $component->get('editTitle'));
+        $this->assertSame('', $component->get('editDescription'));
+        $this->assertSame('', $component->get('editTags'));
+        $this->assertTrue($component->get('editIsPublic'));
+        $this->assertFalse($component->get('editRemoveCover'));
+        $this->assertNull($component->get('editCover'));
     }
 }

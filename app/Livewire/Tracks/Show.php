@@ -10,17 +10,21 @@ use App\Livewire\Actions\PostComment;
 use App\Livewire\Actions\ToggleFollow;
 use App\Livewire\Actions\ToggleRepost;
 use App\Livewire\Actions\ToggleTrackLike;
+use App\Livewire\Actions\UpdateTrack;
 use App\Models\Comment;
 use App\Models\Track;
+use App\Rules\SupportedImageMime;
 use App\Support\StorageUrl;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 
 /**
  * Public-facing track page. Renders metadata, waveform preview, comments,
@@ -37,9 +41,29 @@ use Livewire\Component;
 #[Title('Track')]
 class Show extends Component
 {
+    use WithFileUploads;
+
     public Track $track;
 
     public string $newCommentBody = '';
+
+    // --- Edit form state ---
+
+    /** Bound to <flux:modal wire:model="showEditModal">. */
+    public bool $showEditModal = false;
+
+    public string $editTitle = '';
+
+    public string $editDescription = '';
+
+    public string $editTags = '';
+
+    public bool $editIsPublic = true;
+
+    public bool $editRemoveCover = false;
+
+    /** Livewire temporary upload slot; null means "keep current cover". */
+    public mixed $editCover = null;
 
     public function mount(Track $track): void
     {
@@ -244,6 +268,141 @@ class Show extends Component
         ProcessTrackAudio::dispatch($this->track->id);
 
         $this->track->refresh();
+    }
+
+    /**
+     * Open the edit modal and pre-populate the form with
+     * the track's current values. Owner-only.
+     */
+    public function openEditModal(): void
+    {
+        if (Auth::id() === null || Auth::id() !== $this->track->user_id) {
+            return;
+        }
+
+        $this->editTitle = $this->track->title;
+        $this->editDescription = $this->track->description ?? '';
+        $this->editTags = is_array($this->track->tags)
+            ? implode(', ', $this->track->tags)
+            : '';
+        $this->editIsPublic = (bool) $this->track->is_public;
+        $this->editRemoveCover = false;
+        $this->editCover = null;
+        $this->resetErrorBag();
+
+        $this->showEditModal = true;
+    }
+
+    /**
+     * Close the edit modal and clear the form state.
+     * Called on cancel and after a successful save.
+     */
+    public function closeEditModal(): void
+    {
+        $this->showEditModal = false;
+        $this->editTitle = '';
+        $this->editDescription = '';
+        $this->editTags = '';
+        $this->editIsPublic = true;
+        $this->editRemoveCover = false;
+        $this->editCover = null;
+        $this->resetErrorBag();
+    }
+
+    /**
+     * @return array<string, array<int, mixed>>
+     */
+    public function rules(): array
+    {
+        $coverMaxKb = (int) ceil(((int) config('media.cover.max_bytes')) / 1024);
+
+        return [
+            'editTitle' => ['required', 'string', 'min:1', 'max:255'],
+            'editDescription' => ['nullable', 'string', 'max:5000'],
+            'editTags' => ['nullable', 'string', 'max:255'],
+            'editIsPublic' => ['boolean'],
+            'editCover' => ['nullable', 'file', 'max:'.$coverMaxKb, new SupportedImageMime],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function validationAttributes(): array
+    {
+        return [
+            'editTitle' => 'title',
+            'editDescription' => 'description',
+            'editTags' => 'tags',
+            'editIsPublic' => 'visibility',
+            'editCover' => 'cover image',
+        ];
+    }
+
+    /**
+     * Persist the edit form. Validates, dispatches to
+     * UpdateTrack, refreshes the in-memory model, and
+     * closes the modal. Owner-only (enforced by the
+     * policy inside the action).
+     */
+    public function saveEdit(): void
+    {
+        if (Auth::id() === null || Auth::id() !== $this->track->user_id) {
+            return;
+        }
+
+        $validated = $this->validate();
+
+        $tags = $this->normaliseTags($validated['editTags']);
+
+        try {
+            (new UpdateTrack)->update(
+                $this->track,
+                [
+                    'title' => $validated['editTitle'],
+                    'description' => $validated['editDescription'] ?? null,
+                    'tags' => $tags,
+                    'is_public' => (bool) $validated['editIsPublic'],
+                ],
+                $this->editCover,
+                $this->editRemoveCover,
+            );
+        } catch (ValidationException $e) {
+            // Re-throw so Livewire's error bag gets populated
+            // (e.g. file MIME rejected by SupportedImageMime
+            // post-verify).
+            throw $e;
+        }
+
+        // Refresh so the view's header (title, description,
+        // tags, cover, is_public badge if any) reflects the
+        // new values without a full page reload.
+        $this->track->refresh();
+
+        $this->closeEditModal();
+    }
+
+    /**
+     * Parse a comma-separated tag string into a deduplicated,
+     * trimmed array. Shared with Upload so the two form
+     * paths produce the same shape.
+     *
+     * @return array<int, string>
+     */
+    private function normaliseTags(string $raw): array
+    {
+        if ($raw === '') {
+            return [];
+        }
+
+        $parts = array_map(
+            static fn (string $tag): string => trim($tag),
+            explode(',', $raw),
+        );
+
+        $parts = array_filter($parts, static fn (string $tag): bool => $tag !== '');
+
+        return array_values(array_unique($parts));
     }
 
     public function render(): View

@@ -21,4 +21,15 @@ class TrackPolicy
     {
         return $user->id === $track->user_id;
     }
+
+    /**
+     * Only the owner can edit a track's metadata (title,
+     * description, tags, visibility, cover image). Audio
+     * replacement is not exposed via this action — that
+     * would require re-processing and is a different flow.
+     */
+    public function update(User $user, Track $track): bool
+    {
+        return $user->id === $track->user_id;
+    }
 }

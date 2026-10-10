@@ -100,6 +100,15 @@
                 @if ($isOwner)
                     <button
                         type="button"
+                        wire:click="openEditModal"
+                        class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                        data-test="edit-track-button"
+                    >
+                        {{ __('Edit') }}
+                    </button>
+
+                    <button
+                        type="button"
                         wire:click="deleteTrack"
                         wire:confirm="{{ __('Delete this track? This cannot be undone.') }}"
                         class="inline-flex items-center gap-1.5 rounded-md border border-rose-200 px-3 py-1.5 text-sm font-medium text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950"
@@ -350,4 +359,84 @@
             </ul>
         </section>
     </article>
+
+    {{--
+      Edit modal. Owner-only — the Edit button that opens it
+      is already gated on $isOwner, and the Livewire methods
+      double-check ownership as a defence-in-depth measure.
+      Audio file is intentionally not editable here: replacing
+      it would require re-processing and a different flow.
+    --}}
+    @if ($isOwner)
+        <flux:modal wire:model="showEditModal" focusable class="max-w-lg" data-test="edit-track-modal">
+            <form wire:submit.prevent="saveEdit" class="space-y-4">
+                <div>
+                    <flux:heading size="lg">{{ __('Edit track') }}</flux:heading>
+                    <flux:subheading>{{ __('Update the title, description, tags, and cover image. The audio file cannot be changed.') }}</flux:subheading>
+                </div>
+
+                <flux:field>
+                    <flux:label>{{ __('Title') }}</flux:label>
+                    <flux:input wire:model="editTitle" required maxlength="255" data-test="edit-title" />
+                    <flux:error name="editTitle" />
+                </flux:field>
+
+                <flux:field>
+                    <flux:label>{{ __('Description') }}</flux:label>
+                    <flux:textarea wire:model="editDescription" rows="3" maxlength="5000" data-test="edit-description" />
+                    <flux:error name="editDescription" />
+                </flux:field>
+
+                <flux:field>
+                    <flux:label>{{ __('Tags') }}</flux:label>
+                    <flux:input wire:model="editTags" maxlength="255" placeholder="{{ __('Comma-separated, e.g. ambient, lofi, instrumental') }}" data-test="edit-tags" />
+                    <flux:description>{{ __('Optional. Up to 255 characters.') }}</flux:description>
+                    <flux:error name="editTags" />
+                </flux:field>
+
+                <flux:field>
+                    <flux:checkbox wire:model="editIsPublic" :checked="$editIsPublic" data-test="edit-is-public" />
+                    <flux:label>{{ __('Public') }}</flux:label>
+                    <flux:description>{{ __('Anyone with the link can view public tracks.') }}</flux:description>
+                </flux:field>
+
+                <flux:field>
+                    <flux:label>{{ __('Cover image') }}</flux:label>
+                    @if ($track->cover_image_path)
+                        <div class="mb-2 flex items-center gap-3" data-test="edit-current-cover">
+                            <img
+                                src="{{ \App\Support\StorageUrl::public($track->cover_image_path) }}"
+                                alt="{{ $track->title }}"
+                                class="h-16 w-16 shrink-0 rounded object-cover"
+                            />
+                            <label class="inline-flex items-center gap-2 text-sm">
+                                <input type="checkbox" wire:model="editRemoveCover" class="rounded" data-test="edit-remove-cover" />
+                                <span>{{ __('Remove current cover') }}</span>
+                            </label>
+                        </div>
+                    @endif
+                    <flux:input
+                        type="file"
+                        wire:model="editCover"
+                        accept="image/*"
+                        data-test="edit-cover"
+                    />
+                    <flux:description>
+                        {{ __('Optional. Replaces the current cover. Max size: :size.', ['size' => \App\Support\HumanFileSize::forHumans((int) config('media.cover.max_bytes'))]) }}
+                    </flux:description>
+                    <flux:error name="editCover" />
+                </flux:field>
+
+                <div class="flex justify-end gap-2">
+                    <flux:button variant="filled" type="button" wire:click="closeEditModal" data-test="edit-cancel">
+                        {{ __('Cancel') }}
+                    </flux:button>
+                    <flux:button variant="primary" type="submit" data-test="edit-save" wire:loading.attr="disabled" wire:target="saveEdit">
+                        <span wire:loading.remove wire:target="saveEdit">{{ __('Save changes') }}</span>
+                        <span wire:loading wire:target="saveEdit">{{ __('Saving…') }}</span>
+                    </flux:button>
+                </div>
+            </form>
+        </flux:modal>
+    @endif
 </div>
