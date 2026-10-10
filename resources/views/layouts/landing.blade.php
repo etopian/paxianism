@@ -110,7 +110,7 @@
              generous enough to clear the bar on first paint before
              Alpine has had a chance to publish the real value, so
              we never flash a clipped page. --}}
-        <main class="mx-auto max-w-7xl px-4 pt-6 pb-[calc(var(--player-height,3rem)+1rem)]">
+        <main class="mx-auto max-w-7xl px-4 pt-4 pb-[calc(var(--player-height,3rem)+0.5rem)]">
             {{ $slot }}
         </main>
 

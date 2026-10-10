@@ -17,19 +17,19 @@
             @keydown.arrow-left.prevent="seekBy(-5)"
             @keydown.arrow-right.prevent="seekBy(5)"
         >
-            <div class="mx-auto flex h-12 max-w-7xl items-center gap-3 px-4">
+            <div class="mx-auto flex h-12 max-w-7xl items-center gap-2 px-3">
                 <button
                     type="button"
                     @click="togglePlay"
-                    class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white transition hover:bg-zinc-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+                    class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white transition hover:bg-zinc-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
                     :aria-label="isPlaying ? 'Pause' : 'Play'"
                     :aria-pressed="isPlaying ? 'true' : 'false'"
                     data-test="global-player-toggle"
                 >
-                    <svg x-show="! isPlaying" class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+                    <svg x-show="! isPlaying" class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
                         <path d="M8 5v14l11-7z"/>
                     </svg>
-                    <svg x-show="isPlaying" x-cloak class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+                    <svg x-show="isPlaying" x-cloak class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
                         <path d="M6 5h4v14H6zm8 0h4v14h-4z"/>
                     </svg>
                 </button>
@@ -38,11 +38,11 @@
                     type="button"
                     @click="previous()"
                     :disabled="currentIndex <= 0 && ! wavesurfer"
-                    class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-zinc-700 transition hover:bg-zinc-100 disabled:opacity-30 disabled:hover:bg-transparent dark:text-zinc-300 dark:hover:bg-zinc-800"
+                    class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-zinc-700 transition hover:bg-zinc-100 disabled:opacity-30 disabled:hover:bg-transparent dark:text-zinc-300 dark:hover:bg-zinc-800"
                     aria-label="Previous track"
                     data-test="global-player-previous"
                 >
-                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
+                    <svg class="h-3 w-3" viewBox="0 0 24 24" fill="currentColor">
                         <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/>
                     </svg>
                 </button>
@@ -51,11 +51,11 @@
                     type="button"
                     @click="next()"
                     :disabled="currentIndex < 0 || currentIndex >= queue.length - 1"
-                    class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-zinc-700 transition hover:bg-zinc-100 disabled:opacity-30 disabled:hover:bg-transparent dark:text-zinc-300 dark:hover:bg-zinc-800"
+                    class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-zinc-700 transition hover:bg-zinc-100 disabled:opacity-30 disabled:hover:bg-transparent dark:text-zinc-300 dark:hover:bg-zinc-800"
                     aria-label="Next track"
                     data-test="global-player-next"
                 >
-                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+                    <svg class="h-3 w-3" viewBox="0 0 24 24" fill="currentColor">
                         <path d="M6 18l8.5-6L6 6v12zM16 6h2v12h-2z"/>
                     </svg>
                 </button>
@@ -106,11 +106,11 @@
                 <button
                     type="button"
                     @click="openQueue()"
-                    class="relative flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-zinc-200 px-2.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                    class="relative flex h-6 shrink-0 items-center gap-1 rounded-md border border-zinc-200 px-2 text-xs font-medium text-zinc-700 transition hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
                     aria-label="Open queue"
                     data-test="global-player-queue-button"
                 >
-                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
                         <path d="M3 10h11v2H3zm0-4h11v2H3zm0 8h7v2H3zm14-1.5l5 3-5 3z"/>
                     </svg>
                     <span class="hidden sm:inline">Queue</span>
