@@ -18,7 +18,7 @@
              regardless of utility-emission order. The fallback
              6 rem mirrors the main-content fallback so first
              paint is consistent. --}}
-        <flux:sidebar sticky collapsible="mobile" class="!max-h-[calc(100dvh-var(--player-height,6rem)-1rem)] border-e border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900">
+        <flux:sidebar sticky collapsible="mobile" class="!max-h-[calc(100dvh-var(--player-height,3rem)-1rem)] border-e border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900">
             <flux:sidebar.header>
                 <x-app-logo :sidebar="true" href="{{ route('dashboard') }}" wire:navigate />
                 <flux:sidebar.collapse class="lg:hidden" />

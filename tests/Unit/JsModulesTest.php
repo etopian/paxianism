@@ -127,6 +127,21 @@ class JsModulesTest extends TestCase
         $this->assertStringContainsString('getBoundingClientRect', $module);
     }
 
+    public function test_global_player_bar_is_48px_tall(): void
+    {
+        // The fixed bar must be 48 px tall (h-12) so the
+        // --player-height contract the layouts depend on stays
+        // predictable. Lock the Tailwind class so a future edit
+        // to the inner div (py-X, h-X) can't silently make the
+        // bar grow or shrink and drift the layout's bottom
+        // padding.
+        $blade = file_get_contents(
+            base_path('resources/views/livewire/player/global-player.blade.php'),
+        );
+
+        $this->assertStringContainsString('h-12', $blade);
+    }
+
     public function test_app_layout_uses_dynamic_player_height_padding(): void
     {
         $layout = file_get_contents(
@@ -155,8 +170,8 @@ class JsModulesTest extends TestCase
         $app = file_get_contents(base_path('resources/views/layouts/app.blade.php'));
         $landing = file_get_contents(base_path('resources/views/layouts/landing.blade.php'));
 
-        $this->assertStringContainsString('var(--player-height,6rem)', $app);
-        $this->assertStringContainsString('var(--player-height,6rem)', $landing);
+        $this->assertStringContainsString('var(--player-height,3rem)', $app);
+        $this->assertStringContainsString('var(--player-height,3rem)', $landing);
     }
 
     public function test_sidebar_max_height_accounts_for_player(): void
