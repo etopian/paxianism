@@ -270,38 +270,43 @@
 
             @auth
                 {{--
-                  The form's submit handler used to be
-                  `wire:submit="postComment"` paired with a plain
-                  `wire:model="newCommentBody"` on the textarea.
-                  That combination was buggy: after the first
-                  successful post, the server resets
-                  `newCommentBody` to '', which disables the
-                  button via `@disabled(trim($newCommentBody) === '')`.
-                  The next time the user typed a new comment and
-                  clicked Post, the textarea's text was in the
-                  DOM but had not yet been pushed to the
-                  server-side Livewire state (no `.live` on
-                  `wire:model`). The form submit handler then
-                  read the stale `newCommentBody === ''` and
-                  bailed in the action's `if ($body === '')
-                  return;` guard. The comment never posted.
+                  Comment composer layout (Phase 5 polish).
 
-                  Two fixes, applied together:
+                  The form used to be a single horizontal flex row —
+                  `<textarea>` on the left, `<button>` on the right —
+                  with both elements floating free in the comments
+                  section. That looked loose and didn't read as one
+                  unit. The new layout wraps both in a bordered
+                  card: the textarea fills the top full-width and
+                  the Post button sits in a footer row pinned to
+                  the bottom-right corner, SoundCloud-style.
+
+                  The three historical bug-fixes documented in the
+                  previous revision are preserved:
+
                     1. `wire:model.live` so the server state is
-                       in sync the moment the user stops typing.
+                       in sync the moment the user stops typing
+                       (without it, after the first successful
+                       post the server-side `$newCommentBody` is
+                       `''` and the action's no-op guard bails;
+                       see `postComment()` in App\Livewire\Tracks\Show).
                     2. Alpine `x-bind:disabled` on the button so
                        its enabled/disabled state updates
                        instantly on every keystroke without
-                       waiting for a server roundtrip — this
-                       also matches what the user expects.
+                       waiting for a server roundtrip.
                     3. `wire:submit.prevent` to make the
                        no-default-form-submission explicit; with
                        Livewire 4's reactive forms, this is
                        belt-and-braces.
+
+                  `data-test="comment-submit"` is the canonical
+                  selector for the Post button — keep it on the
+                  `<button>` itself if you ever refactor this
+                  markup again, the test suite is wired to it.
                 --}}
                 <form
                     wire:submit.prevent="postComment"
-                    class="flex items-start gap-2"
+                    class="overflow-hidden rounded-lg border border-zinc-200 focus-within:border-zinc-400 focus-within:ring-1 focus-within:ring-zinc-400 dark:border-zinc-700 dark:focus-within:border-zinc-500 dark:focus-within:ring-zinc-500"
                     x-data="{ body: @entangle('newCommentBody') }"
                 >
                     <textarea
@@ -310,24 +315,26 @@
                         rows="2"
                         maxlength="2000"
                         placeholder="{{ __('Add a comment…') }}"
-                        class="flex-1 rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm focus:border-zinc-400 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800"
+                        class="block w-full resize-none border-0 bg-transparent px-3 py-3 text-sm leading-6 text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-0 dark:bg-transparent dark:text-zinc-100"
                     ></textarea>
-                    <button
-                        type="submit"
-                        class="self-end inline-flex items-center gap-2 rounded-md bg-zinc-900 px-3 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-50 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
-                        x-bind:disabled="body.trim() === ''"
-                        data-test="comment-submit"
-                        wire:loading.attr="disabled"
-                        wire:target="postComment"
-                    >
-                        <span wire:loading.remove wire:target="postComment">{{ __('Post') }}</span>
-                        <span wire:loading wire:target="postComment" class="inline-flex items-center gap-1">
-                            <svg class="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                                <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" stroke-dasharray="32" stroke-dashoffset="16" stroke-linecap="round"/>
-                            </svg>
-                            {{ __('Posting…') }}
-                        </span>
-                    </button>
+                    <div class="flex items-center justify-end gap-2 border-t border-zinc-100 px-3 py-2 dark:border-zinc-700/60">
+                        <button
+                            type="submit"
+                            class="inline-flex items-center gap-2 rounded-md bg-zinc-900 px-4 py-1.5 text-sm font-medium text-white hover:bg-zinc-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200 dark:focus-visible:ring-offset-zinc-800"
+                            x-bind:disabled="body.trim() === ''"
+                            data-test="comment-submit"
+                            wire:loading.attr="disabled"
+                            wire:target="postComment"
+                        >
+                            <span wire:loading.remove wire:target="postComment">{{ __('Post') }}</span>
+                            <span wire:loading wire:target="postComment" class="inline-flex items-center gap-1">
+                                <svg class="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" stroke-dasharray="32" stroke-dashoffset="16" stroke-linecap="round"/>
+                                </svg>
+                                {{ __('Posting…') }}
+                            </span>
+                        </button>
+                    </div>
                 </form>
             @endauth
 
