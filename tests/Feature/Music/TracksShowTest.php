@@ -500,6 +500,47 @@ class TracksShowTest extends TestCase
         $tester->assertSeeHtml('positionMs: 100000');
     }
 
+    public function test_comment_composer_form_routes_through_alpine_submit_not_wire_submit(): void
+    {
+        // Regression for the Oct-2026 incident: the composer
+        // form's submit handler used to be
+        //   wire:submit.prevent="captureTs(); $wire.postComment(ts)"
+        // Livewire 4 parses a `wire:` directive's value as a
+        // method call (or `$wire.foo()` / `$js.foo()` form) and
+        // treats the *first identifier* as the target method.
+        // The multi-statement expression made `captureTs` the
+        // first identifier, and Livewire threw
+        // `MethodNotFoundException: Public method [captureTs]
+        // not found on component` whenever the user pressed
+        // Post in the browser. The fix routes the submit
+        // through Alpine's `@submit.prevent="submit()"` which
+        // has full x-data scope (so `ts` resolves correctly)
+        // and calls `this.$wire.postComment(ts)` from inside
+        // Alpine — Livewire's wire:loading / wire:target still
+        // match because they key on the method name, not the
+        // trigger.
+        //
+        // This test pins the fix in place so a future refactor
+        // that puts `captureTs` back into a wire: directive
+        // fails CI before the user sees the 500.
+        $user = User::factory()->create();
+        $track = $this->makeTrack($user);
+
+        Livewire::actingAs($user)
+            ->test(TracksShow::class, ['track' => $track])
+            // Form must use Alpine's @submit, not Livewire's
+            // wire:submit. assertSeeHtml decodes HTML entities
+            // before substring-matching, so the literal
+            // `@submit.prevent="submit()"` is the exact text
+            // we want to land in the rendered HTML.
+            ->assertSeeHtml('@submit.prevent="submit()"')
+            // And it must NOT contain the broken multi-statement
+            // wire:submit expression. assertDontSeeHtml is the
+            // literal-needle counterpart that catches the
+            // regression specifically.
+            ->assertDontSeeHtml('wire:submit.prevent="captureTs');
+    }
+
     public function test_user_can_post_two_consecutive_comments(): void
     {
         // Regression: the comment form used to be

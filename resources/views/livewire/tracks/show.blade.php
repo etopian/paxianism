@@ -369,25 +369,58 @@
                         {{--
                           Comment composer (Phase 7 — timestamp capture).
 
-                          Wrapped in `x-data="commentComposer(...)"` (registered
-                          by resources/js/player/comment-composer.js) so it can
-                          react to the shared `Alpine.store('playerPosition')`
-                          (registered by player-store.js). Both the global
-                          player and the inline track-page player write their
-                          current `trackId` and `positionMs` into that store
-                          on every `timeupdate`, and the placeholder text
-                          reflects those values reactively — so the user
-                          sees "Comment at 2:42" while playback is on this
-                          track, and "Add a comment…" otherwise (or before
-                          they hit Play). On submit we capture the current
-                          store value into a local `ts` and forward it to
-                          the Livewire action via `$wire.call`. The server
-                          clamps `ts <= 0` to null so a brief <0 reading
-                          from wavesurfer can't poison the column — see
-                          `App\Livewire\Actions\PostComment`.
+                          Alpine-bound, not pure Livewire. The reason this
+                          uses `@submit.prevent="submit()"` (Alpine) rather
+                          than `wire:submit.prevent="postComment"` is that
+                          we need access to the Alpine-local `ts` value at
+                          submit time, and Livewire's `wire:` directives
+                          only evaluate JS expressions in the *wire scope*
+                          — they cannot see Alpine `x-data` properties.
+                          A multi-statement expression such as
+                          `wire:submit.prevent="captureTs(); $wire.postComment(ts)"`
+                          was tried first; Livewire parses the value as
+                          `<first-identifier>(<args>)`, treats
+                          `captureTs` as the method name, and throws
+                          `MethodNotFoundException` because `captureTs`
+                          isn't a public method on the component — it's an
+                          Alpine method on `commentComposer`. Pinning this
+                          so a future reader doesn't try the same thing
+                          again.
+
+                          Flow now:
+                            1. Alpine `@submit.prevent="submit()"` fires
+                               the form's submit event in the Alpine scope.
+                            2. `submit()` calls `captureTs()` (Alpine
+                               method on the same x-data) which reads
+                               `Alpine.store('playerPosition')` and
+                               captures the current `trackId` /
+                               `positionMs` into `this.ts`.
+                            3. `submit()` then calls
+                               `this.$wire.postComment(ts)` — the
+                               standard Alpine→Livewire bridge. Livewire
+                               sees a regular `postComment` roundtrip and
+                               the existing `wire:target="postComment"`
+                               + `wire:loading.*` directives on the
+                               submit button continue to drive the
+                               "Post / Posting…" swap and disabled state
+                               (those directives target the method by name,
+                               not by trigger).
+                            4. The server's `App\Livewire\Tracks\Show::
+                               postComment(?int $timestampMs = null)`
+                               forwards to `PostComment::post()` which
+                               clamps `<= 0` to NULL — a brief out-of-range
+                               wavesurfer reading can't poison the column.
+
+                          Both the global player and the inline track-page
+                          player write their `trackId` and `positionMs`
+                          into the store on every wavesurfer `timeupdate`,
+                          and the placeholder text reflects those values
+                          reactively — so the user sees "Comment at 2:42"
+                          while playback is on this track, and "Add a
+                          comment…" otherwise (or before they hit Play).
                         --}}
                         <form
-                            wire:submit.prevent="captureTs(); $wire.postComment(ts)"
+                            @submit.prevent="submit()"
                             x-data="commentComposer({ trackId: @js((int) $track->id) })"
                             class="overflow-hidden rounded-lg border border-zinc-200 focus-within:border-zinc-400 focus-within:ring-1 focus-within:ring-zinc-400 dark:border-zinc-700 dark:focus-within:border-zinc-500 dark:focus-within:ring-zinc-500"
                             data-test="comment-composer"

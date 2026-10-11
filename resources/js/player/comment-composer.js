@@ -81,8 +81,9 @@ export function registerCommentComposer(Alpine) {
         },
 
         // Capture the current player position into `ts`. Called
-        // from the form's `@submit` handler right before Livewire
-        // forwards `ts` to `postComment`. The server-side action
+        // from `submit()` (which the form's `@submit.prevent`
+        // dispatches) right before Livewire forwards `ts` to
+        // `postComment`. The server-side action
         // (`App\Livewire\Actions\PostComment`) clamps <= 0 to null
         // so a brief out-of-range reading from wavesurfer can't
         // poison the column. We also defensively repeat the clamp
@@ -95,6 +96,50 @@ export function registerCommentComposer(Alpine) {
                 ? Math.floor(s.positionMs)
                 : 0;
             return this.ts;
+        },
+
+        // Form-submit handler, bound to the form's
+        // `@submit.prevent="submit()"` in
+        // `resources/views/livewire/tracks/show.blade.php`.
+        //
+        // We can't use `wire:submit.prevent="postComment(ts)"`
+        // here because Livewire's wire directives don't have
+        // access to Alpine `x-data` scope — `ts` would resolve to
+        // `undefined` from the wire expression's perspective. The
+        // earlier attempt used a multi-statement expression
+        // (`wire:submit.prevent="captureTs(); $wire.postComment(ts)"`);
+        // Livewire parses the leading identifier as a method name
+        // and threw `MethodNotFoundException` for `captureTs`.
+        //
+        // The fix lives entirely on the Alpine side: this method
+        // runs in the Alpine scope (so `this.ts`, `this.body`,
+        // and `this.captureTs()` all resolve correctly), calls
+        // captureTs to refresh `this.ts` from the store, and
+        // hands it to `$wire.postComment(ts)` — the standard
+        // Alpine→Livewire bridge call.
+        //
+        // Empty body is a no-op. The submit button is also
+        // disabled via `x-bind:disabled="body.trim() === ''"`
+        // for instant visual feedback; this guard is belt-and-
+        // braces for keyboard-driven submits that might bypass
+        // the disabled state.
+        //
+        // The `$wire.postComment(ts)` call is the same method
+        // `wire:target="postComment"` is listening for on the
+        // submit button, so the "Posting…" spinner swap and the
+        // `wire:loading.attr="disabled"` directive still fire —
+        // they target the method by name, not the trigger source.
+        submit() {
+            if (this.body.trim() === '') {
+                return;
+            }
+            this.captureTs();
+            // Read `ts` into a local first so the value we hand to
+            // Livewire is exactly what captureTs just set, even if
+            // Alpine's reactivity fires again before the call lands
+            // (rare, but defensive against future refactors).
+            const ts = this.ts;
+            this.$wire.postComment(ts);
         },
     }));
 }
