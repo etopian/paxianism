@@ -14,6 +14,18 @@
         }"
         class="mx-auto max-w-5xl space-y-8 p-4"
     >
+        @php
+            // Inline helper used by both the comment-row timestamp
+            // pill and the waveform marker overlay (above). Kept at
+            // the top of the article so both consumers can reach it
+            // without re-defining. Promoted to App\Support if a
+            // third caller shows up.
+            $formatMs = static function (int $ms): string {
+                $sec = intdiv($ms, 1000);
+                return sprintf('%d:%02d', intdiv($sec, 60), $sec % 60);
+            };
+        @endphp
+
         {{--
           Track header — SoundCloud-inspired 2-column layout.
 
@@ -168,11 +180,77 @@
                     class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700"
                     data-test="track-page-player"
                 >
-                    <div
-                        x-ref="waveform"
-                        class="h-20 w-full"
-                        data-test="track-waveform-preview"
-                    ></div>
+                    {{-- The waveform plus the comment-marker overlay share
+                         a single `position: relative` wrapper so the
+                         markers' `position: absolute; left: <pct>%`
+                         positions anchor to the waveform container's
+                         width (not the document). The markers themselves
+                         use `pointer-events: auto` so each one captures
+                         its own click and dispatches `seek-track`,
+                         while empty space on the overlay keeps
+                         `pointer-events: none` and falls through to
+                         WaveSurfer's click-to-seek. --}}
+                    <div class="relative" data-test="track-page-waveform-container">
+                        <div
+                            x-ref="waveform"
+                            class="h-20 w-full"
+                            data-test="track-waveform-preview"
+                        ></div>
+
+                        @if ($track->isProcessed() && ($track->duration_ms ?? 0) > 0 && ! empty($this->commentMarkers))
+                            {{--
+                              Waveform comment markers.
+
+                              For every comment with a non-null timestamp,
+                              render a small (24 px) circular avatar at the
+                              corresponding position on the waveform. The
+                              position is computed as
+                              `timestamp_ms / duration_ms * 100%` and
+                              offset by `-50%` so the centre of the avatar
+                              lines up with the timestamp, not its top-left.
+
+                              Clicking a marker dispatches the same
+                              `seek-track` window event as the comment-row
+                              timestamp pill, so both UX paths share one
+                              listener (`global-player.js`,
+                              `track-page-player.js`).
+
+                              Sorted ascending by `timestamp_ms` so the
+                              query's index-only path is used (see
+                              `commentMarkers()` on the Livewire component
+                              for the index story).
+                            --}}
+                            <div
+                                class="pointer-events-none absolute inset-x-0 top-0 z-10 h-20"
+                                data-test="comment-markers-overlay"
+                            >
+                                @foreach ($this->commentMarkers as $marker)
+                                    <button
+                                        type="button"
+                                        onclick='window.dispatchEvent(new CustomEvent("seek-track", { detail: { trackId: {{ (int) $track->id }}, positionMs: {{ (int) $marker['timestamp_ms'] }} } }))'
+                                        class="pointer-events-auto absolute top-0 -translate-x-1/2 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-900"
+                                        style="left: {{ number_format(((int) $marker['timestamp_ms'] / (int) $track->duration_ms) * 100, 4, '.', '') }}%"
+                                        aria-label="{{ __('Jump to :name’s comment at :time', ['name' => $marker['name'], 'time' => $formatMs((int) $marker['timestamp_ms'])]) }}"
+                                        data-test="comment-marker"
+                                    >
+                                        @if (! empty($marker['avatar_path']))
+                                            <img
+                                                src="{{ \App\Support\StorageUrl::public($marker['avatar_path']) }}"
+                                                alt=""
+                                                class="h-6 w-6 rounded-full border-2 border-white object-cover shadow-sm dark:border-zinc-900"
+                                                loading="lazy"
+                                            />
+                                        @else
+                                            <span
+                                                class="flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-rose-500 text-[10px] font-semibold text-white shadow-sm dark:border-zinc-900"
+                                                aria-hidden="true"
+                                            >{{ $marker['initials'] }}</span>
+                                        @endif
+                                    </button>
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
 
                     <div class="mt-3 flex flex-wrap items-center gap-3">
                         <button
@@ -366,16 +444,6 @@
         </section>
 
         {{-- COMMENTS LIST --}}
-        @php
-            // Inline helper used by the timestamp pill on each
-            // comment row. Kept local to the view rather than
-            // promoted to App\Support because nothing else needs
-            // it today.
-            $formatMs = static function (int $ms): string {
-                $sec = intdiv($ms, 1000);
-                return sprintf('%d:%02d', intdiv($sec, 60), $sec % 60);
-            };
-        @endphp
         <section class="space-y-4">
             <ul class="space-y-3" data-test="comments-list">
                 @forelse ($this->comments as $comment)

@@ -34,6 +34,7 @@ use Livewire\WithFileUploads;
  * survives navigation.
  *
  * @property-read Collection<int, Comment> $comments
+ * @property-read list<array{id:int,user_id:int,name:string,username:string,avatar_path:?string,initials:string,timestamp_ms:int}> $commentMarkers
  * @property-read bool $audioIsMissing
  * @property-read bool $isStuckProcessing
  */
@@ -87,6 +88,60 @@ class Show extends Component
             ->with('user:id,name,username,avatar_path')
             ->latest()
             ->get();
+    }
+
+    /**
+     * Comments anchored to a playback timestamp, in chronological
+     * order. Backs the waveform marker layer — each entry maps to
+     * a 24 px avatar above the waveform so the user can see where
+     * comments live and click one to seek there.
+     *
+     * Returned as a plain array (not a Collection of Comment)
+     * because:
+     *   - the view only needs projection fields, not model
+     *     identity — the marker is just a dot/avatar on the
+     *     waveform, not an editable record;
+     *   - we eager-load `user` only with the three columns the
+     *     marker rendering cares about (`id,name,username,
+     *     avatar_path`), keeping the per-marker payload tiny;
+     *   - `$user->initials()` is computed once on the PHP side
+     *     and reused, so Blade doesn't have to call it per
+     *     marker on every render;
+     *   - the `(track_id, timestamp_ms)` composite index plus the
+     *     `(track_id) WHERE timestamp_ms IS NOT NULL` partial
+     *     index together give the planner an index-only path
+     *     for this query.
+     *
+     * Empty array when the track has no timestamped comments,
+     * which short-circuits the view's @if guard and avoids
+     * rendering an empty overlay div.
+     *
+     * @return list<array{id:int,user_id:int,name:string,username:string,avatar_path:?string,initials:string,timestamp_ms:int}>
+     */
+    #[Computed]
+    public function commentMarkers(): array
+    {
+        // `array_values()` reindexes the array as a list so the
+        // return type matches the `list<array{...}>` PHPDoc above.
+        // Without it, PHPStan narrows the result to
+        // `array<int, ...>` because Eloquent collections can keep
+        // model primary-key keys through `->map()` → `->all()`,
+        // and PHPStan can't prove reindexing happened.
+        return array_values($this->track->comments()
+            ->whereNotNull('timestamp_ms')
+            ->with('user:id,name,username,avatar_path')
+            ->orderBy('timestamp_ms')
+            ->get()
+            ->map(fn (Comment $c): array => [
+                'id' => (int) $c->id,
+                'user_id' => (int) $c->user_id,
+                'name' => $c->user->name,
+                'username' => $c->user->username,
+                'avatar_path' => $c->user->avatar_path,
+                'initials' => $c->user->initials(),
+                'timestamp_ms' => (int) $c->timestamp_ms,
+            ])
+            ->all());
     }
 
     /**

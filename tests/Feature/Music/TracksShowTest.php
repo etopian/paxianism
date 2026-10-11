@@ -365,6 +365,141 @@ class TracksShowTest extends TestCase
         $this->assertNull(Comment::first()->timestamp_ms);
     }
 
+    public function test_comment_markers_returns_only_timestamped_comments_in_chronological_order(): void
+    {
+        // Phase 7 — waveform comment markers. The marker layer on
+        // the track page reads `commentMarkers` (a Livewire
+        // Computed) to render a 24 px avatar at each comment's
+        // timestamp_ms. The query must:
+        //   - skip unanchored comments (timestamp_ms IS NULL);
+        //   - order ascending so the leftmost marker corresponds to
+        //     the earliest comment, matching SoundCloud's UX;
+        //   - eager-load `user` with the four projection fields the
+        //     view needs (and no more), so the marker payload stays
+        //     small even on a track with hundreds of comments.
+        $author = User::factory()->create(['name' => 'Alice Example']);
+
+        $track = $this->makeTrack($author);
+
+        $later = Comment::create([
+            'user_id' => $author->id,
+            'track_id' => $track->id,
+            'body' => 'second',
+            'timestamp_ms' => 240_000, // 4:00
+        ]);
+
+        $earlier = Comment::create([
+            'user_id' => $author->id,
+            'track_id' => $track->id,
+            'body' => 'first',
+            'timestamp_ms' => 30_000, // 0:30
+        ]);
+
+        $unanchored = Comment::create([
+            'user_id' => $author->id,
+            'track_id' => $track->id,
+            'body' => 'unanchored',
+            'timestamp_ms' => null,
+        ]);
+
+        $markers = Livewire::test(TracksShow::class, ['track' => $track])
+            ->get('commentMarkers');
+
+        // Two markers, ordered ascending by timestamp_ms, with
+        // exactly the fields the view consumes.
+        $this->assertCount(2, $markers);
+        $this->assertSame($earlier->id, $markers[0]['id']);
+        $this->assertSame(30_000, $markers[0]['timestamp_ms']);
+        $this->assertSame($later->id, $markers[1]['id']);
+        $this->assertSame(240_000, $markers[1]['timestamp_ms']);
+
+        // Unanchored comment is excluded.
+        $this->assertNotContains($unanchored->id, array_column($markers, 'id'));
+
+        // Projection fields — name/username/initials come from the
+        // eager-loaded user; initials is computed on the PHP side
+        // (not by Blade) so the marker array carries the rendered
+        // string.
+        $this->assertSame($author->id, $markers[0]['user_id']);
+        $this->assertSame('Alice Example', $markers[0]['name']);
+        $this->assertSame('alice-example', $markers[0]['username']);
+        $this->assertSame('AE', $markers[0]['initials']);
+        $this->assertArrayHasKey('avatar_path', $markers[0]);
+        // The projection must NOT carry body/track_id/etc — those
+        // are read from $this->comments, not the marker layer.
+        $this->assertArrayNotHasKey('body', $markers[0]);
+        $this->assertArrayNotHasKey('track_id', $markers[0]);
+    }
+
+    public function test_comment_markers_returns_empty_array_when_no_timestamped_comments_exist(): void
+    {
+        // The view's @if guard short-circuits the overlay when the
+        // computed returns an empty array, so the test pins that
+        // contract rather than a more brittle DOM assertion.
+        $user = User::factory()->create();
+        $track = $this->makeTrack($user);
+
+        Comment::create([
+            'user_id' => $user->id,
+            'track_id' => $track->id,
+            'body' => 'no anchor',
+            'timestamp_ms' => null,
+        ]);
+
+        $markers = Livewire::test(TracksShow::class, ['track' => $track])
+            ->get('commentMarkers');
+
+        $this->assertSame([], $markers);
+    }
+
+    public function test_marker_overlay_emits_seek_track_event_with_correct_payload(): void
+    {
+        // The Blade view's marker button uses an inline `onclick`
+        // that dispatches a window CustomEvent named
+        // `seek-track` with the { trackId, positionMs } payload
+        // that the players listen for. Render the page and assert
+        // the markup contains the right selector + event name +
+        // payload values — pinning the contract so a future
+        // refactor that renames the event or swaps the payload
+        // shape fails CI.
+        $author = User::factory()->create();
+        $track = $this->makeTrack($author);
+
+        // Pin duration_ms to a known value so 50 % is exactly
+        // halfway across the overlay. Default value from
+        // makeTrack() is 1000 which is unrealistic but matches
+        // existing tests; we override here to a realistic value
+        // so the rendered `style="left: 50.0000%"` is a stable,
+        // readable string.
+        $track->update(['duration_ms' => 200_000]); // 3:20
+
+        Comment::create([
+            'user_id' => $author->id,
+            'track_id' => $track->id,
+            'body' => 'midpoint',
+            'timestamp_ms' => 100_000, // exactly 50 %
+        ]);
+
+        $tester = Livewire::actingAs($author)
+            ->test(TracksShow::class, ['track' => $track->fresh()]);
+
+        // The overlay container + at least one marker button.
+        $tester->assertSeeHtml('data-test="comment-markers-overlay"');
+        $tester->assertSeeHtml('data-test="comment-marker"');
+        // 50 % marker position, 4-decimal precision matches the
+        // view's number_format() call.
+        $tester->assertSeeHtml('left: 50.0000%');
+        // The seek-track payload is inlined into the onclick; if
+        // the event name or the JSON keys change, this fails.
+        // Note: the `detail:` object in the Blade template does
+        // NOT quote the keys (it's a plain JS object literal,
+        // not JSON), so the rendered HTML contains
+        // `trackId: <id>, positionMs: <ms>` unquoted.
+        $tester->assertSeeHtml('seek-track');
+        $tester->assertSeeHtml('trackId: '.((int) $track->id));
+        $tester->assertSeeHtml('positionMs: 100000');
+    }
+
     public function test_user_can_post_two_consecutive_comments(): void
     {
         // Regression: the comment form used to be
