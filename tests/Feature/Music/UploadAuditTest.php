@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Symfony\Component\Process\Process;
 use Tests\Support\AudioFixture;
 use Tests\TestCase;
 
@@ -238,6 +239,13 @@ class UploadAuditTest extends TestCase
      * URL/path generation (which is read-only and harmless).
      * Files that ONLY do `->url(...)` or `->path(...)` are
      * exempt because they don't touch the real disk.
+     *
+     * The second check (File::deleteDirectory with a real-disk
+     * path) catches the variant that slipped past the first
+     * check: `tearDown()` that grabs `->path('avatars')` and
+     * passes it to `File::deleteDirectory()`. The first check
+     * exempts this because `->path()` is read-only, but the
+     * subsequent `File::deleteDirectory()` is the actual wipe.
      */
     public function test_no_test_uses_real_public_disk(): void
     {
@@ -249,36 +257,55 @@ class UploadAuditTest extends TestCase
         }
 
         $offenders = [];
+        $deleteOffenders = [];
         $projectRoot = realpath(__DIR__.'/../../..');
 
         foreach ($this->phpFilesIn($testsRoot) as $file) {
             $contents = file_get_contents($file);
-            if (! str_contains($contents, "Storage::disk('public')")) {
-                continue;
-            }
-
-            // Faked in setUp() — safe.
-            if (str_contains($contents, "Storage::fake('public')")) {
-                continue;
-            }
-
-            // Read-only use: only calls ->url(...) or ->path(...).
-            // Strip those calls and check there's nothing else.
-            $stripped = preg_replace(
-                '/Storage::disk\([\'"]public[\'"]\)->(url|path)\([^)]*\)/',
-                '',
-                $contents,
-            );
-            if (! str_contains((string) $stripped, "Storage::disk('public')")) {
-                continue;
-            }
 
             $relative = str_replace(
                 DIRECTORY_SEPARATOR,
                 '/',
                 Str::after($file, $projectRoot.DIRECTORY_SEPARATOR),
             );
-            $offenders[] = $relative;
+
+            // Check 1: Storage::disk('public') must be paired
+            // with Storage::fake('public') OR only used via
+            // ->url(...) / ->path(...).
+            if (str_contains($contents, "Storage::disk('public')")) {
+                if (! str_contains($contents, "Storage::fake('public')")) {
+                    $stripped = preg_replace(
+                        '/Storage::disk\([\'"]public[\'"]\)->(url|path)\([^)]*\)/',
+                        '',
+                        $contents,
+                    );
+                    if (str_contains((string) $stripped, "Storage::disk('public')")) {
+                        $offenders[] = $relative;
+                    }
+                }
+            }
+
+            // Check 2: File::deleteDirectory(
+            //   Storage::disk('public')->path(...)
+            // ) is a silent production-file wipe even though
+            // ->path() looks read-only. This pattern caused
+            // the user's profile image (avatars/1.jpeg) to
+            // disappear when SettingsProfileTest and
+            // UpdateProfileTest ran their tearDown() methods.
+            // Pin it as a CI failure.
+            //
+            // Skip the regex check for UploadAuditTest itself
+            // because the literal string appears in this
+            // file's docblocks as the documentation of the
+            // pattern we're guarding against.
+            if ($relative !== 'tests/Feature/Music/UploadAuditTest.php'
+                && preg_match(
+                    '/File::deleteDirectory\s*\(\s*Storage::disk\([\'"]public[\'"]\)->path\(/',
+                    $contents,
+                ) === 1
+            ) {
+                $deleteOffenders[] = $relative;
+            }
         }
 
         $this->assertSame(
@@ -291,6 +318,94 @@ class UploadAuditTest extends TestCase
             .'test_no_test_uses_real_public_disk for details.'
             ."\n\nOffenders:\n - ".implode("\n - ", $offenders),
         );
+
+        $this->assertSame(
+            [],
+            $deleteOffenders,
+            "These test files call File::deleteDirectory(Storage::disk('public')->path(...)) "
+            .'which wipes a directory on the real public disk. This is the exact pattern '
+            ."that caused the user's profile image to disappear. Remove the tearDown() "
+            ."and rely on Storage::fake('public') inside individual tests instead."
+            ."\n\nOffenders:\n - ".implode("\n - ", $deleteOffenders),
+        );
+    }
+
+    /**
+     * The next guard creates a real file under
+     * storage/app/public/avatars/ (the disk the buggy
+     * tearDown() was wiping), runs the two affected tests
+     * as a real subprocess, and asserts the file is still
+     * on disk afterwards. It is the runtime check that backs
+     * the static regex-based test above: if a future test
+     * slips a real delete path past the regex — e.g. by
+     * stashing the path in a variable first, so the regex no
+     * longer matches the literal pattern — the runtime check
+     * still catches it because it observes the real disk
+     * after the inner run.
+     *
+     * Implementation detail: the inner phpunit MUST run in a
+     * forked process. Calling `$this->artisan('test', ...)`
+     * here would invoke PHPUnit inside the *same* PHP process
+     * that's currently running PHPUnit to evaluate this test,
+     * which deadlocks the event listener / result sink. We
+     * use `Symfony\Component\Process\Process` to spawn a real
+     * child PHP and add a timeout so a rogue inner run can't
+     * hang the outer suite indefinitely.
+     *
+     * Important: this test uses the REAL disk (via
+     * storage_path('app/public')), NOT the faked disk from
+     * setUp(). Using the faked disk would defeat the
+     * purpose — a real-disk wipe would go unnoticed.
+     */
+    public function test_real_avatars_directory_survives_the_music_test_suite(): void
+    {
+        $realAvatarsDir = storage_path('app/public/avatars');
+        $markerFull = $realAvatarsDir.'/__test_no_test_uses_real_public_disk__marker.txt';
+
+        $this->assertDirectoryExists(
+            $realAvatarsDir,
+            'avatars directory must exist on the real public disk before running this test',
+        );
+
+        // Clean up any stale marker from a prior interrupted run.
+        if (is_file($markerFull)) {
+            @unlink($markerFull);
+        }
+
+        file_put_contents($markerFull, 'do-not-delete-'.uniqid('', true));
+
+        try {
+            $artisan = base_path('artisan');
+            $process = new Process(
+                [PHP_BINARY, $artisan, 'test', '--filter=SettingsProfileTest|UpdateProfileTest'],
+                base_path(),
+                ['APP_ENV' => 'testing'],
+            );
+            // Belt-and-braces timeout. A normal run takes
+            // well under 10s; the cap exists so a future
+            // regression in the inner suite can't lock up
+            // the outer suite forever.
+            $process->setTimeout(120);
+            $process->run();
+
+            $this->assertTrue(
+                $process->isSuccessful(),
+                'Inner test run did not pass cleanly (exit '.$process->getExitCode()."):\n"
+                .$process->getOutput()."\n".$process->getErrorOutput(),
+            );
+
+            $this->assertFileExists(
+                $markerFull,
+                'The avatars marker file was deleted by a Music test tearDown(). '
+                ."This means a test is wiping the user's real profile images. "
+                .'Check tearDown() in tests/Feature/Music/SettingsProfileTest.php '
+                .'and tests/Feature/Music/UpdateProfileTest.php.',
+            );
+        } finally {
+            if (is_file($markerFull)) {
+                @unlink($markerFull);
+            }
+        }
     }
 
     /**

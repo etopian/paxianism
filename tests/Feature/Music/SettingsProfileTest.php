@@ -8,7 +8,6 @@ use App\Livewire\Actions\UpdateProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -16,12 +15,6 @@ use Tests\TestCase;
 class SettingsProfileTest extends TestCase
 {
     use RefreshDatabase;
-
-    protected function tearDown(): void
-    {
-        File::deleteDirectory(Storage::disk('public')->path('avatars'));
-        parent::tearDown();
-    }
 
     public function test_settings_profile_page_renders(): void
     {
