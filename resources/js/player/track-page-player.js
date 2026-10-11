@@ -101,6 +101,33 @@ export function registerTrackPagePlayer(Alpine) {
                 if (this.wavesurfer && ! this.wavesurfer.paused) {
                     this.wavesurfer.pause();
                 }
+                // The global player just took over; the inline
+                // player is no longer the source of truth. Clear
+                // the store so the comment composer doesn't
+                // attribute timestamps to this player.
+                if (window.Alpine && window.Alpine.store) {
+                    const store = window.Alpine.store('playerPosition');
+                    if (store) {
+                        store.trackId = null;
+                        store.positionMs = 0;
+                    }
+                }
+            });
+
+            // Seek coordination: a comment-row timestamp pill on
+            // the track page dispatches `seek-track { trackId,
+            // positionMs }` asking whichever player is playing
+            // that track to seek. We're the inline track-page
+            // player and pinned to a single track, so we always
+            // match against `this.track.id`. If the request is
+            // for a different track (e.g. a stale event when the
+            // user navigated between track pages) we ignore it.
+            window.addEventListener('seek-track', (e) => {
+                if (! e || ! e.detail) return;
+                const { trackId, positionMs } = e.detail;
+                if (trackId !== this.track.id) return;
+                if (typeof positionMs !== 'number' || positionMs < 0) return;
+                this._seekToMs(positionMs);
             });
         },
 
@@ -169,14 +196,56 @@ export function registerTrackPagePlayer(Alpine) {
                     // TEMP debug logging
                     // eslint-disable-next-line no-console
                     console.log('[trackPagePlayer] pause event');
+                    // We paused (or were paused by the global player
+                    // via 'global-track-playing'); clear the store so
+                    // the comment composer doesn't show "Comment at
+                    // X:XX" against a track that isn't actively
+                    // playing here.
+                    if (window.Alpine && window.Alpine.store) {
+                        const store = window.Alpine.store('playerPosition');
+                        if (store) {
+                            store.trackId = null;
+                            store.positionMs = 0;
+                        }
+                    }
                 });
                 this.wavesurfer.on('finish', () => {
                     this.isPlaying = false;
                     // TEMP debug logging
                     // eslint-disable-next-line no-console
                     console.log('[trackPagePlayer] finish event');
+                    // Same store-clear as pause(): we no longer have a
+                    // valid current position.
+                    if (window.Alpine && window.Alpine.store) {
+                        const store = window.Alpine.store('playerPosition');
+                        if (store) {
+                            store.trackId = null;
+                            store.positionMs = 0;
+                        }
+                    }
                 });
-                this.wavesurfer.on('timeupdate', (t) => { this.position = t; });
+                this.wavesurfer.on('timeupdate', (t) => {
+                    this.position = t;
+                    // Publish position into the shared Alpine store so
+                    // the comment composer can capture it on Post.
+                    // Only do this when the inline player is the
+                    // currently dominant one (i.e. global isn't
+                    // playing a different track). The store gets
+                    // overwritten whenever *any* player reports a
+                    // position, so it's effectively last-writer-wins
+                    // — which is fine because both players pause the
+                    // other when they start (see `local-track-playing`
+                    // / `global-track-playing` coordination). Storing
+                    // in milliseconds to match the `comments.timestamp_ms`
+                    // column.
+                    if (window.Alpine && window.Alpine.store) {
+                        const store = window.Alpine.store('playerPosition');
+                        if (store) {
+                            store.trackId = this.track.id;
+                            store.positionMs = Math.round(t * 1000);
+                        }
+                    }
+                });
 
                 this.wavesurfer.on('error', (err) => {
                     // TEMP debug logging — surface decoder/load failures
@@ -233,6 +302,22 @@ export function registerTrackPagePlayer(Alpine) {
             const m = Math.floor(seconds / 60);
             const s = Math.floor(seconds % 60).toString().padStart(2, '0');
             return `${m}:${s}`;
+        },
+
+        // Seek to an absolute position (ms). Public so the
+        // `seek-track` window listener can drive it. Mirrors the
+        // global player's `_seekToMs` so the contract is identical
+        // for both players; clamping stays local to each so we
+        // don't need a shared helper for two-line functions.
+        _seekToMs(positionMs) {
+            if (! this.wavesurfer || ! this.isReady) return;
+            const dur = this.wavesurfer.getDuration();
+            if (! Number.isFinite(dur) || dur <= 0) return;
+            const target = Math.max(0, Math.min(dur, positionMs / 1000));
+            this.wavesurfer.setTime(target);
+            if (this.wavesurfer.paused) {
+                this.wavesurfer.play();
+            }
         },
     }));
 }

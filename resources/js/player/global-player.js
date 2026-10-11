@@ -117,6 +117,39 @@ export function registerGlobalPlayer(Alpine) {
                 if (! id) return;
                 this.$wire.call('addToQueue', id);
             });
+
+            // Seek coordination: a comment-row timestamp pill on the
+            // track page dispatches `seek-track { trackId, positionMs }`
+            // to ask whichever player is playing that track to seek.
+            // We're the global player; we only act if our current
+            // track id matches the requested one. The positions from
+            // the comment rows are in milliseconds so we can pass
+            // them straight to wavesurfer.setTime() after dividing by
+            // 1000 (wavesurfer works in seconds).
+            window.addEventListener('seek-track', (e) => {
+                if (! e || ! e.detail) return;
+                const { trackId, positionMs } = e.detail;
+                if (! this.currentTrack || this.currentTrack.id !== trackId) return;
+                if (typeof positionMs !== 'number' || positionMs < 0) return;
+                this._seekToMs(positionMs);
+            });
+
+            // When this player pauses / stops, clear the store so
+            // the comment composer doesn't show "Comment at X:XX"
+            // against a track that isn't playing. Listening on
+            // 'pause' alone is enough; 'finish' flips `isPlaying`
+            // back to false and the next pause fires when the next
+            // track loads (or when the user explicitly pauses).
+            // We also clear on track swap below in `load()`.
+            this.$watch('currentTrack', () => {
+                if (! this.currentTrack && window.Alpine && window.Alpine.store) {
+                    const store = window.Alpine.store('playerPosition');
+                    if (store && store.trackId !== null) {
+                        store.trackId = null;
+                        store.positionMs = 0;
+                    }
+                }
+            });
         },
 
         // User-initiated "play this track" entry point. Replaces
@@ -296,6 +329,21 @@ export function registerGlobalPlayer(Alpine) {
                     this.position = t;
                     this._updateProgressBar();
                     localStorage.setItem(this.positionKey, String(t));
+                    // Publish position into the shared Alpine store
+                    // so other components (the comment composer on
+                    // the track page) can read the current playback
+                    // position in milliseconds. Stored as ms (not
+                    // seconds) so the comment composer doesn't have
+                    // to multiply up — and so the
+                    // `Comment.timestamp_ms` column holds a single
+                    // unit end-to-end.
+                    if (this.currentTrack && window.Alpine && window.Alpine.store) {
+                        const store = window.Alpine.store('playerPosition');
+                        if (store) {
+                            store.trackId = this.currentTrack.id;
+                            store.positionMs = Math.round(t * 1000);
+                        }
+                    }
                     if (! this.playCounted && t >= 30) {
                         this.playCounted = true;
                         this.$wire.call('recordPlay', this.currentTrack.id);
@@ -408,6 +456,24 @@ export function registerGlobalPlayer(Alpine) {
             const current = this.wavesurfer.getCurrentTime();
             const next = Math.min(dur, Math.max(0, current + seconds));
             this.wavesurfer.setTime(next);
+        },
+
+        // Seek to an absolute position expressed in milliseconds.
+        // Public so other Alpine components (the comment-row
+        // timestamp pill) can drive it via a window event. Clamps
+        // to [0, duration] so callers can't crash wavesurfer by
+        // passing an out-of-range value. Starts playback if we
+        // were paused — the user just clicked a comment that
+        // says "2:42", they expect to hear from there.
+        _seekToMs(positionMs) {
+            if (! this.wavesurfer) return;
+            const dur = this.wavesurfer.getDuration();
+            if (! Number.isFinite(dur) || dur <= 0) return;
+            const target = Math.max(0, Math.min(dur, positionMs / 1000));
+            this.wavesurfer.setTime(target);
+            if (this.wavesurfer.paused) {
+                this.wavesurfer.play();
+            }
         },
 
         formatTime(seconds) {

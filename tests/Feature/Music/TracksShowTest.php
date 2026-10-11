@@ -318,6 +318,53 @@ class TracksShowTest extends TestCase
         $this->assertSame(0, $track->fresh()->comments_count);
     }
 
+    public function test_post_comment_via_component_stores_timestamp_when_supplied(): void
+    {
+        // Phase 7 — comment composer captures the playback position
+        // (ms) at submit time and forwards it as the first argument
+        // of `postComment()`. The Livewire layer is just a pass-
+        // through to `App\Livewire\Actions\PostComment::post()`, so
+        // this test pins the wire-through behaviour: calling
+        // `postComment(int $ms)` with a non-zero value must end up
+        // in the `comments.timestamp_ms` column.
+        $user = User::factory()->create();
+        $track = $this->makeTrack($user);
+
+        $this->actingAs($user);
+
+        Livewire::test(TracksShow::class, ['track' => $track])
+            ->set('newCommentBody', 'Chorus just hit')
+            ->call('postComment', 168_500)
+            ->assertHasNoErrors()
+            ->assertSet('newCommentBody', '');
+
+        $comment = Comment::first();
+        $this->assertNotNull($comment, 'a comment row should have been created');
+        $this->assertSame(168_500, $comment->timestamp_ms);
+        $this->assertSame('Chorus just hit', $comment->body);
+    }
+
+    public function test_post_comment_via_component_omits_timestamp_when_not_supplied(): void
+    {
+        // Pin the backwards-compatible default: existing callers
+        // (and the regression test above for the original
+        // `wire:model` + `wire:submit` pairing) call `postComment`
+        // with no args. With `?int $timestampMs = null`, that means
+        // the comment is stored with `timestamp_ms = NULL` —
+        // rendered by the view without a timestamp pill.
+        $user = User::factory()->create();
+        $track = $this->makeTrack($user);
+
+        $this->actingAs($user);
+
+        Livewire::test(TracksShow::class, ['track' => $track])
+            ->set('newCommentBody', 'no anchor')
+            ->call('postComment')
+            ->assertHasNoErrors();
+
+        $this->assertNull(Comment::first()->timestamp_ms);
+    }
+
     public function test_user_can_post_two_consecutive_comments(): void
     {
         // Regression: the comment form used to be

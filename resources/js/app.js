@@ -1,6 +1,8 @@
 import WaveSurfer from 'wavesurfer.js';
+import { registerPlayerStore } from './player/player-store.js';
 import { registerGlobalPlayer } from './player/global-player.js';
 import { registerTrackPagePlayer } from './player/track-page-player.js';
+import { registerCommentComposer } from './player/comment-composer.js';
 
 // Expose WaveSurfer globally so the Alpine data components in
 // resources/views/livewire/player/global-player.blade.php and
@@ -16,7 +18,12 @@ window.WaveSurfer = WaveSurfer;
 // and the head partial doesn't render @stack('head') anyway.
 document.addEventListener('alpine:init', () => {
     if (window.Alpine) {
+        // Order matters: the player store must exist before the
+        // global / inline player factories start writing to it
+        // on `timeupdate`.
+        registerPlayerStore(window.Alpine);
         registerGlobalPlayer(window.Alpine);
         registerTrackPagePlayer(window.Alpine);
+        registerCommentComposer(window.Alpine);
     }
 });

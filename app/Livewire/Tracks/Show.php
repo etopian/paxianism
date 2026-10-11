@@ -176,7 +176,7 @@ class Show extends Component
         $this->track->user->refresh();
     }
 
-    public function postComment(): void
+    public function postComment(?int $timestampMs = null): void
     {
         if (Auth::id() === null) {
             return;
@@ -188,7 +188,12 @@ class Show extends Component
             return;
         }
 
-        (new PostComment)->post($this->track, $body);
+        // Pass through the captured playback position (ms) so the
+        // comment carries the timestamp at the moment the user hit
+        // Post. The action layer clamps negatives to NULL so a
+        // brief <0 reading from wavesurfer can't poison the column
+        // — see `App\Livewire\Actions\PostComment::post()`.
+        (new PostComment)->post($this->track, $body, $timestampMs);
 
         // Reset the textarea immediately so the next comment
         // starts from a clean state. The view's Alpine

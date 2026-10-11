@@ -15,16 +15,31 @@ use Illuminate\Support\Carbon;
  * @property int $user_id
  * @property int $track_id
  * @property string $body
+ * @property int|null $timestamp_ms Playback position (ms) when the
+ *                                  comment was posted. Null when the user posted without active
+ *                                  playback — these are still valid comments, just unanchored.
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read User $user
  * @property-read Track $track
  */
-#[Fillable(['user_id', 'track_id', 'body'])]
+#[Fillable(['user_id', 'track_id', 'body', 'timestamp_ms'])]
 class Comment extends Model
 {
     /** @use HasFactory<CommentFactory> */
     use HasFactory;
+
+    /**
+     * `timestamp_ms` is integer milliseconds; we cast it explicitly so
+     * SQLite — which is loose about types — gives back an int to
+     * callers rather than a string, and so PHPStan knows the type.
+     */
+    protected function casts(): array
+    {
+        return [
+            'timestamp_ms' => 'integer',
+        ];
+    }
 
     /**
      * Bootstrap the model.

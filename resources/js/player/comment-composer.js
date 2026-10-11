@@ -1,0 +1,100 @@
+// Alpine data factory for the comment composer on the track page.
+// Reads the shared `Alpine.store('playerPosition')` (registered by
+// player-store.js; written by the global player and the inline
+// track-page player on every `timeupdate`) to:
+//   - show a reactive `Comment at 2:42` placeholder whenever the
+//     user has active playback on this track (and falls back to
+//     `Add a comment…` otherwise);
+//   - capture the current position in milliseconds on submit and
+//     pass it as the `ts` argument to `$wire.call('postComment',
+//     ts)` so the comment row gets a SoundCloud-style "▶ 2:42"
+//     timestamp pill that seeks when clicked.
+//
+// `ts` is bound to the form's `wire:submit.prevent="$wire.postComment(ts)"`,
+// so all the form has to do is hand `ts` back to Livewire; the
+// local captureTs() helper exists only for ergonomic half-typed
+// cases (e.g. when the wire:submit.prevent is combined with an
+// `@submit` listener that wants to read ts first). The presence
+// of `$wire.postComment(ts)` in the markup means we never need
+// to call $wire directly here.
+//
+// Registered from resources/js/app.js during `alpine:init`.
+
+export function registerCommentComposer(Alpine) {
+    Alpine.data('commentComposer', (config) => ({
+        // Id of the track this composer is bound to. The shared
+        // `playerPosition` store also carries the trackId of the
+        // *currently dominant* player — when they don't match we
+        // assume the user isn't playing the track this composer is
+        // for, and fall back to no-time-anchored behaviour.
+        trackId: config.trackId,
+        // Local mirror of the textarea contents. Two-way bound with
+        // `wire:model.live.debounce.150ms="newCommentBody"` on the
+        // markup so the Post button's disabled state and the
+        // server-side state stay in sync without a manual forward.
+        body: '',
+        // Latest captured playback position (ms). Set by the
+        // `captureTs()` helper or read live from the store on each
+        // render via the `store` getter.
+        ts: 0,
+
+        init() {
+            // Bootstrap the local body mirror from whatever
+            // Livewire's newCommentBody holds at mount time. The
+            // watcher below keeps it in sync on every server push.
+            this.body = (this.$wire.newCommentBody ?? '') + '';
+
+            this.$watch('$wire.newCommentBody', (value) => {
+                this.body = value ?? '';
+            });
+        },
+
+        // Read the playerPosition store (registered by
+        // player-store.js). Returning the live store object lets
+        // the reactive getter below re-render whenever any field
+        // on the store changes.
+        get store() {
+            if (! window.Alpine || ! window.Alpine.store) {
+                return { trackId: null, positionMs: 0 };
+            }
+            return window.Alpine.store('playerPosition') ?? { trackId: null, positionMs: 0 };
+        },
+
+        // Reactive placeholder: when the user's player is pointed
+        // at this track and has a position > 0, show
+        // "Comment at 2:42"; otherwise fall back to "Add a
+        // comment…". The label string is intentionally translated
+        // from the calling view's `__('Add a comment…')` by a
+        // hard-coded fallback because translations live in PHP
+        // (`__()`) and the composer JS doesn't import them; the
+        // comma-separated "Comment at" + locale-English "m:ss"
+        // keeps things readable for the common case.
+        get placeholder() {
+            const s = this.store;
+            if (! s || s.trackId !== this.trackId || ! Number.isFinite(s.positionMs) || s.positionMs <= 0) {
+                return 'Add a comment…';
+            }
+            const sec = Math.floor(s.positionMs / 1000);
+            const m = Math.floor(sec / 60);
+            const ss = (sec % 60).toString().padStart(2, '0');
+            return `Comment at ${m}:${ss}`;
+        },
+
+        // Capture the current player position into `ts`. Called
+        // from the form's `@submit` handler right before Livewire
+        // forwards `ts` to `postComment`. The server-side action
+        // (`App\Livewire\Actions\PostComment`) clamps <= 0 to null
+        // so a brief out-of-range reading from wavesurfer can't
+        // poison the column. We also defensively repeat the clamp
+        // here so a stale value doesn't render as "0:00" in the
+        // pill (the server treats null and 0 the same; the pill
+        // would treat 0 as anchored).
+        captureTs() {
+            const s = this.store;
+            this.ts = (s.trackId === this.trackId && s.positionMs > 0)
+                ? Math.floor(s.positionMs)
+                : 0;
+            return this.ts;
+        },
+    }));
+}
