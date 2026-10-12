@@ -115,6 +115,50 @@ class TracksShowTest extends TestCase
             ->assertSeeHtml('data-test="comment-body"');
     }
 
+    public function test_comment_delete_button_is_red_and_small(): void
+    {
+        // The per-row comment delete button was zinc gray
+        // (`text-zinc-500 hover:text-rose-600`) — easy to
+        // miss, and inconsistent with the rest of the
+        // destructive affordances in the app (the track
+        // delete on the header and the banner delete inside
+        // the audio-missing alert both use rose text +
+        // rose-tinted hover background).
+        //
+        // The fix makes the button read as a destructive
+        // action at a glance: rose-600 text by default,
+        // rose-700 on hover, with a subtle rose-tinted
+        // hover background. `text-xs` keeps it small
+        // (matching the metadata row beside the comment)
+        // and `font-medium` gives the label enough weight
+        // to not look like a stray link.
+        //
+        // The button only renders for the comment author
+        // OR the track owner, so this test seeds a comment
+        // authored by the authed user (the simpler of the
+        // two branches) and asserts the new classes.
+        $user = User::factory()->create();
+        $track = $this->makeTrack($user);
+        Comment::create([
+            'user_id' => $user->id,
+            'track_id' => $track->id,
+            'body' => 'my comment',
+            'timestamp_ms' => null,
+        ]);
+
+        Livewire::actingAs($user)
+            ->test(TracksShow::class, ['track' => $track])
+            // Selector pinned for automation / future tests.
+            ->assertSeeHtml('data-test="comment-delete"')
+            // The visual contract: red, small, with a
+            // hover state. The string match covers the
+            // class attribute in one shot so a future
+            // rename of any individual class is caught.
+            ->assertSeeHtml(
+                'class="self-start rounded px-1.5 py-0.5 text-xs font-medium text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"',
+            );
+    }
+
     public function test_page_renders_both_player_controls(): void
     {
         // The track page now has TWO independent players:

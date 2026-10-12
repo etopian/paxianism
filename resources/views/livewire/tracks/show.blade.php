@@ -610,12 +610,40 @@
                             <p class="mt-1 break-words whitespace-pre-wrap text-sm text-zinc-800 dark:text-zinc-200" data-test="comment-body">{{ $comment->body }}</p>
                         </div>
                         @if ($authId === $comment->user_id || $authId === $track->user_id)
+                            {{-- Comment-level delete.
+
+                                 Renders only for the comment author
+                                 OR the track owner. The visual
+                                 treatment matches the rest of the
+                                 "danger" affordances in the app
+                                 (the track delete button on the
+                                 header, the banner delete button
+                                 inside the audio-missing alert):
+                                 rose text + a subtle rose-tinted
+                                 hover background so the button
+                                 reads as a destructive action at
+                                 a glance, not a neutral secondary.
+
+                                 `rounded px-1.5 py-0.5` gives the
+                                 hover background enough area to
+                                 feel intentional without making
+                                 the chip itself feel heavy — a
+                                 full-width border (like the track
+                                 delete button uses) would
+                                 dominate the small comment row.
+
+                                 The button is intentionally NOT
+                                 type="submit" — it's a
+                                 Livewire action, and the wire:confirm
+                                 modal is what protects against
+                                 accidental clicks. --}}
                             <button
                                 type="button"
                                 wire:click="deleteComment({{ $comment->id }})"
                                 wire:confirm="{{ __('Delete this comment?') }}"
-                                class="self-start text-xs text-zinc-500 hover:text-rose-600"
+                                class="self-start rounded px-1.5 py-0.5 text-xs font-medium text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"
                                 aria-label="{{ __('Delete comment') }}"
+                                data-test="comment-delete"
                             >
                                 {{ __('Delete') }}
                             </button>
