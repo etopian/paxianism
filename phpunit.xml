@@ -29,7 +29,26 @@
         <env name="BROADCAST_CONNECTION" value="null"/>
         <env name="CACHE_STORE" value="array"/>
         <env name="DB_CONNECTION" value="sqlite"/>
-        <env name="DB_DATABASE" value=":memory:"/>
+        <!-- Tests use an independent SQLite file, NOT :memory:.
+             Rationale:
+               - The file is gitignored under database/.gitignore's
+                 `*.sqlite*` rule (so the dev DB and the test DB
+                 are both safely excluded from commits).
+               - The dev DB lives at database/database.sqlite and
+                 stays untouched by the test runner. The two
+                 environments are physically separate files.
+               - :memory: hides some classes of bugs (e.g. cross-
+                 connection shared-state assumptions, transaction
+                 visibility in a long-lived process) that a file-
+                 based DB surfaces. A persistent file also lets
+                 us inspect the post-migration schema with the
+                 sqlite3 CLI if a migration goes sideways.
+             The file is auto-created by SQLite on first
+             connection if missing (the parent database/ dir
+             exists), and the RefreshDatabase trait runs
+             `migrate:fresh` on the first test of each process
+             so the file is fully reset per run. -->
+        <env name="DB_DATABASE" value="database/database.testing.sqlite"/>
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
