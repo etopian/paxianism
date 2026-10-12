@@ -131,4 +131,79 @@ class MainMenuRenderTest extends TestCase
             );
         }
     }
+
+    public function test_desktop_navbar_labels_render_inside_data_content_divs(): void
+    {
+        // Regression: the Flux `navbar.item` and `sidebar.item`
+        // stubs read the LABEL from the slot, not from a
+        // `:label` prop. An earlier refactor passed the label
+        // as `:label="__($item['label'])"`, which Blade happily
+        // turned into `label="..."` on the rendered <a> -- the
+        // label was never visible to the user (the Flux
+        // component didn't render it), and worse, the
+        // `@if/@else/@endif` that conditionally set
+        // `target="_blank"` vs `wire:navigate` was inside the
+        // opening tag where Blade does NOT process directives,
+        // so the literal `@if ... @endif` text leaked into the
+        // HTML attribute bag as garbage (`@if=""`,
+        // `empty="empty"`, `target="_blank" @else=@else ...`).
+        //
+        // This test pins the correct rendering: every leaf
+        // label appears inside a `data-content` div (the
+        // slot the Flux stub reads from), and the
+        // Blade-directive-leak strings are absent.
+        $user = User::factory()->create();
+        $team = $user->currentTeam;
+
+        $response = $this->actingAs($user)
+            ->get(route('dashboard'));
+
+        $response->assertOk();
+        $html = (string) $response->getContent();
+
+        foreach (MainMenu::appItems() as $item) {
+            if (! empty($item['children'])) {
+                continue;
+            }
+            // Every label should appear wrapped in a
+            // data-content div, not as a raw `label="..."`
+            // attribute on the <a>. Build the expected
+            // substring the way the stub emits it.
+            $this->assertStringContainsString(
+                'data-content>'.$item['label'].'</div>',
+                $html,
+                "Desktop label '{$item['label']}' should be inside a data-content div. ".
+                'If this fails, the Flux navbar.item slot is empty -- the label was passed as a `:label` prop instead of slot content.',
+            );
+        }
+
+        // And the Blade-directive-leak strings from the
+        // broken version must be gone.
+        $this->assertStringNotContainsString(
+            '@if=',
+            $html,
+            'Rendered menu HTML must not contain the literal "@if=" attribute that Blade leaks when @if/@endif is used inside an HTML attribute.',
+        );
+        $this->assertStringNotContainsString(
+            '@else=',
+            $html,
+            'Rendered menu HTML must not contain the literal "@else=" attribute.',
+        );
+        $this->assertStringNotContainsString(
+            '@endif=',
+            $html,
+            'Rendered menu HTML must not contain the literal "@endif=" attribute.',
+        );
+
+        // The leaked variable-name-as-attribute marker:
+        // before the fix, the broken `empty($item['children'])
+        // && empty($item['route'])` expression rendered as
+        // `empty="empty" item="item" external="external"` on
+        // the <a> tag.
+        $this->assertStringNotContainsString(
+            ' empty="empty" item="item" external="external"',
+            $html,
+            'Rendered menu HTML must not leak Blade expression variable names as HTML attributes.',
+        );
+    }
 }

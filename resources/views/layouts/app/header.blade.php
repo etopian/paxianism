@@ -39,8 +39,15 @@
                 @foreach (\App\Navigation\MainMenu::appItems() as $item)
                     @continue(empty($item['children']) && empty($item['route']) && empty($item['external']))
                     @if (! empty($item['children']))
+                        {{-- Library / dropdown trigger. The label is
+                             rendered in the slot (the Flux navbar.item
+                             stub reads `$slot`, not a `:label` prop),
+                             and the trigger stays as an icon-only
+                             button on desktop so the navbar doesn't
+                             duplicate the "Library" text alongside the
+                             other items' labels. --}}
                         <flux:dropdown position="bottom" align="start">
-                            <flux:navbar.item icon="{{ $item['icon'] }}" :label="__($item['label'])" />
+                            <flux:navbar.item icon="{{ $item['icon'] }}" />
                             <flux:menu>
                                 @foreach ($item['children'] as $child)
                                     <flux:menu.item
@@ -54,17 +61,34 @@
                                 @endforeach
                             </flux:menu>
                         </flux:dropdown>
-                    @else
+                    @elseif (! empty($item['external']))
+                        {{-- External items (Repository, Documentation):
+                             open in a new tab. No wire:navigate --
+                             Livewire's router would try to handle a
+                             same-origin external link and fail. --}}
                         <flux:navbar.item
                             icon="{{ $item['icon'] }}"
-                            :href="! empty($item['external']) ? $item['external'] : route($item['route'])"
+                            href="{{ $item['external'] }}"
+                            target="_blank"
+                            class="max-lg:hidden"
+                        >{{ __($item['label']) }}</flux:navbar.item>
+                    @else
+                        {{-- Internal items: wire:navigate for SPA-style
+                             transitions, current-route check for the
+                             "active" underline. The label goes in the
+                             slot; passing it as a `:label` prop would
+                             be dropped into the HTML attribute bag and
+                             never rendered (the Flux stub reads the
+                             slot, not `:label`). --}}
+                        <flux:navbar.item
+                            icon="{{ $item['icon'] }}"
+                            :href="route($item['route'])"
                             :current="! empty($item['routes'])
                                 ? request()->routeIs(...$item['routes'])
-                                : (! empty($item['route']) && request()->routeIs($item['route']))"
-                            @if (! empty($item['external'])) target="_blank" @else wire:navigate @endif
+                                : request()->routeIs($item['route'])"
+                            wire:navigate
                             class="max-lg:hidden"
-                            :label="__($item['label'])"
-                        />
+                        >{{ __($item['label']) }}</flux:navbar.item>
                     @endif
                 @endforeach
             </flux:navbar>
@@ -89,8 +113,7 @@
                                 icon="{{ $item['icon'] }}"
                                 href="{{ $item['external'] }}"
                                 target="_blank"
-                                :label="__($item['label'])"
-                            />
+                            >{{ __($item['label']) }}</flux:navbar.item>
                         </flux:tooltip>
                     @endif
                 @endforeach
