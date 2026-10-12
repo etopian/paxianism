@@ -996,6 +996,61 @@ class TracksShowTest extends TestCase
             ->assertSeeHtml('max-h-[200px]');
     }
 
+    public function test_comment_composer_renders_enter_to_submit_hint(): void
+    {
+        // SoundCloud-style composer: Enter (without shift)
+        // submits the comment; Shift+Enter inserts a newline.
+        // The textarea is bound to `onComposerKeydown` (which
+        // implements that behaviour and also keeps the
+        // mention-dropdown priority), and a hint with the
+        // keyboard shortcuts renders immediately below the
+        // form. This test pins the markup contract so a
+        // future refactor can't silently drop the hint or
+        // the keydown wiring.
+        //
+        // The actual "press Enter → submit" behaviour is
+        // JS-side and would need a browser test (Dusk /
+        // Playwright) to exercise end-to-end. The chain
+        // we pin here is:
+        //   @keydown on the textarea → onComposerKeydown
+        //     (resources/js/player/comment-composer.js) →
+        //     this.submit() (same file) → $wire.postComment
+        //     (already covered by
+        //     test_post_comment_via_component).
+        // The form's @submit.prevent="submit()" is the
+        // second entry point (the Post button), so the
+        // chain also has a clickable verification path.
+        $user = User::factory()->create();
+        $track = $this->makeTrack($user);
+
+        Livewire::actingAs($user)
+            ->test(TracksShow::class, ['track' => $track])
+            // Keydown handler is wired on the textarea so
+            // Enter (no shift) routes to submit().
+            ->assertSeeHtml('@keydown="onComposerKeydown($event)"')
+            // The form's @submit handler is the second
+            // entry point (the Post button) and is what
+            // submit() actually fires through. Pin both
+            // so the chain is provable from markup alone.
+            ->assertSeeHtml('@submit.prevent="submit()"')
+            // The hint block has a stable test selector
+            // and shows both key combinations. The two
+            // <kbd> chips are inside a single paragraph
+            // (so the test selector pins a single node,
+            // not a copy-paste of the markup).
+            ->assertSeeHtml('data-test="comment-composer-hint"')
+            ->assertSeeHtml('>Enter</kbd>')
+            ->assertSeeHtml('>Shift</kbd>')
+            // The copy around the chips is visible to
+            // screen readers and to anyone reading the
+            // source. The exact wording is owned by the
+            // translation file in case the locale is
+            // switched; the test pins the labels that
+            // straddle the chips, not the chips themselves.
+            ->assertSeeHtml('to post')
+            ->assertSeeHtml('for a new line');
+    }
+
     public function test_comment_composer_footer_shows_word_and_char_counters(): void
     {
         // The composer footer shows a live "N words" count

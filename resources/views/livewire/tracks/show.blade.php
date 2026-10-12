@@ -620,6 +620,53 @@
                                 </button>
                             </div>
                         </form>
+                        {{-- Keyboard-shortcut hint. Sits
+                             immediately below the form (still
+                             inside the @auth block) so it's
+                             only visible to signed-in users
+                             who can actually use the composer.
+                             Mirrors the SoundCloud / Twitter
+                             convention wired up in
+                             `onComposerKeydown`: Enter (no
+                             shift) submits, Shift+Enter inserts
+                             a newline, the mention dropdown
+                             keeps its own priority (Enter on a
+                             highlighted row picks that user).
+                             Each key chip uses `kbd` for
+                             accessibility — screen readers
+                             announce the literal "Enter" /
+                             "Shift" instead of trying to read
+                             the styling. The chip styling
+                             matches the visual language of
+                             Flux's docs so the page reads
+                             like a single design system. --}}
+                        <p
+                            class="mt-1.5 flex items-center gap-1.5 px-1 text-xs text-zinc-500 dark:text-zinc-400"
+                            data-test="comment-composer-hint"
+                        >
+                            <svg
+                                class="h-3.5 w-3.5 shrink-0"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.75"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                aria-hidden="true"
+                            ><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
+                            <span>
+                                {{ __('Press') }}
+                                <kbd class="rounded border border-zinc-300 bg-zinc-100 px-1 py-0.5 font-mono text-[10px] text-zinc-700 dark:border-zinc-600 dark:bg-zinc-700 dark:text-zinc-200">Enter</kbd>
+                                {{ __('to post') }}
+                            </span>
+                            <span aria-hidden="true" class="text-zinc-300 dark:text-zinc-600">·</span>
+                            <span>
+                                <kbd class="rounded border border-zinc-300 bg-zinc-100 px-1 py-0.5 font-mono text-[10px] text-zinc-700 dark:border-zinc-600 dark:bg-zinc-700 dark:text-zinc-200">Shift</kbd>
+                                +
+                                <kbd class="rounded border border-zinc-300 bg-zinc-100 px-1 py-0.5 font-mono text-[10px] text-zinc-700 dark:border-zinc-600 dark:bg-zinc-700 dark:text-zinc-200">Enter</kbd>
+                                {{ __('for a new line') }}
+                            </span>
+                        </p>
                     @endauth
                 </section>
             </div>

@@ -433,36 +433,80 @@ export function registerCommentComposer(Alpine) {
             });
         },
 
-        // Keyboard navigation through the suggestion dropdown.
-        // Bound to the textarea via `@keydown` in the Blade
-        // view. ArrowDown / ArrowUp move the highlight;
-        // Enter selects the highlighted row (preventing the
-        // default newline-insert); Escape closes the
-        // dropdown. Any other key falls through to the
-        // textarea's native handler.
+        // Keyboard navigation through the suggestion dropdown
+        // AND Enter-to-submit on the composer. Bound to the
+        // textarea via `@keydown="onComposerKeydown($event)"`
+        // in the Blade view.
+        //
+        // Behaviour:
+        //   - ArrowDown / ArrowUp   navigate the dropdown
+        //     highlight (only when the dropdown is open).
+        //   - Enter (no shift)      when a mention is
+        //     highlighted, selects it; when the dropdown is
+        //     closed and the body is non-empty, submits the
+        //     comment (matching the SoundCloud / Twitter
+        //     convention). When the dropdown is open and no
+        //     row is highlighted, falls through to the
+        //     textarea's native newline handling so the user
+        //     who is mid-typing `@al` and decides not to
+        //     pick a suggestion just gets a newline.
+        //   - Enter (with shift)    always falls through so
+        //     Shift+Enter inserts a newline.
+        //   - Escape                closes the dropdown
+        //     (only when the dropdown is open).
+        //
+        // All keybindings are explicit; anything else falls
+        // through to the textarea's native handler.
         onComposerKeydown(event) {
-            if (this.suggestedUsers.length === 0) {
-                return;
-            }
-            const max = this.suggestedUsers.length - 1;
-            if (event.key === 'ArrowDown') {
-                event.preventDefault();
-                this.mentionActiveIndex = this.mentionActiveIndex >= max
-                    ? 0
-                    : this.mentionActiveIndex + 1;
-            } else if (event.key === 'ArrowUp') {
-                event.preventDefault();
-                this.mentionActiveIndex = this.mentionActiveIndex <= 0
-                    ? max
-                    : this.mentionActiveIndex - 1;
-            } else if (event.key === 'Enter') {
-                if (this.mentionActiveIndex >= 0) {
+            // Mention dropdown nav. We always run the
+            // ArrowDown / ArrowUp / Escape branches first
+            // because those are pure dropdown controls and
+            // make sense regardless of the cursor state.
+            if (this.suggestedUsers.length > 0) {
+                const max = this.suggestedUsers.length - 1;
+                if (event.key === 'ArrowDown') {
+                    event.preventDefault();
+                    this.mentionActiveIndex = this.mentionActiveIndex >= max
+                        ? 0
+                        : this.mentionActiveIndex + 1;
+                    return;
+                }
+                if (event.key === 'ArrowUp') {
+                    event.preventDefault();
+                    this.mentionActiveIndex = this.mentionActiveIndex <= 0
+                        ? max
+                        : this.mentionActiveIndex - 1;
+                    return;
+                }
+                if (event.key === 'Enter' && this.mentionActiveIndex >= 0) {
+                    // A row is highlighted — Enter selects
+                    // it. Without a highlight, Enter falls
+                    // through to the newline (the user is
+                    // mid-typing the partial mention and we
+                    // don't want to submit just because they
+                    // pressed Enter to add a newline).
                     event.preventDefault();
                     this.selectMention(this.suggestedUsers[this.mentionActiveIndex]);
+                    return;
                 }
-            } else if (event.key === 'Escape') {
+                if (event.key === 'Escape') {
+                    event.preventDefault();
+                    this._closeMention();
+                    return;
+                }
+            }
+            // No dropdown row is highlighted (or the dropdown
+            // is closed). Enter (without shift) submits; with
+            // shift, fall through so a newline is inserted.
+            // The guard against an empty body matches the
+            // Post button's `x-bind:disabled` so the
+            // keyboard and mouse paths agree.
+            if (event.key === 'Enter' && ! event.shiftKey) {
+                if (this.body.trim() === '') {
+                    return;
+                }
                 event.preventDefault();
-                this._closeMention();
+                this.submit();
             }
         },
     }));

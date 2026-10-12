@@ -118,6 +118,92 @@ class JsModulesTest extends TestCase
         );
     }
 
+    public function test_comment_composer_keydown_submits_on_enter_without_shift(): void
+    {
+        // The composer is SoundCloud-style: Enter (no shift)
+        // submits; Shift+Enter inserts a newline. The
+        // behaviour is implemented in the
+        // onComposerKeydown method on the Alpine data
+        // factory. This test pins the contract by reading
+        // the JS file directly: the method must exist,
+        // must check `! event.shiftKey` before submitting,
+        // must call this.submit(), and must preventDefault
+        // so the textarea doesn't also insert a newline.
+        // The mention-dropdown priority is tested in
+        // test_comment_composer_keydown_keeps_mention_dropdown_priority.
+        $module = file_get_contents(
+            base_path('resources/js/player/comment-composer.js'),
+        );
+        $this->assertNotFalse($module);
+
+        // The method exists and is the keydown entry point.
+        $this->assertStringContainsString(
+            'onComposerKeydown(event)',
+            $module,
+            'onComposerKeydown(event) must be a method on the data factory',
+        );
+        // Enter (no shift) submits. The exact conditional
+        // is `event.key === \'Enter\' && ! event.shiftKey`
+        // so a future refactor that drops the shift check
+        // is caught here.
+        $this->assertStringContainsString(
+            "event.key === 'Enter' && ! event.shiftKey",
+            $module,
+            'Enter must only submit when Shift is NOT held',
+        );
+        // The submit() call inside the keydown branch.
+        $this->assertStringContainsString(
+            'this.submit()',
+            $module,
+            'onComposerKeydown must call this.submit() for Enter',
+        );
+        // The newline insertion must be suppressed.
+        $this->assertStringContainsString(
+            'event.preventDefault()',
+            $module,
+            'preventDefault must be called to suppress the newline',
+        );
+        // The body-trim guard so Enter on an empty
+        // composer is a no-op (the Post button is also
+        // disabled in that state, but Enter bypasses the
+        // disabled state).
+        $this->assertStringContainsString(
+            "this.body.trim() === ''",
+            $module,
+            'Enter on an empty body must short-circuit (no submit)',
+        );
+    }
+
+    public function test_comment_composer_keydown_keeps_mention_dropdown_priority(): void
+    {
+        // When the @-mention dropdown is open, Enter on
+        // a highlighted row picks that user (the
+        // mention has higher priority than submit). The
+        // onComposerKeydown method implements this by
+        // checking the highlight index first and only
+        // falling through to submit() when no row is
+        // highlighted.
+        $module = file_get_contents(
+            base_path('resources/js/player/comment-composer.js'),
+        );
+        $this->assertNotFalse($module);
+
+        // The mention-active check runs before the
+        // submit branch, so pressing Enter while a row
+        // is highlighted picks that mention rather than
+        // submitting the comment.
+        $this->assertStringContainsString(
+            'this.mentionActiveIndex >= 0',
+            $module,
+            'Enter on a highlighted mention row must select the mention (not submit)',
+        );
+        $this->assertStringContainsString(
+            'this.selectMention(',
+            $module,
+            'The highlight branch must call selectMention()',
+        );
+    }
+
     public function test_comment_composer_exposes_word_and_char_count_getters(): void
     {
         // The composer footer renders a live "5 words" counter
