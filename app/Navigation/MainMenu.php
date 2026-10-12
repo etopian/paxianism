@@ -110,20 +110,13 @@ final class MainMenu
                     ],
                 ],
             ],
-            [
-                'key' => 'repository',
-                'label' => 'Repository',
-                'icon' => 'folder-git-2',
-                'route' => null,
-                'external' => 'https://github.com/laravel/livewire-starter-kit',
-            ],
-            [
-                'key' => 'documentation',
-                'label' => 'Documentation',
-                'icon' => 'book-open-text',
-                'route' => null,
-                'external' => 'https://laravel.com/docs/starter-kits#livewire',
-            ],
+            // Repository and Documentation were removed in
+            // a follow-up to c0bd78c -- the in-app SoundCloud
+            // MVP doesn't need external links to the
+            // upstream starter kit / Laravel docs, and the
+            // header is now leaner (just Stream / Upload /
+            // Library / Search / My profile). Add them back
+            // here if a future feature needs them.
         ];
     }
 

@@ -106,13 +106,21 @@ class MainMenuRenderTest extends TestCase
         }
     }
 
-    public function test_repository_and_documentation_external_items_render_with_target_blank(): void
+    public function test_repository_and_documentation_items_are_not_in_the_header(): void
     {
-        // The external items use target="_blank" on BOTH the
-        // desktop navbar item (with a tooltip wrapper) and
-        // the mobile sidebar item. This is the visual
-        // contract the user relies on -- external links
-        // open in a new tab, internal links don't.
+        // The Repository and Documentation entries were
+        // removed from the MainMenu spec (the in-app
+        // SoundCloud MVP doesn't need external links to
+        // the upstream starter kit / Laravel docs). The
+        // inverse of the previous test (which pinned
+        // their presence with target="_blank"): the
+        // labels must not appear in the rendered header
+        // and the target="_blank" attribute that the
+        // external renderer produced must be absent too
+        // (so a future spec that re-adds an external
+        // item is forced to update this test and
+        // consciously re-introduce the new-tab
+        // behaviour).
         $user = User::factory()->create();
         $team = $user->currentTeam;
 
@@ -122,14 +130,59 @@ class MainMenuRenderTest extends TestCase
         $response->assertOk();
         $html = (string) $response->getContent();
 
-        foreach (['Repository', 'Documentation'] as $externalLabel) {
-            $targetBlank = substr_count($html, 'target="_blank"');
-            $this->assertGreaterThanOrEqual(
-                1,
-                $targetBlank,
-                "External menu item '{$externalLabel}' should render with target=\"_blank\".",
-            );
+        $this->assertStringNotContainsString(
+            '>Repository<',
+            $html,
+            'The Repository item should not appear in the rendered header.',
+        );
+        $this->assertStringNotContainsString(
+            '>Documentation<',
+            $html,
+            'The Documentation item should not appear in the rendered header.',
+        );
+        // The only `target="_blank"` that the header
+        // ever produced came from the external item
+        // branch. With those items gone, no
+        // target="_blank" should appear in the header
+        // at all. (We don't assert against the whole
+        // HTML because a future flux component might
+        // legitimately use target="_blank" for, e.g., a
+        // help popover -- but right now nothing does.)
+        $navbarItemTarget = substr_count(
+            $this->navbarSection($html),
+            'target="_blank"',
+        );
+        $this->assertSame(
+            0,
+            $navbarItemTarget,
+            'No menu item in the header should render with target="_blank" after Repository/Documentation were removed.',
+        );
+    }
+
+    /**
+     * Slice the rendered HTML down to the desktop top
+     * navbar's <flux:navbar> wrapper so the
+     * target="_blank" check doesn't accidentally count
+     * one elsewhere on the page. The flux:navbar stub
+     * emits a data-flux-navbar attribute on the
+     * generated <nav>, which gives us a clean
+     * boundary to slice between.
+     */
+    private function navbarSection(string $html): string
+    {
+        $start = strpos($html, 'data-flux-navbar');
+        if ($start === false) {
+            return '';
         }
+        // Cut at the next <nav ...> closer. flux:navbar
+        // emits a single <nav> per call, so the next
+        // </nav> after $start is the matching one.
+        $end = strpos($html, '</nav>', $start);
+        if ($end === false) {
+            return substr($html, $start);
+        }
+
+        return substr($html, $start, $end - $start);
     }
 
     public function test_desktop_navbar_labels_render_inside_data_content_divs(): void
