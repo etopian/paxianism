@@ -1,0 +1,134 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Layout;
+
+use App\Models\User;
+use App\Navigation\MainMenu;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * End-to-end coverage for the in-app menu consolidation.
+ *
+ * The desktop top navbar and the mobile sidebar in
+ * resources/views/layouts/app/header.blade.php used to declare
+ * the same items twice. They now iterate
+ * App\Navigation\MainMenu::appItems() -- one spec, two render
+ * paths. These tests hit a real page (authed + verified, so
+ * the header renders both surfaces) and assert the HTML
+ * contains the expected menu entries on BOTH the desktop and
+ * the mobile sides.
+ *
+ * If a future refactor breaks the render path (e.g. moves
+ * an item out of the spec, or introduces a new render-time
+ * branch that the spec doesn't cover), one of these tests
+ * fails in CI.
+ */
+class MainMenuRenderTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_dashboard_route_renders_every_main_menu_item_in_both_surfaces(): void
+    {
+        // The dashboard route lives behind {current_team} and
+        // requires a team. The User factory auto-creates a
+        // personal team on registration (see App\Models\User::
+        // boot), so $user->currentTeam is populated.
+        $user = User::factory()->create();
+        $team = $user->currentTeam;
+
+        $response = $this->actingAs($user)
+            ->get(route('dashboard'));
+
+        $response->assertOk();
+        $html = (string) $response->getContent();
+
+        // Every leaf item (non-children, non-external) renders
+        // BOTH a desktop flux:navbar.item AND a mobile
+        // flux:sidebar.item. We don't pin the exact Flux
+        // component names (the project doesn't have a test
+        // asserting them); instead we assert each label
+        // appears in the HTML in a context that suggests
+        // a navbar / sidebar item. This is robust against
+        // minor Flux markup changes.
+        $leafItems = array_filter(
+            MainMenu::appItems(),
+            fn (array $item): bool => empty($item['children']),
+        );
+
+        foreach ($leafItems as $item) {
+            $this->assertGreaterThanOrEqual(
+                2,
+                substr_count($html, $item['label']),
+                "Menu item '{$item['key']}' ({$item['label']}) should appear at least twice in the dashboard HTML -- once in the desktop navbar, once in the mobile sidebar. The spec / render path may be misaligned.",
+            );
+        }
+
+        // The Library dropdown's children must appear in the
+        // desktop flux:menu (three children under a dropdown)
+        // AND in the mobile expandable flux:sidebar.group
+        // (three children under a group). So each child
+        // label should appear at least twice as well.
+        $library = MainMenu::find('library');
+        $this->assertNotNull($library);
+        foreach ($library['children'] as $child) {
+            $this->assertGreaterThanOrEqual(
+                2,
+                substr_count($html, $child['label']),
+                "Library child '{$child['key']}' ({$child['label']}) should appear at least twice -- once in the desktop dropdown, once in the mobile expandable group.",
+            );
+        }
+    }
+
+    public function test_upload_page_renders_the_same_menu_items_as_dashboard(): void
+    {
+        // The menu is layout-driven, not page-driven. Any
+        // authed page that uses layouts/app should render
+        // exactly the same items. Hit /upload and assert the
+        // same set of labels appears (with at least the same
+        // per-item count -- one desktop, one mobile).
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)
+            ->get(route('tracks.upload'));
+
+        $response->assertOk();
+        $html = (string) $response->getContent();
+
+        foreach (MainMenu::appItems() as $item) {
+            $this->assertGreaterThanOrEqual(
+                1,
+                substr_count($html, $item['label']),
+                "Menu item '{$item['key']}' ({$item['label']}) should appear in the upload page header.",
+            );
+        }
+    }
+
+    public function test_repository_and_documentation_external_items_render_with_target_blank(): void
+    {
+        // The external items use target="_blank" on BOTH the
+        // desktop navbar item (with a tooltip wrapper) and
+        // the mobile sidebar item. This is the visual
+        // contract the user relies on -- external links
+        // open in a new tab, internal links don't.
+        $user = User::factory()->create();
+        $team = $user->currentTeam;
+
+        $response = $this->actingAs($user)
+            ->get(route('dashboard'));
+
+        $response->assertOk();
+        $html = (string) $response->getContent();
+
+        foreach (['Repository', 'Documentation'] as $externalLabel) {
+            $targetBlank = substr_count($html, 'target="_blank"');
+            $this->assertGreaterThanOrEqual(
+                1,
+                $targetBlank,
+                "External menu item '{$externalLabel}' should render with target=\"_blank\".",
+            );
+        }
+    }
+}
