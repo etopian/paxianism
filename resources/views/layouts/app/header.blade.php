@@ -4,7 +4,27 @@
         @include('partials.head')
     </head>
     <body class="min-h-screen bg-white dark:bg-zinc-800">
-        <flux:header container class="min-h-14 border-b border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900">
+        {{-- The top navigation bar.
+             Pass the `sticky` prop ONLY on the upload page (a tall
+             form — without a sticky top bar the user has to scroll
+             all the way back up to reach Stream / Upload / Library
+             while filling in fields). The flux:header stub
+             (resources/views/flux/header.blade.php) reacts to the
+             prop by injecting `x-data` and `x-bind:style` so the
+             element is pinned via `position: sticky; top: 0` with
+             its actual `offsetTop`. Other pages keep the header in
+             normal document flow — there the bar scrolls off with
+             the page, which is the more common pattern (keeps the
+             visible content area larger on long streams / profiles).
+             If sticky-on-upload needs to be extended to other routes
+             in future, swap the `request()->routeIs()` call for
+             an array of route names or a dedicated layout
+             attribute. --}}
+        <flux:header
+            container
+            :sticky="request()->routeIs('tracks.upload')"
+            class="min-h-14 border-b border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900"
+        >
             <flux:sidebar.toggle class="lg:hidden mr-2" icon="bars-2" inset="left" />
 
             <x-app-logo href="{{ route('dashboard') }}" wire:navigate />

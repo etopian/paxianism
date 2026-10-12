@@ -48,6 +48,64 @@ class TrackUploadTest extends TestCase
         $response->assertRedirect(route('login'));
     }
 
+    public function test_upload_page_renders_with_a_sticky_top_header(): void
+    {
+        // Pin the UX contract: the /upload page is a tall form
+        // (audio file + cover + title + description + tags +
+        // public toggle + buttons). Without a sticky top bar the
+        // user has to scroll all the way back up to reach
+        // Stream / Upload / Library while filling in fields.
+        //
+        // The fix is on the shared `layouts/app` header: pass
+        // `:sticky="request()->routeIs('tracks.upload')"` to the
+        // `<flux:header>` call site. The flux:header stub at
+        // resources/views/flux/header.blade.php reacts to the
+        // prop by injecting `x-data` and `x-bind:style` whose
+        // value contains the literal `offsetTop` (it's how the
+        // stub pins the element via `position: sticky; top:
+        // $el.offsetTop + 'px'`). On non-upload routes the
+        // attribute is rendered as an empty string and the stub
+        // does NOT inject those bindings.
+        //
+        // We assert against the *markup shape* (rather than the
+        // rendered position) so the test doesn't depend on
+        // Alpine having initialised or on the actual element
+        // being sticky at the moment of the HTTP response —
+        // both are runtime concerns the framework owns.
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->get(route('tracks.upload'));
+
+        $response->assertOk();
+        // `offsetTop` is the unique marker the flux:header stub
+        // emits only when its `sticky` prop is truthy. assertSee
+        // with `escape: false` lets us match the raw attribute
+        // string, including the leading single-quote that the
+        // stub uses to delimit the JS expression.
+        $response->assertSee('offsetTop', escape: false);
+    }
+
+    public function test_upload_page_sticky_marker_appears_only_on_this_route(): void
+    {
+        // Counter-test for the route-conditional sticky directive.
+        // If a future refactor accidentally enables sticky on
+        // every authed-app page (e.g. by dropping the
+        // `request()->routeIs('tracks.upload')` check), this
+        // fails on the dashboard — which is the canonical "tall
+        // page we DON'T want pinned" reference (it has a side
+        // panel and would lose too much vertical space to a
+        // 56 px sticky bar). The marker `offsetTop` is the
+        // unique string the flux:header stub emits only when
+        // its `sticky` prop is truthy, so its presence/absence
+        // is a clean pin.
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->get(route('dashboard'));
+
+        $response->assertOk();
+        $response->assertDontSee('offsetTop', escape: false);
+    }
+
     public function test_happy_path_persists_track_and_files_on_disk(): void
     {
         Storage::fake('public');
