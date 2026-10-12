@@ -5,21 +5,19 @@
     </head>
     <body class="min-h-screen bg-white dark:bg-zinc-800">
         {{-- The top navigation bar.
-             Pass the `sticky` prop ONLY on the upload page (a tall
-             form -- without a sticky top bar the user has to scroll
-             all the way back up to reach Stream / Upload / Library
-             while filling in fields). The flux:header stub
-             (resources/views/flux/header.blade.php) reacts to the
-             prop by injecting `x-data` and `x-bind:style` so the
-             element is pinned via `position: sticky; top: 0` with
-             its actual `offsetTop`. Other pages keep the header in
-             normal document flow -- there the bar scrolls off with
-             the page, which is the more common pattern (keeps the
-             visible content area larger on long streams / profiles).
-             If sticky-on-upload needs to be extended to other routes
-             in future, swap the `request()->routeIs()` call for
-             an array of route names or a dedicated layout
-             attribute.
+             Sticky on every page: the user can scroll long
+             content (a track list, a profile, a comment
+             thread) and still reach the navbar / team
+             switcher / global-player controls without
+             scrolling back to the top. The flux:header
+             stub (resources/views/flux/header.blade.php)
+             reacts to the `sticky` prop by injecting
+             `x-data` and `x-bind:style` so the element is
+             pinned via `position: sticky; top: $el.offsetTop`
+             with its actual measured offset. A solid
+             `bg-zinc-50 dark:bg-zinc-900` on the header
+             itself prevents the page content from showing
+             through under the bar.
 
              The menu items themselves come from
              App\Navigation\MainMenu -- one spec, two render paths
@@ -28,7 +26,7 @@
              required to add / remove / reorder entries. --}}
         <flux:header
             container
-            :sticky="request()->routeIs('tracks.upload')"
+            sticky
             class="min-h-14 border-b border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900"
         >
             <flux:sidebar.toggle class="lg:hidden mr-2" icon="bars-2" inset="left" />

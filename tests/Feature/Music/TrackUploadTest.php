@@ -85,25 +85,26 @@ class TrackUploadTest extends TestCase
         $response->assertSee('offsetTop', escape: false);
     }
 
-    public function test_upload_page_sticky_marker_appears_only_on_this_route(): void
+    public function test_header_is_sticky_on_dashboard_too(): void
     {
-        // Counter-test for the route-conditional sticky directive.
-        // If a future refactor accidentally enables sticky on
-        // every authed-app page (e.g. by dropping the
-        // `request()->routeIs('tracks.upload')` check), this
-        // fails on the dashboard — which is the canonical "tall
-        // page we DON'T want pinned" reference (it has a side
-        // panel and would lose too much vertical space to a
-        // 56 px sticky bar). The marker `offsetTop` is the
-        // unique string the flux:header stub emits only when
-        // its `sticky` prop is truthy, so its presence/absence
-        // is a clean pin.
+        // Global sticky contract: the top header is pinned
+        // on every authed-app page (not just /upload) so the
+        // user can reach Stream / Upload / Library / the
+        // team switcher without scrolling back to the top
+        // of a long list. The previous test name
+        // "test_upload_page_sticky_marker_appears_only_on_this_route"
+        // and its assertions described the inverse contract
+        // (sticky ONLY on /upload) -- that contract is now
+        // replaced. The marker `offsetTop` is the unique
+        // string the flux:header stub emits only when its
+        // `sticky` prop is truthy, so its presence on the
+        // dashboard pins the new "every page" behaviour.
         $user = User::factory()->create();
 
         $response = $this->actingAs($user)->get(route('dashboard'));
 
         $response->assertOk();
-        $response->assertDontSee('offsetTop', escape: false);
+        $response->assertSee('offsetTop', escape: false);
     }
 
     public function test_happy_path_persists_track_and_files_on_disk(): void
