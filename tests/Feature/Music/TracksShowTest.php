@@ -541,6 +541,50 @@ class TracksShowTest extends TestCase
             ->assertDontSeeHtml('wire:submit.prevent="captureTs');
     }
 
+    public function test_comment_composer_textarea_auto_expands_on_input(): void
+    {
+        // The composer is a SoundCloud-style auto-expanding
+        // textarea. Three pieces of markup must land in the
+        // rendered HTML for that to work:
+        //
+        //   1. The data factory is called with the
+        //      minHeight / maxHeight config so the JS clamp
+        //      matches the visual Tailwind utilities
+        //      (`min-h-[Npx] max-h-[Npx]`).
+        //   2. The textarea has `x-ref="composer"` so the
+        //      factory's `expand()` can find it via
+        //      `this.$refs.composer`. (`this.$el` would be
+        //      the form, since x-data is on the form.)
+        //   3. The textarea calls `expand()` on
+        //      `x-init` (so a comment that survived a
+        //      validation error renders at the right height
+        //      on mount) and on `@input` (so each keystroke
+        //      resizes the field).
+        //
+        // The visual cap on the field is pinned by the
+        // matching Tailwind utilities so a future edit
+        // can't make the field grow without bound or
+        // collapse below the rows="2" baseline.
+        $user = User::factory()->create();
+        $track = $this->makeTrack($user);
+
+        Livewire::actingAs($user)
+            ->test(TracksShow::class, ['track' => $track])
+            // 1. The factory is called with the cap values.
+            ->assertSeeHtml('minHeight: 48, maxHeight: 200')
+            // 2. The textarea is reachable from the factory.
+            ->assertSeeHtml('data-test="comment-composer-textarea"')
+            ->assertSeeHtml('x-ref="composer"')
+            // 3. Both `x-init` and `@input` route to expand().
+            ->assertSeeHtml('x-init="expand()"')
+            ->assertSeeHtml('@input="expand()"')
+            // Visual cap stays in lock-step with the JS clamp
+            // so an unstyled height (e.g. from a future CSS
+            // reset) can't make the field grow without bound.
+            ->assertSeeHtml('min-h-[48px]')
+            ->assertSeeHtml('max-h-[200px]');
+    }
+
     public function test_user_can_post_two_consecutive_comments(): void
     {
         // Regression: the comment form used to be

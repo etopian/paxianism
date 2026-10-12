@@ -421,17 +421,35 @@
                         --}}
                         <form
                             @submit.prevent="submit()"
-                            x-data="commentComposer({ trackId: @js((int) $track->id) })"
+                            x-data="commentComposer({ trackId: @js((int) $track->id), minHeight: 48, maxHeight: 200 })"
                             class="overflow-hidden rounded-lg border border-zinc-200 focus-within:border-zinc-400 focus-within:ring-1 focus-within:ring-zinc-400 dark:border-zinc-700 dark:focus-within:border-zinc-500 dark:focus-within:ring-zinc-500"
                             data-test="comment-composer"
                         >
+                            {{-- Auto-expanding textarea (Phase 7).
+                                 The composer data factory exposes
+                                 `expand()`, which sets
+                                 `style.height = scrollHeight + 'px'`
+                                 clamped between the minHeight /
+                                 maxHeight values passed in above.
+                                 minHeight matches the rows="2" baseline
+                                 so an empty field never collapses;
+                                 maxHeight (~7-8 lines) is the
+                                 SoundCloud-style "scroll internally
+                                 past this point" cap. The
+                                 matching Tailwind utilities below keep
+                                 the visual cap consistent if the
+                                 inline style is ever cleared. --}}
                             <textarea
                                 wire:model.live.debounce.150ms="newCommentBody"
                                 x-model="body"
+                                x-ref="composer"
                                 rows="2"
                                 maxlength="2000"
+                                x-init="expand()"
+                                @input="expand()"
                                 :placeholder="placeholder"
-                                class="block w-full resize-none border-0 bg-transparent px-3 py-3 text-sm leading-6 text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-0 dark:bg-transparent dark:text-zinc-100"
+                                class="block w-full resize-none border-0 bg-transparent px-3 py-3 text-sm leading-6 text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-0 dark:bg-transparent dark:text-zinc-100 min-h-[48px] max-h-[200px]"
+                                data-test="comment-composer-textarea"
                             ></textarea>
                             <div class="flex items-center justify-end gap-2 border-t border-zinc-100 px-3 py-2 dark:border-zinc-700/60">
                                 <button

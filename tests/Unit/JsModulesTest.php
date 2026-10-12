@@ -31,6 +31,93 @@ class JsModulesTest extends TestCase
         $this->assertStringContainsString('registerTrackPagePlayer(window.Alpine)', $appJs);
     }
 
+    public function test_app_js_registers_comment_composer(): void
+    {
+        $appJs = file_get_contents(base_path('resources/js/app.js'));
+
+        $this->assertStringContainsString("import { registerCommentComposer } from './player/comment-composer.js'", $appJs);
+        $this->assertStringContainsString('registerCommentComposer(window.Alpine)', $appJs);
+    }
+
+    public function test_comment_composer_exposes_auto_expand_method(): void
+    {
+        // The composer is a SoundCloud-style auto-expanding
+        // textarea. The data factory must expose `expand()`
+        // for the field's `x-init` and `@input` directives to
+        // call, and the implementation must clamp between
+        // minHeight and maxHeight (both configurable via the
+        // Alpine factory call) so the field never collapses
+        // below the rows="2" baseline or grows past the
+        // SoundCloud-style cap.
+        $module = file_get_contents(
+            base_path('resources/js/player/comment-composer.js'),
+        );
+
+        $this->assertStringContainsString(
+            'export function registerCommentComposer(Alpine)',
+            $module,
+        );
+        $this->assertStringContainsString(
+            "Alpine.data('commentComposer'",
+            $module,
+        );
+        $this->assertStringContainsString(
+            'minHeight: config.minHeight ?? 48',
+            $module,
+            'commentComposer must default minHeight to 48 (matches rows="2" at text-sm leading-6)',
+        );
+        $this->assertStringContainsString(
+            'maxHeight: config.maxHeight ?? 200',
+            $module,
+            'commentComposer must default maxHeight to 200 (~7-8 lines, the SoundCloud-style scroll-internally cap)',
+        );
+        $this->assertStringContainsString(
+            'expand()',
+            $module,
+        );
+        $this->assertStringContainsString(
+            "el.style.height = 'auto'",
+            $module,
+            'expand() must reset the height to auto first so the browser can recompute scrollHeight after a delete',
+        );
+        // Whitespace-tolerant: the JSX is split across multiple
+        // lines by Pint so a literal substring match would fail
+        // on the line break. Normalize whitespace first, then
+        // check the structural contract: scrollHeight is the
+        // lower-bounded value, minHeight and maxHeight are the
+        // clamp bounds. The regex tolerates 0+ spaces between
+        // tokens so the assertion survives any further Pint
+        // reformat.
+        $normalized = (string) preg_replace('/\s+/', ' ', $module);
+
+        $this->assertMatchesRegularExpression(
+            '/Math\.max\(\s*el\.scrollHeight\s*,\s*this\.minHeight\s*\)/',
+            $normalized,
+            'expand() must clamp scrollHeight up to minHeight',
+        );
+        $this->assertMatchesRegularExpression(
+            '/Math\.min\(\s*Math\.max\(\s*el\.scrollHeight\s*,\s*this\.minHeight\s*\)\s*,\s*this\.maxHeight/',
+            $normalized,
+            'expand() must clamp the result between minHeight and maxHeight',
+        );
+
+        // The body-reset on a successful post must also call
+        // expand() so the field snaps back to the min height
+        // instead of staying pinned at the previous (long)
+        // height. The $watch fires when wire:model.live
+        // pushes the empty string back into the Alpine
+        // scope; $nextTick waits for the DOM to reflect the
+        // new value before measuring scrollHeight.
+        $this->assertStringContainsString(
+            "this.\$watch('\$wire.newCommentBody'",
+            $module,
+        );
+        $this->assertStringContainsString(
+            'this.$nextTick(() => this.expand())',
+            $module,
+        );
+    }
+
     public function test_track_page_player_module_exposes_register_function(): void
     {
         $module = file_get_contents(base_path('resources/js/player/track-page-player.js'));

@@ -28,6 +28,20 @@ export function registerCommentComposer(Alpine) {
         // assume the user isn't playing the track this composer is
         // for, and fall back to no-time-anchored behaviour.
         trackId: config.trackId,
+        // Min and max height in pixels for the auto-expanding
+        // textarea. The min matches the visual baseline the
+        // textarea renders at with rows="2" (about 48 px at
+        // the composer's text-sm leading-6 styling) so an
+        // empty field never shrinks below the rest of the
+        // form's chrome. The max (~200 px) is roughly 7-8
+        // lines of text; past that the textarea scrolls
+        // internally instead of growing, which matches
+        // SoundCloud's own comment field. The two values are
+        // also passed to the Blade template so the visual
+        // `min-h-[Npx] max-h-[Npx]` Tailwind utilities stay
+        // in lock-step with the JS clamp.
+        minHeight: config.minHeight ?? 48,
+        maxHeight: config.maxHeight ?? 200,
         // Local mirror of the textarea contents. Two-way bound with
         // `wire:model.live.debounce.150ms="newCommentBody"` on the
         // markup so the Post button's disabled state and the
@@ -41,12 +55,30 @@ export function registerCommentComposer(Alpine) {
         init() {
             // Bootstrap the local body mirror from whatever
             // Livewire's newCommentBody holds at mount time. The
-            // watcher below keeps it in sync on every server push.
+            // watcher below keeps it in sync on every server push
+            // AND collapses the textarea back to its min height
+            // after a successful post (when newCommentBody is
+            // reset to '').
             this.body = (this.$wire.newCommentBody ?? '') + '';
 
             this.$watch('$wire.newCommentBody', (value) => {
                 this.body = value ?? '';
+                // Wait for Alpine to push the new value into the
+                // DOM (the textarea's `x-model` is the two-way
+                // binding source) before measuring scrollHeight.
+                // Without $nextTick, the watcher fires on the
+                // value change but the DOM still has the old
+                // value, so scrollHeight returns the pre-reset
+                // height and the textarea stays large.
+                this.$nextTick(() => this.expand());
             });
+
+            // On mount, snap the height to the current body so a
+            // comment that survived a validation error (and
+            // therefore was preserved by wire:model) doesn't
+            // render at the rows="2" default and then visibly
+            // jump on the first keystroke.
+            this.$nextTick(() => this.expand());
         },
 
         // Read the playerPosition store (registered by
@@ -140,6 +172,40 @@ export function registerCommentComposer(Alpine) {
             // (rare, but defensive against future refactors).
             const ts = this.ts;
             this.$wire.postComment(ts);
+        },
+
+        // Resize the textarea to fit its current contents.
+        // Called from the textarea's `x-init`, `@input`, and
+        // the `$watch('$wire.newCommentBody', ...)` handler
+        // above (so it also fires after a successful post
+        // when the server resets the body to '').
+        //
+        // The two-step dance (`height = 'auto'` then back to
+        // `scrollHeight`) is the standard "auto-resize"
+        // technique: setting `height = 'auto'` first lets the
+        // browser recompute `scrollHeight` from the *current*
+        // content (including the user's just-deleted text),
+        // so when the user clears a long comment the field
+        // shrinks instead of staying pinned at the previous
+        // height. The min/max clamp keeps the field from
+        // collapsing below the rows="2" baseline or growing
+        // past the max-height cap.
+        //
+        // `this.$refs.composer` is the textarea itself (the
+        // form is `this.$el`). We use a ref rather than
+        // `this.$el` because `x-data` is on the form, not
+        // the textarea.
+        expand() {
+            const el = this.$refs.composer;
+            if (! el) {
+                return;
+            }
+            el.style.height = 'auto';
+            const next = Math.min(
+                Math.max(el.scrollHeight, this.minHeight),
+                this.maxHeight,
+            );
+            el.style.height = next + 'px';
         },
     }));
 }
