@@ -54,6 +54,16 @@
     @apply grid gap-2;
 }
 
+/* Alpine x-cloak: hide elements with x-cloak until
+   Alpine has finished its initial pass. Used on the @ mention
+   dropdown so it doesn't flash visible before Alpine binds
+   `x-show` and evaluates the suggestions array. Without this
+   rule, the dropdown would render for one frame and then snap
+   closed, which is jarring on slow connections. */
+[x-cloak] {
+    display: none !important;
+}
+
 [data-flux-label] {
     @apply  !mb-0 !leading-tight;
 }

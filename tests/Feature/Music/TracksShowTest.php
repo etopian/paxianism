@@ -6,6 +6,7 @@ namespace Tests\Feature\Music;
 
 use App\Jobs\ProcessTrackAudio;
 use App\Livewire\Actions\DeleteTrack;
+use App\Livewire\Tracks\Show;
 use App\Livewire\Tracks\Show as TracksShow;
 use App\Models\Comment;
 use App\Models\Track;
@@ -405,6 +406,324 @@ class TracksShowTest extends TestCase
         $this->assertSame(0, $track->fresh()->comments_count);
     }
 
+    public function test_post_comment_with_parent_id_creates_a_reply(): void
+    {
+        // Regression / new feature: the comment composer
+        // now supports a `parent_id` argument. The Livewire
+        // `postComment` method snapshots the
+        // `replyToCommentId` state (set by `startReply()`)
+        // and forwards it to `PostComment::post()`. The
+        // action then validates the parent (must exist,
+        // must belong to the same track) and creates the
+        // comment with `parent_id` pointing at the parent.
+        $author = User::factory()->create();
+        $replier = User::factory()->create();
+        $track = $this->makeTrack($author);
+
+        $this->actingAs($replier);
+
+        // Seed a top-level comment from the track author so
+        // we have something to reply to.
+        $parent = Comment::create([
+            'user_id' => $author->id,
+            'track_id' => $track->id,
+            'body' => 'top-level comment',
+            'timestamp_ms' => null,
+        ]);
+
+        // Set replyToCommentId via the startReply Livewire
+        // action — the same path the per-row "Reply" button
+        // uses — so the test exercises the public method
+        // contract, not a back-door property write.
+        Livewire::test(Show::class, ['track' => $track])
+            ->call('startReply', $parent->id)
+            ->assertSet('replyToCommentId', $parent->id)
+            // startReply also prefills the body with
+            // `@username ` when the body is empty, so the
+            // reply has a starting point.
+            ->assertSet('newCommentBody', '@'.$author->username.' ')
+            // Posting a comment with replyToCommentId set
+            // creates a reply, not a top-level comment.
+            ->set('newCommentBody', '@'.$author->username.' nice track!')
+            ->call('postComment')
+            ->assertHasNoErrors()
+            // The composer falls back to top-level mode for
+            // the next comment.
+            ->assertSet('replyToCommentId', null)
+            ->assertSet('newCommentBody', '');
+
+        // Verify the row landed with the right shape.
+        $reply = Comment::where('body', 'like', '%nice track%')->first();
+        $this->assertNotNull($reply);
+        $this->assertSame($parent->id, $reply->parent_id);
+        $this->assertSame($track->id, $reply->track_id);
+        $this->assertSame($replier->id, $reply->user_id);
+        $this->assertSame(2, $track->fresh()->comments_count);
+    }
+
+    public function test_post_comment_rejects_parent_from_a_different_track(): void
+    {
+        // Defence in depth: the `PostComment::post()` action
+        // re-checks that the parent comment belongs to the
+        // same track as the comment being created. The
+        // Livewire `#[Computed] replyTarget` already scopes
+        // the lookup to the current track, so a hand-crafted
+        // `replyToCommentId` value couldn't pull a comment
+        // from a different track into the page in the first
+        // place. The action check is the second line of
+        // defence.
+        $user = User::factory()->create();
+        $trackA = $this->makeTrack($user, isPublic: true);
+        $trackB = $this->makeTrack($user, isPublic: true);
+        $otherParent = Comment::create([
+            'user_id' => $user->id,
+            'track_id' => $trackB->id,
+            'body' => 'comment on track B',
+            'timestamp_ms' => null,
+        ]);
+
+        $this->actingAs($user);
+
+        Livewire::test(Show::class, ['track' => $trackA])
+            // Force the replyToCommentId to a foreign track's
+            // comment by calling startReply with a non-existent
+            // id first, then setting the public property
+            // directly. (startReply itself no-ops for unknown
+            // ids, which is the second line of defence at the
+            // Livewire layer.)
+            ->set('replyToCommentId', $otherParent->id)
+            ->set('newCommentBody', 'should fail')
+            ->call('postComment')
+            ->assertHasErrors();
+
+        // The comment must not have been created.
+        $this->assertSame(0, Comment::where('body', 'should fail')->count());
+    }
+
+    public function test_search_users_returns_matching_users(): void
+    {
+        // The @ autocomplete livewires a `searchUsers`
+        // method on Tracks\Show. It returns up to 10 users
+        // whose username starts with the query, scoped to
+        // prefix matches so the most-likely candidates
+        // bubble to the top as the user types.
+        $author = User::factory()->create(['username' => 'alice']);
+        User::factory()->create(['username' => 'alex']);
+        User::factory()->create(['username' => 'albert']);
+        User::factory()->create(['username' => 'bob']);
+
+        $this->actingAs($author);
+
+        // Livewire's `call()` returns the testable, not the
+        // method's return value, so we use `instance()` to
+        // grab the underlying component and call the method
+        // directly. This is the canonical pattern for
+        // testing pure functions on a Livewire component
+        // (see AGENTS.md: "Call methods directly via
+        // $component->instance()->method(...)" for any
+        // method that returns a value).
+        $component = Livewire::test(Show::class, [
+            'track' => $this->makeTrack($author, isPublic: true),
+        ]);
+        $instance = $component->instance();
+
+        // Empty / whitespace queries return nothing.
+        $this->assertSame([], $instance->searchUsers(''));
+        $this->assertSame([], $instance->searchUsers('   '));
+
+        // 'al' should match alice, alex, albert — but NOT
+        // bob (prefix match). The current user (alice) is
+        // filtered out so the autocomplete doesn't suggest
+        // yourself.
+        $results = $instance->searchUsers('al');
+        $this->assertCount(2, $results);
+        $usernames = array_column($results, 'username');
+        sort($usernames);
+        $this->assertSame(['albert', 'alex'], $usernames);
+
+        // Each result carries the four fields the
+        // autocomplete renders.
+        foreach ($results as $row) {
+            $this->assertArrayHasKey('id', $row);
+            $this->assertArrayHasKey('username', $row);
+            $this->assertArrayHasKey('name', $row);
+            $this->assertArrayHasKey('avatar_path', $row);
+        }
+
+        // Exact match returns just that user.
+        $this->assertCount(1, $instance->searchUsers('bob'));
+    }
+
+    public function test_comment_with_at_mention_renders_as_a_link(): void
+    {
+        // The rendered comment body replaces `@username`
+        // tokens with links to /u/username so the mention
+        // is one click away from the profile. The regex
+        // restricts matches to `(?<!\S)@([a-z0-9_-]+)` so
+        // the `@` in `user@example.com` is NOT linkified.
+        $author = User::factory()->create(['username' => 'alice']);
+        $mentioned = User::factory()->create(['username' => 'bob-mc-bobface']);
+        $track = $this->makeTrack($author);
+        Comment::create([
+            'user_id' => $author->id,
+            'track_id' => $track->id,
+            'body' => 'hey @bob-mc-bobface take a look at this',
+            'timestamp_ms' => null,
+        ]);
+
+        Livewire::actingAs($author)
+            ->test(Show::class, ['track' => $track])
+            // The mention is a real link with the right
+            // href, a stable test selector, and the
+            // username visible inside the anchor.
+            ->assertSeeHtml('href="/u/bob-mc-bobface"')
+            ->assertSeeHtml('data-test="comment-mention"')
+            ->assertSeeHtml('@bob-mc-bobface');
+    }
+
+    public function test_comment_body_does_not_linkify_email_addresses(): void
+    {
+        // A regression guard for the mention regex: the
+        // negative lookbehind `(?<!\S)` is what stops
+        // `user@example.com` from being linkified as
+        // `@example`. If a future regex change drops the
+        // lookbehind, the email gets a broken /u/example
+        // link and the test fails.
+        $author = User::factory()->create();
+        $track = $this->makeTrack($author);
+        Comment::create([
+            'user_id' => $author->id,
+            'track_id' => $track->id,
+            'body' => 'send to user@example.com please',
+            'timestamp_ms' => null,
+        ]);
+
+        // Hit the page through the HTTP kernel so the
+        // rendered HTML goes through the full Blade
+        // rendering pipeline (the `renderedBody()` call
+        // happens there, not in Livewire's test snapshot).
+        $response = $this->actingAs($author)
+            ->get(route('tracks.show', $track));
+        $html = (string) $response->getContent();
+
+        $this->assertStringNotContainsString(
+            'href="/u/example"',
+            $html,
+            'The mention regex must not linkify the @ in an email address',
+        );
+    }
+
+    public function test_comments_list_renders_replies_nested_under_their_parent(): void
+    {
+        // Replies are rendered as a nested <ul> inside the
+        // parent's <li>, indented with a 2 px zinc-100 left
+        // border. The thread reads as "parent + replies"
+        // rather than a flat list, so the conversation is
+        // visually grouped.
+        $author = User::factory()->create(['username' => 'alice']);
+        $replier = User::factory()->create(['username' => 'bob']);
+        $track = $this->makeTrack($author);
+        $parent = Comment::create([
+            'user_id' => $author->id,
+            'track_id' => $track->id,
+            'body' => 'parent comment',
+            'timestamp_ms' => null,
+        ]);
+        Comment::create([
+            'user_id' => $replier->id,
+            'track_id' => $track->id,
+            'body' => 'first reply',
+            'parent_id' => $parent->id,
+            'timestamp_ms' => null,
+        ]);
+        Comment::create([
+            'user_id' => $author->id,
+            'track_id' => $track->id,
+            'body' => 'second reply',
+            'parent_id' => $parent->id,
+            'timestamp_ms' => null,
+        ]);
+
+        Livewire::actingAs($author)
+            ->test(Show::class, ['track' => $track])
+            // Top-level comment body is rendered.
+            ->assertSeeHtml('parent comment')
+            // Both reply bodies are rendered.
+            ->assertSeeHtml('first reply')
+            ->assertSeeHtml('second reply')
+            // The replies are wrapped in a nested <ul>
+            // with the data-test selector so the rendering
+            // contract is explicit. (The selector doubles
+            // as a CSS hook for future styling tweaks.)
+            ->assertSeeHtml('data-test="comment-replies"');
+    }
+
+    public function test_start_reply_shows_reply_header_with_parent_username(): void
+    {
+        // Clicking the per-row "Reply" button sets
+        // `replyToCommentId` and the Blade view's
+        // `replyTarget` computed re-renders the composer
+        // with a "Replying to @username [Cancel]" header
+        // above the textarea.
+        $author = User::factory()->create(['username' => 'alice']);
+        $replier = User::factory()->create(['username' => 'bob']);
+        $track = $this->makeTrack($author);
+        $parent = Comment::create([
+            'user_id' => $author->id,
+            'track_id' => $track->id,
+            'body' => 'parent comment',
+            'timestamp_ms' => null,
+        ]);
+
+        Livewire::actingAs($replier)
+            ->test(Show::class, ['track' => $track])
+            // No reply header in top-level mode.
+            ->assertDontSeeHtml('data-test="comment-reply-header"')
+            // Entering reply mode surfaces the header.
+            ->call('startReply', $parent->id)
+            ->assertSeeHtml('data-test="comment-reply-header"')
+            ->assertSeeHtml('@alice')
+            // The body is prefilled with `@alice ` so the
+            // user has a starting point.
+            ->assertSet('newCommentBody', '@alice ')
+            // The Cancel button is present and the
+            // replyToCommentId is set.
+            ->assertSeeHtml('data-test="comment-reply-cancel"')
+            ->assertSet('replyToCommentId', $parent->id);
+    }
+
+    public function test_cancel_reply_clears_the_reply_state(): void
+    {
+        // The Cancel button in the reply header resets
+        // `replyToCommentId` so the next `postComment`
+        // creates a top-level comment, not a reply. The
+        // body is NOT cleared — the user's in-progress
+        // text is preserved so cancelling reply mode
+        // doesn't lose work.
+        $author = User::factory()->create(['username' => 'alice']);
+        $track = $this->makeTrack($author);
+        $parent = Comment::create([
+            'user_id' => $author->id,
+            'track_id' => $track->id,
+            'body' => 'parent comment',
+            'timestamp_ms' => null,
+        ]);
+
+        Livewire::actingAs($author)
+            ->test(Show::class, ['track' => $track])
+            ->call('startReply', $parent->id)
+            ->assertSet('replyToCommentId', $parent->id)
+            // The user types a draft reply.
+            ->set('newCommentBody', '@alice draft reply')
+            ->call('cancelReply')
+            // replyToCommentId is cleared; the body
+            // survives.
+            ->assertSet('replyToCommentId', null)
+            ->assertSet('newCommentBody', '@alice draft reply')
+            // The header is gone now.
+            ->assertDontSeeHtml('data-test="comment-reply-header"');
+    }
+
     public function test_post_comment_via_component_stores_timestamp_when_supplied(): void
     {
         // Phase 7 — comment composer captures the playback position
@@ -662,9 +981,14 @@ class TracksShowTest extends TestCase
             // 2. The textarea is reachable from the factory.
             ->assertSeeHtml('data-test="comment-composer-textarea"')
             ->assertSeeHtml('x-ref="composer"')
-            // 3. Both `x-init` and `@input` route to expand().
+            // 3. Both `x-init` and `@input` route to expand(),
+            //    and the @input handler also calls detectMention()
+            //    so the @ autocomplete fires on every keystroke.
+            //    The assertSeeHtml order is the rendered-HTML
+            //    order, so the substring `@input="expand(); detectMention()"`
+            //    confirms both calls land on the same handler.
             ->assertSeeHtml('x-init="expand()"')
-            ->assertSeeHtml('@input="expand()"')
+            ->assertSeeHtml('@input="expand(); detectMention()"')
             // Visual cap stays in lock-step with the JS clamp
             // so an unstyled height (e.g. from a future CSS
             // reset) can't make the field grow without bound.

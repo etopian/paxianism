@@ -61,6 +61,25 @@ export function registerCommentComposer(Alpine) {
         // `captureTs()` helper or read live from the store on each
         // render via the `store` getter.
         ts: 0,
+        // @ mention autocomplete state. `suggestedUsers` is the
+        // list rendered in the dropdown below the textarea
+        // (empty array = no dropdown); `mentionStart` is the
+        // position of the `@` that opened the current mention
+        // (or null when no mention is in progress), and is
+        // used by `selectMention()` to splice the chosen
+        // username back into the body at the right offset.
+        // `mentionQuery` is the partial username the user is
+        // currently typing (used to position the dropdown
+        // caret and to roundtrip to the server as the LIKE
+        // pattern).
+        suggestedUsers: [],
+        mentionStart: null,
+        mentionQuery: '',
+        // Highlight index for keyboard navigation through the
+        // suggestion dropdown. -1 means "no row highlighted";
+        // ArrowDown / ArrowUp on the textarea increment /
+        // decrement; Enter on a highlighted row selects it.
+        mentionActiveIndex: -1,
 
         init() {
             // Bootstrap the local body mirror from whatever
@@ -81,6 +100,40 @@ export function registerCommentComposer(Alpine) {
                 // value, so scrollHeight returns the pre-reset
                 // height and the textarea stays large.
                 this.$nextTick(() => this.expand());
+            });
+
+            // When the user clicks "Reply" on a comment,
+            // `startReply()` sets `$wire.replyToCommentId` and
+            // the Blade view re-renders with a "Replying to
+            // @username [Cancel]" header above the composer.
+            // We also want to focus the textarea so the user
+            // can start typing immediately, and scroll the
+            // composer into view (the reply button is in the
+            // comment list, which is below the composer on
+            // long pages).
+            //
+            // The watcher only fires on the null → int
+            // transition (entering reply mode). It does NOT
+            // refocus when replyToCommentId goes back to null
+            // after a successful post (int → null) or a cancel
+            // — refocusing there would be a UX surprise (the
+            // user just hit Post; they don't expect the
+            // textarea to grab focus again).
+            this.$watch('$wire.replyToCommentId', (newValue, oldValue) => {
+                if (newValue !== null && oldValue === null) {
+                    this.$nextTick(() => {
+                        const el = this.$refs.composer;
+                        if (! el) {
+                            return;
+                        }
+                        el.focus();
+                        // Move the caret to the end of the
+                        // pre-filled `@username ` so the user
+                        // can start typing the rest of the
+                        // reply without reaching for End.
+                        el.setSelectionRange(this.body.length, this.body.length);
+                    });
+                }
             });
 
             // On mount, snap the height to the current body so a
@@ -245,6 +298,172 @@ export function registerCommentComposer(Alpine) {
                 this.maxHeight,
             );
             el.style.height = next + 'px';
+        },
+
+        // @ mention detection. Called from the textarea's
+        // `@input` (after `expand()`) on every keystroke. Reads
+        // the current cursor position from the DOM and looks
+        // backward for the last `@` that is either at the
+        // start of the textarea or preceded by whitespace (so
+        // `user@example.com` doesn't trigger an autocomplete).
+        //
+        // If the partial username after that `@` is non-empty
+        // and contains no whitespace, calls `searchUsers()` to
+        // populate `suggestedUsers`. Otherwise clears the
+        // dropdown.
+        //
+        // The function is async because it calls the Livewire
+        // bridge (`$wire.call('searchUsers', partial)` returns
+        // a Promise). The keystroke handler doesn't await it
+        // (it just fires-and-forgets); the awaited result lands
+        // in `suggestedUsers` and Alpine re-renders the
+        // dropdown reactively.
+        async detectMention() {
+            const el = this.$refs.composer;
+            if (! el) {
+                return;
+            }
+            const cursor = el.selectionStart;
+            const before = (this.body ?? '').slice(0, cursor);
+            const atIdx = before.lastIndexOf('@');
+            if (atIdx === -1) {
+                this._closeMention();
+                return;
+            }
+            // The char immediately before `@` must be either
+            // nothing or whitespace; otherwise the `@` is part
+            // of a longer token (e.g. an email) and shouldn't
+            // open a mention.
+            const charBefore = atIdx > 0 ? before[atIdx - 1] : ' ';
+            if (charBefore !== ' ' && charBefore !== '\n' && charBefore !== '\t') {
+                this._closeMention();
+                return;
+            }
+            // The partial username must be a single token (no
+            // spaces). If the user has already moved past the
+            // username (typed a space), close the dropdown.
+            const partial = before.slice(atIdx + 1);
+            if (/\s/.test(partial)) {
+                this._closeMention();
+                return;
+            }
+            this.mentionStart = atIdx;
+            this.mentionQuery = partial;
+            this.mentionActiveIndex = -1;
+            await this.searchUsers(partial);
+        },
+
+        // Close the mention dropdown. Called whenever the user
+        // moves the cursor away from the `@partial` token (by
+        // typing a space, deleting the `@`, navigating with
+        // arrow keys, or clicking outside the textarea). All
+        // three state slots are cleared in one shot so the
+        // Blade view's `x-show` binding on the dropdown
+        // collapses immediately.
+        _closeMention() {
+            this.suggestedUsers = [];
+            this.mentionStart = null;
+            this.mentionQuery = '';
+            this.mentionActiveIndex = -1;
+        },
+
+        // Fetch user suggestions for the current partial
+        // username. Returns the result into `suggestedUsers`.
+        // Empty / blank partials skip the roundtrip and just
+        // clear the dropdown.
+        async searchUsers(partial) {
+            const q = (partial ?? '').trim();
+            if (q === '') {
+                this.suggestedUsers = [];
+                return;
+            }
+            try {
+                const result = await this.$wire.call('searchUsers', q);
+                // Livewire's `$wire.call` returns the deserialised
+                // value when the method has a declared return
+                // type; guard for both shapes (array vs wrapped)
+                // so a future Livewire change can't silently break
+                // the dropdown.
+                this.suggestedUsers = Array.isArray(result) ? result : [];
+            } catch (e) {
+                // If the request fails (network blip, session
+                // expired, etc.) fall back to an empty dropdown
+                // rather than a stale or partial list.
+                this.suggestedUsers = [];
+            }
+        },
+
+        // Insert the chosen user into the body at the
+        // remembered `@` position, replacing whatever the user
+        // typed after the `@` with the canonical username.
+        // Sets the cursor just after the inserted text so the
+        // user can keep typing the rest of the comment
+        // immediately.
+        //
+        // The replacement is done against the local `body`
+        // mirror (which `x-model` then writes back to the
+        // textarea) — we never splice directly into the DOM
+        // because the Livewire `wire:model.live.debounce.
+        // 150ms` binding would race with a direct DOM mutation
+        // and the next Livewire roundtrip would clobber it.
+        selectMention(user) {
+            if (this.mentionStart === null || ! user) {
+                return;
+            }
+            const el = this.$refs.composer;
+            const cursor = el ? el.selectionStart : (this.body ?? '').length;
+            const body = this.body ?? '';
+            const before = body.slice(0, this.mentionStart);
+            const after = body.slice(cursor);
+            // Use the canonical username from the server
+            // (`user.username`) rather than whatever the user
+            // typed, so `@John` becomes `@john-2` (or whatever
+            // the actual match was) and the mention always
+            // resolves to a real profile.
+            const inserted = '@' + user.username + ' ';
+            this.body = before + inserted + after;
+            this._closeMention();
+            this.$nextTick(() => {
+                if (! el) {
+                    return;
+                }
+                const pos = before.length + inserted.length;
+                el.focus();
+                el.setSelectionRange(pos, pos);
+            });
+        },
+
+        // Keyboard navigation through the suggestion dropdown.
+        // Bound to the textarea via `@keydown` in the Blade
+        // view. ArrowDown / ArrowUp move the highlight;
+        // Enter selects the highlighted row (preventing the
+        // default newline-insert); Escape closes the
+        // dropdown. Any other key falls through to the
+        // textarea's native handler.
+        onComposerKeydown(event) {
+            if (this.suggestedUsers.length === 0) {
+                return;
+            }
+            const max = this.suggestedUsers.length - 1;
+            if (event.key === 'ArrowDown') {
+                event.preventDefault();
+                this.mentionActiveIndex = this.mentionActiveIndex >= max
+                    ? 0
+                    : this.mentionActiveIndex + 1;
+            } else if (event.key === 'ArrowUp') {
+                event.preventDefault();
+                this.mentionActiveIndex = this.mentionActiveIndex <= 0
+                    ? max
+                    : this.mentionActiveIndex - 1;
+            } else if (event.key === 'Enter') {
+                if (this.mentionActiveIndex >= 0) {
+                    event.preventDefault();
+                    this.selectMention(this.suggestedUsers[this.mentionActiveIndex]);
+                }
+            } else if (event.key === 'Escape') {
+                event.preventDefault();
+                this._closeMention();
+            }
         },
     }));
 }

@@ -22,13 +22,26 @@ use Illuminate\Validation\ValidationException;
  *  - older callers (`tests/Feature/Music/CommentTest`) call this
  *    action without a timestamp for non-position assertions.
  *
+ * `$parentId` is the comment ID this comment is a reply to, or null
+ * for a top-level comment. Replies must belong to the SAME track as
+ * the parent — a comment can't pull a reply out of one thread into
+ * another, so the action layer re-checks `parent.track_id` even
+ * though the caller (Tracks\Show) only ever passes parents loaded
+ * from the same track's comment set. Defence in depth: a future
+ * caller that passes a parent loaded from somewhere else can't
+ * accidentally create a cross-track reply.
+ *
  * Returns the freshly-created Comment so the calling Livewire component
  * can prepend it to its in-memory list for an optimistic UI update.
  */
 class PostComment
 {
-    public function post(Track $track, string $body, ?int $timestampMs = null): Comment
-    {
+    public function post(
+        Track $track,
+        string $body,
+        ?int $timestampMs = null,
+        ?int $parentId = null,
+    ): Comment {
         $userId = Auth::id();
 
         if ($userId === null) {
@@ -50,11 +63,30 @@ class PostComment
             ['body' => ['required', 'string', 'min:1', 'max:2000']],
         )->validate();
 
+        // Resolve and validate the parent (if any). The DB-level
+        // constraint only checks that the parent exists; the same-
+        // track invariant is enforced here so a future caller that
+        // passes a parent loaded from a different track can't
+        // create a cross-track reply. The lookup uses `find()` on
+        // a fresh query (not the model's loaded relation) so the
+        // validation is independent of the caller's relationship
+        // cache.
+        $parent = null;
+        if ($parentId !== null) {
+            $parent = Comment::find($parentId);
+            if ($parent === null || $parent->track_id !== $track->id) {
+                throw ValidationException::withMessages([
+                    'body' => [__('Invalid parent comment.')],
+                ]);
+            }
+        }
+
         return Comment::create([
             'user_id' => $userId,
             'track_id' => $track->id,
             'body' => $validated['body'],
             'timestamp_ms' => $capturedMs,
+            'parent_id' => $parent?->id,
         ]);
     }
 }

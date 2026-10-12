@@ -439,19 +439,131 @@
                                  matching Tailwind utilities below keep
                                  the visual cap consistent if the
                                  inline style is ever cleared. --}}
-                            <textarea
-                                wire:model.live.debounce.150ms="newCommentBody"
-                                x-model="body"
-                                x-ref="composer"
-                                rows="2"
-                                maxlength="2000"
-                                x-init="expand()"
-                                @input="expand()"
-                                :placeholder="placeholder"
-                                aria-describedby="comment-composer-meta"
-                                class="block w-full resize-none border-0 bg-transparent px-3 py-3 text-sm leading-6 text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-0 dark:bg-transparent dark:text-zinc-100 min-h-[48px] max-h-[200px]"
-                                data-test="comment-composer-textarea"
-                            ></textarea>
+                            {{-- Reply-mode header. Renders only
+                                 when `replyTarget` is non-null,
+                                 which means the user clicked
+                                 "Reply" on some comment. The
+                                 header shows who they're replying
+                                 to and a Cancel button that
+                                 returns the composer to top-level
+                                 mode. The `$this->replyTarget`
+                                 accessor (`#[Computed] replyTarget()`)
+                                 scopes the lookup to the current
+                                 track so a hand-crafted
+                                 replyToCommentId value can't pull
+                                 a comment from a different track
+                                 into the page. --}}
+                            @if ($this->replyTarget)
+                                <div
+                                    class="flex items-center justify-between gap-2 border-b border-zinc-100 bg-zinc-50 px-3 py-1.5 text-xs text-zinc-600 dark:border-zinc-700/60 dark:bg-zinc-800/40 dark:text-zinc-400"
+                                    data-test="comment-reply-header"
+                                >
+                                    <span class="truncate">
+                                        {{ __('Replying to') }}
+                                        <a
+                                            href="/u/{{ $this->replyTarget->user->username }}"
+                                            class="font-medium text-rose-600 hover:underline dark:text-rose-400"
+                                            wire:navigate
+                                        >{{ '@' }}{{ $this->replyTarget->user->username }}</a>
+                                    </span>
+                                    <button
+                                        type="button"
+                                        wire:click="cancelReply"
+                                        class="rounded px-1.5 py-0.5 font-medium text-zinc-500 hover:bg-zinc-200 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-white"
+                                        data-test="comment-reply-cancel"
+                                    >
+                                        {{ __('Cancel') }}
+                                    </button>
+                                </div>
+                            @endif
+                            <div class="relative" data-test="comment-composer-textarea-wrap">
+                                <textarea
+                                    wire:model.live.debounce.150ms="newCommentBody"
+                                    x-model="body"
+                                    x-ref="composer"
+                                    rows="2"
+                                    maxlength="2000"
+                                    x-init="expand()"
+                                    @input="expand(); detectMention()"
+                                    @keydown="onComposerKeydown($event)"
+                                    :placeholder="placeholder"
+                                    aria-describedby="comment-composer-meta"
+                                    class="block w-full resize-none border-0 bg-transparent px-3 py-3 text-sm leading-6 text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-0 dark:bg-transparent dark:text-zinc-100 min-h-[48px] max-h-[200px]"
+                                    data-test="comment-composer-textarea"
+                                ></textarea>
+
+                                {{-- @ mention autocomplete dropdown.
+                                     `x-show` is bound to the
+                                     `suggestedUsers.length` getter
+                                     so the dropdown only appears
+                                     when there are results. The
+                                     dropdown is positioned
+                                     `absolute top-full` against
+                                     the wrapping div, so it
+                                     overlays the area below the
+                                     textarea without pushing the
+                                     composer footer down.
+
+                                     The list is rendered as plain
+                                     buttons (not <li><a>) so a
+                                     mouse click triggers
+                                     `selectMention()` without
+                                     a form submit. The
+                                     `mentionActiveIndex` state
+                                     drives the highlighted row;
+                                     ArrowUp/ArrowDown/Enter/
+                                     Escape on the textarea
+                                     (`onComposerKeydown`) and a
+                                     direct click here both work.
+
+                                     The `@mousedown.prevent` on
+                                     each button is the
+                                     unsung hero: it stops the
+                                     textarea from losing focus
+                                     (and triggering a
+                                     `blur`-time state reset) the
+                                     instant the user clicks a
+                                     suggestion. Without it, the
+                                     user clicks a row and the
+                                     dropdown vanishes before the
+                                     click handler runs. --}}
+                                <div
+                                    x-show="suggestedUsers.length > 0"
+                                    x-cloak
+                                    @click.outside="_closeMention()"
+                                    class="absolute left-2 right-2 top-full z-20 mt-1 max-h-60 overflow-y-auto rounded-md border border-zinc-200 bg-white py-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-800"
+                                    data-test="comment-mention-dropdown"
+                                >
+                                    <template x-for="(user, idx) in suggestedUsers" :key="user.id">
+                                        <button
+                                            type="button"
+                                            @mousedown.prevent="selectMention(user)"
+                                            @mouseenter="mentionActiveIndex = idx"
+                                            :class="mentionActiveIndex === idx ? 'bg-zinc-100 dark:bg-zinc-700' : ''"
+                                            class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm"
+                                            data-test="comment-mention-option"
+                                        >
+                                            <template x-if="user.avatar_path">
+                                                <img
+                                                    :src="`/storage/${user.avatar_path}`"
+                                                    :alt="user.name"
+                                                    class="h-6 w-6 shrink-0 rounded-full object-cover"
+                                                />
+                                            </template>
+                                            <template x-if="! user.avatar_path">
+                                                <span
+                                                    class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-rose-500 text-[10px] font-semibold text-white"
+                                                    aria-hidden="true"
+                                                ><span x-text="user.name.split(' ').map(p => p[0]).join('').slice(0, 2).toUpperCase()"></span></span>
+                                            </template>
+                                            <span class="min-w-0 flex-1 truncate">
+                                                <span class="font-medium" x-text="user.name"></span>
+                                            </span>
+                                            <span class="shrink-0 text-xs text-zinc-500 dark:text-zinc-400" x-text="'@' + user.username"></span>
+                                        </button>
+                                    </template>
+                                </div>
+                            </div>
                             {{-- Composer footer: live word + char
                                  counters on the left, Post button on
                                  the right. The two counters share the
@@ -607,7 +719,111 @@
                                  to shrink below its content size
                                  and `break-words` has nothing to
                                  do. --}}
-                            <p class="mt-1 break-words whitespace-pre-wrap text-sm text-zinc-800 dark:text-zinc-200" data-test="comment-body">{{ $comment->body }}</p>
+                            <p class="mt-1 break-words whitespace-pre-wrap text-sm text-zinc-800 dark:text-zinc-200" data-test="comment-body">{!! $comment->renderedBody() !!}</p>
+
+                            {{-- Per-row action row: Reply button.
+                                 The @auth gate mirrors the gate on
+                                 the composer above the comments
+                                 list; a guest would never be able
+                                 to post anyway, but the explicit
+                                 check keeps the button from
+                                 rendering for unauthenticated
+                                 visitors. The visual treatment
+                                 (zinc-600, hover: zinc-100) is
+                                 deliberately subtle — the
+                                 destructive Delete button is the
+                                 one that needs the rose treatment;
+                                 Reply is a primary, neutral
+                                 action. --}}
+                            <div class="mt-1.5 flex items-center gap-3 text-xs">
+                                @auth
+                                    <button
+                                        type="button"
+                                        wire:click="startReply({{ $comment->id }})"
+                                        class="rounded px-1.5 py-0.5 font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                                        data-test="comment-reply"
+                                    >
+                                        {{ __('Reply') }}
+                                    </button>
+                                @endauth
+                            </div>
+
+                            {{-- Nested replies. Indented under the
+                                 parent with a 2 px zinc-100 left
+                                 border so the visual relationship
+                                 is obvious without a heavy divider.
+                                 Each reply reuses the same
+                                 `data-test` selectors as top-level
+                                 comments (avatar-link, avatar-image,
+                                 avatar-initials, comment-body,
+                                 comment-delete) so existing tests
+                                 pass on both shapes. Replies are
+                                 ordered oldest-first inside the
+                                 thread (the model's `replies()`
+                                 relation uses `oldest()`), so a
+                                 conversation reads naturally. --}}
+                            @if ($comment->replies->isNotEmpty())
+                                <ul class="mt-3 ml-2 space-y-3 border-l-2 border-zinc-100 pl-4 dark:border-zinc-800" data-test="comment-replies">
+                                    @foreach ($comment->replies as $reply)
+                                        <li class="flex gap-3" data-test="comment-row">
+                                            <a
+                                                href="/u/{{ $reply->user->username }}"
+                                                wire:navigate
+                                                class="shrink-0"
+                                                aria-label="{{ __('View :name\'s profile', ['name' => $reply->user->name]) }}"
+                                                data-test="comment-avatar-link"
+                                            >
+                                                @if ($reply->user->avatar_path)
+                                                    <img
+                                                        src="{{ \App\Support\StorageUrl::public($reply->user->avatar_path) }}"
+                                                        alt="{{ $reply->user->name }}"
+                                                        class="h-8 w-8 rounded-full object-cover"
+                                                        data-test="comment-avatar-image"
+                                                    />
+                                                @else
+                                                    <div
+                                                        class="flex h-8 w-8 items-center justify-center rounded-full bg-rose-500 text-xs font-medium text-white"
+                                                        data-test="comment-avatar-initials"
+                                                    >
+                                                        {{ $reply->user->initials() }}
+                                                    </div>
+                                                @endif
+                                            </a>
+                                            <div class="min-w-0 flex-1">
+                                                <p class="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
+                                                    <a href="/u/{{ $reply->user->username }}" class="font-medium underline" wire:navigate>{{ $reply->user->name }}</a>
+                                                    <span class="text-zinc-500">· {{ $reply->created_at->diffForHumans() }}</span>
+                                                </p>
+                                                <p class="mt-1 break-words whitespace-pre-wrap text-sm text-zinc-800 dark:text-zinc-200" data-test="comment-body">{!! $reply->renderedBody() !!}</p>
+                                                <div class="mt-1.5 flex items-center gap-3 text-xs">
+                                                    @auth
+                                                        <button
+                                                            type="button"
+                                                            wire:click="startReply({{ $reply->id }})"
+                                                            class="rounded px-1.5 py-0.5 font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                                                            data-test="comment-reply"
+                                                        >
+                                                            {{ __('Reply') }}
+                                                        </button>
+                                                    @endauth
+                                                    @if ($authId === $reply->user_id || $authId === $track->user_id)
+                                                        <button
+                                                            type="button"
+                                                            wire:click="deleteComment({{ $reply->id }})"
+                                                            wire:confirm="{{ __('Delete this comment?') }}"
+                                                            class="rounded px-1.5 py-0.5 font-medium text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"
+                                                            aria-label="{{ __('Delete comment') }}"
+                                                            data-test="comment-delete"
+                                                        >
+                                                            {{ __('Delete') }}
+                                                        </button>
+                                                    @endif
+                                                </div>
+                                            </div>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                            @endif
                         </div>
                         @if ($authId === $comment->user_id || $authId === $track->user_id)
                             {{-- Comment-level delete.

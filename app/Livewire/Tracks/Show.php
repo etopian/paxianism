@@ -13,6 +13,7 @@ use App\Livewire\Actions\ToggleTrackLike;
 use App\Livewire\Actions\UpdateTrack;
 use App\Models\Comment;
 use App\Models\Track;
+use App\Models\User;
 use App\Rules\SupportedImageMime;
 use App\Support\StorageUrl;
 use Illuminate\Contracts\View\View;
@@ -48,6 +49,23 @@ class Show extends Component
 
     public string $newCommentBody = '';
 
+    /**
+     * ID of the comment this composer is currently replying to, or
+     * null for a top-level comment.
+     *
+     * Driven by the per-row "Reply" buttons. When set, the composer
+     * renders a "Replying to @username [Cancel]" header above the
+     * textarea, scrolls into view, and focuses itself; `postComment`
+     * passes it through to `PostComment::post($track, $body, $ts,
+     * $parentId)` so the new comment is created with `parent_id`
+     * pointing at the original.
+     *
+     * Cleared on cancel and on a successful post (so the next
+     * comment defaults back to top-level without the user having
+     * to click "Cancel" first).
+     */
+    public ?int $replyToCommentId = null;
+
     // --- Edit form state ---
 
     /** Bound to <flux:modal wire:model="showEditModal">. */
@@ -77,7 +95,19 @@ class Show extends Component
     }
 
     /**
-     * Paged comments, newest first.
+     * Top-level comments with their replies eager-loaded, newest
+     * first at the top level and oldest first within each thread.
+     *
+     * The query restricts to `parent_id IS NULL` so the top-level
+     * list doesn't double-count replies; replies are loaded via
+     * the `replies.user` eager-load. The eager load uses the
+     * `(id, name, username, avatar_path)` projection — the four
+     * columns the comment row + replies + the comment-marker
+     * overlay actually need — so each thread is fetched with
+     * at most two SQL queries regardless of reply count.
+     *
+     * Returned as a `Collection<int, Comment>` so the Blade view
+     * can iterate without a wrapper.
      *
      * @return Collection<int, Comment>
      */
@@ -85,9 +115,99 @@ class Show extends Component
     public function comments(): Collection
     {
         return $this->track->comments()
-            ->with('user:id,name,username,avatar_path')
+            ->whereNull('parent_id')
+            ->with(['user:id,name,username,avatar_path', 'replies.user:id,name,username,avatar_path'])
             ->latest()
             ->get();
+    }
+
+    /**
+     * The comment the composer is currently replying to, hydrated
+     * with the user relation so the "Replying to @username" header
+     * can render without an N+1.
+     *
+     * Returns `null` when:
+     *   - the composer is in top-level mode (`replyToCommentId`
+     *     is null), or
+     *   - the reply target was deleted between click and render
+     *     (e.g. the comment author removed it in another tab) —
+     *     the Blade view treats this as "no reply target" and
+     *     falls back to the regular composer.
+     *
+     * The lookup is scoped to the current track so a malicious
+     * `replyToCommentId` value (set via Livewire's JS bridge or
+     * a hand-crafted request) can't pull a comment from a
+     * different track into the page.
+     */
+    #[Computed]
+    public function replyTarget(): ?Comment
+    {
+        if ($this->replyToCommentId === null) {
+            return null;
+        }
+
+        return $this->track->comments()
+            ->with('user:id,name,username,avatar_path')
+            ->find($this->replyToCommentId);
+    }
+
+    /**
+     * Look up users by username prefix for the @ mention
+     * autocomplete. Called from the comment-composer Alpine data
+     * factory via `$wire.call('searchUsers', partial)` whenever
+     * the user types `@partial` in the textarea.
+     *
+     * The result is a list of plain arrays (not `User` models)
+     * so the JS side can read `username`, `name`, and
+     * `avatar_path` without a separate projection — and so the
+     * payload is small enough to roundtrip on every keystroke
+     * without a debounce (the response is well under 2 KB even
+     * with full usernames + 50-char names + avatar paths).
+     *
+     * `LIKE 'partial%'` is prefix-only so the user sees the
+     * most-likely matches first as they type. A user who wants
+     * to mention someone whose name doesn't prefix-match has
+     * to type more characters — that's the same UX Twitter and
+     * SoundCloud use, and the LIKE pattern is sargable so the
+     * query stays fast even on large `users` tables.
+     *
+     * The current user is filtered out so suggesting
+     * "@yourself" is impossible — the user knows their own
+     * username and mentioning themselves adds nothing.
+     *
+     * @return list<array{id:int, username:string, name:string, avatar_path:?string}>
+     */
+    public function searchUsers(string $query): array
+    {
+        $q = trim($query);
+
+        if ($q === '' || strlen($q) > 30) {
+            return [];
+        }
+
+        $queryBuilder = User::query()
+            ->where('username', 'like', $q.'%')
+            ->orderBy('username')
+            ->limit(10);
+
+        // Filter the current user out so the autocomplete doesn't
+        // suggest yourself. `Auth::id()` is the cheap path; the
+        // guest case (composer is visible to signed-in users only,
+        // but defence in depth) skips the where.
+        $authId = Auth::id();
+        if ($authId !== null) {
+            $queryBuilder->where('id', '!=', $authId);
+        }
+
+        return array_values($queryBuilder
+            ->get(['id', 'username', 'name', 'avatar_path'])
+            ->map(fn (User $u): array => [
+                'id' => (int) $u->id,
+                'username' => $u->username,
+                'name' => $u->name,
+                'avatar_path' => $u->avatar_path,
+            ])
+            ->all());
     }
 
     /**
@@ -248,7 +368,16 @@ class Show extends Component
         // Post. The action layer clamps negatives to NULL so a
         // brief <0 reading from wavesurfer can't poison the column
         // — see `App\Livewire\Actions\PostComment::post()`.
-        (new PostComment)->post($this->track, $body, $timestampMs);
+        //
+        // `replyToCommentId` (set by `startReply()`) is forwarded
+        // to the action so the new comment is created with
+        // `parent_id` pointing at the reply target. We snapshot
+        // the value into a local first, then clear the state in
+        // the same pass so the composer falls back to top-level
+        // mode for the next comment without an extra roundtrip.
+        $parentId = $this->replyToCommentId;
+
+        (new PostComment)->post($this->track, $body, $timestampMs, $parentId);
 
         // Reset the textarea immediately so the next comment
         // starts from a clean state. The view's Alpine
@@ -256,6 +385,7 @@ class Show extends Component
         // `@entangle` and will re-enable the Post button the
         // moment the user starts typing again.
         $this->newCommentBody = '';
+        $this->replyToCommentId = null;
         $this->resetErrorBag();
 
         // Refresh the track so the in-memory comments_count
@@ -264,6 +394,65 @@ class Show extends Component
         // in-memory Eloquent instance).
         $this->track->refresh();
         unset($this->comments);
+        unset($this->replyTarget);
+    }
+
+    /**
+     * Switch the composer into "reply" mode for the given comment.
+     *
+     * Side effects:
+     *   - sets `replyToCommentId` so `postComment` knows which
+     *     comment this is a reply to;
+     *   - the Blade view's Alpine `composer` data factory watches
+     *     this property and focuses + scrolls the textarea into
+     *     view when it transitions from null to an integer.
+     *
+     * No-ops if the target comment doesn't exist on this track
+     * (defence in depth — the Blade `wire:click` only renders
+     * for comments on the current track, but a hand-crafted
+     * request could pass an arbitrary id). The action layer
+     * (`PostComment::post`) re-validates the parent inside a
+     * transaction-like check, so a stale id fails the insert
+     * with a ValidationException rather than silently creating
+     * a top-level comment.
+     */
+    public function startReply(int $commentId): void
+    {
+        if (Auth::id() === null) {
+            return;
+        }
+
+        $comment = $this->track->comments()
+            ->with('user:id,username')
+            ->find($commentId);
+        if ($comment === null) {
+            return;
+        }
+
+        $this->replyToCommentId = $commentId;
+
+        // Prefill the body with `@username ` so the reply has
+        // a starting point that auto-resolves to the right
+        // profile. Only when the body is empty — if the user
+        // has already started typing a top-level comment,
+        // switching into reply mode shouldn't lose their work.
+        // The body is trimmed before the check so a few stray
+        // spaces don't block the prefill.
+        if (trim($this->newCommentBody) === '') {
+            $this->newCommentBody = '@'.$comment->user->username.' ';
+        }
+    }
+
+    /**
+     * Switch the composer back to top-level mode. Called by the
+     * "Cancel" button in the reply-mode header. The next
+     * `postComment` creates a fresh top-level comment regardless
+     * of the previous target.
+     */
+    public function cancelReply(): void
+    {
+        $this->replyToCommentId = null;
+        unset($this->replyTarget);
     }
 
     public function deleteComment(int $commentId): void
