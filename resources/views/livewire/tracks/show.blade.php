@@ -421,7 +421,7 @@
                         --}}
                         <form
                             @submit.prevent="submit()"
-                            x-data="commentComposer({ trackId: @js((int) $track->id), minHeight: 48, maxHeight: 200 })"
+                            x-data="commentComposer({ trackId: @js((int) $track->id), minHeight: 48, maxHeight: 200, maxChars: 2000 })"
                             class="overflow-hidden rounded-lg border border-zinc-200 focus-within:border-zinc-400 focus-within:ring-1 focus-within:ring-zinc-400 dark:border-zinc-700 dark:focus-within:border-zinc-500 dark:focus-within:ring-zinc-500"
                             data-test="comment-composer"
                         >
@@ -448,10 +448,48 @@
                                 x-init="expand()"
                                 @input="expand()"
                                 :placeholder="placeholder"
+                                aria-describedby="comment-composer-meta"
                                 class="block w-full resize-none border-0 bg-transparent px-3 py-3 text-sm leading-6 text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-0 dark:bg-transparent dark:text-zinc-100 min-h-[48px] max-h-[200px]"
                                 data-test="comment-composer-textarea"
                             ></textarea>
-                            <div class="flex items-center justify-end gap-2 border-t border-zinc-100 px-3 py-2 dark:border-zinc-700/60">
+                            {{-- Composer footer: live word + char
+                                 counters on the left, Post button on
+                                 the right. The two counters share the
+                                 `tabular-nums` utility so the digit
+                                 columns stay aligned as the user
+                                 types (otherwise the "9 → 10"
+                                 transition would shift the layout
+                                 and the Post button would visibly
+                                 jump). The char counter is
+                                 colour-coded against maxChars:
+                                 zinc by default, amber at 90% of
+                                 the cap, rose at the cap. The 90%
+                                 threshold is a deliberate pre-warning
+                                 so the user has room to trim
+                                 before the textarea actually refuses
+                                 further input. --}}
+                            <div class="flex items-center justify-between gap-3 border-t border-zinc-100 px-3 py-2 dark:border-zinc-700/60">
+                                <div
+                                    id="comment-composer-meta"
+                                    class="flex items-center gap-3 text-xs tabular-nums text-zinc-500 dark:text-zinc-400"
+                                    data-test="comment-composer-meta"
+                                >
+                                    <span data-test="comment-composer-word-count">
+                                        <span class="font-medium" x-text="wordCount"></span>
+                                        <span x-text="wordCount === 1 ? ' {{ __('word') }}' : ' {{ __('words') }}'"></span>
+                                    </span>
+                                    <span aria-hidden="true" class="text-zinc-300 dark:text-zinc-600">·</span>
+                                    <span
+                                        data-test="comment-composer-char-count"
+                                        :class="{
+                                            'text-rose-600 dark:text-rose-400 font-semibold': charCount >= maxChars,
+                                            'text-amber-600 dark:text-amber-400': charCount >= Math.floor(maxChars * 0.9) && charCount < maxChars,
+                                            'text-zinc-500 dark:text-zinc-400': charCount < Math.floor(maxChars * 0.9),
+                                        }"
+                                    >
+                                        <span x-text="charCount"></span> / <span x-text="maxChars"></span>
+                                    </span>
+                                </div>
                                 <button
                                     type="submit"
                                     class="inline-flex items-center gap-2 rounded-md bg-zinc-900 px-4 py-1.5 text-sm font-medium text-white hover:bg-zinc-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200 dark:focus-visible:ring-offset-zinc-800"

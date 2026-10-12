@@ -585,6 +585,68 @@ class TracksShowTest extends TestCase
             ->assertSeeHtml('max-h-[200px]');
     }
 
+    public function test_comment_composer_footer_shows_word_and_char_counters(): void
+    {
+        // The composer footer shows a live "N words" count
+        // and an "X / 2000" character count, both bound to
+        // Alpine getters on the commentComposer data factory.
+        // The character counter is colour-coded: zinc by
+        // default, amber at 90% of the cap, rose at the cap.
+        // This test pins the markup so a future refactor
+        // can't silently drop either indicator or break the
+        // colour-coded object-form :class binding.
+        $user = User::factory()->create();
+        $track = $this->makeTrack($user);
+
+        Livewire::actingAs($user)
+            ->test(TracksShow::class, ['track' => $track])
+            // 1. The data factory must receive maxChars: 2000
+            //    so the JS cap mirrors the HTML maxlength and
+            //    the server-side max:2000 rule. A future
+            //    drift between the three layers would let the
+            //    user submit a comment the server rejects
+            //    (or vice versa).
+            ->assertSeeHtml('maxChars: 2000')
+            // 2. The footer wrapper is present and addressable.
+            ->assertSeeHtml('data-test="comment-composer-meta"')
+            // 3. The word count has its own selector, and
+            //    renders the count + a pluralised word (1 word
+            //    / 2 words) via the Alpine x-text binding.
+            ->assertSeeHtml('data-test="comment-composer-word-count"')
+            ->assertSeeHtml('x-text="wordCount"')
+            // 4. The char count has its own selector, the cap
+            //    is rendered via x-text="maxChars" (so the JS
+            //    value drives the display, not a hard-coded
+            //    "2000" string), and the colour-coding object
+            //    uses all three states. If any branch is
+            //    removed the user loses a colour cue.
+            ->assertSeeHtml('data-test="comment-composer-char-count"')
+            ->assertSeeHtml('x-text="charCount"')
+            ->assertSeeHtml('x-text="maxChars"')
+            // Colour-coded :class object form. The 90% branch
+            // uses Math.floor(maxChars * 0.9) so the threshold
+            // is stable for any future maxChars change. Each
+            // branch must be present; dropping one is a UX
+            // regression (user loses the warning colour at the
+            // threshold).
+            ->assertSeeHtml(
+                'charCount >= maxChars',
+                'char counter must switch to rose at the cap',
+            )
+            ->assertSeeHtml(
+                'charCount >= Math.floor(maxChars * 0.9)',
+                'char counter must switch to amber at 90% of the cap',
+            )
+            // 5. The textarea must be aria-describedby the
+            //    meta block so screen readers announce the
+            //    counters when the user focuses the field.
+            ->assertSeeHtml('aria-describedby="comment-composer-meta"')
+            // 6. The maxlength attribute must stay in sync
+            //    with maxChars so the browser enforces the
+            //    same cap the indicator is reporting.
+            ->assertSeeHtml('maxlength="2000"');
+    }
+
     public function test_user_can_post_two_consecutive_comments(): void
     {
         // Regression: the comment form used to be

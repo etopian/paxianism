@@ -42,6 +42,16 @@ export function registerCommentComposer(Alpine) {
         // in lock-step with the JS clamp.
         minHeight: config.minHeight ?? 48,
         maxHeight: config.maxHeight ?? 200,
+        // Hard character limit for the comment body. Mirrors the
+        // `max:2000` server-side rule in
+        // `App\Livewire\Actions\PostComment` and the
+        // `maxlength="2000"` HTML attribute on the textarea, so
+        // the three layers (HTML cap → server validation → visible
+        // counter) agree. Surfaced as a reactive getter below and
+        // passed to the Blade template so the "X / N" indicator
+        // stays in lock-step with the cap the user is editing
+        // against.
+        maxChars: config.maxChars ?? 2000,
         // Local mirror of the textarea contents. Two-way bound with
         // `wire:model.live.debounce.150ms="newCommentBody"` on the
         // markup so the Post button's disabled state and the
@@ -110,6 +120,35 @@ export function registerCommentComposer(Alpine) {
             const m = Math.floor(sec / 60);
             const ss = (sec % 60).toString().padStart(2, '0');
             return `Comment at ${m}:${ss}`;
+        },
+
+        // Number of whitespace-separated words in the current
+        // body, 0 for an empty / whitespace-only field. Used by
+        // the "5 words" indicator under the textarea. The split
+        // is on `/\s+/` so runs of spaces, tabs, or newlines
+        // count as a single separator (which is the standard
+        // wc-style behaviour). An empty trim short-circuits to
+        // 0 so the indicator never reads "0 words" \u2014 it
+        // already reads "0 words" once the user starts typing a
+        // single word, which is the right UX.
+        get wordCount() {
+            const trimmed = (this.body ?? '').trim();
+            if (! trimmed) {
+                return 0;
+            }
+            return trimmed.split(/\s+/).filter((w) => w.length > 0).length;
+        },
+
+        // Current body length in characters. Matches the
+        // semantics of the `maxlength` HTML attribute (JS string
+        // length, which counts UTF-16 code units) so the
+        // displayed "X / 2000" never disagrees with what the
+        // browser would actually accept if the user pasted the
+        // same string. An emoji like \ud83d\ude00 reads as length
+        // 2 here and length 2 in `maxlength` \u2014 same
+        // denominator.
+        get charCount() {
+            return (this.body ?? '').length;
         },
 
         // Capture the current player position into `ts`. Called

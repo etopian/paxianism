@@ -118,6 +118,55 @@ class JsModulesTest extends TestCase
         );
     }
 
+    public function test_comment_composer_exposes_word_and_char_count_getters(): void
+    {
+        // The composer footer renders a live "5 words" counter
+        // and an "X / 2000" character counter, both bound to
+        // Alpine getters on the data factory. The word count
+        // splits on whitespace (so runs of spaces / tabs /
+        // newlines count as one separator); the char count
+        // matches the semantics of the maxlength HTML
+        // attribute (UTF-16 code unit length) so the displayed
+        // "X / N" never disagrees with what the browser would
+        // actually accept. The character cap is config-driven
+        // (default 2000) and must mirror the server-side
+        // `max:2000` validation in PostComment::post().
+        $module = file_get_contents(
+            base_path('resources/js/player/comment-composer.js'),
+        );
+
+        $this->assertStringContainsString(
+            'maxChars: config.maxChars ?? 2000',
+            $module,
+            'commentComposer must default maxChars to 2000 (matches server-side max:2000)',
+        );
+
+        // Word count getter must trim, short-circuit empty
+        // bodies to 0, and split on /\s+/ so tabs / newlines /
+        // multiple spaces count as one separator.
+        $this->assertStringContainsString(
+            'get wordCount()',
+            $module,
+        );
+        $this->assertStringContainsString(
+            'trimmed.split(/\\s+/)',
+            $module,
+            'wordCount must split on /\\s+/ so runs of whitespace count as one separator',
+        );
+
+        // Char count getter is just body length, which matches
+        // the maxlength attribute semantics.
+        $this->assertStringContainsString(
+            'get charCount()',
+            $module,
+        );
+        $this->assertStringContainsString(
+            "(this.body ?? '').length",
+            $module,
+            'charCount must read this.body.length (matches maxlength attribute semantics)',
+        );
+    }
+
     public function test_track_page_player_module_exposes_register_function(): void
     {
         $module = file_get_contents(base_path('resources/js/player/track-page-player.js'));
