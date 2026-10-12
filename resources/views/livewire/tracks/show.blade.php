@@ -588,7 +588,26 @@
 
                                 <span class="text-zinc-500">· {{ $comment->created_at->diffForHumans() }}</span>
                             </p>
-                            <p class="mt-1 whitespace-pre-wrap text-sm text-zinc-800 dark:text-zinc-200">{{ $comment->body }}</p>
+                            {{-- Comment body. `whitespace-pre-wrap`
+                                 preserves the user's explicit
+                                 newlines, but it does NOT break
+                                 inside a "word" — so a long URL or
+                                 a long hash pasted into a comment
+                                 would overflow the row and push
+                                 the layout sideways. `break-words`
+                                 (= `overflow-wrap: break-word`)
+                                 is the standard safety net: the
+                                 browser keeps natural break points
+                                 (spaces, hyphens) where they exist,
+                                 and only breaks inside a long token
+                                 when it would otherwise overflow.
+                                 `min-w-0` on the wrapping div
+                                 above is what makes this work —
+                                 without it the flex item refuses
+                                 to shrink below its content size
+                                 and `break-words` has nothing to
+                                 do. --}}
+                            <p class="mt-1 break-words whitespace-pre-wrap text-sm text-zinc-800 dark:text-zinc-200" data-test="comment-body">{{ $comment->body }}</p>
                         </div>
                         @if ($authId === $comment->user_id || $authId === $track->user_id)
                             <button

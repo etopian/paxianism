@@ -72,6 +72,49 @@ class TracksShowTest extends TestCase
             ->assertSee($track->title);
     }
 
+    public function test_comment_body_breaks_long_unbroken_strings(): void
+    {
+        // Regression: the comment body was `whitespace-pre-wrap`
+        // only. That preserves the user's explicit `\n` newlines
+        // but does NOT break inside a "word" — so a long URL or
+        // a long hash pasted into a comment would overflow the
+        // row and push the layout sideways (the avatar + name
+        // would stay anchored, but the body text would run
+        // past the right edge of the page container).
+        //
+        // The fix layers `break-words` (= `overflow-wrap: break-
+        // word`) on top of `whitespace-pre-wrap`. The browser
+        // keeps natural break points (spaces, hyphens) where
+        // they exist, and only breaks inside a long token when
+        // it would otherwise overflow. This test pins both
+        // utilities so a future "tidy up" can't drop the
+        // overflow safety net.
+        $user = User::factory()->create();
+        $track = $this->makeTrack($user);
+        // Seed a comment so the @forelse branch renders the
+        // body <p> — without one the page just shows the
+        // "No comments yet" empty state and the markup
+        // we're pinning is never produced.
+        Comment::create([
+            'user_id' => $user->id,
+            'track_id' => $track->id,
+            'body' => 'Check out https://example.com/'.str_repeat('a', 80),
+            'timestamp_ms' => null,
+        ]);
+
+        Livewire::actingAs($user)
+            ->test(TracksShow::class, ['track' => $track])
+            // The comment body must carry BOTH utilities.
+            // `whitespace-pre-wrap` alone (the previous state)
+            // is the bug; `break-words` alone would drop the
+            // explicit-newline behavior. The combination is
+            // the contract.
+            ->assertSeeHtml('class="mt-1 break-words whitespace-pre-wrap text-sm')
+            // The selector is also pinned so tests can target
+            // the body without re-parsing the markup.
+            ->assertSeeHtml('data-test="comment-body"');
+    }
+
     public function test_page_renders_both_player_controls(): void
     {
         // The track page now has TWO independent players:
