@@ -1,7 +1,6 @@
 import WaveSurfer from 'wavesurfer.js';
 import { registerPlayerStore } from './player/player-store.js';
 import { registerGlobalPlayer } from './player/global-player.js';
-import { registerTrackPagePlayer } from './player/track-page-player.js';
 import { registerCommentComposer } from './player/comment-composer.js';
 import { registerCardWaveform } from './player/card-waveform.js';
 
@@ -24,7 +23,6 @@ document.addEventListener('alpine:init', () => {
         // on `timeupdate`.
         registerPlayerStore(window.Alpine);
         registerGlobalPlayer(window.Alpine);
-        registerTrackPagePlayer(window.Alpine);
         registerCommentComposer(window.Alpine);
         registerCardWaveform(window.Alpine);
     }

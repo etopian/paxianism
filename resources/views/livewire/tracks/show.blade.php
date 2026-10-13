@@ -1,17 +1,64 @@
 <div>
+    {{--
+      Article wrapper uses the SAME `cardWaveform` Alpine
+      factory that the SoundCloud-style track card uses.
+      Three reasons:
+
+      1. The waveform below is peaks-only (no audio fetch).
+         The global player at the bottom of the layout is
+         the only audio source; the track page's waveform
+         is a visual mirror that follows the global
+         player's `playerPosition` store, with click-to-seek
+         dispatching a `seek-track` window event the global
+         player picks up. Same contract as the card.
+
+      2. The header play button uses `onPlayClick(...)` (a
+         method on `cardWaveform`), which:
+           - if THIS track is already the global player's
+             current track, calls `player.togglePlay()` on
+             the global player (pause / resume);
+           - otherwise dispatches a `track-selected`
+             window event with the track's id, slug, title,
+             artist, duration_ms so the global player can
+             start playback.
+
+         This is the same one-button-toggles-play pattern
+         the card uses. There is no second "Play on global
+         player" button, no local play/pause, no second
+         audio stream. ONE play button. (Previously the
+         page had two: a local `play-button` bound to a
+         page-local `trackPagePlayer` Alpine factory, and a
+         separate `play-on-global-button`. Removed.)
+
+      3. The `cardWaveform` factory is mounted on the
+         outermost `x-data` so the header play button
+         (above the waveform) and the waveform
+         (with `x-ref="waveform"`) are in the same
+         Alpine scope. `onPlayClick` and
+         `onWaveformClick` both work without cross-scope
+         method calls.
+
+      The `trackId` / `peaksUrl` / `duration` config
+      matches what the card passes; `duration` is in
+      SECONDS (not ms) because WaveSurfer's
+      `peaks: [...]` option + `duration: <seconds>` is
+      the standard peaks-only config in WaveSurfer 8.
+
+      `wire:ignore` is NOT on the article wrapper itself
+      -- the article is a plain Livewire re-render
+      target and there's no JS instance on it that would
+      be destroyed by a re-render. The waveform wrapper
+      below has `wire:ignore` so Livewire's morphdom
+      doesn't touch the WaveSurfer canvas (which would
+      reset the playhead and briefly blank the
+      waveform).
+    --}}
     <article
-        x-data="{
-            track: {
-                id: @js($track->id),
-                slug: @js($track->slug),
-                title: @js($track->title),
-                artist: @js($track->user->name),
-                duration_ms: @js($track->duration_ms),
-            },
-            startGlobalPlayback() {
-                window.dispatchEvent(new CustomEvent('track-selected', { detail: this.track }));
-            },
-        }"
+        x-data="cardWaveform({
+            trackId: @js($track->id),
+            peaksUrl: @js($peaksUrl),
+            duration: {{ (int) ($track->duration_ms ?? 0) / 1000 }},
+        })"
         class="mx-auto max-w-5xl space-y-8 p-4"
     >
         @php
@@ -37,12 +84,15 @@
           rather than a separate "comments" section. The comment *list*
           lives in its own section below the header.
 
-          Both Play buttons start playback: `data-test="header-play-button"`
-          is the prominent entry-point on the cover/title row; the
-          existing `data-test="play-button"` selector on the inline
-          trackPagePlayer stays for the read-only waveform's own
-          play/pause control (kept to preserve the existing test
-          selectors).
+          ONE play button on the page: the header button
+          (`data-test="header-play-button"`). It uses the
+          same `onPlayClick` method as the card's play
+          button, so the icon swaps between play / pause
+          via the `<template x-if>` pattern (one icon in
+          the DOM at a time, not `x-show` on two SVGs).
+          The previous local `play-button` and
+          `play-on-global-button` are gone -- the global
+          player is the only audio source.
         --}}
         <section class="grid grid-cols-1 items-start gap-6 md:grid-cols-[minmax(0,1fr)_280px]">
             {{-- LEFT column: header content --}}
@@ -51,14 +101,39 @@
                 <header class="flex items-start gap-4">
                     <button
                         type="button"
-                        @click="startGlobalPlayback"
+                        @click="onPlayClick({
+                            id: @js($track->id),
+                            slug: @js($track->slug),
+                            title: @js($track->title),
+                            artist: @js($track->user->name),
+                            duration_ms: @js($track->duration_ms),
+                        })"
                         class="mt-1 flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white shadow-md transition hover:bg-zinc-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 focus-visible:ring-offset-2 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
-                        aria-label="{{ __('Play') }}"
+                        :aria-label="showPauseIcon ? @js(__('Pause :title', ['title' => $track->title])) : @js(__('Play :title', ['title' => $track->title]))"
+                        :aria-pressed="showPauseIcon ? 'true' : 'false'"
+                        aria-label="{{ __('Play :title', ['title' => $track->title]) }}"
                         data-test="header-play-button"
                     >
-                        <svg class="ml-0.5 h-6 w-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                            <path d="M8 5v14l11-7z"/>
-                        </svg>
+                        {{-- ONE icon in the DOM at a time:
+                             play triangle when the track is
+                             not the global player's current
+                             track (or the global player is
+                             paused), pause bars when it IS
+                             the current track AND the global
+                             player is actively playing. The
+                             `<template x-if>` swap avoids the
+                             first-paint flash that two
+                             `x-show` SVGs would have. --}}
+                        <template x-if="! showPauseIcon">
+                            <svg class="ml-0.5 h-6 w-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <path d="M8 5v14l11-7z"/>
+                            </svg>
+                        </template>
+                        <template x-if="showPauseIcon">
+                            <svg class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <path d="M6 5h4v14H6zm8 0h4v14h-4z"/>
+                            </svg>
+                        </template>
                     </button>
 
                     <div class="min-w-0 flex-1">
@@ -159,42 +234,76 @@
                     @endif
                 </div>
 
-                {{-- INLINE TRACK PAGE PLAYER: read-only waveform preview
-                     with inline Play/Pause + Play-on-global + time.
-                     The WaveSurfer instance is interactive — clicks
-                     on the waveform seek — so the click-to-seek UX
-                     is "free" without any extra wiring. --}}
+                {{-- TRACK PAGE WAVEFORM: peaks-only WaveSurfer
+                     that mirrors the global player's
+                     playback position. Same contract as the
+                     SoundCloud-style track card's
+                     waveform -- no audio fetch, no local
+                     play/pause. The header play button
+                     above dispatches `track-selected` /
+                     calls `player.togglePlay()`; the
+                     global player is the only audio
+                     source.
+
+                     Structure mirrors the card's
+                     `sound__waveform` block:
+                       - `wire:ignore` so Livewire's
+                         morphdom doesn't touch the
+                         WaveSurfer canvas (a re-render
+                         would reset the playhead and
+                         briefly blank the bars);
+                       - `wire:key` so morphdom treats it
+                         as a stable node across
+                         re-renders (e.g. after a like
+                         toggle, the canvas keeps its
+                         state);
+                       - `@click="onWaveformClick($event)"`
+                         on the wrapper delegates to
+                         `cardWaveform.onWaveformClick`,
+                         which computes the click ratio
+                         and dispatches a `seek-track`
+                         window event the global player
+                         picks up. (Same code path the
+                         card uses.)
+                       - `x-ref="waveform"` is the mount
+                         point for the peaks-only
+                         WaveSurfer instance created in
+                         `cardWaveform._setup()`.
+
+                     The wrapper's `h-20 w-full` matches
+                     the card's waveform height (40 px) +
+                     a bit more (8 px above for marker
+                     avatars) so the markers don't get
+                     clipped at the top edge. The
+                     `data-test="track-page-waveform"`
+                     selector is the stable test handle
+                     for this section. --}}
                 <section
-                    x-data="trackPagePlayer({
-                        track: {
-                            id: @js($track->id),
-                            slug: @js($track->slug),
-                            title: @js($track->title),
-                            artist: @js($track->user->name),
-                            duration_ms: @js($track->duration_ms),
-                        },
-                        audioUrl: @js($audioUrl),
-                        peaksUrl: @js($peaksUrl),
-                        duration: @js(($track->duration_ms ?? 0) / 1000),
-                    })"
                     class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700"
-                    data-test="track-page-player"
+                    data-test="track-page-waveform-section"
                 >
-                    {{-- The waveform plus the comment-marker overlay share
-                         a single `position: relative` wrapper so the
-                         markers' `position: absolute; left: <pct>%`
-                         positions anchor to the waveform container's
-                         width (not the document). The markers themselves
-                         use `pointer-events: auto` so each one captures
-                         its own click and dispatches `seek-track`,
-                         while empty space on the overlay keeps
-                         `pointer-events: none` and falls through to
-                         WaveSurfer's click-to-seek. --}}
-                    <div class="relative" data-test="track-page-waveform-container">
+                    <div
+                        class="relative"
+                        wire:ignore
+                        wire:key="track-page-waveform-{{ $track->id }}"
+                    >
                         <div
-                            x-ref="waveform"
-                            class="h-20 w-full"
-                            data-test="track-waveform-preview"
+                            @click="onWaveformClick($event)"
+                            class="h-20 w-full cursor-pointer"
+                            data-test="track-page-waveform"
+                            data-track-id="{{ $track->id }}"
+                        >
+                            <div
+                                x-ref="waveform"
+                                class="h-full w-full"
+                                data-test="track-waveform-preview"
+                            ></div>
+                        </div>
+                        <div
+                            x-show="loadFailed"
+                            x-cloak
+                            class="mt-2 h-1 w-full rounded-full bg-zinc-200 dark:bg-zinc-700"
+                            aria-hidden="true"
                         ></div>
 
                         @if ($track->isProcessed() && ($track->duration_ms ?? 0) > 0 && ! empty($this->commentMarkers))
@@ -210,10 +319,23 @@
                               lines up with the timestamp, not its top-left.
 
                               Clicking a marker dispatches the same
-                              `seek-track` window event as the comment-row
-                              timestamp pill, so both UX paths share one
-                              listener (`global-player.js`,
-                              `track-page-player.js`).
+                              `seek-track` window event the global player
+                              listens for. The `seek-track` event
+                              payload (`{ trackId, positionMs }`) is
+                              identical to the comment-row timestamp pill
+                              payload, so the two UX paths share one
+                              listener (`global-player.js`).
+
+                              The overlay sits ABOVE the waveform wrapper
+                              but is `pointer-events: none` by default
+                              (so empty space falls through to
+                              `onWaveformClick` and seeks the global
+                              player). Each marker button is
+                              `pointer-events: auto` so the click is
+                              captured by the marker, not the waveform.
+
+                              The wrapper has `z-10` so the markers
+                              stay above the WaveSurfer canvas.
 
                               Sorted ascending by `timestamp_ms` so the
                               query's index-only path is used (see
@@ -252,58 +374,11 @@
                         @endif
                     </div>
 
-                    <div class="mt-3 flex flex-wrap items-center gap-3">
-                        <button
-                            type="button"
-                            @click="togglePlay"
-                            :disabled="! isReady"
-                            :class="! isReady ? 'inline-flex cursor-not-allowed items-center gap-2 rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white opacity-50 dark:bg-white dark:text-zinc-900' : 'inline-flex items-center gap-2 rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200'"
-                            :aria-label="isPlaying ? 'Pause' : 'Play'"
-                            :aria-pressed="isPlaying ? 'true' : 'false'"
-                            data-test="play-button"
-                        >
-                            <template x-if="! isReady">
-                                <svg class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                                    <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" stroke-dasharray="32" stroke-dashoffset="16" stroke-linecap="round"/>
-                                </svg>
-                            </template>
-                            <template x-if="isReady && ! isPlaying">
-                                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
-                                    <path d="M8 5v14l11-7z"/>
-                                </svg>
-                            </template>
-                            <template x-if="isReady && isPlaying">
-                                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
-                                    <path d="M6 5h4v14H6zm8 0h4v14h-4z"/>
-                                </svg>
-                            </template>
-                            <span x-text="! isReady ? '{{ __('Loading…') }}' : (isPlaying ? '{{ __('Pause') }}' : '{{ __('Play') }}')"></span>
-                        </button>
-
-                        <button
-                            type="button"
-                            @click="startGlobalPlayback"
-                            class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
-                            data-test="play-on-global-button"
-                        >
-                            {{ __('Play on global player') }}
-                        </button>
-
-                        <span
-                            class="text-sm tabular-nums text-zinc-500 dark:text-zinc-400"
-                            aria-live="polite"
-                        >
-                            <span x-text="formatTime(position)"></span>
-                            <span> / </span>
-                            <span x-text="formatTime(duration)"></span>
-                        </span>
-
-                        @if (! $track->isProcessed())
-                            <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800 dark:bg-amber-900 dark:text-amber-200">
-                                {{ __('Processing…') }}
-                            </span>
-                        @endif
-                    </div>
+                    @if (! $track->isProcessed())
+                        <p class="mt-2 text-xs text-amber-700 dark:text-amber-300" data-test="track-page-processing-notice">
+                            {{ __('Still processing — waveform will appear once finished.') }}
+                        </p>
+                    @endif
                 </section>
 
                 {{-- AUDIO STATUS banner --}}

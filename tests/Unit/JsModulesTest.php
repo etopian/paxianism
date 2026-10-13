@@ -23,12 +23,22 @@ class JsModulesTest extends TestCase
         $this->assertStringContainsString('registerGlobalPlayer(window.Alpine)', $appJs);
     }
 
-    public function test_app_js_also_registers_track_page_player(): void
+    public function test_app_js_does_not_register_track_page_player(): void
     {
+        // The track page no longer uses a separate
+        // `trackPagePlayer` Alpine factory. It uses
+        // the same `cardWaveform` factory as the
+        // SoundCloud-style track card, with the
+        // global player at the bottom of the
+        // layout as the only audio source. A
+        // leftover import or register call here
+        // would point at a deleted module
+        // (track-page-player.js) and fail the Vite
+        // build, so pin its absence.
         $appJs = file_get_contents(base_path('resources/js/app.js'));
 
-        $this->assertStringContainsString("import { registerTrackPagePlayer } from './player/track-page-player.js'", $appJs);
-        $this->assertStringContainsString('registerTrackPagePlayer(window.Alpine)', $appJs);
+        $this->assertStringNotContainsString('trackPagePlayer', $appJs);
+        $this->assertStringNotContainsString('track-page-player', $appJs);
     }
 
     public function test_app_js_registers_comment_composer(): void
@@ -253,39 +263,20 @@ class JsModulesTest extends TestCase
         );
     }
 
-    public function test_track_page_player_module_exposes_register_function(): void
+    public function test_track_page_player_module_is_deleted(): void
     {
-        $module = file_get_contents(base_path('resources/js/player/track-page-player.js'));
-
-        $this->assertStringContainsString('export function registerTrackPagePlayer(Alpine)', $module);
-        $this->assertStringContainsString("Alpine.data('trackPagePlayer'", $module);
-        // Coordination events: the two players must broadcast
-        // and listen on the same event names or the user will
-        // hear two streams at once.
-        $this->assertStringContainsString("'local-track-playing'", $module);
-        $this->assertStringContainsString("'global-track-playing'", $module);
-    }
-
-    public function test_track_page_player_does_not_call_wire_audio_url(): void
-    {
-        // Regression: the module previously called
-        // `this.$wire.audioUrl(track.id)` from init(). On the
-        // track page $wire is Tracks\\Show, which has no
-        // audioUrl method, so Livewire threw
-        // MethodNotFoundException as soon as the user clicked
-        // any other component action (e.g. Delete). The URL
-        // must now be read from initial state, not via $wire.
-        //
-        // We strip line comments first because the regression
-        // note inside the source file mentions $wire.audioUrl
-        // in a comment, and the module might mention the symbol
-        // there in the future too. The contract is "no code
-        // path calls it" — comments don't count.
-        $raw = file_get_contents(base_path('resources/js/player/track-page-player.js'));
-        $code = preg_replace('/^\s*\/\/.*$/m', '', (string) $raw);
-
-        $this->assertStringNotContainsString('$wire.audioUrl(', $code);
-        $this->assertStringContainsString('initial.audioUrl', $code);
+        // The track page no longer uses a
+        // `trackPagePlayer` Alpine factory. It uses
+        // the same `cardWaveform` factory as the
+        // SoundCloud-style track card, with the
+        // global player at the bottom of the
+        // layout as the only audio source. The
+        // module file must be gone so a future
+        // contributor can't accidentally wire
+        // something up against it.
+        $this->assertFileDoesNotExist(
+            base_path('resources/js/player/track-page-player.js'),
+        );
     }
 
     public function test_global_player_module_exposes_register_function(): void
@@ -2295,15 +2286,33 @@ class JsModulesTest extends TestCase
         $this->assertStringNotContainsString('$initialQueue', $view);
     }
 
-    public function test_track_page_uses_track_page_player_data_factory(): void
+    public function test_track_page_uses_card_waveform_data_factory(): void
     {
+        // The track page now uses the SAME
+        // `cardWaveform` Alpine factory as the
+        // SoundCloud-style track card, with the
+        // global player at the bottom of the
+        // layout as the only audio source.
+        // There's no local audio path, no
+        // `trackPagePlayer`, no second play
+        // button, no "play-on-global" handoff.
         $view = file_get_contents(
             base_path('resources/views/livewire/tracks/show.blade.php'),
         );
 
-        $this->assertStringContainsString('x-data="trackPagePlayer(', $view);
-        $this->assertStringContainsString('data-test="play-button"', $view);
-        $this->assertStringContainsString('data-test="play-on-global-button"', $view);
+        $this->assertStringContainsString('x-data="cardWaveform(', $view);
+        // The header play button uses the
+        // same `onPlayClick` method the card
+        // uses -- a method on the
+        // `cardWaveform` factory.
+        $this->assertStringContainsString('@click="onPlayClick(', $view);
+        $this->assertStringContainsString('data-test="header-play-button"', $view);
+        // The old local `play-button` and
+        // `play-on-global-button` selectors are
+        // gone.
+        $this->assertStringNotContainsString('x-data="trackPagePlayer(', $view);
+        $this->assertStringNotContainsString('data-test="play-button"', $view);
+        $this->assertStringNotContainsString('data-test="play-on-global-button"', $view);
     }
 
     public function test_global_player_module_syncs_height_to_css_variable(): void

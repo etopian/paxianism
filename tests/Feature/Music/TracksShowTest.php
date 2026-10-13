@@ -160,66 +160,88 @@ class TracksShowTest extends TestCase
             );
     }
 
-    public function test_page_renders_both_player_controls(): void
+    public function test_page_renders_one_play_button_and_card_waveform(): void
     {
-        // The track page now has TWO independent players:
-        // - a local player (trackPagePlayer Alpine data, with its
-        //   own play/pause button bound to the page's own
-        //   WaveSurfer instance)
-        // - a button that fires up the persistent global player
-        // The two coordinate via window events so only one
-        // stream is audible at a time.
+        // The track page now mirrors the SoundCloud-style
+        // track card: ONE play button (the header one),
+        // and a peaks-only WaveSurfer waveform that
+        // mirrors the global player. There is no local
+        // audio path, no "play-on-global" button, no
+        // second `play-button` selector. The global
+        // player at the bottom of the layout is the
+        // only audio source.
+        //
+        // The header button uses the SAME `onPlayClick`
+        // method the card uses -- a method on the
+        // `cardWaveform` Alpine factory -- so it
+        // dispatches `track-selected` when the track
+        // isn't current, or calls `player.togglePlay()`
+        // on the global player when it is.
         $user = User::factory()->create();
         $track = $this->makeTrack($user);
 
         Livewire::test(TracksShow::class, ['track' => $track])
             ->assertOk()
-            // Local player: Alpine data factory + play button.
-            ->assertSee('x-data="trackPagePlayer(', false)
-            ->assertSee('data-test="play-button"', false)
-            // Global player handoff.
-            ->assertSee('data-test="play-on-global-button"', false)
-            ->assertSee('Play on global player');
+            // The article wrapper uses cardWaveform
+            // (peaks-only, no audio fetch), NOT
+            // trackPagePlayer (which had its own
+            // audio-decoding WaveSurfer).
+            ->assertSee('x-data="cardWaveform(', false)
+            ->assertDontSee('x-data="trackPagePlayer(', false)
+            // ONE play button: the header. The old
+            // local `play-button` selector is gone.
+            ->assertSee('data-test="header-play-button"', false)
+            ->assertDontSee('data-test="play-button"', false)
+            // The "Play on global player" handoff
+            // button is gone -- the header button IS
+            // the global handoff now (via onPlayClick).
+            ->assertDontSee('data-test="play-on-global-button"', false)
+            ->assertDontSee('Play on global player')
+            // The waveform wrapper exists, with
+            // click-to-seek wired through
+            // onWaveformClick.
+            ->assertSee('data-test="track-page-waveform"', false)
+            ->assertSee('@click="onWaveformClick($event)"', false)
+            // wire:ignore keeps Livewire's morphdom
+            // from touching the WaveSurfer canvas
+            // (which would reset the playhead and
+            // briefly blank the bars).
+            ->assertSee('wire:ignore', false);
     }
 
-    public function test_page_passes_audio_url_as_initial_state_to_alpine(): void
+    public function test_page_does_not_pass_audio_url_to_alpine(): void
     {
-        // Regression: the trackPagePlayer Alpine data previously
-        // called `$wire.audioUrl(this.track.id)` from its
-        // init() to ask the Livewire root for the audio URL.
-        // But on the track page $wire is Tracks\\Show, which
-        // has no audioUrl method (only GlobalPlayer does), so
-        // Livewire threw MethodNotFoundException as soon as the
-        // user clicked anything that triggered a roundtrip
-        // (e.g. "Delete"). The URL must now be passed as
-        // initial state from the Blade view, not fetched
-        // via $wire.
+        // The track page no longer needs an audio URL
+        // on the client side: the waveform is
+        // peaks-only (no audio fetch), and the global
+        // player handles audio. The Livewire
+        // component's render() must NOT pass an
+        // `audioUrl` key to the Blade view, because
+        // the cardWaveform factory on the track page
+        // doesn't accept it -- a stray `audioUrl` in
+        // the rendered HTML would mean the Livewire
+        // component is still building the (now
+        // unused) stream URL, which is a leftover
+        // from the trackPagePlayer era.
         //
-        // We assert against the resolved rendered HTML rather
-        // than the Blade source because `@js(...)` is evaluated
-        // at render time — the directive itself never reaches
-        // the browser, only the JSON-encoded URL it produces.
+        // We assert against the resolved rendered
+        // HTML because `@js(...)` is evaluated at
+        // render time -- the directive itself never
+        // reaches the browser, only the
+        // JSON-encoded value it produces.
         $user = User::factory()->create();
         $track = $this->makeTrack($user);
 
         $component = Livewire::test(TracksShow::class, ['track' => $track]);
         $html = (string) $component->html();
 
-        // The Alpine data factory is invoked with the audioUrl
-        // property set to a path-relative stream URL. `@js()`
-        // runs json_encode() on the value, which escapes `/` as
-        // `\/` — so the literal text in the rendered HTML
-        // contains backslashes before the slashes. In PHP,
-        // `\\/` is the way to write that single-backslash-plus-
-        // slash sequence in a double-quoted string.
-        $this->assertStringContainsString(
-            "audioUrl: '\\/audio\\/{$track->slug}'",
-            $html,
-        );
-        // Defense-in-depth: confirm peaksUrl is also wired up
-        // (this has worked for a while, but it's the same
-        // initial-state pattern, so a single regression test
-        // covers both).
+        // No `audioUrl:` in the rendered HTML
+        // (neither from the deleted trackPagePlayer
+        // nor anywhere else).
+        $this->assertStringNotContainsString('audioUrl:', $html);
+        // Defense-in-depth: confirm peaksUrl IS
+        // wired up (the cardWaveform factory needs
+        // it to render the peaks-only WaveSurfer).
         $this->assertStringContainsString(
             "peaksUrl: '\\/storage\\/tracks\\/show-{$user->id}.peaks.json'",
             $html,

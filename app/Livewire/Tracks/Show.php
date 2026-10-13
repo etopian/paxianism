@@ -667,23 +667,20 @@ class Show extends Component
             // APP_URL would cause CORS failures when the user browses
             // on a hostname that doesn't match APP_URL (a common
             // local-dev gotcha with 127.0.0.1 vs localhost).
+            //
+            // Used by the `cardWaveform` Alpine factory on the
+            // track page to render a peaks-only WaveSurfer
+            // (no audio fetch). Audio playback is delegated
+            // entirely to the global player at the bottom of
+            // the layout -- the same pattern the
+            // SoundCloud-style track card uses. A
+            // `trackPagePlayer`-style local audio path is no
+            // longer needed: the global player is always
+            // mounted, and starting playback from the
+            // track page just dispatches a `track-selected`
+            // event the global player picks up.
             'peaksUrl' => $this->track->waveform_path
                 ? StorageUrl::public($this->track->waveform_path)
-                : null,
-            // Same rationale as peaksUrl. The trackPagePlayer
-            // Alpine data needs both the audio URL and the peaks
-            // URL at init time to create its WaveSurfer instance,
-            // so we pre-compute them server-side and pass them as
-            // initial state. (The old code called
-            // `$wire.audioUrl(...)` from Alpine.init, but $wire on
-            // the track page is Tracks\Show, which doesn't have an
-            // audioUrl method — that's on the GlobalPlayer
-            // component. Avoids the whole misdirection.)
-            'audioUrl' => $this->track->audio_path
-                ? (parse_url(
-                    route('audio.stream', ['track' => $this->track->slug]),
-                    PHP_URL_PATH,
-                ) ?: null)
                 : null,
         ]);
     }
