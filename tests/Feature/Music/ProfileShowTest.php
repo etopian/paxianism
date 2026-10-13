@@ -760,4 +760,53 @@ class ProfileShowTest extends TestCase
             // serialises PHP null as JS null.
             ->assertSeeHtml('peaksUrl: null');
     }
+
+    public function test_profile_waveform_x_data_encompasses_the_load_failed_sibling(): void
+    {
+        // Regression guard for the bug that
+        // crashed /u/hamza with
+        //   ReferenceError: loadFailed is
+        //   not defined
+        // on the very first card after the
+        // waveform shipped. The card had:
+        //
+        //   <div data-test=...>
+        //     <div x-data="cardWaveform(...)">
+        //     <div x-show="loadFailed">  <-- SIBLING
+        //
+        // The x-show div is a SIBLING of the
+        // x-data div, not a CHILD. Alpine
+        // walks UP the DOM looking for the
+        // nearest x-data scope; on a sibling
+        // it doesn't find one, so the eval
+        // throws ReferenceError. The fix is
+        // to put x-data on the OUTER wrapper
+        // and let the placeholder strip be a
+        // child of the same scope.
+        //
+        // This test asserts the structural
+        // contract: the `x-data="cardWaveform(...)"`
+        // attribute appears on the SAME
+        // element as
+        // `data-test="track-card-soundcloud-waveform"`.
+        // A regex over the rendered HTML
+        // confirms the two attributes are on
+        // the same opening tag (any
+        // attribute order) rather than on
+        // nested divs.
+        $user = User::factory()->create();
+        Track::factory()->for($user)->create([
+            'waveform_path' => null,
+        ]);
+
+        $response = $this->actingAs(User::factory()->create())
+            ->get(route('profile.show', [$user, 'tracks']));
+        $html = (string) $response->getContent();
+
+        $this->assertMatchesRegularExpression(
+            '/<div[^>]*data-test="track-card-soundcloud-waveform"[^>]*x-data="cardWaveform\(/s',
+            $html,
+            'x-data must be on the same element as data-test="track-card-soundcloud-waveform" so the x-show="loadFailed" sibling is inside the same Alpine scope',
+        );
+    }
 }

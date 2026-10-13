@@ -201,19 +201,30 @@
              placeholder strip so the card layout stays
              stable. The data-test selector is on the
              outer wrapper so the placeholder / failed
-             states can be detected by tests. --}}
+             states can be detected by tests.
+
+             `x-data` is on the OUTER wrapper (not a
+             sibling) so the sibling `x-show="loadFailed"`
+             div can resolve `loadFailed` from the same
+             Alpine scope. If we put `x-data` on the
+             inner div only, the sibling falls outside
+             the scope and Alpine throws
+             `ReferenceError: loadFailed is not defined`
+             during init -- the bug we hit on
+             /u/hamza after the first card-waveform
+             commit. --}}
         <div
-            class="sound__waveform my-2 h-10 sm:my-3"
+            class="sound__waveform my-2 sm:my-3"
             data-test="track-card-soundcloud-waveform"
             data-track-id="{{ $track->id }}"
+            x-data="cardWaveform({
+                trackId: @js($track->id),
+                peaksUrl: @js($track->waveform_path ? \App\Support\StorageUrl::public($track->waveform_path) : null),
+                duration: {{ (int) ($track->duration_ms ?? 0) / 1000 }},
+            })"
         >
             <div
-                x-data="cardWaveform({
-                    trackId: @js($track->id),
-                    peaksUrl: @js($track->waveform_path ? \App\Support\StorageUrl::public($track->waveform_path) : null),
-                    duration: {{ (int) ($track->duration_ms ?? 0) / 1000 }},
-                })"
-                class="h-full w-full"
+                class="h-10 w-full"
                 x-ref="waveform"
             ></div>
             {{-- Placeholder strip when the waveform
@@ -222,8 +233,8 @@
                  The Alpine factory sets
                  `loadFailed = true` in those cases
                  and the wrapper toggles visibility
-                 via x-show. min-h-[2px] keeps the
-                 card layout stable when neither the
+                 via x-show. The `h-1` keeps the card
+                 layout stable when neither the
                  waveform nor the placeholder is
                  showing (e.g. during the first paint
                  before Alpine hydrates). --}}
