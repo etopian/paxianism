@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace App\Livewire\Profiles;
 
 use App\Livewire\Actions\ToggleFollow;
+use App\Models\Playlist;
+use App\Models\Repost;
 use App\Models\Track;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
@@ -24,7 +28,36 @@ use Livewire\Component;
  * shown. The follow action is a no-op for guests and the owner
  * viewing their own profile.
  *
- * @property-read LengthAwarePaginator<int, Track> $tracks
+ * The page has a SoundCloud-style tab bar driven by the optional
+ * `tab` route segment:
+ *
+ *   - /u/{username}                "All"      mixed feed (today:
+ *                                                own tracks; future
+ *                                                work: own tracks +
+ *                                                reposts merged by
+ *                                                date).
+ *   - /u/{username}/popular-tracks "Popular"  own tracks ordered by
+ *                                                likes_count desc.
+ *   - /u/{username}/tracks         "Tracks"   own tracks ordered by
+ *                                                created_at desc
+ *                                                (same shape as "All"
+ *                                                for now, separate
+ *                                                route so the data
+ *                                                layer can diverge
+ *                                                later without a
+ *                                                migration).
+ *   - /u/{username}/albums         "Albums"   placeholder (no album
+ *                                                concept in this MVP).
+ *   - /u/{username}/sets           "Playlists" owned playlists.
+ *   - /u/{username}/reposts        "Reposts"  tracks the user has
+ *                                                reposted.
+ *
+ * The route's `where('tab', ...)` constraint means a misspelled
+ * segment 404s before reaching the component, so `$tab` is always
+ * one of the known values (or null for the default "All" view).
+ *
+ * @property-read LengthAwarePaginator<int, Track>|LengthAwarePaginator<int, Track&object{pivot: Pivot}>|Collection<int, Playlist> $tabContent
+ * @property-read string $activeTab
  * @property-read bool $isFollowing
  */
 #[Layout('layouts.landing')]
@@ -33,30 +66,208 @@ class Show extends Component
 {
     public User $user;
 
+    /**
+     * Tab key from the URL. `null` means "All" (the default
+     * landing tab when the segment is omitted). Validated
+     * against a whitelist in `mount()` so a hand-crafted
+     * value can't slip through if the route constraint is
+     * ever loosened.
+     */
+    public ?string $tab = null;
+
+    /**
+     * Whitelist of valid tab slugs. The order is meaningful:
+     * the tab bar renders left-to-right in this order, and
+     * `activeTab()` uses it to pick the canonical label.
+     */
+    public const TABS = [
+        'all' => ['slug' => null, 'label' => 'All', 'url' => null],
+        'popular-tracks' => ['slug' => 'popular-tracks', 'label' => 'Popular tracks', 'url' => 'popular-tracks'],
+        'tracks' => ['slug' => 'tracks', 'label' => 'Tracks', 'url' => 'tracks'],
+        'albums' => ['slug' => 'albums', 'label' => 'Albums', 'url' => 'albums'],
+        'sets' => ['slug' => 'sets', 'label' => 'Playlists', 'url' => 'sets'],
+        'reposts' => ['slug' => 'reposts', 'label' => 'Reposts', 'url' => 'reposts'],
+    ];
+
     private const PER_PAGE = 12;
 
-    public function mount(User $user): void
+    public function mount(User $user, ?string $tab = null): void
     {
         $this->user = $user;
+        $this->tab = $this->normaliseTab($tab);
     }
 
     /**
-     * Public-facing track list. Owner also sees their own private
-     * tracks when viewing their own profile; everyone else gets only
-     * `is_public = true`.
+     * Whitelist the inbound tab. A bad value (defence in depth
+     * on top of the route regex) collapses to null so the
+     * component never has to deal with an unknown key.
+     */
+    private function normaliseTab(?string $tab): ?string
+    {
+        if ($tab === null) {
+            return null;
+        }
+        foreach (self::TABS as $def) {
+            if ($def['slug'] === $tab) {
+                return $tab;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The active tab key, in the same form as the URL segment
+     * (or null for the default "All"). The Blade view uses
+     * this to set the `aria-current="page"` attribute on the
+     * corresponding tab and to choose which data slice to
+     * render below the header.
+     */
+    #[Computed]
+    public function activeTab(): ?string
+    {
+        return $this->tab;
+    }
+
+    /**
+     * Per-tab content. Returns a paginator for track-shaped
+     * tabs, a paginator of Repost models for the reposts
+     * tab (the view reads `$repost->track->title` off each
+     * item), or a non-paginated collection for the
+     * playlists tab (set counts are small enough that
+     * pagination is overkill, and SoundCloud's profile
+     * page renders them in a single column without page
+     * numbers).
+     *
+     * Return type is a union because the track tabs return
+     * `LengthAwarePaginator<int, Track>`, the reposts tab
+     * returns `LengthAwarePaginator<int, Repost>`, and the
+     * playlists tab returns a Collection. The Blade view
+     * narrows on `instanceof \Illuminate\Pagination\
+     * LengthAwarePaginator` to choose between `links()`
+     * and a plain `count()`.
+     *
+     * @return LengthAwarePaginator<int, Track>|LengthAwarePaginator<int, Repost>|Collection<int, Playlist>
+     */
+    #[Computed]
+    public function tabContent(): mixed
+    {
+        $authId = Auth::id();
+        // PHPStan's view of `Auth::id()` is `int|string|null`
+        // (the Authenticatable contract uses a generic TKey),
+        // but our User model keys are always int. Coerce so
+        // the `repostedTracks` parameter type is honoured.
+        $authIdInt = $authId === null ? null : (int) $authId;
+        $isOwner = $authIdInt === $this->user->id;
+
+        return match ($this->tab) {
+            'popular-tracks' => $this->popularTracks($isOwner),
+            'tracks' => $this->ownTracks($isOwner),
+            'reposts' => $this->repostedTracks($authIdInt),
+            'sets' => $this->ownedPlaylists(),
+            // 'albums' and the default "All" share the
+            // own-tracks data layer for now. Albums is a
+            // placeholder; All is "all of the user's
+            // tracks" today and may merge in reposts in a
+            // future iteration.
+            default => $this->ownTracks($isOwner),
+        };
+    }
+
+    /**
+     * The user's own tracks, newest first. Used by the
+     * default "All" tab and the "Tracks" tab.
      *
      * @return LengthAwarePaginator<int, Track>
      */
-    #[Computed]
-    public function tracks(): LengthAwarePaginator
+    private function ownTracks(bool $isOwner): LengthAwarePaginator
     {
         $query = $this->user->tracks()->with('user:id,name,username,avatar_path');
 
-        if (Auth::id() !== $this->user->id) {
+        if (! $isOwner) {
             $query->where('is_public', true);
         }
 
         return $query->latest('created_at')->paginate(self::PER_PAGE);
+    }
+
+    /**
+     * The user's own tracks ordered by likes_count desc. A
+     * proxy for "popular" -- listen count would be a more
+     * direct signal, but the listen table isn't yet
+     * populated for new users so likes is the more
+     * reliable surface. If both end up being tracked, the
+     * sort key can become a weighted score without
+     * changing the URL.
+     *
+     * @return LengthAwarePaginator<int, Track>
+     */
+    private function popularTracks(bool $isOwner): LengthAwarePaginator
+    {
+        $query = $this->user->tracks()->with('user:id,name,username,avatar_path');
+
+        if (! $isOwner) {
+            $query->where('is_public', true);
+        }
+
+        return $query
+            ->orderByDesc('likes_count')
+            ->orderByDesc('created_at')
+            ->paginate(self::PER_PAGE);
+    }
+
+    /**
+     * Tracks the user has reposted. The Repost model is
+     * the source of truth (so a deleted repost drops out
+     * automatically), and we load the track + uploader in
+     * one query.
+     *
+     * The paginator items are Repost models, not Track
+     * models -- the view reads `$repost->track->title`
+     * off each item so the order reflects when the user
+     * reposted it, not when the track was uploaded.
+     *
+     * @return LengthAwarePaginator<int, Repost>
+     */
+    private function repostedTracks(?int $authId): LengthAwarePaginator
+    {
+        $query = $this->user->reposts()->with('track.user:id,name,username,avatar_path');
+
+        // The viewer is always allowed to see the user's
+        // own reposts. Reposts of private tracks should
+        // still 404 for non-owners (the visibility rule
+        // matches the track page: a private track is
+        // private regardless of who reposted it).
+        if ($authId !== $this->user->id) {
+            $query->whereHas('track', fn ($q) => $q->where('is_public', true));
+        }
+
+        $paginator = $query->latest('reposts.created_at')->paginate(self::PER_PAGE);
+
+        // Materialise the track relation so the view can
+        // iterate `$paginator as $repost` and read
+        // `$repost->track->title`. The paginator items
+        // are still Repost models; the view knows how to
+        // read the track off each one.
+        return $paginator;
+    }
+
+    /**
+     * The user's owned playlists, newest first. Returned
+     * as a plain Collection rather than a paginator --
+     * users tend to have a small number of playlists
+     * (single digits in the MVP) and SoundCloud's profile
+     * page renders them in a single column without page
+     * numbers.
+     *
+     * @return Collection<int, Playlist>
+     */
+    private function ownedPlaylists(): Collection
+    {
+        return $this->user->playlists()
+            ->withCount('tracks')
+            ->latest('created_at')
+            ->get();
     }
 
     #[Computed]
@@ -64,11 +275,17 @@ class Show extends Component
     {
         $authId = Auth::id();
 
-        if ($authId === null || $authId === $this->user->id) {
+        // Auth::id() is generically typed as int|string|null
+        // by the Authenticatable contract; our User PK is
+        // always int. Coerce so the where('follower_id', ...)
+        // parameter matches and PHPStan is happy.
+        $authIdInt = $authId === null ? null : (int) $authId;
+
+        if ($authIdInt === null || $authIdInt === $this->user->id) {
             return false;
         }
 
-        return $this->user->followers()->where('follower_id', $authId)->exists();
+        return $this->user->followers()->where('follower_id', $authIdInt)->exists();
     }
 
     public function toggleFollow(): void
@@ -91,10 +308,13 @@ class Show extends Component
 
     public function render(): View
     {
+        $authId = Auth::id();
+        $authIdInt = $authId === null ? null : (int) $authId;
+
         return view('livewire.profiles.show', [
-            'tracks' => $this->tracks,
-            'isOwner' => Auth::id() === $this->user->id,
-            'authId' => Auth::id(),
+            'tabs' => self::TABS,
+            'isOwner' => $authIdInt === $this->user->id,
+            'authId' => $authIdInt,
         ]);
     }
 }

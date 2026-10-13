@@ -23,8 +23,17 @@ Route::get('/', StreamIndex::class)->name('home');
 Route::get('/stream', StreamIndex::class)->name('stream.index');
 
 // Public user profile at `/u/{username}`. The User model is route-keyed
-// by `username` (already configured in Phase 1).
-Route::get('/u/{user:username}', ProfileShow::class)->name('profile.show');
+// by `username` (already configured in Phase 1). The optional `tab`
+// segment drives the SoundCloud-style tab bar
+// (All / Popular tracks / Tracks / Albums / Playlists / Reposts);
+// omitting it lands on the "All" feed. The `where` regex pins the
+// tab to a known set so a misspelled segment (e.g. /u/alice/foo) 404s
+// instead of being treated as a username. Each tab is rendered by
+// the same component -- `Profiles\Show` reads the segment via
+// `mount(User $user, ?string $tab = null)` and swaps the data layer.
+Route::get('/u/{user:username}/{tab?}', ProfileShow::class)
+    ->where('tab', 'popular-tracks|tracks|albums|sets|reposts')
+    ->name('profile.show');
 
 // Search + tag facet. Public; anonymous users see the same results
 // as authed users (only public tracks / users).

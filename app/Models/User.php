@@ -50,7 +50,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property-read Collection<int, Follow> $following
  * @property-read Collection<int, PlayQueueItem> $queueItems
  */
-#[Fillable(['name', 'username', 'bio', 'avatar_path', 'email', 'password', 'current_team_id'])]
+#[Fillable(['name', 'username', 'bio', 'location', 'avatar_path', 'banner_path', 'email', 'password', 'current_team_id'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 {
