@@ -1,4 +1,4 @@
-<div class="mx-auto max-w-4xl space-y-4">
+<div class="mx-auto w-full max-w-[1240px] space-y-4">
     <header>
         <h1 class="text-2xl font-semibold">{{ __('Your likes') }}</h1>
     </header>

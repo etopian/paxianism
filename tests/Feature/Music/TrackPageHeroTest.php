@@ -717,20 +717,18 @@ class TrackPageHeroTest extends TestCase
             ->html();
 
         // The root element MUST use
-        // `mx-auto max-w-[1240px]` to
-        // center the content and cap
-        // the width at exactly 1240
-        // px (the user-specified
-        // value; wider than any other
-        // page in the app, so the
-        // hero has room for cover +
-        // title + artist + waveform +
-        // composer without the
-        // content feeling cramped).
+        // `mx-auto w-full max-w-[1240px]`
+        // to center the content and
+        // cap the width at exactly
+        // 1240 px. The `w-full` makes
+        // the page fluid below 1240
+        // px (responsive on mobile and
+        // tablet) and the `max-w-[1240px]`
+        // caps it on wide viewports.
         $this->assertStringContainsString(
-            'mx-auto max-w-[1240px]',
+            'mx-auto w-full max-w-[1240px]',
             $html,
-            'Track page root element must use `mx-auto max-w-[1240px]` for a fixed 1240 px width (the user-specified value, wider than any other page in the app, so the 4-col cover cell stays at a natural ~310 px album-cover size on wide viewports and the 8-col content cell has room for the full hero stack)',
+            'Track page root element must use `mx-auto w-full max-w-[1240px]` for a fixed 1240 px width with responsiveness (fluid below 1240 px on mobile/tablet, capped at 1240 px on wide viewports; this matches all other fixed-width pages in the app)',
         );
     }
 }

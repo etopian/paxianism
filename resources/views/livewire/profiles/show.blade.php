@@ -16,7 +16,7 @@
           (ownTracks / popularTracks / repostedTracks /
           ownedPlaylists). --}}
 
-<div class="mx-auto max-w-5xl space-y-6">
+<div class="mx-auto w-full max-w-[1240px] space-y-6">
     {{-- 1. Banner (optional). Renders only when the user
          has uploaded one; otherwise the header sits
          directly under the page chrome. The image is

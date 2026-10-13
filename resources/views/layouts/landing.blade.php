@@ -5,7 +5,7 @@
     </head>
     <body class="min-h-screen bg-white text-zinc-900 antialiased dark:bg-zinc-900 dark:text-zinc-100">
         <header class="border-b border-zinc-200 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/95">
-            <div class="mx-auto flex h-14 max-w-7xl items-center justify-between px-4">
+            <div class="mx-auto flex h-14 w-full max-w-[1240px] items-center justify-between px-4">
                 <a href="{{ route('home') }}" wire:navigate class="flex items-center gap-2 text-base font-semibold">
                     <span class="inline-flex h-7 w-7 items-center justify-center rounded-md bg-rose-500 text-white">
                         <flux:icon.musical-note class="h-4 w-4" />
@@ -110,7 +110,7 @@
              generous enough to clear the bar on first paint before
              Alpine has had a chance to publish the real value, so
              we never flash a clipped page. --}}
-        <main class="mx-auto max-w-7xl px-4 pt-4 pb-[calc(var(--player-height,3rem)+0.5rem)]">
+        <main class="mx-auto w-full max-w-[1240px] px-4 pt-4 pb-[calc(var(--player-height,3rem)+0.5rem)]">
             {{ $slot }}
         </main>
 

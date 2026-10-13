@@ -1,5 +1,5 @@
 <div>
-    <div class="mx-auto max-w-2xl">
+    <div class="mx-auto w-full max-w-[1240px]">
         <flux:heading size="xl">{{ __('Upload a track') }}</flux:heading>
         <flux:subheading>{{ __('Audio file plus optional cover image. Files are processed in the background; you will be taken to your track page immediately.') }}</flux:subheading>
 

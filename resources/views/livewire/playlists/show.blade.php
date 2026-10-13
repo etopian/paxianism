@@ -1,4 +1,4 @@
-<div class="mx-auto max-w-4xl space-y-6">
+<div class="mx-auto w-full max-w-[1240px] space-y-6">
     <header class="space-y-1">
         <div class="flex items-start justify-between gap-4">
             <div>

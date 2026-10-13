@@ -1,4 +1,4 @@
-<div class="mx-auto max-w-4xl space-y-4">
+<div class="mx-auto w-full max-w-[1240px] space-y-4">
     <header class="flex items-baseline justify-between">
         <h1 class="text-2xl font-semibold">{{ __('Your tracks') }}</h1>
         <a

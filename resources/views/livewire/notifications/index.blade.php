@@ -1,4 +1,4 @@
-<div class="mx-auto max-w-3xl space-y-4">
+<div class="mx-auto w-full max-w-[1240px] space-y-4">
     <header class="flex items-baseline justify-between">
         <h1 class="text-2xl font-semibold">{{ __('Notifications') }}</h1>
         @if ($unreadCount > 0)
