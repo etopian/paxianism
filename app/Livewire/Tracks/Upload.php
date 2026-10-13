@@ -128,6 +128,27 @@ class Upload extends Component
             'tags' => $tags,
         ]);
 
+        // Extract the dominant / light / dark
+        // colors from the cover image and save
+        // them to the track row. The track page
+        // hero gradient and the WaveSurfer
+        // waveform's waveColor / progressColor
+        // both read these columns directly
+        // (server-rendered), so the gradient
+        // appears immediately on first paint.
+        //
+        // This is a sync call -- the upload
+        // component's user has already waited
+        // for the file write + verify, and a
+        // ~50-200 ms color extraction is in the
+        // same order of magnitude. The extraction
+        // is best-effort (failure is logged and
+        // the track row is left with null color
+        // columns, which the Blade view's :style
+        // binding handles by falling through to
+        // the empty string).
+        $track->extractAndSaveCoverColors();
+
         ProcessTrackAudio::dispatch($track->id);
 
         return redirect()->route('tracks.show', ['track' => $track->slug]);

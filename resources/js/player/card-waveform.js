@@ -43,18 +43,19 @@
 // via @persist('player')) doesn't desync the card icon or
 // playhead from the actual playing state.
 //
-// Optional `coverImageUrl`: the track page's hero waveform
-// passes the cover image URL so the factory can extract
-// the dominant color via [color-thief](https://github.com/lokesh/color-thief)
-// and re-tint the waveform's `waveColor` / `progressColor`
+// Optional `coverColors`: the track page's hero waveform
+// passes the server-extracted dominant / light / dark
+// colors (sourced from `$track->cover_*_color` columns
+// populated at upload / update time by
+// `Track::extractAndSaveCoverColors()`) so the factory
+// can re-tint the waveform's `waveColor` / `progressColor`
 // to match the cover. The card grid doesn't pass this
-// (extracting on a dozen cards would mean a dozen
-// synchronous image loads on first paint). When
-// `coverImageUrl` is omitted, the waveform uses the
-// default zinc / rose colors. See `_applyExtractedColors`
-// for the setOptions() race handling.
-
-import { extractColorsFromImage } from './color-extractor.js';
+// (the bars are too small to read the tint at 40 px
+// tall, and the same colors are already in the hero
+// gradient for the track page). When `coverColors` is
+// omitted (or null), the waveform uses the default zinc
+// / rose colors. See `_applyExtractedColors` for the
+// setOptions() race handling.
 
 export function registerCardWaveform(Alpine) {
     Alpine.data('cardWaveform', (config) => ({
@@ -75,22 +76,26 @@ export function registerCardWaveform(Alpine) {
         //              pre-computed peaks (without it the
         //              x-axis can't scale to the track's
         //              full length).
-        // - coverImageUrl  OPTIONAL. When present, the
-        //              factory extracts the dominant
-        //              color from the cover image and
-        //              re-tints the waveform's
-        //              `waveColor` / `progressColor` via
-        //              `setOptions()` once the colors
-        //              resolve. Null on the card grid
-        //              (no per-card color extraction);
-        //              the track-page hero passes the
-        //              cover image URL so the hero
-        //              waveform "shades" to match the
-        //              cover.
+        // - coverColors  OPTIONAL. Object with three
+        //              hex strings (`{ dominant, light,
+        //              dark }`) extracted server-side
+        //              from the track's cover image at
+        //              upload time
+        //              (see `App\Support\CoverColorExtractor`).
+        //              The factory uses them to re-tint
+        //              the waveform's `waveColor` /
+        //              `progressColor` via
+        //              `setOptions()` once the instance
+        //              is ready. Null on the card grid
+        //              (the bars are too small at 40 px
+        //              to read the tint); the track-
+        //              page hero passes them so the
+        //              hero waveform "shades" to match
+        //              the cover. See `_applyExtractedColors`
+        //              for the race handling.
         trackId: config.trackId,
         peaksUrl: config.peaksUrl,
         duration: config.duration ?? 0,
-        coverImageUrl: config.coverImageUrl ?? null,
         // OPTIONAL. When truthy, the WaveSurfer
         // instance renders a 1 px cursor at the
         // current playhead position (the vertical
@@ -107,14 +112,18 @@ export function registerCardWaveform(Alpine) {
         // passes a larger value so the bars read
         // as a hero on a desktop browser.
         waveformHeight: config.waveformHeight ?? 40,
-        // The colors extracted from the cover
-        // image, exposed as reactive Alpine state
-        // so the Blade view can bind them to the
-        // hero's background gradient. NULL until
-        // `extractColorsFromImage()` resolves;
-        // the view's `:style` binding checks for
-        // null and falls back to the default
-        // white / zinc background in that case.
+        // The server-extracted cover colors,
+        // exposed as reactive Alpine state so the
+        // Blade view can bind them to the hero's
+        // background gradient AND `_applyExtractedColors`
+        // can re-tint the WaveSurfer's
+        // `waveColor` / `progressColor`. NULL
+        // when the track has no cover image (or
+        // extraction failed at upload time); the
+        // view's `:style` binding checks for null
+        // and falls back to the default white /
+        // zinc background in that case.
+        //
         // Shape: `{ dominant: '#rrggbb',
         //           light: '#rrggbb',
         //           dark: '#rrggbb' }`. The
@@ -123,7 +132,16 @@ export function registerCardWaveform(Alpine) {
         // hero's background gradient — it gives
         // a subtle, "tinted glass" feel that
         // doesn't fight the foreground text.
-        coverColors: null,
+        //
+        // Previously these were extracted
+        // client-side via the `colorthief` npm
+        // package; they now come from the
+        // `$track->cover_*_color` DB columns
+        // (set by `Track::extractAndSaveCoverColors()`
+        // at upload / update time). See the
+        // factory header comment for the
+        // migration rationale.
+        coverColors: config.coverColors ?? null,
         // The actual WaveSurfer instance. NULL while
         // the create() promise is in flight; set on
         // resolve. Read by the position-sync logic in
@@ -1013,96 +1031,66 @@ export function registerCardWaveform(Alpine) {
                 });
         },
 
-        // Extract the dominant color from the cover
-        // image (if `coverImageUrl` was passed in
-        // the config) and re-tint the WaveSurfer's
-        // `waveColor` / `progressColor` to match.
+        // Re-tint the WaveSurfer's
+        // `waveColor` / `progressColor` to
+        // match the cover image's
+        // server-side extracted colors.
         //
         // Called from the `.then(...)` /
         // `else if (...)` branches in `_setup()`
         // AFTER `_attachWaveSurferHandlers` so the
-        // WaveSurfer instance exists. The
-        // extraction is async (image load +
-        // canvas read + median-cut quantize), so
-        // we fire it and let the resolved colors
-        // flow into `setOptions()`. WaveSurfer's
-        // `setOptions()` calls `reRender()`
-        // internally, so the bars repaint with
-        // the new colors without a full destroy
-        // + recreate (which would re-fetch the
-        // peaks JSON and briefly blank the
-        // canvas).
+        // WaveSurfer instance exists.
         //
-        // If `coverImageUrl` is null (the card
-        // grid case), this method is a no-op --
-        // the factory keeps the default zinc /
-        // rose colors.
+        // The colors are read from the
+        // `coverColors` config (passed
+        // from the Blade view, sourced
+        // from `$track->cover_*_color`
+        // columns on the model). When
+        // `coverColors` is null (no cover
+        // image, or extraction failed at
+        // upload time), the factory keeps
+        // the default zinc / rose colors.
+        //
+        // The `coverColors` state is ALSO
+        // published to Alpine reactive
+        // state (via the initial config
+        // value) so the hero's `:style`
+        // binding can read `coverColors.light`
+        // and build a top-to-bottom
+        // gradient. The colors are now
+        // available IMMEDIATELY on first
+        // paint (no 1-2 second wait for
+        // a client-side color quantizer).
         _applyExtractedColors() {
-            if (! this.coverImageUrl) {
+            if (! this.coverColors) {
                 return;
             }
-            extractColorsFromImage(this.coverImageUrl).then((colors) => {
-                if (! colors) {
-                    // Image failed to load
-                    // (404, CORS, decode
-                    // error) or color-thief
-                    // returned nothing useful.
-                    // Keep the default colors.
-                    return;
-                }
-                if (! this.wavesurfer) {
-                    // The wavesurfer was
-                    // destroyed in the
-                    // meantime (Livewire
-                    // re-render, user
-                    // navigated away, etc).
-                    // Discard the colors.
-                    return;
-                }
-                // Publish the extracted colors
-                // as reactive Alpine state. The
-                // Blade view's `:style` binding
-                // on the hero section reads
-                // `coverColors.light` to build a
-                // top-to-bottom gradient that
-                // tints the hero in the cover's
-                // dominant color. The gradient
-                // appears ~1-2 seconds after
-                // page load (the time it takes
-                // for the cover image to load
-                // + colorthief to quantize it);
-                // before that, `coverColors` is
-                // null and the hero uses the
-                // default white / zinc
-                // background. This is the
-                // graceful-degradation path:
-                // a slow image load (or a
-                // colorthief that returns null
-                // for a too-small cover) just
-                // means the hero stays plain
-                // rather than breaking the
-                // layout.
-                this.coverColors = {
-                    dominant: colors.dominant,
-                    light: colors.light,
-                    dark: colors.dark,
-                };
-                // setOptions() -> reRender() on
-                // the renderer; the bars
-                // repaint with the new colors.
-                // No destroy + recreate.
-                try {
-                    this.wavesurfer.setOptions({
-                        waveColor: colors.light,
-                        progressColor: colors.dark,
-                    });
-                } catch {
-                    // setOptions throws on a
-                    // destroyed instance; ignore
-                    // (the wavesurfer is gone
-                    // anyway).
-                }
-            });
+            if (! this.wavesurfer) {
+                // The wavesurfer was
+                // destroyed in the
+                // meantime (Livewire
+                // re-render, user
+                // navigated away, etc).
+                // Discard the colors.
+                return;
+            }
+            // setOptions() -> reRender() on
+            // the renderer; the bars
+            // repaint with the new colors.
+            // No destroy + recreate (which
+            // would re-fetch the peaks JSON
+            // and briefly blank the canvas).
+            try {
+                this.wavesurfer.setOptions({
+                    waveColor: this.coverColors.light,
+                    progressColor: this.coverColors.dark,
+                });
+            } catch {
+                // setOptions throws on a
+                // destroyed instance; ignore
+                // (the wavesurfer is gone
+                // anyway).
+            }
         },
     }));
 }

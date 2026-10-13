@@ -100,5 +100,23 @@ class UpdateTrack
                 $disk->delete($oldCoverPath);
             }
         }
+
+        // Re-extract the cover colors if the cover
+        // image changed (new upload, or explicit
+        // removal). The three cover_*_color columns
+        // are what the track page hero gradient and
+        // the WaveSurfer waveform tinting read on
+        // first paint -- they need to be in sync
+        // with the current cover image.
+        //
+        // The extraction is sync (~50-200 ms for a
+        // typical cover), best-effort (failure is
+        // logged and the columns are left as null,
+        // which the Blade view handles by falling
+        // through to the empty string for the hero
+        // gradient).
+        if ($oldCoverPath !== $track->cover_image_path) {
+            $track->extractAndSaveCoverColors();
+        }
     }
 }

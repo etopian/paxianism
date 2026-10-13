@@ -2254,74 +2254,111 @@ class JsModulesTest extends TestCase
         );
     }
 
-    public function test_card_waveform_accepts_cover_image_url_for_color_extraction(): void
+    public function test_card_waveform_accepts_server_extracted_cover_colors(): void
     {
         // The track-page hero waveform passes
-        // a `coverImageUrl` so the factory can
-        // extract the dominant color via
-        // color-thief and re-tint the
-        // WaveSurfer's `waveColor` /
-        // `progressColor`. The card grid
-        // doesn't pass this (a dozen
-        // synchronous image loads on first
-        // paint would be wasteful). The
-        // factory must:
-        //   - read `coverImageUrl` from the
+        // a `coverColors` object (with
+        // `dominant` / `light` / `dark` hex
+        // strings) so the factory can re-tint
+        // the WaveSurfer's `waveColor` /
+        // `progressColor` to match the cover.
+        //
+        // The colors are extracted SERVER-SIDE
+        // at upload time (see
+        // `App\Support\CoverColorExtractor`,
+        // which uses the ksubileau/color-thief-
+        // php package) and saved to the
+        // `cover_*_color` columns on the Track
+        // model. The Blade view serialises
+        // those columns into the Alpine
+        // factory's config. The card grid
+        // doesn't pass this (the bars are too
+        // small to read the tint at 40 px
+        // tall).
+        //
+        // Previously this work was done
+        // client-side via the `colorthief` npm
+        // package. It was moved server-side so
+        // the gradient renders immediately on
+        // first paint (no 1-2 second wait for
+        // the client-side color quantizer) and
+        // the extraction cost is paid once per
+        // upload, not once per page view.
+        //
+        // The factory must:
+        //   - read `coverColors` from the
         //     config (defaulting to null so the
         //     card grid keeps working);
-        //   - import the
-        //     `extractColorsFromImage` helper
-        //     from `./color-extractor.js`;
+        //   - NOT import from a client-side
+        //     `color-extractor.js` (the file
+        //     was deleted when the extraction
+        //     moved server-side);
         //   - expose a `_applyExtractedColors`
         //     method that's called AFTER the
         //     WaveSurfer handlers are attached
         //     (so the instance exists by the
-        //     time the colors resolve);
+        //     time the colors are read);
         //   - call `setOptions({ waveColor,
         //     progressColor })` on the
-        //     resolved instance to re-tint
-        //     without a full destroy + recreate
-        //     (which would re-fetch the peaks
-        //     JSON and briefly blank the
-        //     canvas).
+        //     instance to re-tint without a full
+        //     destroy + recreate (which would
+        //     re-fetch the peaks JSON and
+        //     briefly blank the canvas).
         $module = file_get_contents(
             base_path('resources/js/player/card-waveform.js'),
         );
         $this->assertNotFalse($module);
 
+        // The factory must read `coverColors`
+        // (not the old `coverImageUrl`).
         $this->assertStringContainsString(
-            "import { extractColorsFromImage } from './color-extractor.js'",
+            'config.coverColors',
             $module,
-            'card-waveform.js must import extractColorsFromImage from color-extractor.js',
+            'cardWaveform must read coverColors from the config object (defaulting to null for the card grid)',
         );
-        $this->assertStringContainsString(
-            'config.coverImageUrl',
+
+        // The factory must NOT import the
+        // deleted client-side extractor --
+        // the color is now passed in via the
+        // config.
+        $this->assertStringNotContainsString(
+            "from './color-extractor.js'",
             $module,
-            'cardWaveform must read coverImageUrl from the config object (defaulting to null for the card grid)',
+            'card-waveform.js must NOT import from the deleted color-extractor.js (colors are now passed in via config.coverColors)',
         );
+
+        // The factory must expose the
+        // _applyExtractedColors method that
+        // reads `this.coverColors` and applies
+        // it to the WaveSurfer instance.
         $this->assertStringContainsString(
             '_applyExtractedColors',
             $module,
-            'cardWaveform must expose a _applyExtractedColors method that runs the color extraction and re-tints the WaveSurfer instance',
+            'cardWaveform must expose a _applyExtractedColors method that reads the server-extracted colors and re-tints the WaveSurfer instance',
         );
+
         $this->assertStringContainsString(
             'this.wavesurfer.setOptions',
             $module,
             'cardWaveform must call setOptions on the WaveSurfer instance to apply the extracted colors (cheaper than destroy + recreate)',
         );
+
+        // The factory must read .light for
+        // waveColor and .dark for progressColor
+        // from the coverColors object.
         $this->assertStringContainsString(
-            'colors.light',
+            'this.coverColors.light',
             $module,
-            'cardWaveform must pass colors.light as the new waveColor (a lightened version of the dominant cover color)',
+            'cardWaveform must pass coverColors.light as the new waveColor (a lightened version of the dominant cover color)',
         );
         $this->assertStringContainsString(
-            'colors.dark',
+            'this.coverColors.dark',
             $module,
-            'cardWaveform must pass colors.dark as the new progressColor (a darkened version of the dominant cover color)',
+            'cardWaveform must pass coverColors.dark as the new progressColor (a darkened version of the dominant cover color)',
         );
     }
 
-    public function test_card_waveform_publishes_extracted_colors_as_reactive_alpine_state(): void
+    public function test_card_waveform_initialises_cover_colors_from_config(): void
     {
         // The user asked: "tint the hero
         // with a gradient using the color
@@ -2330,14 +2367,13 @@ class JsModulesTest extends TestCase
         // The hero's background gradient
         // is bound via Alpine `:style` to
         // `coverColors.light` and
-        // `coverColors.dominant`. For
-        // that binding to update when
-        // colorthief resolves, the
-        // factory must publish the
-        // extracted colors as REACTIVE
-        // Alpine state (not just a local
-        // variable inside the .then()
-        // callback).
+        // `coverColors.dominant`. For the
+        // gradient to update reactively as
+        // the user navigates between tracks
+        // (each with their own extracted
+        // colors), the factory must
+        // publish the colors as REACTIVE
+        // Alpine state.
         //
         // The contract:
         //   - `coverColors: null` is the
@@ -2346,21 +2382,18 @@ class JsModulesTest extends TestCase
         //     return value so Alpine
         //     wraps it in a reactive
         //     proxy);
-        //   - `_applyExtractedColors()`
-        //     sets `this.coverColors = ...`
-        //     (using `this`, not a local
-        //     `const`) on success;
-        //   - the published value is an
-        //     object with `dominant`,
-        //     `light`, `dark` keys (the
-        //     same shape the Blade view
-        //     reads);
-        //   - extraction failure leaves
-        //     `coverColors` as null
-        //     (so the `:style` binding
-        //     falls through to the empty
-        //     string and the hero uses
-        //     its default background).
+        //   - the factory reads the value
+        //     from `config.coverColors` at
+        //     init time (the Blade view
+        //     serialises the track's
+        //     `cover_*_color` columns
+        //     into the Alpine factory's
+        //     config);
+        //   - when the track has no
+        //     extracted colors, the
+        //     config is `null` and the
+        //     factory keeps the default
+        //     zinc / rose colors.
         //
         // CRITICAL: the `coverColors: null`
         // initial state MUST be present
@@ -2381,186 +2414,171 @@ class JsModulesTest extends TestCase
         // it, the :style binding can read
         // from a local variable") fails
         // in CI before the user notices.
+        //
+        // NOTE: this used to also assert
+        // `this.coverColors = ...` (the
+        // factory publishing the colors
+        // asynchronously after colorthief
+        // resolved). The extraction moved
+        // server-side, so the assignment
+        // is now `coverColors: config.coverColors ?? null`
+        // at factory init time -- no async
+        // publish is needed.
         $module = file_get_contents(
             base_path('resources/js/player/card-waveform.js'),
         );
         $this->assertNotFalse($module);
 
         // The factory must declare
-        // `coverColors: null` as initial
-        // state so Alpine wraps it in a
-        // reactive proxy. The Blade view
-        // reads this property in its
+        // `coverColors` (initialised from
+        // the config, with a null fallback
+        // for the card grid) so Alpine wraps
+        // it in a reactive proxy. The Blade
+        // view reads this property in its
         // `:style` and `:data-has-cover-tint`
         // bindings; if it's missing, the
         // user gets `Alpine Expression
         // Error: coverColors is not defined`
         // in the browser console.
-        $this->assertStringContainsString(
-            'coverColors: null',
+        //
+        // The exact pattern is
+        // `coverColors: config.coverColors ?? null`
+        // (a config read with a null
+        // fallback), not the older
+        // `coverColors: null` (the colors
+        // used to be assigned asynchronously
+        // after client-side colorthief
+        // resolved, but the extraction is
+        // now server-side, so the value is
+        // set once at factory init).
+        $this->assertMatchesRegularExpression(
+            '/coverColors:\s*config\.coverColors\s*\?\?\s*null/',
             $module,
-            'cardWaveform factory MUST declare `coverColors: null` as initial reactive state -- the hero\'s :style and :data-has-cover-tint bindings read this property, and without it Alpine throws "coverColors is not defined" in the browser',
+            'cardWaveform factory MUST declare `coverColors` as initial reactive state (initialised from `config.coverColors ?? null`) -- the hero\'s :style and :data-has-cover-tint bindings read this property, and without it Alpine throws "coverColors is not defined" in the browser',
         );
 
-        // The factory must set
-        // `this.coverColors` (NOT a local
-        // `const` inside the .then()
-        // callback -- that wouldn't be
-        // reactive) on successful
-        // extraction.
+        // The factory must read the value
+        // from `config.coverColors` at
+        // init time, with a null fallback
+        // for the card grid (which doesn't
+        // pass a coverColors config).
         $this->assertStringContainsString(
+            'config.coverColors ?? null',
+            $module,
+            'cardWaveform must read coverColors from the config object (with a null fallback for the card grid)',
+        );
+
+        // The factory must NOT do any
+        // client-side color extraction --
+        // the colors come from the Blade
+        // view, sourced from the
+        // server-side `cover_*_color`
+        // columns.
+        $this->assertStringNotContainsString(
             'this.coverColors =',
             $module,
-            'cardWaveform must publish the extracted colors by assigning to this.coverColors (NOT a local const, which would not be reactive)',
-        );
-
-        // The published value must be an
-        // object with all three color
-        // keys so the Blade view's
-        // `:style` binding can read
-        // `coverColors.light` and
-        // `coverColors.dominant`. The
-        // assignment in the factory uses
-        // object-literal keys (NOT dotted
-        // access) -- e.g.
-        // `this.coverColors = {
-        //   dominant: colors.dominant,
-        //   light: colors.light,
-        //   dark: colors.dark,
-        // }`. We assert the three keys
-        // appear in that assignment so a
-        // future refactor that drops one
-        // (e.g. someone simplifies to
-        // `this.coverColors = colors`
-        // after refactoring the extractor)
-        // fails this test.
-        $this->assertMatchesRegularExpression(
-            '/this\.coverColors\s*=\s*\{[^}]*\bdominant\s*:/s',
-            $module,
-            'The published coverColors object must include a `dominant:` key (used by the hero gradient\'s middle stop)',
-        );
-        $this->assertMatchesRegularExpression(
-            '/this\.coverColors\s*=\s*\{[^}]*\blight\s*:/s',
-            $module,
-            'The published coverColors object must include a `light:` key (used by the hero gradient\'s top stop -- 15% alpha of the light variant)',
-        );
-        $this->assertMatchesRegularExpression(
-            '/this\.coverColors\s*=\s*\{[^}]*\bdark\s*:/s',
-            $module,
-            'The published coverColors object must include a `dark:` key (reserved for future gradient work; the current track-page gradient only uses light + dominant)',
+            'cardWaveform must NOT assign to this.coverColors -- the value is set once at init from config.coverColors (the Blade view serialises the server-extracted cover_*_color columns into the config)',
         );
     }
 
-    public function test_color_extractor_module_exports_extract_function(): void
+    public function test_color_extractor_module_is_removed(): void
     {
-        // The color extraction utility lives
-        // in its own module so it can be
-        // imported by card-waveform.js
-        // (track-page hero) without being
-        // pulled into the card grid (where
-        // a dozen synchronous image loads
-        // on first paint would be wasteful).
+        // The color extraction utility was
+        // moved server-side to
+        // `App\Support\CoverColorExtractor`
+        // (using the ksubileau/color-thief-php
+        // package) so the gradient renders
+        // immediately on first paint and the
+        // extraction cost is paid once per
+        // upload, not once per page view.
         //
-        // The module must:
-        //   - import `colorthief` (the npm
-        //     package Lokesh Dhakar ships
-        //     -- v3.x of color-thief, with
-        //     a browser-friendly entry
-        //     point and no top-level
-        //     `process` check);
-        //   - export an async
-        //     `extractColorsFromImage(url)`
-        //     function that returns
-        //     `{light, dark, dominant}` hex
-        //     strings or `null` on failure;
-        //   - be robust to 404 / CORS /
-        //     decode errors (return null
-        //     instead of throwing).
+        // The client-side module
+        // `resources/js/player/color-extractor.js`
+        // was DELETED as part of this move.
+        // The factory now reads the colors
+        // from `config.coverColors` (passed
+        // in by the Blade view, which reads
+        // the `$track->cover_*_color` columns
+        // populated at upload time).
         //
-        // We use the v3.x `colorthief`
-        // package (lowercase, no dash)
-        // rather than the older `color-thief`
-        // v2.x package because the v2.x
-        // version's entry has a
-        // top-level `if (!!process &&
-        // process.execPath)` guard that
-        // throws `ReferenceError: process
-        // is not defined` in the browser,
-        // which broke the entire `app.js`
-        // bundle on the track page (the
-        // `cardWaveform`, `globalPlayer`,
-        // and `commentComposer` factories
-        // all became "not defined" because
-        // color-thief threw before its
-        // export was set). The v3.x
-        // package uses a browser-friendly
-        // entry point that doesn't have
-        // this guard.
-        $module = file_get_contents(
+        // This test pins that the file is
+        // gone so a future refactor that
+        // tries to re-introduce it
+        // (e.g. someone thinks "we should
+        // also re-extract on the client for
+        // live theming" -- which would
+        // defeat the purpose of the
+        // server-side move) fails in CI
+        // before the user notices.
+        $this->assertFileDoesNotExist(
             base_path('resources/js/player/color-extractor.js'),
-        );
-        $this->assertNotFalse($module);
-
-        $this->assertStringContainsString(
-            "from 'colorthief'",
-            $module,
-            'color-extractor.js must import from the colorthief npm package (v3.x, browser-friendly)',
-        );
-        $this->assertStringContainsString(
-            'export async function extractColorsFromImage',
-            $module,
-            'color-extractor.js must export an async extractColorsFromImage function',
-        );
-        $this->assertStringContainsString(
-            'getColorSync(',
-            $module,
-            'extractColorsFromImage must use colorthief\'s getColorSync() to read the dominant color (the sync API returns a Color object with .array(), .hex(), .isDark, .textColor methods)',
-        );
-        $this->assertStringContainsString(
-            '.array()',
-            $module,
-            'extractColorsFromImage must call .array() on the Color to get the [r, g, b] tuple for the light / dark derivations',
-        );
-        $this->assertStringContainsString(
-            'return null',
-            $module,
-            'extractColorsFromImage must return null on failure (CORS, 404, decode error) so the caller can fall back to default colors',
-        );
-        $this->assertStringContainsString(
-            '#',
-            $module,
-            'extractColorsFromImage must convert the [r, g, b] triplet to a CSS hex string (the format WaveSurfer\'s waveColor / progressColor options accept)',
+            'resources/js/player/color-extractor.js must not exist -- color extraction was moved server-side to App\Support\CoverColorExtractor; if a future refactor needs to re-introduce client-side extraction, the trade-offs (bundle size, CORS, no first-paint gradient) should be discussed first',
         );
     }
 
-    public function test_track_page_blade_passes_cover_image_url_to_waveform(): void
+    public function test_track_page_blade_passes_extracted_cover_colors_to_waveform(): void
     {
         // The track page's Blade view must
-        // pass the track's cover image URL
-        // (when one exists) into the
-        // cardWaveform factory's config so
-        // the hero waveform can be
-        // color-shaded by the cover. The
-        // URL is built via the same
-        // \App\Support\StorageUrl::public()
-        // helper the comment-marker avatars
-        // use (path-relative so the browser
-        // resolves it against the current
-        // page's origin, not the
-        // APP_URL).
+        // pass the track's SERVER-EXTRACTED
+        // cover colors (when they exist) into
+        // the cardWaveform factory's config
+        // so the hero waveform can be
+        // color-shaded by the cover.
+        //
+        // The colors come from the
+        // `$track->cover_dominant_color` /
+        // `cover_light_color` /
+        // `cover_dark_color` columns on the
+        // Track model, populated at upload /
+        // update time by
+        // `App\Support\CoverColorExtractor`.
+        // The view serialises them into the
+        // Alpine factory's config via
+        // `@js($track->hasCoverColors() ? [...])`.
+        //
+        // (Previously the view passed a
+        // `coverImageUrl` config so the
+        // factory could do client-side color
+        // extraction via the `colorthief`
+        // npm package. The extraction was
+        // moved server-side so the gradient
+        // renders immediately on first paint
+        // and the cost is paid once per
+        // upload.)
         $view = file_get_contents(
             base_path('resources/views/livewire/tracks/show.blade.php'),
         );
 
+        // The view must pass the `coverColors`
+        // config (object with three hex
+        // strings) to the factory. The
+        // @js() helper serialises the PHP
+        // array as a JS object literal so
+        // the factory can read it directly.
         $this->assertStringContainsString(
-            'coverImageUrl:',
+            'coverColors: @js(',
             $view,
-            'track page must pass coverImageUrl to cardWaveform',
+            'track page must serialise the cover colors via @js() into the cardWaveform factory config',
         );
         $this->assertStringContainsString(
-            'StorageUrl::public($track->cover_image_path)',
+            'cover_dominant_color',
             $view,
-            'track page must build the cover URL via \\App\\Support\\StorageUrl::public() (path-relative, no CORS issues for color-thief\'s canvas read)',
+            'track page must read the dominant color from $track->cover_dominant_color',
+        );
+        $this->assertStringContainsString(
+            'cover_light_color',
+            $view,
+            'track page must read the light color from $track->cover_light_color',
+        );
+        $this->assertStringContainsString(
+            'cover_dark_color',
+            $view,
+            'track page must read the dark color from $track->cover_dark_color',
+        );
+        $this->assertStringContainsString(
+            'hasCoverColors()',
+            $view,
+            'track page must gate the coverColors config on $track->hasCoverColors() so the factory gets `null` when extraction has not run (e.g. legacy track uploaded before the column was added)',
         );
     }
 

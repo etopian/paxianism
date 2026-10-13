@@ -15,50 +15,79 @@ class TrackPageHeroTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_track_page_passes_cover_image_url_to_waveform(): void
+    public function test_track_page_passes_extracted_cover_colors_to_waveform(): void
     {
         // The track-page hero waveform accepts
-        // a `coverImageUrl` config so the
-        // `cardWaveform` factory can extract
-        // the dominant color via color-thief
-        // and re-tint the bars. The Blade view
-        // must pass the track's cover image
-        // URL (when one exists) into the
-        // Alpine factory's config.
+        // a `coverColors` config (object with
+        // `dominant` / `light` / `dark` hex
+        // strings) so the `cardWaveform`
+        // factory can re-tint the bars to
+        // match the cover. The colors are
+        // extracted SERVER-SIDE at upload time
+        // by `Track::extractAndSaveCoverColors()`
+        // (using the ksubileau/color-thief-php
+        // package) and saved to the
+        // `cover_dominant_color` /
+        // `cover_light_color` /
+        // `cover_dark_color` columns. The
+        // Blade view serialises those columns
+        // into the Alpine factory's config.
+        //
+        // (Previously this was done client-side
+        // via the `colorthief` npm package --
+        // the user moved it server-side so the
+        // gradient renders immediately on first
+        // paint and the extraction cost is paid
+        // once per upload, not once per page
+        // view.)
         $user = User::factory()->create();
         $track = Track::factory()->for($user)->create([
             'title' => 'Test Track',
             'slug' => 'test-track',
             'is_public' => true,
             'cover_image_path' => 'covers/test.jpg',
+            'cover_dominant_color' => '#3366ff',
+            'cover_light_color' => '#9aabff',
+            'cover_dark_color' => '#1f3fb2',
         ]);
 
         $html = Livewire::test(TracksShow::class, ['track' => $track])
             ->html();
 
-        $this->assertStringContainsString('coverImageUrl', $html);
-        $this->assertStringContainsString('covers/test.jpg', $html);
+        // The factory must receive the
+        // three hex strings (serialised via
+        // @js() so the object literal is in
+        // the HTML).
+        $this->assertStringContainsString('coverColors', $html);
+        $this->assertStringContainsString('#3366ff', $html, 'dominant color must be passed to the factory');
+        $this->assertStringContainsString('#9aabff', $html, 'light color must be passed to the factory');
+        $this->assertStringContainsString('#1f3fb2', $html, 'dark color must be passed to the factory');
     }
 
-    public function test_track_page_passes_null_cover_image_url_when_no_cover(): void
+    public function test_track_page_passes_null_cover_colors_when_no_colors(): void
     {
-        // When the track has no cover image,
-        // the waveform's `coverImageUrl` is
-        // null and the factory uses the default
-        // zinc / rose colors (no color
-        // extraction is attempted).
+        // When the track has no extracted
+        // cover colors (no cover image, or
+        // extraction failed at upload time),
+        // the waveform's `coverColors` is
+        // null and the factory uses the
+        // default zinc / rose colors (no
+        // color re-tint is applied).
         $user = User::factory()->create();
         $track = Track::factory()->for($user)->create([
             'title' => 'Test Track',
             'slug' => 'test-track',
             'is_public' => true,
             'cover_image_path' => null,
+            'cover_dominant_color' => null,
+            'cover_light_color' => null,
+            'cover_dark_color' => null,
         ]);
 
         $html = Livewire::test(TracksShow::class, ['track' => $track])
             ->html();
 
-        $this->assertStringContainsString('coverImageUrl: null', $html);
+        $this->assertStringContainsString('coverColors: null', $html);
     }
 
     public function test_track_page_passes_show_cursor_and_waveform_height(): void

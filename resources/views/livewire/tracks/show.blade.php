@@ -58,7 +58,38 @@
             trackId: @js($track->id),
             peaksUrl: @js($peaksUrl),
             duration: {{ (int) ($track->duration_ms ?? 0) / 1000 }},
-            coverImageUrl: @js($track->cover_image_path ? \App\Support\StorageUrl::public($track->cover_image_path) : null),
+            {{--
+              Cover colors are now read
+              directly from the model
+              columns (`cover_dominant_color`
+              / `cover_light_color` /
+              `cover_dark_color`), which
+              are populated server-side at
+              upload / update time by
+              `Track::extractAndSaveCoverColors()`.
+              Previously these were
+              extracted client-side via the
+              `colorthief` npm package; the
+              extraction was moved server-side
+              so the gradient renders
+              immediately on first paint
+              (no 1-2 second wait for the
+              client-side color quantizer)
+              and the colors are computed
+              once per upload, not once per
+              page view.
+
+              The Alpine factory exposes
+              `coverColors` as a property
+              (initialised from the JS-side
+              data below) and the hero's
+              `:style` binding reads it.
+            --}}
+            coverColors: @js($track->hasCoverColors() ? [
+                'dominant' => $track->cover_dominant_color,
+                'light' => $track->cover_light_color,
+                'dark' => $track->cover_dark_color,
+            ] : null),
             {{--
               The track-page hero passes:
                 - `showCursor: true` so the 1 px
