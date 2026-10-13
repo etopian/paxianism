@@ -810,6 +810,187 @@ class JsModulesTest extends TestCase
         );
     }
 
+    public function test_global_player_toggle_play_waits_for_wavesurfer_to_be_loaded_not_just_created(): void
+    {
+        // The wavesurfer instance is
+        // created SYNCHRONOUSLY at the top
+        // of `_setupWaveSurfer`, but the
+        // audio inside it is loaded
+        // ASYNCHRONOUSLY (the .then()
+        // around wavesurfer.load(url)
+        // resolves when the audio is
+        // fetched + decoded). Between
+        // create and 'ready' the
+        // wavesurfer exists but its
+        // duration is 0 / non-finite.
+        //
+        // WaveSurfer 8's playPause() is
+        // `isPlaying() ? pause() : play()`,
+        // and on a not-yet-loaded
+        // wavesurfer isPlaying() returns
+        // false. So calling playPause() in
+        // that window would call play(),
+        // and the track would START
+        // PLAYING when the user clicked
+        // pause. The user reports this as
+        // "the pause button doesn't work --
+        // the track just keeps playing".
+        //
+        // The fix: togglePlay() must
+        // check `getDuration()` (same
+        // pattern as seekBy() below) and
+        // only call playPause() when the
+        // duration is a finite, positive
+        // number -- otherwise it must
+        // route through the
+        // _pendingToggleCount queue so
+        // the 'ready' handler applies the
+        // toggle at the right moment.
+        $module = file_get_contents(
+            base_path('resources/js/player/global-player.js'),
+        );
+        $this->assertNotFalse($module);
+
+        $togglePlayMethod = $this->extractMethod(
+            $module,
+            'togglePlay() {',
+        );
+
+        // The guard MUST be inside the
+        // `if (this.wavesurfer)` block --
+        // the counter path is the else
+        // branch. We assert the structure
+        // by looking for the specific
+        // pattern of: wavesurfer reference
+        // -> getDuration() guard ->
+        // playPause() call. A future
+        // "simplification" that drops the
+        // guard and goes back to
+        // `if (this.wavesurfer) { this.wavesurfer.playPause(); return; }`
+        // will fail this assertion and
+        // reintroduce the bug.
+        $this->assertStringContainsString(
+            'this.wavesurfer.getDuration()',
+            $togglePlayMethod,
+            'togglePlay() must call this.wavesurfer.getDuration() to check whether the audio is actually loaded -- calling playPause() on a not-yet-loaded wavesurfer would call play() (because WaveSurfer 8\'s isPlaying() returns false pre-load) and START the track playing instead of pausing it',
+        );
+        $this->assertStringContainsString(
+            'Number.isFinite(dur) && dur > 0',
+            $togglePlayMethod,
+            'togglePlay() must use the `Number.isFinite(dur) && dur > 0` loaded-check (same pattern as seekBy() below) so a freshly-created wavesurfer with duration 0 / NaN is not mistaken for a ready one',
+        );
+        $this->assertStringContainsString(
+            'this.wavesurfer.playPause()',
+            $togglePlayMethod,
+            'togglePlay() must still call this.wavesurfer.playPause() on the happy path -- the new guard is additive, not a replacement',
+        );
+        // The counter increment must
+        // still be the fallback when the
+        // wavesurfer is null OR not yet
+        // loaded. This pins that a future
+        // refactor doesn't break the
+        // existing queued-toggle flow.
+        $this->assertStringContainsString(
+            'this._pendingToggleCount += 1',
+            $togglePlayMethod,
+            'togglePlay() must still increment this._pendingToggleCount as the fallback path so clicks that arrive before the wavesurfer is loaded are queued and applied by the \'ready\' handler',
+        );
+    }
+
+    public function test_global_player_restore_from_local_storage_does_not_overwrite_an_already_playing_track(): void
+    {
+        // On first mount the factory
+        // restores the last-played track
+        // from localStorage via an
+        // ASYNCHRONOUS `trackSummary`
+        // call. If the user clicks play
+        // on a card before that promise
+        // resolves, the play flow has
+        // already set `this.currentTrack`
+        // and created its own wavesurfer
+        // (autoPlay=true). When the
+        // trackSummary promise eventually
+        // resolves with the stale
+        // localStorage track, the .then()
+        // callback MUST NOT overwrite
+        // `this.currentTrack` or create a
+        // second wavesurfer -- if it did,
+        // the just-started wavesurfer
+        // would be destroyed and replaced
+        // with a paused one for the wrong
+        // track. The user would then
+        // click pause on the right card
+        // and the play flow would restart
+        // the right track, which the
+        // user experiences as "the pause
+        // button doesn't work, the track
+        // just keeps playing".
+        //
+        // The fix: an early `if
+        // (this.currentTrack) return;`
+        // guard in the .then() callback
+        // so the stale localStorage
+        // value is dropped on the floor
+        // when the user has already
+        // started something newer.
+        $module = file_get_contents(
+            base_path('resources/js/player/global-player.js'),
+        );
+        $this->assertNotFalse($module);
+
+        // The whole trackSummary / .then
+        // block is inside init(). Brace-
+        // walk the init() body so we
+        // don't accidentally match the
+        // same pattern in a comment or
+        // another method.
+        $initMethod = $this->extractMethod(
+            $module,
+            'init() {',
+        );
+
+        // The guard must be the FIRST
+        // statement in the .then()
+        // callback (after the `try`
+        // block's own try/catch wrapper
+        // -- we look for the textual
+        // shape rather than parsing JS
+        // AST).
+        $this->assertStringContainsString(
+            'this.$wire.trackSummary(id).then((summary) => {',
+            $initMethod,
+            'init() must call this.$wire.trackSummary(id).then(...) to restore the last-played track from localStorage',
+        );
+        // The guard must come BEFORE
+        // `this.currentTrack = summary`
+        // in the .then() callback --
+        // otherwise the overwrite has
+        // already happened by the time
+        // we check. We assert the order
+        // by comparing string offsets.
+        $thenGuardPos = strpos(
+            $initMethod,
+            'if (this.currentTrack) {',
+        );
+        $thenOverwritePos = strpos(
+            $initMethod,
+            'this.currentTrack = summary',
+        );
+        $this->assertNotFalse(
+            $thenGuardPos,
+            'init() must guard the .then() callback with `if (this.currentTrack) return;` so the stale localStorage value cannot overwrite a track the play flow has already set',
+        );
+        $this->assertNotFalse(
+            $thenOverwritePos,
+            'init() must still set this.currentTrack = summary in the .then() callback so the restore flow works on a cold start (when no track is loaded yet)',
+        );
+        $this->assertLessThan(
+            $thenOverwritePos,
+            $thenGuardPos,
+            'the `if (this.currentTrack) return;` guard must come BEFORE `this.currentTrack = summary` in the .then() callback, otherwise the overwrite has already happened by the time we check',
+        );
+    }
+
     public function test_global_player_persists_resume_position_per_track_with_lru_eviction(): void
     {
         // Each card's play button should resume

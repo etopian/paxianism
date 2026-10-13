@@ -198,6 +198,31 @@ export function registerGlobalPlayer(Alpine) {
                 try {
                     const id = JSON.parse(stored);
                     this.$wire.trackSummary(id).then((summary) => {
+                        // Race guard: the user might
+                        // have clicked play on a
+                        // card between init() and
+                        // the trackSummary response
+                        // resolving. In that case
+                        // the play flow has already
+                        // set this.currentTrack and
+                        // created its own wavesurfer
+                        // (via _setupWaveSurfer(true)
+                        // in load()). Don't overwrite
+                        // either of those with the
+                        // stale localStorage value
+                        // -- if we did, the just-
+                        // started wavesurfer would be
+                        // destroyed and replaced with
+                        // a paused one for the wrong
+                        // track, and the card's pause
+                        // click would then restart
+                        // the right track via the
+                        // play flow, which the user
+                        // experiences as "pause
+                        // doesn't work".
+                        if (this.currentTrack) {
+                            return;
+                        }
                         if (summary) {
                             this.currentTrack = summary;
                             this._reconcileIndex();
@@ -965,15 +990,47 @@ export function registerGlobalPlayer(Alpine) {
 
         togglePlay() {
             if (this.wavesurfer) {
-                this.wavesurfer.playPause();
-                return;
+                // Only call playPause() if the
+                // wavesurfer has actually finished
+                // loading the audio. WaveSurfer 8's
+                // playPause() is
+                // `isPlaying() ? pause() : play()`,
+                // and on a not-yet-loaded wavesurfer
+                // `isPlaying()` returns `false` --
+                // so playPause() would call play()
+                // and START the track playing
+                // instead of pausing it. That is
+                // the "pause button doesn't work"
+                // bug: the user clicks the pause
+                // icon, the wavesurfer is mid-load,
+                // playPause() is a no-op-then-play,
+                // the audio kicks in, and the
+                // wavesurfer's 'play' event then
+                // fires after the autoPlay path
+                // would have fired anyway, leaving
+                // the user with no way to stop the
+                // track from the card.
+                //
+                // We detect "loaded" via
+                // getDuration(): it returns 0 (not
+                // a finite number) until the
+                // 'ready' event fires. Same
+                // pattern as seekBy() below.
+                const dur = this.wavesurfer.getDuration();
+                if (Number.isFinite(dur) && dur > 0) {
+                    this.wavesurfer.playPause();
+                    return;
+                }
             }
             // The wavesurfer isn't ready yet
             // (load() scheduled _setupWaveSurfer
             // via $nextTick and the audio is
-            // still being fetched / decoded).
-            // Without this branch the click would
-            // be silently lost -- the user sees
+            // still being fetched / decoded), or
+            // it has been destroyed mid-load
+            // (the .then() in _setupWaveSurfer
+            // bails on isDestroyed). Without
+            // this branch the click would be
+            // silently lost -- the user sees
             // the pause icon (or play icon) on
             // the card briefly, clicks it, nothing
             // happens, the wavesurfer finishes
