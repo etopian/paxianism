@@ -267,14 +267,42 @@ export function registerCardWaveform(Alpine) {
         // Two branches:
         //
         //   1. This card's track IS the global
-        //      player's current track. Dispatch
-        //      `player-toggle-play` so the global
-        //      player toggles its play/pause state.
-        //      (The wavesurfer play/pause event
-        //      handlers will write the new state
-        //      back to the shared store, which
-        //      flips this card's `isPlaying` flag
-        //      and swaps the icon back.)
+        //      player's current track. Grab a
+        //      DIRECT reference to the global
+        //      player's Alpine instance via
+        //      `Alpine.$data(rootEl)` and call its
+        //      `togglePlay()` method. The wavesurfer
+        //      play/pause event handlers will write
+        //      the new state back to the shared
+        //      store, which flips this card's
+        //      `isPlaying` flag and swaps the icon
+        //      back.
+        //
+        //      We deliberately do NOT dispatch a
+        //      window CustomEvent here. The
+        //      previous implementation dispatched
+        //      `player-toggle-play`, which the
+        //      global player listened for via
+        //      `window.addEventListener` in
+        //      `init()`. That worked in isolation
+        //      but was fragile: if anything caused
+        //      the global player's Alpine instance
+        //      to be torn down and rebuilt (a
+        //      Livewire re-render that changed an
+        //      attribute the morph operation
+        //      rewrote, a future refactor, a test
+        //      stub, etc.), the old listener stayed
+        //      in `window`'s handler list and a new
+        //      one was added on top, so a single
+        //      card click would call `togglePlay`
+        //      twice -- pause, then immediately
+        //      play. The user saw the track keep
+        //      playing when they clicked pause and
+        //      reported the button as broken. A
+        //      direct method call on the live
+        //      Alpine instance is unambiguous: one
+        //      click, one `togglePlay`, no event
+        //      listener bookkeeping.
         //
         //   2. This card's track is NOT the global
         //      player's current track (or there's
@@ -291,7 +319,21 @@ export function registerCardWaveform(Alpine) {
         //      Livewire roundtrip. This is the
         //      same path the small track-card
         //      uses, so the rest of the app
-        //      stays in sync.
+        //      stays in sync. We keep the
+        //      window-event path for `track-
+        //      selected` because (a) there's no
+        //      way for the card to know which
+        //      other Alpine instance should
+        //      receive the new-track signal --
+        //      the global player is always
+        //      exactly one, and Alpine's
+        //      `@track-selected.window` is the
+        //      idiomatic way to fan out a
+        //      window-level event to Alpine, and
+        //      (b) the global player's
+        //      `@track-selected.window` already
+        //      works in production and is covered
+        //      by tests.
         //
         // Never calls Livewire from this button --
         // a server roundtrip would re-render the
@@ -299,10 +341,66 @@ export function registerCardWaveform(Alpine) {
         // in the waveform below.
         onPlayClick(payload) {
             if (this.isCurrentTrack) {
-                window.dispatchEvent(new CustomEvent('player-toggle-play'));
-            } else {
-                window.dispatchEvent(new CustomEvent('track-selected', { detail: payload }));
+                const player = this._getGlobalPlayer();
+                if (player && typeof player.togglePlay === 'function') {
+                    player.togglePlay();
+                }
+                return;
             }
+            window.dispatchEvent(new CustomEvent('track-selected', { detail: payload }));
+        },
+
+        // Resolve a direct reference to the global
+        // player's Alpine instance. The global
+        // player is mounted in the layout with
+        // `data-test="global-player-root"` (see
+        // resources/views/livewire/player/global-
+        // player.blade.php) so we can find it
+        // without coupling to Alpine internals --
+        // any future refactor that renames the
+        // `globalPlayer` factory only has to keep
+        // the data-test attribute in sync, not
+        // every caller of this method.
+        //
+        // Caches the resolution in `_globalPlayerEl`
+        // / `_globalPlayerData` after the first
+        // successful lookup. The cache is keyed on
+        // the DOM node identity, not the data-test
+        // string, so if Livewire replaces the
+        // global player element (e.g. a future
+        // refactor that mounts it inside a
+        // `wire:replace`) the next call still
+        // resolves the current node. We invalidate
+        // the cache on lookup failure so a temporary
+        // blank during a morph doesn't permanently
+        // poison the cache.
+        _globalPlayerEl: null,
+        _globalPlayerData: null,
+        _getGlobalPlayer() {
+            // Fast path: cached and still in the DOM.
+            if (this._globalPlayerEl
+                && this._globalPlayerEl.isConnected
+                && this._globalPlayerData
+            ) {
+                return this._globalPlayerData;
+            }
+            // Slow path: re-resolve from the DOM.
+            if (! window.Alpine) return null;
+            const root = document.querySelector('[data-test="global-player-root"]');
+            if (! root) {
+                this._globalPlayerEl = null;
+                this._globalPlayerData = null;
+                return null;
+            }
+            const data = window.Alpine.$data(root);
+            if (! data) {
+                this._globalPlayerEl = null;
+                this._globalPlayerData = null;
+                return null;
+            }
+            this._globalPlayerEl = root;
+            this._globalPlayerData = data;
+            return data;
         },
 
         // Click handler on the waveform wrapper. The

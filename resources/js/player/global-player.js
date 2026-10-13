@@ -273,18 +273,32 @@ export function registerGlobalPlayer(Alpine) {
                 this._seekToMs(positionMs);
             });
 
-            // The SoundCloud track card's play button
-            // dispatches `player-toggle-play` when the user
-            // clicks the "pause" icon on a card whose track
-            // is already the global player's current track.
-            // We just call `togglePlay()` -- it already
-            // handles the play/pause switch and writes the
-            // new state to the store via the wavesurfer
-            // play/pause handlers above.
-            window.addEventListener('player-toggle-play', () => {
-                if (! this.currentTrack) return;
-                this.togglePlay();
-            });
+            // The SoundCloud track card's play button used to
+            // dispatch a `player-toggle-play` window event here,
+            // and we used to listen for it with
+            // `window.addEventListener('player-toggle-play', ...)`.
+            // That worked in isolation but was the source of
+            // the "pause button on the card doesn't work" bug:
+            // the card's click ran through EVERY listener
+            // registered for that event, and if anything
+            // (a Livewire morph, a future refactor, a test
+            // stub, anything) caused this Alpine instance to
+            // be torn down and rebuilt, the old listener
+            // stayed in `window`'s handler list while a new
+            // one was added on top. A single card click then
+            // called `togglePlay` twice -- pause, then
+            // immediately play -- and the user saw the track
+            // keep playing when they clicked pause.
+            //
+            // The card now resolves a direct reference to
+            // this Alpine instance via `Alpine.$data(rootEl)`
+            // and calls `togglePlay()` on it (see
+            // `_getGlobalPlayer` in card-waveform.js). One
+            // click, one `togglePlay`, no event listener
+            // bookkeeping. We deliberately don't add a
+            // `player-toggle-play` listener here any more --
+            // a stale one from a previous architecture would
+            // just reintroduce the race.
 
             // When this player pauses / stops, clear the store so
             // the comment composer doesn't show "Comment at X:XX"

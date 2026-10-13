@@ -508,10 +508,43 @@ class JsModulesTest extends TestCase
             $module,
             'cardWaveform must expose an onPlayClick method for the play button',
         );
-        $this->assertStringContainsString(
+        // The card used to dispatch a
+        // `player-toggle-play` window event and
+        // rely on the global player listening
+        // for it. That was the source of the
+        // "pause button on the card doesn't
+        // work" bug -- if anything (a Livewire
+        // morph, a future refactor, a test
+        // stub) caused the global player's
+        // Alpine instance to be torn down and
+        // rebuilt, the old window listener
+        // stayed around and a new one was
+        // added on top, so a single card click
+        // ran `togglePlay` twice (pause, then
+        // immediately play). The card now
+        // resolves a direct reference to the
+        // global player's Alpine instance via
+        // `Alpine.$data(rootEl)` and calls
+        // `togglePlay()` on it. We pin the
+        // direct-call shape below: no
+        // `player-toggle-play` CustomEvent
+        // anywhere, and a `_getGlobalPlayer`
+        // helper that uses
+        // `Alpine.$data`.
+        $this->assertStringNotContainsString(
             "CustomEvent('player-toggle-play')",
             $module,
-            'onPlayClick must dispatch player-toggle-play when the track is the current one',
+            'onPlayClick must NOT dispatch a player-toggle-play window event any more -- the card now calls the global player\'s togglePlay() directly via Alpine.$data() to avoid the duplicate-listener race that caused the "pause button on the card doesn\'t work" bug',
+        );
+        $this->assertStringContainsString(
+            'Alpine.$data(',
+            $module,
+            'cardWaveform must use Alpine.$data() to resolve a direct reference to the global player\'s Alpine instance (so onPlayClick can call player.togglePlay() without going through a window event)',
+        );
+        $this->assertStringContainsString(
+            'player.togglePlay()',
+            $module,
+            'onPlayClick must call player.togglePlay() on the directly-resolved global player instance (not dispatch a window event) so one card click results in exactly one togglePlay call',
         );
         $this->assertStringContainsString(
             "CustomEvent('track-selected'",
@@ -1400,30 +1433,59 @@ class JsModulesTest extends TestCase
         return '';
     }
 
-    public function test_global_player_listens_for_player_toggle_play_event(): void
+    public function test_global_player_does_not_listen_for_player_toggle_play_event_any_more(): void
     {
         // The SoundCloud track card's play
-        // button dispatches `player-toggle-play`
-        // when the user clicks "pause" on a
-        // card whose track is already the
-        // global player's current track. The
-        // global player must listen for it
-        // and call togglePlay() so the audio
-        // actually pauses / resumes.
+        // button used to dispatch a
+        // `player-toggle-play` window event
+        // and the global player used to
+        // listen for it via
+        // `window.addEventListener('player-toggle-play', ...)`.
+        // That was the source of the "pause
+        // button on the card doesn't work"
+        // bug: a single card click ran
+        // through EVERY listener registered
+        // for the event, and if anything
+        // (a Livewire morph, a future
+        // refactor, a test stub) caused
+        // the global player's Alpine
+        // instance to be torn down and
+        // rebuilt, the old listener stayed
+        // in `window`'s handler list and a
+        // new one was added on top -- one
+        // click then called `togglePlay`
+        // twice (pause, then immediately
+        // play), and the user saw the track
+        // keep playing when they clicked
+        // pause.
+        //
+        // The card now resolves a direct
+        // reference to this Alpine instance
+        // via `Alpine.$data(rootEl)` and
+        // calls `togglePlay()` on it (see
+        // `_getGlobalPlayer` in
+        // card-waveform.js). We pin the
+        // architectural change here so a
+        // future "simplification" can't
+        // quietly re-add the listener.
         $module = file_get_contents(
             base_path('resources/js/player/global-player.js'),
         );
         $this->assertNotFalse($module);
 
-        $this->assertStringContainsString(
+        // Strip line comments before asserting. The
+        // source still mentions `player-toggle-play`
+        // in a comment block that explains WHY the
+        // listener was removed (so future agents
+        // don't accidentally re-add it). The
+        // comment-stripping pre-pass keeps the
+        // assertion focused on the live code.
+        $moduleCodeOnly = preg_replace('#//.*$#m', '', $module);
+
+        $this->assertStringNotContainsString(
             "addEventListener('player-toggle-play'",
-            $module,
-            'globalPlayer must listen for the player-toggle-play window event',
-        );
-        $this->assertStringContainsString(
-            'this.togglePlay()',
-            $module,
-            'globalPlayer\'s player-toggle-play handler must call this.togglePlay()',
+            $moduleCodeOnly,
+            'globalPlayer must NOT add a window listener for player-toggle-play any more -- the card calls togglePlay() directly via Alpine.$data() and any stale window listener would reintroduce the duplicate-listener race that caused the "pause button on the card doesn\'t work" bug',
         );
     }
 

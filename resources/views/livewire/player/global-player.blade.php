@@ -3,6 +3,7 @@
     x-init="init()"
     @track-selected.window="playTrack($event.detail)"
     @track-resumed.window="resume()"
+    data-test="global-player-root"
     class="fixed inset-x-0 bottom-0 z-40"
 >
     <template x-if="currentTrack">
