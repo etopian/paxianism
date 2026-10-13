@@ -2332,8 +2332,12 @@ class JsModulesTest extends TestCase
         // on first paint would be wasteful).
         //
         // The module must:
-        //   - import color-thief (the npm
-        //     package Lokesh Dhakar ships);
+        //   - import `colorthief` (the npm
+        //     package Lokesh Dhakar ships
+        //     -- v3.x of color-thief, with
+        //     a browser-friendly entry
+        //     point and no top-level
+        //     `process` check);
         //   - export an async
         //     `extractColorsFromImage(url)`
         //     function that returns
@@ -2342,15 +2346,35 @@ class JsModulesTest extends TestCase
         //   - be robust to 404 / CORS /
         //     decode errors (return null
         //     instead of throwing).
+        //
+        // We use the v3.x `colorthief`
+        // package (lowercase, no dash)
+        // rather than the older `color-thief`
+        // v2.x package because the v2.x
+        // version's entry has a
+        // top-level `if (!!process &&
+        // process.execPath)` guard that
+        // throws `ReferenceError: process
+        // is not defined` in the browser,
+        // which broke the entire `app.js`
+        // bundle on the track page (the
+        // `cardWaveform`, `globalPlayer`,
+        // and `commentComposer` factories
+        // all became "not defined" because
+        // color-thief threw before its
+        // export was set). The v3.x
+        // package uses a browser-friendly
+        // entry point that doesn't have
+        // this guard.
         $module = file_get_contents(
             base_path('resources/js/player/color-extractor.js'),
         );
         $this->assertNotFalse($module);
 
         $this->assertStringContainsString(
-            "import ColorThief from 'color-thief'",
+            "from 'colorthief'",
             $module,
-            'color-extractor.js must import the color-thief npm package',
+            'color-extractor.js must import from the colorthief npm package (v3.x, browser-friendly)',
         );
         $this->assertStringContainsString(
             'export async function extractColorsFromImage',
@@ -2358,9 +2382,14 @@ class JsModulesTest extends TestCase
             'color-extractor.js must export an async extractColorsFromImage function',
         );
         $this->assertStringContainsString(
-            'thief.getColor(img',
+            'getColorSync(',
             $module,
-            'extractColorsFromImage must use color-thief\'s getColor() to read the dominant color',
+            'extractColorsFromImage must use colorthief\'s getColorSync() to read the dominant color (the sync API returns a Color object with .array(), .hex(), .isDark, .textColor methods)',
+        );
+        $this->assertStringContainsString(
+            '.array()',
+            $module,
+            'extractColorsFromImage must call .array() on the Color to get the [r, g, b] tuple for the light / dark derivations',
         );
         $this->assertStringContainsString(
             'return null',

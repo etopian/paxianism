@@ -1,25 +1,28 @@
 // Color extraction utility for the track page's hero waveform.
 //
-// Uses [color-thief](https://github.com/lokesh/color-thief) (Lokesh
-// Dhakar, MIT) to pull the dominant color from the track's cover
+// Uses the [colorthief](https://www.npmjs.com/package/colorthief) npm
+// package (Lokesh Dhakar, MIT -- the actively-maintained v3.x of
+// color-thief, distinct from the older `color-thief` v2.x
+// package) to pull the dominant color from the track's cover
 // image, then derives a light variant (mixed toward white) and a
-// dark variant (the dominant color itself, optionally darkened) for
-// the waveform's unplayed / played bars.
+// dark variant (the dominant color itself, optionally darkened)
+// for the waveform's unplayed / played bars.
 //
-// Why a separate module (and not inlined into card-waveform.js):
+// Why this is a separate module (and not inlined into
+// card-waveform.js):
 //
 //   1. The card grid renders a dozen cards per profile page. Running
-//      color-thief on every card's cover image would mean a dozen
-//      image loads and a dozen palette computations on first paint.
-//      Most of those images are off-screen (lazy-loaded by the
-//      browser), so the palette would be wrong anyway. Color
+//      color extraction on every card's cover image would mean a
+//      dozen image loads and a dozen palette computations on first
+//      paint. Most of those images are off-screen (lazy-loaded by
+//      the browser), so the palette would be wrong anyway. Color
 //      extraction is a track-PAGE-only feature.
 //
 //   2. The extraction logic is small and self-contained, so it
 //      belongs in its own module that card-waveform.js can import
 //      if (and only if) the caller passes a `coverImageUrl`.
 //
-// CORS note: color-thief reads pixel data from a <canvas> drawn
+// CORS note: colorthief reads pixel data from a <canvas> drawn
 // from the image. Tainted canvases throw on `getImageData()`. The
 // cover image is served from our own `/storage/...` route, which
 // is same-origin, so the default <img> load works. If a future
@@ -28,13 +31,23 @@
 // `Access-Control-Allow-Origin`. The error path below catches the
 // SecurityError and falls back to the default zinc colors so a
 // broken CORS config can't leave the page blank.
+//
+// The `colorthief` v3.x API differs from the v2.x `color-thief`
+// package. The new package returns rich `Color` objects with
+// `.hex()`, `.css()`, `.isDark`, `.textColor` methods (we use
+// `.hex()` and `.array()` below). The sync variant
+// `getColorSync()` is used here so we don't have to await the
+// extraction -- the color extraction is fire-and-forget from
+// the cardWaveform factory's perspective, and the returned
+// promise's resolution is what triggers `setOptions()` on the
+// WaveSurfer instance.
 
-import ColorThief from 'color-thief';
+import { getColorSync, getColor } from 'colorthief';
 
 /**
  * Load an image URL and return an HTMLImageElement once it's
  * decoded. Resolves on `load` (not just `complete`) so the
- * pixels are actually available when the caller runs color-thief.
+ * pixels are actually available when the caller runs colorthief.
  *
  * The image is NOT appended to the DOM -- we only need it as a
  * pixel source for the canvas. Creating and detaching it costs
@@ -121,11 +134,29 @@ export async function extractColorsFromImage(imageUrl) {
     }
     let dominantRgb;
     try {
-        const thief = new ColorThief();
-        dominantRgb = thief.getColor(img, 5 /* quality, 1=highest, 10=default */);
+        // `getColorSync` runs the quantizer on the image's pixels
+        // immediately and returns a `Color` instance (or `null`
+        // for a too-small / all-transparent image). The `Color`
+        // object exposes `.array()` (an `[r, g, b]` tuple),
+        // `.hex()` (`#rrggbb`), `.isDark`, `.textColor`, etc.
+        // We use `.array()` for the math below; `.hex()` is also
+        // available if a future caller wants the raw dominant
+        // color string without the light / dark derivations.
+        //
+        // `getColor` (the async variant) is the same algorithm
+        // but yields to the event loop, which is useful for
+        // very large images. Cover images are square
+        // ~500-1000px JPEG / WebP, well below any threshold
+        // where the sync version would block the UI thread
+        // noticeably, so we use the sync version.
+        const color = getColorSync(img);
+        if (! color) {
+            return null;
+        }
+        dominantRgb = color.array();
     } catch {
         // Tainted canvas (CORS), or the image is too small for
-        // color-thief to sample (needs at least a few pixels).
+        // the quantizer to sample.
         return null;
     }
     if (! Array.isArray(dominantRgb) || dominantRgb.length < 3) {
