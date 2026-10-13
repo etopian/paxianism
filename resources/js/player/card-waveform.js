@@ -252,6 +252,143 @@ export function registerCardWaveform(Alpine) {
         // so setTime only updates the visual; the
         // audio playback happens in the global
         // player's wavesurfer instance.
+        // Attach the 'ready' and 'error'
+        // listeners to a WaveSurfer
+        // instance. Extracted from
+        // `_setup()` so both the
+        // promise branch
+        // (`wavesurfer.then(instance =>
+        // ...)`) and the bare-instance
+        // branch (the `else if` below
+        // it, which is what actually
+        // runs against WaveSurfer 8's
+        // `create()` because it returns
+        // the instance directly) go
+        // through the SAME handler
+        // attachment. Putting the
+        // per-track playhead sync
+        // inside the 'ready' handler
+        // here is what makes the
+        // "you've already started this
+        // track" resume cue work on
+        // every card on the page -- the
+        // store only carries the
+        // currently playing track's
+        // position, so the per-track
+        // cue has to come from
+        // localStorage for every other
+        // card.
+        _attachWaveSurferHandlers(instance) {
+            instance.on('ready', () => {
+                this.isReady = true;
+                // One-time per-track
+                // sync: jump the
+                // playhead to the
+                // stored resume
+                // position for THIS
+                // specific track
+                // (read directly
+                // from localStorage
+                // via
+                // `_loadStoredPositionMs`).
+                // The shared Alpine
+                // store only carries
+                // the currently
+                // playing track's
+                // position, so for
+                // any other card on
+                // the page we have
+                // to read the
+                // per-track key
+                // ourselves. This
+                // is what makes the
+                // "you've already
+                // started this
+                // track" visual
+                // cue (the rose-
+                // coloured bars
+                // before the
+                // playhead) appear
+                // on every card on
+                // the page, not just
+                // the one currently
+                // playing -- the
+                // user can see at a
+                // glance which
+                // tracks they've
+                // already made
+                // progress on and
+                // where they left
+                // off, even after a
+                // page reload.
+                const storedMs = this._loadStoredPositionMs();
+                if (storedMs !== null) {
+                    this._syncPlayhead(storedMs);
+                }
+                // Then, if this
+                // card's track is
+                // the one currently
+                // playing, also
+                // sync to the
+                // store's position.
+                // The store might be
+                // more up-to-date
+                // than localStorage
+                // (e.g. the user
+                // just clicked play
+                // and the global
+                // player has already
+                // seeked to the
+                // stored position
+                // but localStorage
+                // hasn't been
+                // updated yet
+                // because the
+                // 'timeupdate' event
+                // hasn't fired). The
+                // Alpine.effect
+                // above will keep
+                // the playhead in
+                // sync from here on
+                // for the current
+                // track, but this
+                // prevents a flash
+                // of the "not
+                // started yet" state
+                // when the user
+                // navigates to a
+                // profile with a
+                // track already
+                // playing.
+                if (this.isCurrentTrack
+                    && window.Alpine
+                    && window.Alpine.store
+                ) {
+                    const store = window.Alpine.store('playerPosition');
+                    if (store && store.positionMs > 0) {
+                        this._syncPlayhead(store.positionMs);
+                    }
+                }
+            });
+            // WaveSurfer 7 emits
+            // an 'error' event
+            // when the peaks
+            // engine fails to
+            // render. We don't
+            // need to listen
+            // for it -- the
+            // visual is up by
+            // the time 'ready'
+            // fires -- but a
+            // console error is
+            // helpful for
+            // debugging empty
+            // renders.
+            instance.on('error', () => {
+                this.loadFailed = true;
+            });
+        },
+
         _syncPlayhead(positionMs) {
             if (! this.wavesurfer) return;
             if (this._lastSyncedPositionMs !== null
@@ -677,114 +814,7 @@ export function registerCardWaveform(Alpine) {
                         this.wavesurfer
                             .then((instance) => {
                                 this.wavesurfer = instance;
-                                instance.on('ready', () => {
-                                    this.isReady = true;
-                                    // One-time per-track
-                                    // sync: jump the
-                                    // playhead to the
-                                    // stored resume
-                                    // position for THIS
-                                    // specific track
-                                    // (read directly
-                                    // from localStorage
-                                    // via
-                                    // `_loadStoredPositionMs`).
-                                    // The shared Alpine
-                                    // store only carries
-                                    // the currently
-                                    // playing track's
-                                    // position, so for
-                                    // any other card on
-                                    // the page we have
-                                    // to read the
-                                    // per-track key
-                                    // ourselves. This
-                                    // is what makes the
-                                    // "you've already
-                                    // started this
-                                    // track" visual
-                                    // cue (the rose-
-                                    // coloured bars
-                                    // before the
-                                    // playhead) appear
-                                    // on every card on
-                                    // the page, not just
-                                    // the one currently
-                                    // playing -- the
-                                    // user can see at a
-                                    // glance which
-                                    // tracks they've
-                                    // already made
-                                    // progress on and
-                                    // where they left
-                                    // off, even after a
-                                    // page reload.
-                                    const storedMs = this._loadStoredPositionMs();
-                                    if (storedMs !== null) {
-                                        this._syncPlayhead(storedMs);
-                                    }
-                                    // Then, if this
-                                    // card's track is
-                                    // the one currently
-                                    // playing, also
-                                    // sync to the
-                                    // store's position.
-                                    // The store might be
-                                    // more up-to-date
-                                    // than localStorage
-                                    // (e.g. the user
-                                    // just clicked play
-                                    // and the global
-                                    // player has already
-                                    // seeked to the
-                                    // stored position
-                                    // but localStorage
-                                    // hasn't been
-                                    // updated yet
-                                    // because the
-                                    // 'timeupdate' event
-                                    // hasn't fired). The
-                                    // Alpine.effect
-                                    // above will keep
-                                    // the playhead in
-                                    // sync from here on
-                                    // for the current
-                                    // track, but this
-                                    // prevents a flash
-                                    // of the "not
-                                    // started yet" state
-                                    // when the user
-                                    // navigates to a
-                                    // profile with a
-                                    // track already
-                                    // playing.
-                                    if (this.isCurrentTrack
-                                        && window.Alpine
-                                        && window.Alpine.store
-                                    ) {
-                                        const store = window.Alpine.store('playerPosition');
-                                        if (store && store.positionMs > 0) {
-                                            this._syncPlayhead(store.positionMs);
-                                        }
-                                    }
-                                });
-                                // WaveSurfer 7 emits
-                                // an 'error' event
-                                // when the peaks
-                                // engine fails to
-                                // render. We don't
-                                // need to listen
-                                // for it -- the
-                                // visual is up by
-                                // the time 'ready'
-                                // fires -- but a
-                                // console error is
-                                // helpful for
-                                // debugging empty
-                                // renders.
-                                instance.on('error', () => {
-                                    this.loadFailed = true;
-                                });
+                                this._attachWaveSurferHandlers(instance);
                             })
                             .catch(() => {
                                 // Container
@@ -808,12 +838,42 @@ export function registerCardWaveform(Alpine) {
                         // bare instance (not a
                         // Promise), attach the
                         // listeners directly.
-                        this.wavesurfer.on('ready', () => {
-                            this.isReady = true;
-                        });
-                        this.wavesurfer.on('error', () => {
-                            this.loadFailed = true;
-                        });
+                        //
+                        // CRITICAL: WaveSurfer
+                        // 8's `create()` returns
+                        // the instance DIRECTLY
+                        // (not a Promise -- see
+                        // node_modules/wavesurfer.js/dist/wavesurfer.js
+                        // `static create(options)
+                        // { return new
+                        // WaveSurfer(options); }`).
+                        // That means THIS branch
+                        // is the one that
+                        // actually runs in
+                        // production, and the
+                        // `.then()` branch above
+                        // is the dead code. The
+                        // previous version of
+                        // this `else if` block
+                        // only set
+                        // `isReady = true` and
+                        // `loadFailed = true` --
+                        // which is why my
+                        // `_loadStoredPositionMs`
+                        // / per-track playhead
+                        // sync, added in the
+                        // `.then()` branch, was
+                        // never being executed
+                        // for the per-card
+                        // "you've already
+                        // started this track"
+                        // resume cue. Routing
+                        // both branches through
+                        // `_attachWaveSurferHandlers`
+                        // ensures the per-track
+                        // sync runs regardless
+                        // of which one fires.
+                        this._attachWaveSurferHandlers(this.wavesurfer);
                     }
                 })
                 .catch(() => {

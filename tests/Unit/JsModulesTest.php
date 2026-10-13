@@ -2059,6 +2059,105 @@ class JsModulesTest extends TestCase
         );
     }
 
+    public function test_card_waveform_attach_handlers_runs_against_bare_instance(): void
+    {
+        // The "issue persists" report
+        // for the per-track resume cue
+        // turned out to be a
+        // long-standing bug in the
+        // _setup() branching: the
+        // card factory's
+        // `WaveSurfer.create()`
+        // result is checked for a
+        // `then` method (Promise)
+        // and, failing that, an `on`
+        // method (bare instance).
+        // WaveSurfer 8's `create()`
+        // returns the instance
+        // DIRECTLY
+        // (`return new
+        // WaveSurfer(options);` --
+        // no Promise wrapping), so
+        // the `else if` branch is
+        // the one that actually runs
+        // in production. The previous
+        // `else if` block only set
+        // `isReady = true` in the
+        // 'ready' handler, so the
+        // per-track
+        // `_loadStoredPositionMs`
+        // sync that lives in the
+        // promise branch was never
+        // being executed -- hence
+        // the "only the last played
+        // track loads its position"
+        // symptom.
+        //
+        // The fix routes BOTH
+        // branches through a shared
+        // `_attachWaveSurferHandlers`
+        // method. This test pins the
+        // contract: the `else if`
+        // branch (the one that
+        // actually runs against
+        // WaveSurfer 8) must call
+        // `_attachWaveSurferHandlers`,
+        // and the bare instance must
+        // be passed as the argument
+        // (so the 'ready' / 'error'
+        // listeners attach to the
+        // right wavesurfer).
+        $module = file_get_contents(
+            base_path('resources/js/player/card-waveform.js'),
+        );
+        $this->assertNotFalse($module);
+
+        // Find the else if block by
+        // anchoring on the literal
+        // `else if` comment that
+        // introduces the
+        // bare-instance branch.
+        $elseIfAnchor = "else if (this.wavesurfer && typeof this.wavesurfer.on === 'function')";
+        $start = strpos($module, $elseIfAnchor);
+        $this->assertNotFalse(
+            $start,
+            'the _setup() method must have an `else if` branch for the bare-instance case (where WaveSurfer.create() returned the instance directly without a Promise wrapper)',
+        );
+        // Brace-walk the else if
+        // block and assert
+        // _attachWaveSurferHandlers
+        // is called with
+        // `this.wavesurfer` as the
+        // argument.
+        $depth = 0;
+        $opened = false;
+        $body = '';
+        $length = strlen($module);
+        for ($i = $start; $i < $length; $i++) {
+            $char = $module[$i];
+            if ($char === '{') {
+                $depth++;
+                $opened = true;
+            } elseif ($char === '}') {
+                $depth--;
+                if ($opened && $depth === 0) {
+                    $body = substr($module, $start, $i - $start + 1);
+                    break;
+                }
+            }
+        }
+        $this->assertStringContainsString(
+            '_attachWaveSurferHandlers(',
+            $body,
+            "the `else if` branch (bare-instance path, which is the one that actually runs against WaveSurfer 8's create()) must call _attachWaveSurferHandlers(...) -- if the per-track resume cue regresses to 'only the last played track loads its position', this assertion is the first place to look",
+        );
+        $this->assertStringContainsString(
+            'this.wavesurfer',
+            substr($body, strpos($body, '_attachWaveSurferHandlers(')),
+            "the `else if` branch must pass the bare wavesurfer instance (`this.wavesurfer`) to _attachWaveSurferHandlers, not some other reference -- otherwise the 'ready' listener attaches to the wrong object and never fires",
+        );
+    }
+
     public function test_card_waveform_waits_for_create_promise_and_guards_against_detached_container(): void
     {
         // Regression guard for the
