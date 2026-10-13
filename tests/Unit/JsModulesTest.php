@@ -1696,9 +1696,12 @@ class JsModulesTest extends TestCase
      * quoting style for the event name, e.g.
      * `"ready"` instead of `'ready'`).
      */
-    private function extractWavesurferEventHandler(string $module, string $eventName): string
-    {
-        $needle = "this.wavesurfer.on('".$eventName."'";
+    private function extractWavesurferEventHandler(
+        string $module,
+        string $eventName,
+        string $receiver = 'this.wavesurfer',
+    ): string {
+        $needle = $receiver.".on('".$eventName."'";
         $start = strpos($module, $needle);
         if ($start === false) {
             return '';
@@ -1887,6 +1890,172 @@ class JsModulesTest extends TestCase
             '/< 50\b/',
             $module,
             'cardWaveform must throttle playhead syncs to >= 50ms deltas',
+        );
+    }
+
+    public function test_card_waveform_reads_per_track_position_from_localstorage_on_ready(): void
+    {
+        // The shared
+        // `Alpine.store('playerPosition')`
+        // only carries the currently playing
+        // track's position, so the card's
+        // Alpine.effect (which is gated on
+        // `isCurrentTrack`) can only sync the
+        // playhead for the track the global
+        // player is currently playing. For
+        // every other card on the page -- the
+        // dozen or so tracks rendered on a
+        // typical /u/<username> profile -- the
+        // playhead would otherwise stay pinned
+        // to the start of the waveform, even if
+        // the user has previously played that
+        // track to 60% and there's a resume
+        // point sitting in localStorage
+        // (`soundcloud.position.<trackId>`).
+        //
+        // The fix: on the local WaveSurfer's
+        // `'ready'` event, the card's factory
+        // reads the per-track localStorage key
+        // directly and calls
+        // `_syncPlayhead(storedMs)` with the
+        // value. This is what makes the
+        // rose-coloured "you've already started
+        // this track" progress effect appear on
+        // EVERY card on the page, not just the
+        // one currently playing. The user can
+        // then see at a glance which tracks
+        // they've already made progress on and
+        // where they left off, even after a
+        // page reload.
+        //
+        // The store-sync branch (for the
+        // current track) MUST run AFTER the
+        // localStorage-sync branch so the more
+        // up-to-date store value wins when both
+        // are present (e.g. the user just
+        // clicked play and the global player
+        // has already seeked to the stored
+        // position but localStorage hasn't been
+        // updated yet because the 'timeupdate'
+        // event hasn't fired).
+        $module = file_get_contents(
+            base_path('resources/js/player/card-waveform.js'),
+        );
+        $this->assertNotFalse($module);
+
+        // The helper must exist on the
+        // card factory and return a
+        // position in MILLISECONDS (so it
+        // can be passed straight to
+        // `_syncPlayhead` without any
+        // caller-side `* 1000`).
+        $this->assertStringContainsString(
+            '_loadStoredPositionMs(',
+            $module,
+            'cardWaveform must expose a _loadStoredPositionMs() helper that reads the per-track resume position from localStorage and returns it in milliseconds (so the caller can pass the result straight to _syncPlayhead)',
+        );
+
+        // The helper must use the same
+        // key prefix as the global
+        // player's `positionKeyPrefix`.
+        // Both must be `'soundcloud.position.'`
+        // -- if one side changes, both must
+        // change. We assert the literal
+        // string is in the card source so a
+        // future refactor that splits the
+        // prefix into a constant fails
+        // CI until the global player is
+        // updated to read from the same
+        // constant.
+        $this->assertStringContainsString(
+            "'soundcloud.position.' + this.trackId",
+            $module,
+            'cardWaveform must use the same `soundcloud.position.<trackId>` key the global player writes -- if either side changes the prefix, the card\'s resume cue breaks silently (no error, just a playhead that stays at 0)',
+        );
+
+        // The helper must return null for
+        // an invalid stored value (NaN,
+        // 0, negative, or >= duration) so
+        // the caller can use a simple
+        // `if (storedMs !== null)` guard
+        // without also having to check
+        // `Number.isFinite(...)`. The
+        // `>= duration` guard is the
+        // important one for the case where
+        // the user trimmed the audio after
+        // a position was saved -- the
+        // helper should drop the stale
+        // value on the floor rather than
+        // seek the card past the end of
+        // the peaks array.
+        $this->assertStringContainsString(
+            'return null;',
+            $module,
+            '_loadStoredPositionMs must return null (not 0, not NaN) for invalid stored values so the caller\'s `if (storedMs !== null)` guard is unambiguous',
+        );
+
+        // The 'ready' handler must call
+        // the helper and pass the result
+        // to _syncPlayhead. The
+        // localStorage branch must come
+        // BEFORE the store branch in the
+        // source (so the more up-to-date
+        // store value wins on a current
+        // track). The store branch is the
+        // existing
+        // `if (this.isCurrentTrack && ...)
+        // { ... _syncPlayhead(store.positionMs); }`
+        // path; the localStorage branch is
+        // the new `if (storedMs !== null)
+        // { this._syncPlayhead(storedMs); }`
+        // call.
+        //
+        // We use a brace-walk over the
+        // whole module to find the
+        // `'ready'` handler's body and
+        // assert the ordering inside it.
+        $readyHandler = $this->extractWavesurferEventHandler(
+            $module,
+            'ready',
+            // The card uses
+            // `instance.on('ready', ...)`
+            // (the wavesurfer instance
+            // variable from the
+            // `.then((instance) => { ... })`
+            // callback), not
+            // `this.wavesurfer.on(...)` (the
+            // global player pattern). The
+            // helper accepts the receiver
+            // as a third argument so the
+            // same brace-walker works for
+            // both patterns.
+            'instance',
+        );
+        $this->assertNotEmpty(
+            $readyHandler,
+            "cardWaveform's WaveSurfer 'ready' handler must be present in the source",
+        );
+        $localOffset = strpos($readyHandler, '_loadStoredPositionMs()');
+        $syncLocalOffset = $localOffset === false
+            ? false
+            : strpos($readyHandler, '_syncPlayhead(', $localOffset);
+        $storeOffset = strpos($readyHandler, 'store.positionMs');
+        $this->assertNotFalse(
+            $localOffset,
+            "the 'ready' handler must call _loadStoredPositionMs() to read the per-track resume position from localStorage",
+        );
+        $this->assertNotFalse(
+            $syncLocalOffset,
+            "the 'ready' handler must pass the localStorage result to _syncPlayhead",
+        );
+        $this->assertNotFalse(
+            $storeOffset,
+            "the 'ready' handler must still sync to the store (the current-track branch is unchanged) -- the per-track localStorage read is added IN ADDITION TO, not instead of, the store sync",
+        );
+        $this->assertLessThan(
+            $storeOffset,
+            $localOffset,
+            "the per-track localStorage sync must come BEFORE the store sync in the 'ready' handler so the more up-to-date store value wins on a current track (or, equivalently, so the per-track sync is what fires for every other card on the page)",
         );
     }
 
