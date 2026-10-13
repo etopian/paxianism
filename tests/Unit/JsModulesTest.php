@@ -694,6 +694,188 @@ class JsModulesTest extends TestCase
         return '';
     }
 
+    public function test_global_player_setup_wave_surfer_creates_instance_synchronously_outside_audio_url_promise(): void
+    {
+        // Race condition fix: the old code
+        // created the WaveSurfer instance
+        // AND attached the 'ready' / 'play'
+        // / 'pause' / 'finish' / 'timeupdate'
+        // event listeners INSIDE the
+        // `audioUrlPromise.then(...)`
+        // callback, guarded by
+        // `if(!this.wavesurfer)`. When the
+        // user switched tracks, the OLD
+        // Alpine instance's _setupWaveSurfer
+        // and the NEW Alpine instance's
+        // init()-triggered _setupWaveSurfer
+        // (from the Livewire re-render after
+        // `replaceQueue`) could overlap. The
+        // second call's .then() callback
+        // would see the first call's
+        // wavesurfer already set, skip
+        // creating its own, and attach its
+        // event listeners to the FIRST
+        // call's wavesurfer (the wrong
+        // one). Result: on alternating
+        // cards, the user clicks "pause" on
+        // a card whose Alpine instance is
+        // wired to a wavesurfer that's NOT
+        // the one currently playing audio.
+        //
+        // The fix: create the wavesurfer
+        // SYNCHRONOUSLY at the top of
+        // _setupWaveSurfer (before the
+        // audioUrl promise resolves), and
+        // attach the event listeners to
+        // that same instance. The audioUrl
+        // is then loaded via `load(url)`
+        // inside the .then() callback, with
+        // a guard for the wavesurfer being
+        // destroyed in the meantime.
+        $module = file_get_contents(
+            base_path('resources/js/player/global-player.js'),
+        );
+        $this->assertNotFalse($module);
+
+        $setupMethod = $this->extractMethod($module, '_setupWaveSurfer(autoPlay)');
+
+        // 1. The wavesurfer is created
+        //    synchronously, NOT inside the
+        //    .then() callback. We assert
+        //    this by checking that
+        //    `WaveSurfer.create(` appears
+        //    BEFORE the `audioUrlPromise.then(`
+        //    call in the method body.
+        $createPos = strpos($setupMethod, 'WaveSurfer.create(');
+        $thenPos = strpos($setupMethod, 'audioUrlPromise.then(');
+        $this->assertNotFalse(
+            $createPos,
+            '_setupWaveSurfer must call WaveSurfer.create(',
+        );
+        $this->assertNotFalse(
+            $thenPos,
+            '_setupWaveSurfer must still call audioUrlPromise.then(',
+        );
+        $this->assertLessThan(
+            $thenPos,
+            $createPos,
+            'WaveSurfer.create() must be called BEFORE audioUrlPromise.then() so the wavesurfer instance and its event listeners are bound synchronously -- otherwise overlapping _setupWaveSurfer calls (track switch + Livewire re-render) can attach listeners to the wrong instance',
+        );
+
+        // 2. The OLD race-prone pattern
+        //    (create + event listeners
+        //    inside .then()) is gone.
+        //    We assert by checking that
+        //    the `if(!this.wavesurfer)`
+        //    guard is no longer present
+        //    IN ACTUAL CODE LINES (not
+        //    in the comment that
+        //    documents the old pattern).
+        //    The guard was the cause:
+        //    the second overlapping call
+        //    would skip creating its own
+        //    wavesurfer and attach
+        //    listeners to the first
+        //    call's instance.
+        $setupMethodCodeOnly = preg_replace(
+            '#//.*$#m',
+            '',
+            $setupMethod,
+        );
+        $this->assertStringNotContainsString(
+            'if(!this.wavesurfer)',
+            $setupMethodCodeOnly,
+            '_setupWaveSurfer must not guard WaveSurfer.create() with `if(!this.wavesurfer)` -- that guard caused overlapping calls to attach listeners to the wrong wavesurfer instance',
+        );
+
+        // 3. Event listeners are attached
+        //    to the freshly-created
+        //    wavesurfer synchronously, NOT
+        //    inside the .then() callback.
+        //    We assert that the
+        //    'play' event handler is
+        //    registered before the
+        //    audioUrlPromise.then() call.
+        $playHandlerPos = strpos($setupMethod, "on('play',");
+        $this->assertNotFalse(
+            $playHandlerPos,
+            '_setupWaveSurfer must register a wavesurfer play event handler',
+        );
+        $this->assertLessThan(
+            $thenPos,
+            $playHandlerPos,
+            "the 'play' event handler must be registered BEFORE audioUrlPromise.then() so it binds to the synchronous wavesurfer, not a wavesurfer that may have been replaced by an overlapping call",
+        );
+
+        // 4. The audioUrl is loaded via
+        //    `load(url)` inside the .then()
+        //    callback, not via the
+        //    constructor's `url` option.
+        //    This is the asymmetric part of
+        //    the fix: the instance is
+        //    created synchronously without
+        //    a URL, the URL is loaded
+        //    asynchronously.
+        $this->assertStringContainsString(
+            'this.wavesurfer.load(audioUrl)',
+            $setupMethod,
+            'audioUrlPromise.then() must call this.wavesurfer.load(audioUrl) -- the URL is loaded asynchronously after the synchronous create() so the event listeners are bound to the right instance',
+        );
+
+        // 5. The .then() callback guards
+        //    against the wavesurfer being
+        //    destroyed in the time
+        //    between the synchronous
+        //    create() and the audioUrl
+        //    resolving. Without this
+        //    guard, a rapid track switch
+        //    could call .load() on a
+        //    destroyed instance, which
+        //    WaveSurfer 8 rejects with an
+        //    Error ("Cannot load audio:
+        //    wavesurfer was destroyed")
+        //    and surfaces as an unhandled
+        //    rejection.
+        $this->assertStringContainsString(
+            'this.wavesurfer.isDestroyed',
+            $setupMethod,
+            'audioUrlPromise.then() must check this.wavesurfer.isDestroyed before calling load() so a rapid track switch does not call .load() on a destroyed instance',
+        );
+    }
+
+    /**
+     * Extract the body of an arbitrary method from the
+     * globalPlayer factory source by brace-walking from
+     * the given signature. Used to pin behaviour that
+     * lives inside a specific method (vs. the rest of
+     * the factory, which may have other uses of the
+     * same patterns).
+     */
+    private function extractMethod(string $module, string $signature): string
+    {
+        $start = strpos($module, $signature);
+        if ($start === false) {
+            return '';
+        }
+        $depth = 0;
+        $opened = false;
+        $length = strlen($module);
+        for ($i = $start; $i < $length; $i++) {
+            $char = $module[$i];
+            if ($char === '{') {
+                $depth++;
+                $opened = true;
+            } elseif ($char === '}') {
+                $depth--;
+                if ($opened && $depth === 0) {
+                    return substr($module, $start, $i - $start + 1);
+                }
+            }
+        }
+
+        return '';
+    }
+
     public function test_global_player_listens_for_player_toggle_play_event(): void
     {
         // The SoundCloud track card's play

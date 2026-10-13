@@ -371,6 +371,143 @@ export function registerGlobalPlayer(Alpine) {
             // to a play click. Fall back to the Livewire call
             // for any path that doesn't have a slug yet (e.g.
             // a future caller that only knows the id).
+            //
+            // The wavesurfer is created SYNCHRONOUSLY here
+            // (before the audioUrl promise resolves) and the
+            // event listeners are attached to the SAME
+            // instance. The audioUrl is then loaded via
+            // `load(url)` inside the `.then()` callback. This
+            // is the critical fix for the "pause doesn't
+            // work on every other card" bug:
+            //
+            //   - The old code created the wavesurfer AND
+            //     attached all event listeners inside the
+            //     `.then()` callback, guarded by
+            //     `if(!this.wavesurfer)`. When the user
+            //     switched tracks, the OLD Alpine instance's
+            //     `_setupWaveSurfer` and the NEW Alpine
+            //     instance's `init()`-triggered
+            //     `_setupWaveSurfer` (from the Livewire
+            //     re-render after `replaceQueue`) could
+            //     overlap. The second call's `.then()`
+            //     callback would see the first call's
+            //     wavesurfer already set, skip creating
+            //     its own, and attach its event listeners
+            //     to the FIRST call's wavesurfer (the
+            //     wrong one). Result: on alternating cards,
+            //     the user clicks "pause" on a card whose
+            //     Alpine instance is wired to a wavesurfer
+            //     that's NOT the one currently playing audio
+            //     -- togglePlay() either no-ops (if the
+            //     wavesurfer was destroyed) or plays a
+            //     paused wavesurfer (if it was a fresh
+            //     instance from a re-render), so the user
+            //     hears the track continue from the
+            //     surviving wavesurfer.
+            //
+            //   - Creating the wavesurfer synchronously
+            //     and only deferring the `load(url)` call
+            //     eliminates the race: each call to
+            //     `_setupWaveSurfer` gets its own
+            //     wavesurfer, with its own listeners,
+            //     bound to the right `autoPlay` closure.
+            //     The destroy() at the top of the method
+            //     ensures the old wavesurfer is gone
+            //     before the new one is created.
+            this.wavesurfer = window.WaveSurfer.create({
+                container: this.$refs.waveform,
+                // No `url` -- we load it asynchronously
+                // below. WaveSurfer 8's constructor only
+                // calls `load()` if `url` is set in the
+                // options, so omitting it here means the
+                // instance is created in a clean "no audio"
+                // state. Event listeners attached below
+                // will fire once `load(audioUrl)` resolves
+                // and the wavesurfer emits 'ready'.
+                height: 0,
+                waveColor: '#a1a1aa',
+                progressColor: '#f43f5e',
+                cursorColor: '#18181b',
+                barWidth: 2,
+                barGap: 1,
+                barRadius: 1,
+                normalize: true,
+            });
+
+            this.wavesurfer.on('ready', () => {
+                this.duration = this.wavesurfer.getDuration();
+                this._updateProgressBar();
+                const stored = parseFloat(localStorage.getItem(this.positionKey) || '0');
+                if (stored > 0 && stored < this.duration) {
+                    this.wavesurfer.setTime(stored);
+                }
+                if (autoPlay) {
+                    this.wavesurfer.play();
+                }
+            });
+
+            this.wavesurfer.on('play',  () => {
+                this.isPlaying = true;
+                // Publish the playing state into the
+                // shared Alpine store so other
+                // components (the SoundCloud track
+                // cards' play button, in particular)
+                // can swap the icon from "play" to
+                // "pause" when this card's track is
+                // the one currently playing. Without
+                // this, the card's play button would
+                // always show the play icon even when
+                // its track is the one the user is
+                // listening to.
+                this._publishPlayingState();
+                // Tell the track-page player (if any) to
+                // pause so the user doesn't hear two streams
+                // at once.
+                window.dispatchEvent(new CustomEvent('global-track-playing', {
+                    detail: { track: this.currentTrack },
+                }));
+            });
+            this.wavesurfer.on('pause', () => {
+                this.isPlaying = false;
+                this._publishPlayingState();
+            });
+            this.wavesurfer.on('finish', () => {
+                this.isPlaying = false;
+                this._publishPlayingState();
+                this.progressPercent = 0;
+                // Auto-advance to the next item in the queue.
+                // If there's no next item (or the current
+                // track was removed from the queue), just
+                // stop. The server-side queue may have
+                // changed since the user last looked; we
+                // always re-read it before deciding.
+                this._advance();
+            });
+            this.wavesurfer.on('timeupdate', (t) => {
+                this.position = t;
+                this._updateProgressBar();
+                localStorage.setItem(this.positionKey, String(t));
+                // Publish position into the shared Alpine store
+                // so other components (the comment composer on
+                // the track page) can read the current playback
+                // position in milliseconds. Stored as ms (not
+                // seconds) so the comment composer doesn't have
+                // to multiply up — and so the
+                // `Comment.timestamp_ms` column holds a single
+                // unit end-to-end.
+                if (this.currentTrack && window.Alpine && window.Alpine.store) {
+                    const store = window.Alpine.store('playerPosition');
+                    if (store) {
+                        store.trackId = this.currentTrack.id;
+                        store.positionMs = Math.round(t * 1000);
+                    }
+                }
+                if (! this.playCounted && t >= 30) {
+                    this.playCounted = true;
+                    this.$wire.call('recordPlay', this.currentTrack.id);
+                }
+            });
+
             let audioUrlPromise;
             if (this.currentTrack.slug) {
                 audioUrlPromise = Promise.resolve(
@@ -381,104 +518,27 @@ export function registerGlobalPlayer(Alpine) {
             }
 
             audioUrlPromise.then((audioUrl) => {
+                // If the wavesurfer was destroyed between
+                // the create() above and the URL resolving
+                // (a rapid track switch, or a Livewire
+                // re-render that triggered another
+                // _setupWaveSurfer), bail. The new
+                // call's _setupWaveSurfer will have
+                // already created its own wavesurfer
+                // and started its own load().
                 if (! audioUrl) return;
-
-                if(!this.wavesurfer){
-                    this.wavesurfer = window.WaveSurfer.create({
-                        container: this.$refs.waveform,
-                        url: audioUrl,
-                        // Render at 0 px since the container is
-                        // hidden — keeps the audio engine happy
-                        // without spending cycles drawing peak
-                        // bars the user will never see.
-                        height: 0,
-                        // Still need *some* colours so WaveSurfer
-                        // doesn't throw if it ever does try to
-                        // paint; values are irrelevant because
-                        // height: 0 produces a 0 px canvas.
-                        waveColor: '#a1a1aa',
-                        progressColor: '#f43f5e',
-                        cursorColor: '#18181b',
-                        barWidth: 2,
-                        barGap: 1,
-                        barRadius: 1,
-                        normalize: true,
-                    });
-                }
-
-
-                this.wavesurfer.on('ready', () => {
-                    this.duration = this.wavesurfer.getDuration();
-                    this._updateProgressBar();
-                    const stored = parseFloat(localStorage.getItem(this.positionKey) || '0');
-                    if (stored > 0 && stored < this.duration) {
-                        this.wavesurfer.setTime(stored);
-                    }
-                    if (autoPlay) {
-                        this.wavesurfer.play();
-                    }
-                });
-
-                this.wavesurfer.on('play',  () => {
-                    this.isPlaying = true;
-                    // Publish the playing state into the
-                    // shared Alpine store so other
-                    // components (the SoundCloud track
-                    // cards' play button, in particular)
-                    // can swap the icon from "play" to
-                    // "pause" when this card's track is
-                    // the one currently playing. Without
-                    // this, the card's play button would
-                    // always show the play icon even when
-                    // its track is the one the user is
-                    // listening to.
-                    this._publishPlayingState();
-                    // Tell the track-page player (if any) to
-                    // pause so the user doesn't hear two streams
-                    // at once.
-                    window.dispatchEvent(new CustomEvent('global-track-playing', {
-                        detail: { track: this.currentTrack },
-                    }));
-                });
-                this.wavesurfer.on('pause', () => {
-                    this.isPlaying = false;
-                    this._publishPlayingState();
-                });
-                this.wavesurfer.on('finish', () => {
-                    this.isPlaying = false;
-                    this._publishPlayingState();
-                    this.progressPercent = 0;
-                    // Auto-advance to the next item in the queue.
-                    // If there's no next item (or the current
-                    // track was removed from the queue), just
-                    // stop. The server-side queue may have
-                    // changed since the user last looked; we
-                    // always re-read it before deciding.
-                    this._advance();
-                });
-                this.wavesurfer.on('timeupdate', (t) => {
-                    this.position = t;
-                    this._updateProgressBar();
-                    localStorage.setItem(this.positionKey, String(t));
-                    // Publish position into the shared Alpine store
-                    // so other components (the comment composer on
-                    // the track page) can read the current playback
-                    // position in milliseconds. Stored as ms (not
-                    // seconds) so the comment composer doesn't have
-                    // to multiply up — and so the
-                    // `Comment.timestamp_ms` column holds a single
-                    // unit end-to-end.
-                    if (this.currentTrack && window.Alpine && window.Alpine.store) {
-                        const store = window.Alpine.store('playerPosition');
-                        if (store) {
-                            store.trackId = this.currentTrack.id;
-                            store.positionMs = Math.round(t * 1000);
-                        }
-                    }
-                    if (! this.playCounted && t >= 30) {
-                        this.playCounted = true;
-                        this.$wire.call('recordPlay', this.currentTrack.id);
-                    }
+                if (! this.wavesurfer || this.wavesurfer.isDestroyed) return;
+                this.wavesurfer.load(audioUrl).catch(() => {
+                    // load() rejects if the wavesurfer is
+                    // destroyed mid-load, or if the audio
+                    // fetch / decode fails. The 'error'
+                    // event handler above catches real
+                    // load failures; this catch is just
+                    // to keep an unhandled promise
+                    // rejection out of the console when
+                    // the user rapidly switches tracks
+                    // and the in-flight load is aborted
+                    // by destroy().
                 });
             });
         },
