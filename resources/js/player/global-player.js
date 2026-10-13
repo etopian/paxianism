@@ -195,22 +195,66 @@ export function registerGlobalPlayer(Alpine) {
             this.position = 0;
             this.duration = 0;
             this._reconcileIndex();
-            // Publish the new current track to the
-            // shared Alpine store immediately, not on
-            // the first timeupdate. The SoundCloud
-            // track card on a profile sub-page needs
-            // to know the new current track BEFORE
-            // playback starts (so its play button can
+            // Reset isPlaying so the freshly
+            // selected track's card shows the
+            // PLAY icon (not the pause icon)
+            // until the new wavesurfer has
+            // actually finished loading and
+            // called play(). Without this
+            // reset, a card switched to while
+            // another track was still playing
+            // would inherit the previous
+            // track's `isPlaying = true` and
+            // render the pause icon before the
+            // new wavesurfer exists. The user
+            // would then click "pause" on a
+            // not-yet-loaded wavesurfer --
+            // WaveSurfer 8's playPause() is
+            // `isPlaying() ? pause() : play()`,
+            // so it would START the new track
+            // playing instead of pausing
+            // anything (and the new track
+            // would then also auto-play from
+            // the `autoPlay` flag in
+            // _setupWaveSurfer, leaving the
+            // user with no way to stop it from
+            // the card).
+            //
+            // The new track's 'play' event
+            // (fired by the autoPlay path in
+            // the wavesurfer 'ready' handler)
+            // will set isPlaying back to true
+            // and the card will swap to the
+            // pause icon once playback
+            // actually starts. Until then,
+            // the play icon is the only thing
+            // the user can click and the only
+            // thing the user should see.
+            this.isPlaying = false;
+            // Publish the new current track AND
+            // the reset isPlaying to the shared
+            // Alpine store immediately, not on
+            // the first timeupdate. The
+            // SoundCloud track card on a profile
+            // sub-page needs to know the new
+            // current track BEFORE playback
+            // starts (so its play button can
             // show the pause icon when the user
-            // clicks play on the same track again).
-            // timeupdate only fires during active
-            // playback -- if the user pauses and then
-            // clicks play on a different card, the
-            // old trackId would still be in the store
-            // until the new track starts playing and
-            // the first timeupdate fires. Writing it
-            // here closes that gap.
+            // clicks play on the same track
+            // again). timeupdate only fires
+            // during active playback -- if the
+            // user pauses and then clicks play
+            // on a different card, the old
+            // trackId would still be in the
+            // store until the new track starts
+            // playing and the first timeupdate
+            // fires. Writing both fields here
+            // (trackId + isPlaying) closes
+            // that gap atomically so the card
+            // never sees a stale isPlaying
+            // alongside the new trackId.
             this._publishCurrentTrack();
+            this._publishPlayingState();
             this.$nextTick(() => this._setupWaveSurfer(true));
         },
 

@@ -596,6 +596,104 @@ class JsModulesTest extends TestCase
         );
     }
 
+    public function test_global_player_load_resets_is_playing_so_new_card_does_not_show_pause_icon_prematurely(): void
+    {
+        // When the user switches from one
+        // track card to another while a
+        // track is playing, the new card
+        // must show the PLAY icon (not the
+        // pause icon) until the new
+        // wavesurfer has actually finished
+        // loading and called play().
+        //
+        // Without this reset, the new card
+        // would inherit the previous
+        // track's `isPlaying = true` and
+        // render the pause icon before the
+        // new wavesurfer exists. The user
+        // would then click "pause" on a
+        // not-yet-loaded wavesurfer --
+        // WaveSurfer 8's playPause() is
+        // `isPlaying() ? pause() : play()`,
+        // so it would START the new track
+        // playing instead of pausing
+        // anything. The new track would
+        // then also auto-play from the
+        // `autoPlay` flag in
+        // _setupWaveSurfer, leaving the
+        // user with no way to stop it from
+        // the card.
+        //
+        // The fix: in `load()`, reset
+        // `this.isPlaying = false` and
+        // call `_publishPlayingState()`
+        // so the store reflects the reset
+        // state. The wavesurfer's 'play'
+        // event (fired from the autoPlay
+        // path in the 'ready' handler)
+        // sets it back to true once
+        // playback actually starts.
+        $module = file_get_contents(
+            base_path('resources/js/player/global-player.js'),
+        );
+        $this->assertNotFalse($module);
+
+        // Pin the reset: the load() method
+        // body must contain
+        // `this.isPlaying = false;` and
+        // must call _publishPlayingState()
+        // so the store doesn't carry the
+        // previous track's isPlaying
+        // across the track switch.
+        $loadMethod = $this->extractLoadMethod($module);
+        $this->assertStringContainsString(
+            'this.isPlaying = false',
+            $loadMethod,
+            'load() must reset this.isPlaying to false so the new card does not show the pause icon prematurely',
+        );
+        $this->assertStringContainsString(
+            '_publishPlayingState()',
+            $loadMethod,
+            'load() must call _publishPlayingState() so the shared Alpine store reflects the reset isPlaying immediately (not on the first timeupdate, which only fires after playback starts)',
+        );
+    }
+
+    /**
+     * Extract the body of the `load(track)` method from the
+     * globalPlayer factory source. The factory is a plain
+     * object literal, so we look for the `async load(track)`
+     * declaration and walk braces until the matching close.
+     * Used to pin behaviour that lives inside `load()`
+     * specifically (vs. the rest of the factory, which has
+     * its own uses of `isPlaying` for the wavesurfer event
+     * handlers).
+     */
+    private function extractLoadMethod(string $module): string
+    {
+        $start = strpos($module, 'async load(track)');
+        if ($start === false) {
+            return '';
+        }
+        // Walk braces to find the matching close.
+        $depth = 0;
+        $opened = false;
+        $length = strlen($module);
+        for ($i = $start; $i < $length; $i++) {
+            $char = $module[$i];
+            if ($char === '{') {
+                $depth++;
+                $opened = true;
+            } elseif ($char === '}') {
+                $depth--;
+                if ($opened && $depth === 0) {
+                    return substr($module, $start, $i - $start + 1);
+                }
+            }
+        }
+
+        return '';
+    }
+
     public function test_global_player_listens_for_player_toggle_play_event(): void
     {
         // The SoundCloud track card's play
