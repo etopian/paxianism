@@ -1,5 +1,5 @@
 <div
-    x-data="globalPlayer({ queue: @js($initialQueue ?? []) })"
+    x-data="globalPlayer()"
     x-init="init()"
     @track-selected.window="playTrack($event.detail)"
     @track-resumed.window="resume()"

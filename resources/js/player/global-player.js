@@ -21,6 +21,16 @@
 // run after Alpine has already booted.
 
 export function registerGlobalPlayer(Alpine) {
+    // The factory accepts an optional `initial` object
+    // for backward compatibility with any caller that
+    // still passes one (the `initial` parameter is
+    // unused now -- the queue is read from `$wire.queue`
+    // in `init()` so the `x-data` attribute can stay
+    // constant across Livewire re-renders). Removing
+    // the parameter would also be fine, but keeping it
+    // as an optional no-op argument avoids a breaking
+    // change for any test or future caller that
+    // constructs the factory directly.
     Alpine.data('globalPlayer', (initial = {}) => ({
         storageKey: 'soundcloud.currentTrack',
         // Per-track resume positions are stored under
@@ -85,10 +95,31 @@ export function registerGlobalPlayer(Alpine) {
 
         // Tracks in the user's "now playing" queue, ordered by
         // position. Sourced from the Livewire GlobalPlayer's
-        // `$wire.queue` (passed as initial state on first mount,
-        // and kept in sync via `$wire.$entangle` on later
+        // `$wire.queue` (read directly via `$wire.queue` in
+        // `init()` and kept in sync via `$watch` on later
         // updates). Empty for guests.
-        queue: initial.queue ?? [],
+        //
+        // We deliberately do NOT pass the queue through the
+        // `x-data` parameter (e.g. `globalPlayer({ queue:
+        // @js($initialQueue) })`). If we did, every
+        // `replaceQueue` call would change the `x-data`
+        // attribute string -- Livewire's morph would update
+        // the attribute -- and Alpine would re-evaluate
+        // `x-data` and create a BRAND NEW Alpine instance
+        // for the same DOM element. That new instance's
+        // `init()` would call `_setupWaveSurfer(false)` and
+        // create a second wavesurfer (paused) on top of the
+        // one already playing. The user's pause click would
+        // then run through BOTH the old and the new Alpine
+        // instance's listeners: the old one paused its
+        // wavesurfer, the new one played its (fresh, paused)
+        // wavesurfer, and the user heard audio continue from
+        // the new wavesurfer -- the "pause doesn't work"
+        // bug. Keeping the `x-data` constant (no queue
+        // parameter) means Alpine preserves the instance
+        // across re-renders, so the wavesurfer (and its
+        // listeners) survives intact.
+        queue: [],
         currentIndex: -1,
 
         currentTrack: null,
@@ -105,6 +136,26 @@ export function registerGlobalPlayer(Alpine) {
         playCounted: false,
 
         init() {
+            // Hydrate the local `queue` from the Livewire
+            // component's public `queue` property. We do
+            // this in `init()` (not in the factory's
+            // initial state) because we deliberately don't
+            // pass the queue through `x-data` -- see the
+            // long comment on the `queue` field above for
+            // why a queue-in-x-data would re-create the
+            // Alpine instance on every `replaceQueue`
+            // and leave a stale wavesurfer playing.
+            // `$wire.queue` is a plain JS array (Livewire
+            // serialises the public property as JSON and
+            // rehydrates it on the client), so we can read
+            // it directly. Fall back to [] if `$wire` or
+            // `$wire.queue` is unavailable (e.g. a future
+            // test that stubs the Livewire layer).
+            if (this.$wire && Array.isArray(this.$wire.queue)) {
+                this.queue = this.$wire.queue;
+            }
+            this._reconcileIndex();
+
             // Keep `queue` in sync with the server. The Livewire
             // GlobalPlayer component owns `$wire.queue`; we mirror
             // it locally so the global player can advance to the

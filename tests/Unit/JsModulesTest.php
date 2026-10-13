@@ -596,6 +596,112 @@ class JsModulesTest extends TestCase
         );
     }
 
+    public function test_global_player_x_data_is_constant_so_livewire_re_render_does_not_recreate_alpine_instance(): void
+    {
+        // The actual root cause of the
+        // "pause sometimes doesn't work on a
+        // card" bug: the Blade template's
+        // `x-data` attribute interpolated
+        // `@js($initialQueue)`, which is the
+        // server's `queue` property. Every
+        // time the user clicked a card,
+        // `playTrack` fired
+        // `$wire.call('replaceQueue', ...)`
+        // -- which the Livewire component's
+        // `refreshQueue` updated
+        // `$this->queue`, which triggered a
+        // re-render, which changed the
+        // `x-data` attribute string, which
+        // Alpine re-evaluated, which
+        // CREATED A NEW ALPINE INSTANCE for
+        // the same DOM element. The new
+        // instance's `init()` then called
+        // `_setupWaveSurfer(false)` and
+        // created a second wavesurfer
+        // (paused) on top of the one already
+        // playing. The user's pause click
+        // ran through BOTH listeners: the
+        // old instance paused its
+        // wavesurfer, the new instance
+        // played its (fresh, paused)
+        // wavesurfer, and the user heard
+        // audio continue from the new
+        // wavesurfer -- the "pause doesn't
+        // work" bug.
+        //
+        // The fix is structural: the
+        // `x-data` attribute must be a
+        // CONSTANT string so Alpine
+        // preserves the instance across
+        // re-renders. The queue is still
+        // available -- the factory reads it
+        // from `$wire.queue` in `init()` --
+        // it's just not interpolated into
+        // the attribute string.
+        //
+        // This test pins the structural
+        // fix in BOTH the Blade template
+        // and the factory:
+        //   1. The Blade x-data is exactly
+        //      `globalPlayer()` (no args).
+        //   2. The factory reads the queue
+        //      from `$wire.queue` in
+        //      `init()` (not from an
+        //      `initial.queue` argument).
+        $blade = file_get_contents(
+            base_path('resources/views/livewire/player/global-player.blade.php'),
+        );
+        $this->assertNotFalse($blade);
+        $this->assertStringContainsString(
+            'x-data="globalPlayer()"',
+            $blade,
+            'global-player.blade.php must use x-data="globalPlayer()" (no args) so the attribute string stays CONSTANT across Livewire re-renders -- otherwise every replaceQueue call re-creates the Alpine instance and leaves a stale wavesurfer playing',
+        );
+
+        $module = file_get_contents(
+            base_path('resources/js/player/global-player.js'),
+        );
+        $this->assertNotFalse($module);
+
+        // The factory's init() must read the
+        // initial queue from $wire.queue,
+        // not from a passed-in `initial`
+        // argument. We assert the literal
+        // string `$wire.queue` is read in
+        // init() (the existing $watch on
+        // $wire.queue is still there for
+        // future updates).
+        $initMethod = $this->extractMethod(
+            $module,
+            'init() {',
+        );
+        $this->assertStringContainsString(
+            'this.$wire.queue',
+            $initMethod,
+            'globalPlayer.init() must read the initial queue from this.$wire.queue so the factory does not need a queue-in-x-data (which would re-create the Alpine instance on every Livewire re-render)',
+        );
+        $this->assertStringContainsString(
+            'this.queue = this.$wire.queue',
+            $initMethod,
+            'globalPlayer.init() must assign this.$wire.queue to this.queue so the Alpine-mirrored copy is hydrated from the Livewire property on first mount',
+        );
+
+        // Belt-and-braces: the old `initial.queue`
+        // parameter is no longer read in the
+        // factory (it would be `undefined` anyway
+        // now that the Blade passes no args, but
+        // a future refactor that re-introduces
+        // queue interpolation in x-data would
+        // fail this assertion and force a
+        // conscious decision).
+        $moduleCodeOnly = preg_replace('#//.*$#m', '', $module);
+        $this->assertStringNotContainsString(
+            'initial.queue',
+            $moduleCodeOnly,
+            'globalPlayer factory must not read `initial.queue` -- the queue must come from $wire.queue in init() so the x-data attribute can stay constant across Livewire re-renders',
+        );
+    }
+
     public function test_global_player_queues_toggle_clicks_that_arrive_before_wavesurfer_is_ready(): void
     {
         // The play / pause buttons on a
@@ -1320,11 +1426,30 @@ class JsModulesTest extends TestCase
             base_path('resources/views/livewire/player/global-player.blade.php'),
         );
 
-        // The factory is called with an initial-state object
-        // (containing the user's queue) so the player can
-        // auto-advance without a server roundtrip.
-        $this->assertStringContainsString('x-data="globalPlayer(', $view);
-        $this->assertStringContainsString('$initialQueue', $view);
+        // The factory is called with NO arguments. The
+        // x-data attribute is intentionally a constant
+        // string (`globalPlayer()`) so that Alpine does
+        // NOT recreate the Alpine instance on every
+        // Livewire re-render -- which is exactly what
+        // would happen if the queue (which changes on
+        // every `replaceQueue` call) were interpolated
+        // into the attribute via `@js($initialQueue)`.
+        // A re-created Alpine instance would call
+        // `_setupWaveSurfer(false)` in `init()` and
+        // create a second wavesurfer on top of the one
+        // already playing, leaving the user's pause
+        // click racing two wavesurfers and frequently
+        // losing. Keeping the attribute constant means
+        // Alpine preserves the instance, the wavesurfer
+        // survives, and pause works the first time.
+        //
+        // The queue is still hydrated -- the factory
+        // reads it from `$wire.queue` in `init()`.
+        $this->assertStringContainsString('x-data="globalPlayer()"', $view);
+        // The legacy `$initialQueue` interpolation
+        // is gone -- it would have re-created the
+        // Alpine instance on every queue change.
+        $this->assertStringNotContainsString('$initialQueue', $view);
     }
 
     public function test_track_page_uses_track_page_player_data_factory(): void
