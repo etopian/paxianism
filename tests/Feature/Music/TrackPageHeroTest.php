@@ -636,7 +636,10 @@ class TrackPageHeroTest extends TestCase
         // fluid like the other pages"
         // and then "fixed width should
         // be larger than it is
-        // currently."
+        // currently" (twice — they
+        // wanted a noticeably wider
+        // track page than the default
+        // 896 px other pages use).
         //
         // Other Livewire pages in this
         // app use a fixed max-width on
@@ -671,30 +674,29 @@ class TrackPageHeroTest extends TestCase
         // looked oversized for an
         // album-cover-sized image.
         //
-        // We chose `max-w-5xl` (1024
-        // px) — the same cap the
-        // profiles page uses — so the
-        // track page is wider than
-        // playlists / library / search
-        // (which use 896 px) but still
-        // fixed-width on wide
-        // viewports. The 4-col cover
-        // cell in the 8/4 grid is
-        // then ~256 px on a 1024 px
-        // viewport, which is a
-        // natural album-cover size
-        // (close to the original
-        // 192 px fixed size but
-        // responsive).
+        // We chose `max-w-6xl` (1152
+        // px) — wider than any other
+        // page in the app — so the
+        // track page has room for the
+        // full hero (cover + title +
+        // artist + description + tags
+        // + actions + waveform +
+        // composer) without the
+        // content feeling cramped.
+        // The 4-col cover cell in the
+        // 8/4 grid is then ~288 px on
+        // a 1152 px viewport, which is
+        // a natural album-cover size
+        // for a hero.
         //
         // This test pins the
         // fixed-width contract: the
         // root element MUST use
-        // `mx-auto max-w-5xl`, so a
+        // `mx-auto max-w-6xl`, so a
         // future refactor that drops
         // the max-width (returning
         // the page to fluid) or
-        // shrinks it (to 4xl/3xl)
+        // shrinks it (to 5xl/4xl/3xl)
         // fails in CI.
         $user = User::factory()->create();
         $track = Track::factory()->for($user)->create([
@@ -707,14 +709,19 @@ class TrackPageHeroTest extends TestCase
             ->html();
 
         // The root element MUST use
-        // `mx-auto max-w-5xl` to
+        // `mx-auto max-w-6xl` to
         // center the content and cap
-        // the width at 1024 px (the
-        // same as the profiles page).
+        // the width at 1152 px
+        // (wider than any other page
+        // in the app, so the hero
+        // has room for cover + title
+        // + artist + waveform +
+        // composer without the
+        // content feeling cramped).
         $this->assertStringContainsString(
-            'mx-auto max-w-5xl',
+            'mx-auto max-w-6xl',
             $html,
-            'Track page root element must use `mx-auto max-w-5xl` for a fixed 1024 px width (the same cap the profiles page uses, wider than the 896 px cap most other pages use so the 4-col cover cell stays at a natural ~256 px album-cover size on wide viewports)',
+            'Track page root element must use `mx-auto max-w-6xl` for a fixed 1152 px width (wider than any other page in the app, so the 4-col cover cell stays at a natural ~288 px album-cover size on wide viewports and the 8-col content cell has room for the full hero stack)',
         );
     }
 }
