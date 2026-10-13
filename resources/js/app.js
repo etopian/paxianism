@@ -3,6 +3,7 @@ import { registerPlayerStore } from './player/player-store.js';
 import { registerGlobalPlayer } from './player/global-player.js';
 import { registerTrackPagePlayer } from './player/track-page-player.js';
 import { registerCommentComposer } from './player/comment-composer.js';
+import { registerCardWaveform } from './player/card-waveform.js';
 
 // Expose WaveSurfer globally so the Alpine data components in
 // resources/views/livewire/player/global-player.blade.php and
@@ -25,5 +26,6 @@ document.addEventListener('alpine:init', () => {
         registerGlobalPlayer(window.Alpine);
         registerTrackPagePlayer(window.Alpine);
         registerCommentComposer(window.Alpine);
+        registerCardWaveform(window.Alpine);
     }
 });

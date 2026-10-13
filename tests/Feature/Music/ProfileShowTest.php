@@ -479,6 +479,14 @@ class ProfileShowTest extends TestCase
             // time-dependent), so we assert on the
             // class alone.
             ->assertSeeHtml('soundTitle__uploadTime')
+            // The waveform strip is rendered (lazily
+            // initialised by the `cardWaveform` Alpine
+            // factory once the card scrolls into the
+            // viewport). The data-test selector and
+            // the `x-data="cardWaveform({...})"`
+            // binding are the contract.
+            ->assertSeeHtml('data-test="track-card-soundcloud-waveform"')
+            ->assertSeeHtml('x-data="cardWaveform({')
             // The tags render as chips.
             ->assertSeeHtml('data-test="track-card-soundcloud-tag"')
             ->assertSeeHtml('#drum &amp; bass')
@@ -665,5 +673,91 @@ class ProfileShowTest extends TestCase
             'user_id' => $viewer->id,
             'track_id' => 999_999,
         ]);
+    }
+
+    public function test_profile_track_card_passes_waveform_url_to_alpine_factory(): void
+    {
+        // Each card on the profile sub-pages
+        // renders a small read-only waveform.
+        // The Alpine `cardWaveform` factory
+        // needs three pieces of state: trackId,
+        // peaksUrl, duration. The peaksUrl is
+        // the absolute URL to the cached
+        // tracks/{id}.peaks.json file on the
+        // public disk (built by
+        // App\Jobs\ProcessTrackAudio from the
+        // original audio's peaks).
+        //
+        // This test pins the markup contract so
+        // the factory's config stays in sync
+        // with the data model: a future schema
+        // change that renames `waveform_path`
+        // would still need this test updated
+        // alongside the card component.
+        $user = User::factory()->create();
+        $track = Track::factory()->for($user)->create([
+            'title' => 'With waveform',
+            'waveform_path' => 'tracks/with-waveform.peaks.json',
+            'duration_ms' => 180_000, // 3:00
+        ]);
+
+        Livewire::actingAs(User::factory()->create())
+            ->test(ProfileShow::class, ['user' => $user, 'tab' => 'tracks'])
+            // The Alpine factory call is in the
+            // rendered HTML with the peaksUrl
+            // resolved to the public-disk URL.
+            ->assertSeeHtml('data-test="track-card-soundcloud-waveform"')
+            ->assertSeeHtml('x-data="cardWaveform({')
+            // The peaks URL is the absolute URL
+            // of the public disk, not the raw
+            // path. `StorageUrl::public()` adds
+            // the disk's base URL prefix. The
+            // slashes are JSON-escaped to `\/`
+            // because the URL is passed through
+            // `@js()` for the Alpine data factory,
+            // so we assert on the escaped form.
+            ->assertSeeHtml('\\/storage\\/tracks\\/with-waveform.peaks.json')
+            // The duration is forwarded in
+            // SECONDS (not milliseconds) so
+            // WaveSurfer's x-axis can scale to
+            // the track's full length. 180000 ms
+            // / 1000 = 180 seconds.
+            ->assertSeeHtml('duration: 180');
+    }
+
+    public function test_profile_track_card_renders_waveform_for_track_without_peaks(): void
+    {
+        // The waveform is optional. When
+        // `waveform_path` is null (the
+        // ProcessTrackAudio job hasn't run
+        // yet, or it failed), the card still
+        // renders the wrapper with a null
+        // peaksUrl. The Alpine factory sees
+        // the null URL, sets `loadFailed =
+        // true`, and the placeholder strip
+        // shows up via x-show.
+        //
+        // The card's data-test selector is
+        // still present so the layout is
+        // stable -- we don't drop the whole
+        // waveform row when the peaks
+        // aren't available.
+        $user = User::factory()->create();
+        Track::factory()->for($user)->create([
+            'title' => 'Without waveform',
+            'waveform_path' => null,
+        ]);
+
+        Livewire::actingAs(User::factory()->create())
+            ->test(ProfileShow::class, ['user' => $user, 'tab' => 'tracks'])
+            // The wrapper is rendered.
+            ->assertSeeHtml('data-test="track-card-soundcloud-waveform"')
+            // The Alpine factory is called with
+            // peaksUrl: null. The exact
+            // rendering of null in JS is
+            // `null` (the literal JS keyword),
+            // not the string "null" -- Blade
+            // serialises PHP null as JS null.
+            ->assertSeeHtml('peaksUrl: null');
     }
 }

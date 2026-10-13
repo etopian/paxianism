@@ -187,6 +187,54 @@
             </div>
         </div>
 
+        {{-- sound__waveform: small read-only waveform
+             preview. Lazily initialised by
+             `cardWaveform()` (resources/js/player/card-waveform.js)
+             when the card scrolls into the viewport, so a
+             profile with 12 tracks doesn't pay the cost of
+             12 WaveSurfer instances on first paint. The
+             factory fetches the cached peaks JSON and
+             renders a `peaks: [...]` WaveSurfer (no audio
+             load). When the track hasn't been processed
+             yet (no waveform_path on file), or the peaks
+             fetch fails, the container collapses to a thin
+             placeholder strip so the card layout stays
+             stable. The data-test selector is on the
+             outer wrapper so the placeholder / failed
+             states can be detected by tests. --}}
+        <div
+            class="sound__waveform my-2 h-10 sm:my-3"
+            data-test="track-card-soundcloud-waveform"
+            data-track-id="{{ $track->id }}"
+        >
+            <div
+                x-data="cardWaveform({
+                    trackId: @js($track->id),
+                    peaksUrl: @js($track->waveform_path ? \App\Support\StorageUrl::public($track->waveform_path) : null),
+                    duration: {{ (int) ($track->duration_ms ?? 0) / 1000 }},
+                })"
+                class="h-full w-full"
+                x-ref="waveform"
+            ></div>
+            {{-- Placeholder strip when the waveform
+                 can't be rendered (track not yet
+                 processed, or peaks fetch failed).
+                 The Alpine factory sets
+                 `loadFailed = true` in those cases
+                 and the wrapper toggles visibility
+                 via x-show. min-h-[2px] keeps the
+                 card layout stable when neither the
+                 waveform nor the placeholder is
+                 showing (e.g. during the first paint
+                 before Alpine hydrates). --}}
+            <div
+                x-show="loadFailed"
+                x-cloak
+                class="mt-1 h-1 w-full rounded-full bg-zinc-200 dark:bg-zinc-700"
+                aria-hidden="true"
+            ></div>
+        </div>
+
         {{-- sound__footer: action buttons (like, repost,
              add to queue, share, more) on the left, plays
              count on the right. The action buttons mirror

@@ -310,6 +310,123 @@ class JsModulesTest extends TestCase
         $this->assertStringNotContainsString('Alpine.data(\'globalPlayer\'', $view);
     }
 
+    public function test_app_js_registers_card_waveform_module(): void
+    {
+        // The SoundCloud-style track card on the
+        // user sub-pages renders a small
+        // read-only waveform per card. The
+        // factory lives at
+        // resources/js/player/card-waveform.js
+        // and is registered into Alpine from
+        // resources/js/app.js, alongside the
+        // existing player factories. The import
+        // line is the load-bearing contract: if
+        // a future refactor splits the import
+        // path or drops the .js extension the
+        // Vite build still succeeds but the
+        // waveform is gone, so pinning the
+        // exact import line catches it.
+        $appJs = file_get_contents(base_path('resources/js/app.js'));
+        $this->assertNotFalse($appJs);
+
+        $this->assertStringContainsString(
+            "import { registerCardWaveform } from './player/card-waveform.js'",
+            $appJs,
+            'app.js must import the cardWaveform factory so Vite bundles it',
+        );
+        $this->assertStringContainsString(
+            'registerCardWaveform(window.Alpine)',
+            $appJs,
+            'app.js must register the cardWaveform factory on the alpine:init hook',
+        );
+    }
+
+    public function test_card_waveform_module_exposes_register_function(): void
+    {
+        // The cardWaveform factory is a
+        // standard Alpine data factory: a
+        // module-scoped `registerCardWaveform`
+        // function that calls
+        // `Alpine.data('cardWaveform', ...)`.
+        // The first arg is the config object
+        // the Blade template passes; the data
+        // factory must read three fields
+        // (trackId / peaksUrl / duration) so
+        // the page-side `x-data="cardWaveform(
+        // {...})"` call resolves without
+        // throwing.
+        $module = file_get_contents(
+            base_path('resources/js/player/card-waveform.js'),
+        );
+        $this->assertNotFalse($module);
+
+        $this->assertStringContainsString(
+            'export function registerCardWaveform(Alpine)',
+            $module,
+            'card-waveform.js must export a registerCardWaveform function',
+        );
+        $this->assertStringContainsString(
+            "Alpine.data('cardWaveform'",
+            $module,
+            "card-waveform.js must register the 'cardWaveform' data factory on Alpine",
+        );
+        $this->assertStringContainsString(
+            'config.trackId',
+            $module,
+            'cardWaveform must read trackId from the config object',
+        );
+        $this->assertStringContainsString(
+            'config.peaksUrl',
+            $module,
+            'cardWaveform must read peaksUrl from the config object',
+        );
+        $this->assertStringContainsString(
+            'config.duration',
+            $module,
+            'cardWaveform must read duration from the config object',
+        );
+    }
+
+    public function test_card_waveform_uses_peaks_only_no_audio_load(): void
+    {
+        // The card waveform is a glanceable
+        // preview, not a full player. It must
+        // be constructed with `peaks: [...]`
+        // (pre-computed peaks JSON) and NOT
+        // `url: <audioUrl>` (which would force
+        // a fetch of the original audio file
+        // per card). `interact: false` is also
+        // load-bearing -- without it WaveSurfer
+        // would try to seek the click target
+        // and require a full audio load to
+        // satisfy the seek.
+        $module = file_get_contents(
+            base_path('resources/js/player/card-waveform.js'),
+        );
+        $this->assertNotFalse($module);
+
+        $this->assertStringContainsString(
+            'peaks: [peaks]',
+            $module,
+            'cardWaveform must construct WaveSurfer with the pre-computed peaks array',
+        );
+        $this->assertStringContainsString(
+            'interact: false',
+            $module,
+            'cardWaveform must pass `interact: false` so the preview is read-only',
+        );
+        // Sanity: the factory does NOT pass
+        // `url: <audioUrl>` to WaveSurfer. A
+        // 12-card profile would otherwise
+        // download 12 audio files on first
+        // paint.
+        $this->assertStringNotContainsString(
+            'url: this.audioUrl',
+            $module,
+            'cardWaveform must not load the original audio file (use the peaks JSON instead)',
+        );
+    }
+
     public function test_blade_view_still_uses_global_player_data_factory(): void
     {
         $view = file_get_contents(
