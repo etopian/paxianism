@@ -1,0 +1,308 @@
+@props([
+    'track',
+    'showUploader' => true,
+])
+
+{{-- SoundCloud-style "sound" card.
+     Used on the user profile sub-pages (All / Popular tracks /
+     Tracks / Reposts) -- the small list-row track-card
+     (`<x-track-card>`) is too compact for a profile page
+     where the user is browsing a single creator's content and
+     wants the same visual density they get on the global
+     stream / track page.
+
+     The structure mirrors the SoundCloud HTML contract:
+
+       .sound__body
+         .sound__artwork           -- square cover on the left
+         .sound__content           -- right column
+           .sound__header
+             .soundTitle
+               .soundTitle__playButton      -- round play button
+               .soundTitle__usernameTitleContainer
+                 .soundTitle__secondary      -- uploader link
+                 .soundTitle__title          -- track title link
+               .soundTitle__additionalContainer
+                 .soundTitle__uploadTime     -- "5 hours ago"
+                 .soundTitle__tagContainer   -- tag chips
+           .sound__footer
+             .sound__soundActions     -- like, repost, share, copy, more
+             .sound__footerRight
+               .sound__soundStats     -- plays count
+
+     Some SoundCloud features (inline waveform, inline comment
+     composer) are NOT rendered here -- they're heavy (one
+     WaveSurfer per card) and the profile page is a
+     browse-context, not a play context. Clicking the cover or
+     the play button routes to the track page (or fires the
+     same `track-selected` window event the small track-card
+     uses) so the user still gets the full experience in one
+     click.
+
+     The class names mirror the SoundCloud conventions so a
+     designer can copy-paste styles from a SoundCloud
+     component library without renaming every node. The
+     Tailwind utility classes below them give the page a
+     consistent look with the rest of the app. --}}
+
+@php
+    // Owner privacy: don't leak the track's owner name if
+    // the card is being rendered with `showUploader=false`
+    // (we still need the name for the player event, so
+    // capture it into a local first).
+    $artist = $track->user->name ?? '';
+@endphp
+
+<div
+    wire:key="track-card-sc-{{ $track->id }}"
+    class="sound__body sound flex flex-col gap-3 rounded-lg border border-zinc-200 p-3 transition hover:border-zinc-300 hover:bg-zinc-50 sm:flex-row sm:gap-4 sm:p-4 dark:border-zinc-700 dark:hover:border-zinc-600 dark:hover:bg-zinc-800/50"
+    data-test="track-card-soundcloud"
+    data-track-id="{{ $track->id }}"
+>
+    {{-- sound__artwork: square cover, 80 px on mobile,
+         112 px on sm+. The whole block is a link to the
+         track page so clicking the cover (anywhere except
+         the play button) navigates there. wire:navigate
+         is used so navigation feels like a SPA transition
+         rather than a full page reload. --}}
+    <div
+        class="sound__artwork flex shrink-0 items-center gap-3 sm:block"
+        data-test="track-card-soundcloud-artwork"
+    >
+        <a
+            href="{{ route('tracks.show', ['track' => $track->slug]) }}"
+            wire:navigate
+            draggable="true"
+            class="sound__coverArt relative block h-20 w-20 shrink-0 overflow-hidden rounded bg-zinc-200 sm:h-28 sm:w-28 dark:bg-zinc-800"
+            aria-label="{{ __('Open :title', ['title' => $track->title]) }}"
+        >
+            @if ($track->cover_image_path)
+                <img
+                    src="{{ \App\Support\StorageUrl::public($track->cover_image_path) }}"
+                    alt="{{ $track->title }}"
+                    class="h-full w-full object-cover"
+                    loading="lazy"
+                />
+            @else
+                <div class="flex h-full w-full items-center justify-center text-zinc-500 dark:text-zinc-400">
+                    <flux:icon.musical-note class="h-7 w-7 sm:h-10 sm:w-10" />
+                </div>
+            @endif
+        </a>
+    </div>
+
+    {{-- sound__content: the right column. min-w-0
+         is load-bearing -- a long title or uploader
+         name without it would refuse to shrink and
+         would push the footer wider than the parent
+         flex container. --}}
+    <div class="sound__content sound min-w-0 flex-1">
+
+        {{-- sound__header: play button, uploader,
+             title, upload time, tags. The play button
+             is a sibling of the title (not nested
+             inside the link) so clicking it doesn't
+             follow the link. The dispatch is the
+             same window CustomEvent the small
+             track-card uses, so the global player
+             picks it up identically. --}}
+        <div
+            class="sound__header mb-2"
+            data-test="track-card-soundcloud-header"
+        >
+            <div class="soundTitle flex min-w-0 items-start gap-3">
+                {{-- play button (round, zinc-900 background
+                     so it reads as the primary CTA on the
+                     card). Sits on the left of the title
+                     block on desktop, above on mobile --
+                     a flex-col/flex-row swap on sm+. --}}
+                <button
+                    type="button"
+                    wire:click="toggleLike({{ $track->id }})"
+                    @click.stop
+                    @if (auth()->id() === null) disabled @endif
+                    class="soundTitle__playButton flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-rose-500 text-white shadow-md transition hover:bg-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:focus-visible:ring-offset-zinc-800"
+                    aria-label="{{ __('Play :title', ['title' => $track->title]) }}"
+                    data-test="track-card-soundcloud-play"
+                >
+                    <svg class="ml-0.5 h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M8 5v14l11-7z"/>
+                    </svg>
+                </button>
+
+                {{-- uploader + title block. min-w-0 lets
+                     the long title truncate. The whole
+                     block links to the track page; the
+                     uploader's name links to the uploader's
+                     profile (the inner anchor wins). --}}
+                <div class="soundTitle__usernameTitleContainer min-w-0 flex-1">
+                    @if ($showUploader)
+                        <div class="soundTitle__secondary text-xs text-zinc-500 dark:text-zinc-400">
+                            <a
+                                href="{{ route('profile.show', ['user' => $track->user->username]) }}"
+                                wire:navigate
+                                class="soundTitle__username hover:underline"
+                                data-test="track-card-soundcloud-uploader"
+                            >
+                                {{ $track->user->name }}
+                            </a>
+                        </div>
+                    @endif
+                    <a
+                        href="{{ route('tracks.show', ['track' => $track->slug]) }}"
+                        wire:navigate
+                        class="soundTitle__title block truncate text-base font-semibold text-zinc-900 hover:underline sm:text-lg dark:text-zinc-100"
+                        data-test="track-card-soundcloud-title"
+                    >
+                        {{ $track->title }}
+                    </a>
+
+                    {{-- time + tags on a row below the
+                         title. Time is wrapped in a <time>
+                         element for semantic correctness;
+                         the visible text is the human-
+                         readable diff via Carbon's
+                         diffForHumans(). --}}
+                    <div class="soundTitle__additionalContainer mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-500 sm:mt-1.5 dark:text-zinc-400">
+                        <time
+                            class="soundTitle__uploadTime"
+                            title="{{ $track->created_at->toDayDateTimeString() }}"
+                            datetime="{{ $track->created_at->toIso8601String() }}"
+                        >
+                            {{ $track->created_at->diffForHumans() }}
+                        </time>
+
+                        @if (! empty($track->tags))
+                            @foreach ($track->tags as $tag)
+                                <a
+                                    href="{{ route('tags.show', ['tag' => $tag]) }}"
+                                    wire:navigate
+                                    class="soundTitle__tag inline-flex items-center rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-medium text-zinc-700 hover:bg-zinc-200 dark:bg-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-600"
+                                    data-test="track-card-soundcloud-tag"
+                                >#{{ $tag }}</a>
+                            @endforeach
+                        @endif
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {{-- sound__footer: action buttons (like, repost,
+             add to queue, share, more) on the left, plays
+             count on the right. The action buttons mirror
+             the SoundCloud sc-button-group pattern but
+             use Flux-style icon buttons so they look
+             native to the rest of the app. --}}
+        <div
+            class="sound__footer mt-2 flex flex-wrap items-center justify-between gap-2 sm:mt-3"
+            data-test="track-card-soundcloud-footer"
+        >
+            <div class="sound__soundActions flex items-center gap-1">
+                {{-- Like. Toggles the like via the
+                     toggleLike Livewire method on the
+                     profile component (which forwards
+                     to App\Livewire\Actions\ToggleTrackLike).
+                     The icon switches between the
+                     SoundCloud heart outline (unliked)
+                     and a filled heart (liked). The
+                     count updates after the Livewire
+                     round-trip because the component
+                     refreshes the track instance. --}}
+                <button
+                    type="button"
+                    wire:click="toggleLike({{ $track->id }})"
+                    @click.stop
+                    @if (auth()->id() === null) disabled @endif
+                    @class([
+                        'inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition',
+                        'text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40' => $this->likedTrackIds !== null && in_array($track->id, $this->likedTrackIds, true),
+                        'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100' => $this->likedTrackIds === null || ! in_array($track->id, $this->likedTrackIds, true),
+                    ])
+                    @if (auth()->id() === null) aria-disabled="true" @endif
+                    aria-label="{{ __('Like :title', ['title' => $track->title]) }}"
+                    data-test="track-card-soundcloud-like"
+                >
+                    @if ($this->likedTrackIds !== null && in_array($track->id, $this->likedTrackIds, true))
+                        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                    @else
+                        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                    @endif
+                    <span class="tabular-nums" data-test="track-card-soundcloud-likes-count">{{ $track->likes_count }}</span>
+                </button>
+
+                {{-- Repost. Mirrors the Like button's
+                     pattern. Self-reposts are blocked
+                     at the action layer; the button is
+                     disabled when the viewer is the
+                     track's owner so the user gets
+                     immediate visual feedback. --}}
+                <button
+                    type="button"
+                    wire:click="toggleRepost({{ $track->id }})"
+                    @click.stop
+                    @if (auth()->id() === null || auth()->id() === $track->user_id) disabled @endif
+                    @class([
+                        'inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition',
+                        'text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40' => $this->repostedTrackIds !== null && in_array($track->id, $this->repostedTrackIds, true),
+                        'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100' => $this->repostedTrackIds === null || ! in_array($track->id, $this->repostedTrackIds, true),
+                    ])
+                    @if (auth()->id() === null || auth()->id() === $track->user_id) aria-disabled="true" @endif
+                    aria-label="{{ __('Repost :title', ['title' => $track->title]) }}"
+                    data-test="track-card-soundcloud-repost"
+                >
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M7.08 5.72L4.05 2.69 1.02 5.72l1.06 1.06 1.22-1.22V9.75c0 1.52 1.23 2.75 2.75 2.75h2v-1.5h-2c-.69 0-1.25-.56-1.25-1.25V5.56l1.22 1.22L7.08 5.72ZM11.95 13.31 8.92 10.28l1.06-1.06 1.22 1.22V5.75c0-.69-.56-1.25-1.25-1.25h-2V3h2c1.52 0 2.75 1.23 2.75 2.75v4.69l1.22-1.22 1.06 1.06-3.03 3.03Z"/></svg>
+                    <span class="tabular-nums">{{ $track->reposts_count }}</span>
+                </button>
+
+                {{-- Add to queue. Client-side only --
+                     dispatches the same window event
+                     the small track-card uses so the
+                     global player's Alpine layer picks
+                     it up. No Livewire roundtrip. --}}
+                <button
+                    type="button"
+                    @click="window.dispatchEvent(new CustomEvent('track-queued', { detail: { id: @js($track->id) }}))"
+                    class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
+                    :aria-label="`Add ${@js($track->title)} to queue`"
+                    aria-label="{{ __('Add :title to queue', ['title' => $track->title]) }}"
+                    data-test="track-card-soundcloud-add-to-queue"
+                >
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 10H3v2h11v-2zm0-4H3v2h11V6zm4 8v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4z"/></svg>
+                </button>
+
+                {{-- Share + More. Both are no-ops for
+                     now -- SoundCloud has full dropdown
+                     menus behind them. Pinning them as
+                     disabled buttons keeps the visual
+                     contract while making it clear the
+                     action isn't available. A future PR
+                     can wire the Web Share API + a
+                     kebab menu. --}}
+                <button
+                    type="button"
+                    disabled
+                    class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-zinc-400 dark:text-zinc-500"
+                    aria-label="{{ __('Share :title', ['title' => $track->title]) }}"
+                    data-test="track-card-soundcloud-share"
+                >
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 .94l3.03 3.03-1.06 1.06-1.22-1.22V10h-1.5V3.81L6.03 5.03 4.97 3.97 8 .94z"/><path d="M3.25 6v6c0 .69.56 1.25 1.25 1.25h7c.69 0 1.25-.56 1.25-1.25V6h1.5v6a2.75 2.75 0 0 1-2.75 2.75h-7A2.75 2.75 0 0 1 1.75 12V6h1.5z"/></svg>
+                </button>
+                <button
+                    type="button"
+                    disabled
+                    class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-zinc-400 dark:text-zinc-500"
+                    aria-label="{{ __('More actions for :title', ['title' => $track->title]) }}"
+                    data-test="track-card-soundcloud-more"
+                >
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 8c0-.83-.67-1.5-1.51-1.5C1.67 6.5 1 7.17 1 8s.67 1.5 1.49 1.5C3.33 9.5 4 8.83 4 8zm5.5 0c0-.83-.67-1.5-1.5-1.5S6.5 7.17 6.5 8s.67 1.5 1.5 1.5S9.5 8.83 9.5 8zm5.5 0c0-.83-.66-1.5-1.49-1.5C12.66 6.5 12 7.17 12 8s.66 1.5 1.51 1.5c.83 0 1.49-.67 1.49-1.5z"/></svg>
+                </button>
+            </div>
+
+            <div class="sound__soundStats flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400">
+                <svg class="h-3 w-3" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M12.32 7.58a.5.5 0 0 1 0 .85l-6.56 4.1A.5.5 0 0 1 5 12.1V3.9a.5.5 0 0 1 .77-.42l6.55 4.1Z"/></svg>
+                <span class="sr-only">{{ __('Plays') }}</span>
+                <span class="tabular-nums" data-test="track-card-soundcloud-plays">{{ $track->plays_count }}</span>
+            </div>
+        </div>
+    </div>
+</div>

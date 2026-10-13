@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Livewire\Profiles;
 
 use App\Livewire\Actions\ToggleFollow;
+use App\Livewire\Actions\ToggleRepost as ToggleRepostAction;
+use App\Livewire\Actions\ToggleTrackLike as ToggleTrackLikeAction;
+use App\Models\Like;
 use App\Models\Playlist;
 use App\Models\Repost;
 use App\Models\Track;
@@ -304,6 +307,119 @@ class Show extends Component
         // cycle (follow shows 0, unfollow shows 1).
         $this->user->refresh();
         unset($this->isFollowing);
+    }
+
+    /**
+     * Toggle the viewer's like on a track from the
+     * SoundCloud-style track card. Mirrors the
+     * implementation on `App\Livewire\Tracks\Show`:
+     * delegate to the action, then invalidate the
+     * `tabContent` computed so the next render re-queries
+     * the DB and picks up the updated counter.
+     *
+     * The action's Like model event also updates
+     * `tracks.likes_count` via `increment()` / `decrement()`,
+     * but the in-memory Track model that the paginator
+     * holds is a different Eloquent instance -- it doesn't
+     * see the model's event fire. Unsetting the computed
+     * forces a re-query on the next access, which is the
+     * simplest way to keep the view in sync without
+     * walking the paginator's collection.
+     */
+    public function toggleLike(int $trackId): void
+    {
+        if (Auth::id() === null) {
+            return;
+        }
+
+        $track = Track::find($trackId);
+        if ($track === null) {
+            return;
+        }
+
+        (new ToggleTrackLikeAction)->toggle($track);
+        unset($this->tabContent);
+        unset($this->likedTrackIds);
+    }
+
+    /**
+     * Toggle the viewer's repost on a track from the
+     * SoundCloud-style track card. Self-reposts are
+     * blocked at the action layer (and at the button
+     * level via the `disabled` attribute when the
+     * viewer is the track's owner); the guard here is
+     * defence in depth in case a hand-crafted call
+     * bypasses the disabled state.
+     */
+    public function toggleRepost(int $trackId): void
+    {
+        $authId = Auth::id();
+        if ($authId === null) {
+            return;
+        }
+
+        $track = Track::find($trackId);
+        if ($track === null) {
+            return;
+        }
+
+        if ($track->user_id === $authId) {
+            return;
+        }
+
+        (new ToggleRepostAction)->toggle($track);
+        unset($this->tabContent);
+        unset($this->repostedTrackIds);
+    }
+
+    /**
+     * IDs of tracks the current viewer has liked. The
+     * SoundCloud-style track card uses this to switch
+     * the heart icon between outline and filled and
+     * to colour the like button rose. Returns `null`
+     * for guests (the view falls back to "not liked"
+     * for every card and disables the button).
+     *
+     * The list is computed once per request and
+     * invalidated by `toggleLike()`.
+     *
+     * @return list<int>|null
+     */
+    #[Computed]
+    public function likedTrackIds(): ?array
+    {
+        $authId = Auth::id();
+        if ($authId === null) {
+            return null;
+        }
+
+        return array_values(Like::query()
+            ->where('user_id', $authId)
+            ->pluck('track_id')
+            ->map(fn ($id): int => (int) $id)
+            ->all());
+    }
+
+    /**
+     * IDs of tracks the current viewer has reposted.
+     * Mirrors `likedTrackIds` (same shape, same
+     * invalidation pattern via `toggleRepost`).
+     *
+     * @return list<int>|null
+     */
+    #[Computed]
+    public function repostedTrackIds(): ?array
+    {
+        $authId = Auth::id();
+        if ($authId === null) {
+            return null;
+        }
+
+        return array_values(Repost::query()
+            ->where('user_id', $authId)
+            ->pluck('track_id')
+            ->map(fn ($id): int => (int) $id)
+            ->all());
     }
 
     public function render(): View

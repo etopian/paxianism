@@ -429,4 +429,241 @@ class ProfileShowTest extends TestCase
             ->assertSeeHtml('overflow-x-auto')
             ->assertSeeHtml('sm:min-w-0');
     }
+
+    public function test_profile_renders_soundcloud_style_track_card_on_tracks_tab(): void
+    {
+        // The user sub-pages render each track with
+        // the SoundCloud-style `sound__body` card
+        // (square cover + uploader + title + time +
+        // tags + like / repost / add-to-queue /
+        // share / more + plays count). The card is
+        // a Blade component at
+        // resources/views/components/track-card-soundcloud.blade.php
+        // and the profile show blade uses it for
+        // the All / Popular tracks / Tracks /
+        // Reposts tabs.
+        $profileUser = User::factory()->create(['name' => 'Alice']);
+        $track = Track::factory()->for($profileUser)->create([
+            'title' => 'Frontier is Closed',
+            'tags' => ['drum & bass', 'liquid'],
+            'is_public' => true,
+            'likes_count' => 7,
+            'plays_count' => 42,
+        ]);
+
+        Livewire::actingAs(User::factory()->create())
+            ->test(ProfileShow::class, ['user' => $profileUser, 'tab' => 'tracks'])
+            // The card's outer wrapper carries the
+            // data-test selector and the class
+            // string with `sound__body sound`.
+            ->assertSeeHtml('data-test="track-card-soundcloud"')
+            ->assertSeeHtml('class="sound__body sound')
+            // The cover, uploader, title are all
+            // visible.
+            ->assertSeeHtml('data-test="track-card-soundcloud-artwork"')
+            ->assertSeeHtml('Frontier is Closed')
+            ->assertSeeHtml('data-test="track-card-soundcloud-title"')
+            // The uploader block is hidden in the
+            // "Tracks" tab (the user is already on
+            // their own profile), but the data-test
+            // selector is absent so we DON'T assert
+            // `profile-tracks-grid` with a uploader.
+            // The "Reposts" tab DOES show the
+            // uploader (see the next test).
+            //
+            // The time is rendered inside a <time>
+            // element so screen readers can parse
+            // the absolute date. Asserting on the
+            // diffForHumans() string is brittle
+            // (the format is locale-dependent and
+            // time-dependent), so we assert on the
+            // class alone.
+            ->assertSeeHtml('soundTitle__uploadTime')
+            // The tags render as chips.
+            ->assertSeeHtml('data-test="track-card-soundcloud-tag"')
+            ->assertSeeHtml('#drum &amp; bass')
+            ->assertSee('#liquid')
+            // The action buttons and stats are
+            // present.
+            ->assertSeeHtml('data-test="track-card-soundcloud-like"')
+            ->assertSeeHtml('data-test="track-card-soundcloud-repost"')
+            ->assertSeeHtml('data-test="track-card-soundcloud-add-to-queue"')
+            ->assertSeeHtml('data-test="track-card-soundcloud-plays"')
+            ->assertSee('42');
+    }
+
+    public function test_profile_renders_soundcloud_style_track_card_on_reposts_tab(): void
+    {
+        // The Reposts tab paginates Repost models
+        // (not Track models), but the card
+        // component expects a Track. The view
+        // unwraps each item by passing
+        // `$repost->track` to the card. This
+        // test pins that wiring -- a future
+        // refactor that passes the Repost
+        // directly would have a hard time
+        // rendering the title / cover / etc.
+        $profileUser = User::factory()->create();
+        $otherUser = User::factory()->create(['name' => 'Bob']);
+        $track = Track::factory()->for($otherUser)->create([
+            'title' => 'Frontier is Closed',
+            'is_public' => true,
+        ]);
+        Repost::factory()->create([
+            'user_id' => $profileUser->id,
+            'track_id' => $track->id,
+        ]);
+
+        Livewire::actingAs(User::factory()->create())
+            ->test(ProfileShow::class, ['user' => $profileUser, 'tab' => 'reposts'])
+            // The card renders with the track's
+            // title (not the Repost model's name
+            // or any other Repost-shaped field).
+            ->assertSeeHtml('data-test="track-card-soundcloud"')
+            ->assertSee('Frontier is Closed')
+            // The uploader block IS shown on the
+            // reposts tab (it's a different
+            // user's track).
+            ->assertSeeHtml('data-test="track-card-soundcloud-uploader"')
+            ->assertSee('Bob');
+    }
+
+    public function test_profile_toggle_like_creates_and_deletes_a_like(): void
+    {
+        // The SoundCloud-style card on the profile
+        // sub-pages exposes a Like button. The
+        // button's `wire:click` calls
+        // `toggleLike($trackId)` on the profile
+        // component, which delegates to
+        // App\Livewire\Actions\ToggleTrackLike.
+        // After the call, the track's
+        // `likes_count` counter (incremented by
+        // the Like model's `created` event) is
+        // reflected in the rendered HTML -- the
+        // component unsets its `tabContent`
+        // computed to force a re-query.
+        $profileUser = User::factory()->create();
+        $track = Track::factory()->for($profileUser)->create(['likes_count' => 0]);
+        $viewer = User::factory()->create();
+
+        $component = Livewire::actingAs($viewer)
+            ->test(ProfileShow::class, ['user' => $profileUser, 'tab' => 'tracks']);
+
+        // First click creates the like.
+        $component->call('toggleLike', $track->id);
+        $this->assertDatabaseHas('likes', [
+            'user_id' => $viewer->id,
+            'track_id' => $track->id,
+        ]);
+        $this->assertSame(1, $track->fresh()->likes_count);
+
+        // Second click removes the like.
+        $component->call('toggleLike', $track->id);
+        $this->assertDatabaseMissing('likes', [
+            'user_id' => $viewer->id,
+            'track_id' => $track->id,
+        ]);
+        $this->assertSame(0, $track->fresh()->likes_count);
+    }
+
+    public function test_profile_toggle_like_is_a_noop_for_guests(): void
+    {
+        // Guests can't like tracks. The Like
+        // button is `disabled` in the markup, but
+        // a hand-crafted wire:click call would
+        // still work without the action-layer
+        // guard. The guard lives in
+        // `toggleLike()` itself: `if (Auth::id()
+        // === null) return;`.
+        $user = User::factory()->create();
+        $track = Track::factory()->for($user)->create();
+
+        Livewire::test(ProfileShow::class, ['user' => $user, 'tab' => 'tracks'])
+            ->call('toggleLike', $track->id)
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseMissing('likes', [
+            'track_id' => $track->id,
+        ]);
+    }
+
+    public function test_profile_toggle_repost_creates_and_deletes_a_repost(): void
+    {
+        // Symmetric to `toggleLike`: the Repost
+        // button on the SoundCloud-style card
+        // calls `toggleRepost($trackId)` on the
+        // component, which delegates to
+        // App\Livewire\Actions\ToggleRepost.
+        // Self-reposts are blocked at both the
+        // action and the component layer.
+        $profileUser = User::factory()->create();
+        $track = Track::factory()->for($profileUser)->create(['reposts_count' => 0]);
+        $viewer = User::factory()->create();
+
+        $component = Livewire::actingAs($viewer)
+            ->test(ProfileShow::class, ['user' => $profileUser, 'tab' => 'tracks']);
+
+        $component->call('toggleRepost', $track->id);
+        $this->assertDatabaseHas('reposts', [
+            'user_id' => $viewer->id,
+            'track_id' => $track->id,
+        ]);
+        $this->assertSame(1, $track->fresh()->reposts_count);
+
+        $component->call('toggleRepost', $track->id);
+        $this->assertDatabaseMissing('reposts', [
+            'user_id' => $viewer->id,
+            'track_id' => $track->id,
+        ]);
+        $this->assertSame(0, $track->fresh()->reposts_count);
+    }
+
+    public function test_profile_toggle_repost_blocks_self_repost(): void
+    {
+        // Defence in depth: the Repost button is
+        // disabled when the viewer is the track's
+        // owner (so the user gets immediate
+        // visual feedback), but a hand-crafted
+        // call to `toggleRepost` from a
+        // future-proofed component or a
+        // malicious client would still be
+        // rejected by the action's self-repost
+        // check. The profile component also
+        // guards against this case before
+        // delegating to the action.
+        $owner = User::factory()->create();
+        $track = Track::factory()->for($owner)->create();
+
+        Livewire::actingAs($owner)
+            ->test(ProfileShow::class, ['user' => $owner, 'tab' => 'tracks'])
+            ->call('toggleRepost', $track->id)
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseMissing('reposts', [
+            'user_id' => $owner->id,
+            'track_id' => $track->id,
+        ]);
+    }
+
+    public function test_profile_toggle_like_for_unknown_track_is_a_noop(): void
+    {
+        // A hand-crafted call with a trackId
+        // that doesn't exist must not throw
+        // (and must not create a like for a
+        // different track). The component
+        // fetches the track by id and bails
+        // early if the lookup returns null.
+        $user = User::factory()->create();
+        $viewer = User::factory()->create();
+
+        Livewire::actingAs($viewer)
+            ->test(ProfileShow::class, ['user' => $user, 'tab' => 'tracks'])
+            ->call('toggleLike', 999_999)
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseMissing('likes', [
+            'user_id' => $viewer->id,
+            'track_id' => 999_999,
+        ]);
+    }
 }

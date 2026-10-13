@@ -298,9 +298,10 @@
             @endif
         @elseif ($this->tab === 'reposts')
             {{-- Reposts. The paginator items are Repost
-                 models; read `$repost->track` for the
-                 displayed track. The tab is empty if
-                 the user has never reposted anything
+                 models; pass `$repost->track` to the
+                 SoundCloud card (the card expects a
+                 Track, not a Repost). The tab is empty
+                 if the user has never reposted anything
                  (or all of their reposts point at
                  private tracks they can't see). --}}
             @php $paginator = $this->tabContent; @endphp
@@ -313,11 +314,11 @@
                 </p>
             @else
                 <div
-                    class="grid grid-cols-1 gap-1 sm:grid-cols-2"
+                    class="space-y-2"
                     data-test="profile-reposts"
                 >
                     @foreach ($paginator as $repost)
-                        <x-track-card :track="$repost->track" :show-uploader="true" />
+                        <x-track-card-soundcloud :track="$repost->track" :show-uploader="true" />
                     @endforeach
                 </div>
                 <div class="mt-4">
@@ -328,9 +329,13 @@
             {{-- Default ("All" / "Popular tracks" /
                  "Tracks"). The component returns a
                  track-shaped paginator for all
-                 three. The grid + pagination pattern
-                 is the same as the original profile
-                 page, just below a new tab bar. --}}
+                 three. The track cards use the
+                 SoundCloud-style layout (`<x-track-card-soundcloud>`)
+                 with `show-uploader="false"` because
+                 the user is already on the profile
+                 page -- rendering the uploader name
+                 would be redundant and would crowd
+                 the title row. --}}
             @php $paginator = $this->tabContent; @endphp
             @if ($paginator->isEmpty())
                 <p
@@ -346,11 +351,11 @@
                 </p>
             @else
                 <div
-                    class="grid grid-cols-1 gap-1 sm:grid-cols-2"
+                    class="space-y-2"
                     data-test="profile-tracks-grid"
                 >
                     @foreach ($paginator as $track)
-                        <x-track-card :track="$track" :show-uploader="false" />
+                        <x-track-card-soundcloud :track="$track" :show-uploader="false" />
                     @endforeach
                 </div>
                 <div class="mt-4">
