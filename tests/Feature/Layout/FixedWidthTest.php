@@ -187,4 +187,112 @@ final class FixedWidthTest extends TestCase
             'Landing layout must NOT use the old `max-w-7xl` (1280 px); the new contract is `max-w-[1240px]`',
         );
     }
+
+    public function test_dark_mode_body_background_is_191919(): void
+    {
+        // The user asked: "make the
+        // background in dark mode
+        // darker. around #191919"
+        //
+        // The body background in dark
+        // mode MUST be exactly
+        // #191919 (rgb 25, 25, 25) so
+        // the page reads as a deep,
+        // neutral dark surface (not
+        // the slightly-purple-tinted
+        // `zinc-900` #171717 Tailwind
+        // ships with, and not the
+        // lighter `zinc-800` #262626
+        // the app layout was using).
+        //
+        // We use the arbitrary value
+        // `bg-[#191919]` rather than
+        // updating the Tailwind
+        // `zinc-900` token globally
+        // because the change is
+        // scoped to the body
+        // background only — text
+        // colors, borders, and card
+        // surfaces should keep their
+        // current zinc shades to
+        // maintain visual hierarchy
+        // (cards on a #191919 body
+        // still need to be slightly
+        // lighter to stand out).
+        //
+        // Both layouts that wrap
+        // page-level Livewire
+        // components MUST use the
+        // same dark body background
+        // so the app feels consistent
+        // across authed and public
+        // pages.
+        $layouts = [
+            'resources/views/layouts/landing.blade.php' => 'Landing layout (public pages: stream, profiles, search, tags, playlists.show)',
+            'resources/views/layouts/app/header.blade.php' => 'App layout (authed pages: library, tracks, playlists, notifications)',
+        ];
+
+        foreach ($layouts as $path => $label) {
+            $contents = file_get_contents(base_path($path));
+            $this->assertNotFalse($contents, "Could not read {$path}");
+
+            // The body MUST use
+            // `dark:bg-[#191919]` (the
+            // exact value the user
+            // asked for). We extract
+            // the `<body>` tag's class
+            // attribute specifically
+            // (not the whole file)
+            // because the layouts also
+            // use lighter zinc shades
+            // for hover states, input
+            // backgrounds, and card
+            // surfaces — those should
+            // stay (they maintain
+            // visual hierarchy on a
+            // #191919 body).
+            $bodyClass = $this->extractBodyClass($contents);
+            $this->assertNotNull($bodyClass, "{$label} must have a <body> tag with a class attribute");
+
+            $this->assertStringContainsString(
+                'dark:bg-[#191919]',
+                $bodyClass,
+                "{$label} <body> must use `dark:bg-[#191919]` (the user-specified dark mode background color; the old `dark:bg-zinc-900` / `dark:bg-zinc-800` are too light or too purple-tinted)",
+            );
+
+            // The old lighter shades
+            // MUST be GONE from the
+            // body so a future refactor
+            // that reverts to them
+            // (e.g. someone thinks
+            // "zinc-800 is close enough")
+            // fails this test. We only
+            // check the body element
+            // because the rest of the
+            // layout intentionally uses
+            // lighter zinc shades for
+            // hover states, inputs,
+            // cards, etc.
+            $this->assertStringNotContainsString(
+                'dark:bg-zinc-800',
+                $bodyClass,
+                "{$label} <body> must NOT use `dark:bg-zinc-800` (#262626, too light); the new contract is `dark:bg-[#191919]`",
+            );
+        }
+    }
+
+    /**
+     * Extract the class attribute of the first `<body>` tag
+     * in a layout file. Returns the class string (e.g.
+     * "min-h-screen bg-white dark:bg-[#191919]") or null
+     * if the file has no `<body>` tag.
+     */
+    private function extractBodyClass(string $contents): ?string
+    {
+        if (preg_match('/<body\s+class="([^"]*)"/', $contents, $matches) !== 1) {
+            return null;
+        }
+
+        return $matches[1];
+    }
 }

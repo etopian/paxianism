@@ -3,7 +3,7 @@
     <head>
         @include('partials.head')
     </head>
-    <body class="min-h-screen bg-white text-zinc-900 antialiased dark:bg-zinc-900 dark:text-zinc-100">
+    <body class="min-h-screen bg-white text-zinc-900 antialiased dark:bg-[#191919] dark:text-zinc-100">
         <header class="border-b border-zinc-200 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/95">
             <div class="mx-auto flex h-14 w-full max-w-[1240px] items-center justify-between px-4">
                 <a href="{{ route('home') }}" wire:navigate class="flex items-center gap-2 text-base font-semibold">

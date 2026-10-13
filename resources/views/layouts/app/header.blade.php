@@ -3,7 +3,7 @@
     <head>
         @include('partials.head')
     </head>
-    <body class="min-h-screen bg-white dark:bg-zinc-800">
+    <body class="min-h-screen bg-white dark:bg-[#191919]">
         {{-- The top navigation bar.
              Sticky on every page: the user can scroll long
              content (a track list, a profile, a comment
