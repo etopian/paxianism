@@ -636,10 +636,12 @@ class TrackPageHeroTest extends TestCase
         // fluid like the other pages"
         // and then "fixed width should
         // be larger than it is
-        // currently" (twice — they
-        // wanted a noticeably wider
-        // track page than the default
-        // 896 px other pages use).
+        // currently" (three times —
+        // they wanted a noticeably
+        // wider track page than the
+        // default 896 px other pages
+        // use, and specified 1240 px
+        // as the exact target).
         //
         // Other Livewire pages in this
         // app use a fixed max-width on
@@ -674,30 +676,36 @@ class TrackPageHeroTest extends TestCase
         // looked oversized for an
         // album-cover-sized image.
         //
-        // We chose `max-w-6xl` (1152
-        // px) — wider than any other
-        // page in the app — so the
-        // track page has room for the
-        // full hero (cover + title +
+        // We use `max-w-[1240px]` —
+        // an arbitrary value rather
+        // than a standard Tailwind
+        // size (`max-w-7xl` is 1280
+        // px, `max-w-6xl` is 1152 px)
+        // — because the user specified
+        // 1240 px as the exact target.
+        // At 1240 px, the 4-col cover
+        // cell in the 8/4 grid is
+        // ~310 px, which gives the
+        // cover a strong visual
+        // presence in the hero, and
+        // the 8-col content cell is
+        // ~827 px, which has room for
+        // the full hero stack (title +
         // artist + description + tags
-        // + actions + waveform +
+        // + action buttons + waveform
+        // + time display + comment
         // composer) without the
         // content feeling cramped.
-        // The 4-col cover cell in the
-        // 8/4 grid is then ~288 px on
-        // a 1152 px viewport, which is
-        // a natural album-cover size
-        // for a hero.
         //
         // This test pins the
         // fixed-width contract: the
         // root element MUST use
-        // `mx-auto max-w-6xl`, so a
-        // future refactor that drops
-        // the max-width (returning
-        // the page to fluid) or
-        // shrinks it (to 5xl/4xl/3xl)
-        // fails in CI.
+        // `mx-auto max-w-[1240px]`,
+        // so a future refactor that
+        // drops the max-width
+        // (returning the page to
+        // fluid) or changes the
+        // pixel value fails in CI.
         $user = User::factory()->create();
         $track = Track::factory()->for($user)->create([
             'title' => 'Test Track',
@@ -709,19 +717,20 @@ class TrackPageHeroTest extends TestCase
             ->html();
 
         // The root element MUST use
-        // `mx-auto max-w-6xl` to
+        // `mx-auto max-w-[1240px]` to
         // center the content and cap
-        // the width at 1152 px
-        // (wider than any other page
-        // in the app, so the hero
-        // has room for cover + title
-        // + artist + waveform +
+        // the width at exactly 1240
+        // px (the user-specified
+        // value; wider than any other
+        // page in the app, so the
+        // hero has room for cover +
+        // title + artist + waveform +
         // composer without the
         // content feeling cramped).
         $this->assertStringContainsString(
-            'mx-auto max-w-6xl',
+            'mx-auto max-w-[1240px]',
             $html,
-            'Track page root element must use `mx-auto max-w-6xl` for a fixed 1152 px width (wider than any other page in the app, so the 4-col cover cell stays at a natural ~288 px album-cover size on wide viewports and the 8-col content cell has room for the full hero stack)',
+            'Track page root element must use `mx-auto max-w-[1240px]` for a fixed 1240 px width (the user-specified value, wider than any other page in the app, so the 4-col cover cell stays at a natural ~310 px album-cover size on wide viewports and the 8-col content cell has room for the full hero stack)',
         );
     }
 }

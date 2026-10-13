@@ -1,4 +1,4 @@
-<div class="mx-auto max-w-6xl">
+<div class="mx-auto max-w-[1240px]">
     {{--
       Article wrapper uses the SAME `cardWaveform` Alpine
       factory that the SoundCloud-style track card uses.
