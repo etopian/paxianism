@@ -322,7 +322,7 @@
                                 artist: @js($track->user->name),
                                 duration_ms: @js($track->duration_ms),
                             })"
-                            class="mt-1 flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white shadow-md transition hover:bg-zinc-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 focus-visible:ring-offset-2 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+                            class="mt-1 flex h-28 w-28 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white shadow-md transition hover:bg-zinc-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 focus-visible:ring-offset-2 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
                             :aria-label="showPauseIcon ? @js(__('Pause :title', ['title' => $track->title])) : @js(__('Play :title', ['title' => $track->title]))"
                             :aria-pressed="showPauseIcon ? 'true' : 'false'"
                             aria-label="{{ __('Play :title', ['title' => $track->title]) }}"
@@ -339,12 +339,12 @@
                                  first-paint flash that two
                                  `x-show` SVGs would have. --}}
                             <template x-if="! showPauseIcon">
-                                <svg class="ml-0.5 h-6 w-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <svg class="ml-1 h-12 w-12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                                     <path d="M8 5v14l11-7z"/>
                                 </svg>
                             </template>
                             <template x-if="showPauseIcon">
-                                <svg class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <svg class="h-12 w-12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                                     <path d="M6 5h4v14H6zm8 0h4v14h-4z"/>
                                 </svg>
                             </template>

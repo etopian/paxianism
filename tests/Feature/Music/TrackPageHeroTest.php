@@ -731,4 +731,73 @@ class TrackPageHeroTest extends TestCase
             'Track page root element must use `mx-auto w-full max-w-[1240px]` for a fixed 1240 px width with responsiveness (fluid below 1240 px on mobile/tablet, capped at 1240 px on wide viewports; this matches all other fixed-width pages in the app)',
         );
     }
+
+    public function test_header_play_button_is_2x_size(): void
+    {
+        // The user asked: "make the
+        // play button the track 2x
+        // bigger."
+        //
+        // The header play button on
+        // the track page is the
+        // primary call-to-action and
+        // needs to be visually
+        // prominent. The original
+        // size was 56 px
+        // (`h-14 w-14`); we bumped
+        // it to 112 px
+        // (`h-28 w-28`) so it's a
+        // strong, tappable target
+        // that anchors the hero.
+        //
+        // The icon inside is also
+        // doubled: from 24 px
+        // (`h-6 w-6`) to 48 px
+        // (`h-12 w-12`) so the play
+        // / pause glyph scales with
+        // the button.
+        //
+        // This test pins the
+        // 2x contract so a future
+        // refactor that shrinks the
+        // button (e.g. "it looks
+        // too big" or "let's match
+        // the card's 40 px play
+        // button") fails in CI.
+        $user = User::factory()->create();
+        $track = Track::factory()->for($user)->create([
+            'title' => 'Test Track',
+            'slug' => 'test-track',
+            'is_public' => true,
+        ]);
+
+        $html = Livewire::test(TracksShow::class, ['track' => $track])
+            ->html();
+
+        // The header play button
+        // MUST use `h-28 w-28` (112
+        // px) on its class string.
+        // We assert by checking the
+        // class string contains
+        // both utilities together
+        // so a future change to
+        // only one of them fails.
+        $this->assertStringContainsString(
+            'h-28 w-28',
+            $html,
+            'Header play button must use `h-28 w-28` (112 px, 2x the original 56 px size) on its class so the play button is visually prominent in the hero',
+        );
+
+        // The play / pause icon
+        // inside MUST use `h-12
+        // w-12` (48 px, 2x the
+        // original 24 px size) so
+        // the glyph scales with
+        // the button.
+        $this->assertStringContainsString(
+            'h-12 w-12',
+            $html,
+            'Header play button icon must use `h-12 w-12` (48 px, 2x the original 24 px size) so the play / pause glyph scales with the 112 px button',
+        );
+    }
 }
