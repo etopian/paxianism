@@ -596,6 +596,114 @@ class JsModulesTest extends TestCase
         );
     }
 
+    public function test_global_player_queues_toggle_clicks_that_arrive_before_wavesurfer_is_ready(): void
+    {
+        // The play / pause buttons on a
+        // SoundCloud track card can be
+        // clicked before the global player's
+        // wavesurfer is ready (because
+        // `load()` schedules
+        // `_setupWaveSurfer` via `$nextTick`
+        // and the audio is still being
+        // fetched / decoded). Without
+        // queuing, the click no-ops:
+        // `togglePlay()` checks
+        // `if (this.wavesurfer)` and returns
+        // silently when the wavesurfer is
+        // null. The user sees the icon swap
+        // (play -> pause) on click, hears
+        // nothing change, and reports the
+        // button as "broken" or
+        // "intermittent".
+        //
+        // The fix: increment a parity
+        // counter on every togglePlay() call
+        // that arrives while the wavesurfer
+        // is null. The wavesurfer 'ready'
+        // handler reads the counter and
+        // suppresses autoPlay when the count
+        // is ODD (net user intent was
+        // "paused") so the queued pause is
+        // respected.
+        //
+        // A counter (not a boolean) is
+        // important so that "play, pause,
+        // play" (2 toggles, even, net intent
+        // "playing") still loads the track
+        // playing rather than collapsing to
+        // "paused" because the last click
+        // was a pause.
+        $module = file_get_contents(
+            base_path('resources/js/player/global-player.js'),
+        );
+        $this->assertNotFalse($module);
+
+        // 1. The counter field is declared.
+        $this->assertStringContainsString(
+            '_pendingToggleCount: 0',
+            $module,
+            'globalPlayer must declare `_pendingToggleCount: 0` to remember toggle clicks that arrived before the wavesurfer was ready',
+        );
+
+        // 2. The togglePlay() method queues
+        //    the click via the counter when
+        //    the wavesurfer is null, instead
+        //    of silently returning.
+        //    Use the opening-brace suffix to
+        //    disambiguate from the bare
+        //    `togglePlay()` mentions in
+        //    comments -- `strpos` would
+        //    otherwise latch onto the first
+        //    comment occurrence and the
+        //    brace-walker would return the
+        //    wrong chunk of source.
+        $togglePlayMethod = $this->extractMethod(
+            $module,
+            'togglePlay() {',
+        );
+        $this->assertStringNotContainsString(
+            "        togglePlay() {\n            if (this.wavesurfer) {\n                this.wavesurfer.playPause();\n            }\n        }",
+            $module,
+            'togglePlay() must no longer silently no-op when this.wavesurfer is null -- it must queue the click via the parity counter so the user\'s play/pause intent survives the wavesurfer being torn down / set up',
+        );
+        $this->assertStringContainsString(
+            'this._pendingToggleCount += 1',
+            $togglePlayMethod,
+            'togglePlay() must increment this._pendingToggleCount when the wavesurfer is null, so the queued click can be applied when the wavesurfer finishes loading',
+        );
+
+        // 3. The 'ready' handler reads the
+        //    counter and suppresses autoPlay
+        //    on an ODD count.
+        $setupMethod = $this->extractMethod(
+            $module,
+            '_setupWaveSurfer(autoPlay)',
+        );
+        $this->assertStringContainsString(
+            'queuedToggles % 2 === 1',
+            $setupMethod,
+            "the wavesurfer 'ready' handler must check the queued-toggle count's parity and suppress autoPlay on an ODD count (net user intent was 'paused')",
+        );
+        $this->assertStringContainsString(
+            'this._pendingToggleCount = 0',
+            $setupMethod,
+            "the wavesurfer 'ready' handler must reset _pendingToggleCount to 0 after reading it so the next track load starts fresh",
+        );
+
+        // 4. The load() method ALSO resets
+        //    the counter (belt-and-braces:
+        //    if 'ready' never fires for a
+        //    destroyed wavesurfer, the
+        //    counter is still zeroed for the
+        //    next track).
+        $loadMethod = $this->extractLoadMethod($module);
+        $this->assertStringContainsString(
+            'this._pendingToggleCount = 0',
+            $loadMethod,
+            'load() must reset _pendingToggleCount to 0 so toggles queued for the PREVIOUS track do not suppress autoPlay for the new one',
+        );
+    }
+
     public function test_global_player_persists_resume_position_per_track_with_lru_eviction(): void
     {
         // Each card's play button should resume

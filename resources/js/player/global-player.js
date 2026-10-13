@@ -57,6 +57,31 @@ export function registerGlobalPlayer(Alpine) {
         // which trims the order array and removes
         // the evicted track ids' position keys.
         maxStoredPositions: 50,
+        // Counter of togglePlay() calls that arrived
+        // BEFORE the current wavesurfer was ready.
+        // `load()` resets this to 0 (so toggles
+        // queued for an old track don't bleed into
+        // a new one), and every wavesurfer 'ready'
+        // handler reads + resets it: an EVEN count
+        // means the net user intent is "playing"
+        // (autoPlay is honoured), an ODD count
+        // means "paused" (autoPlay is suppressed so
+        // the track loads in the user's intended
+        // paused state rather than briefly playing
+        // for half a second before the queued
+        // toggle lands).
+        //
+        // Why a counter and not a boolean: the
+        // user can click play, pause, and play again
+        // all before the wavesurfer finishes
+        // loading (the audio is still being
+        // fetched + decoded). A boolean would
+        // remember only the LAST toggle and
+        // collapse "play, pause, play" (net:
+        // playing) to "paused" -- wrong. The
+        // counter captures parity and gives the
+        // right answer for any number of toggles.
+        _pendingToggleCount: 0,
 
         // Tracks in the user's "now playing" queue, ordered by
         // position. Sourced from the Livewire GlobalPlayer's
@@ -297,6 +322,13 @@ export function registerGlobalPlayer(Alpine) {
             // alongside the new trackId.
             this._publishCurrentTrack();
             this._publishPlayingState();
+            // Reset the queued-toggle counter so
+            // any toggles the user fired against
+            // the PREVIOUS track (which no-op'd
+            // because its wavesurfer was being
+            // torn down) don't carry over and
+            // suppress autoPlay for the new one.
+            this._pendingToggleCount = 0;
             this.$nextTick(() => this._setupWaveSurfer(true));
         },
 
@@ -640,6 +672,30 @@ export function registerGlobalPlayer(Alpine) {
                 if (stored > 0 && stored < this.duration) {
                     this.wavesurfer.setTime(stored);
                 }
+                // Read the queued-toggle counter
+                // BEFORE deciding whether to autoPlay.
+                // An odd count means the user fired
+                // a net pause at us before we were
+                // ready -- honour it by loading the
+                // track paused (no autoPlay). An even
+                // count (including 0) means the net
+                // intent is "playing" -- fall through
+                // to the autoPlay branch. The counter
+                // is reset to 0 after we read it so
+                // the next track load starts fresh
+                // (load() also resets it as a
+                // belt-and-braces in case 'ready'
+                // never fires for a destroyed wavesurfer).
+                const queuedToggles = this._pendingToggleCount;
+                this._pendingToggleCount = 0;
+                if (queuedToggles % 2 === 1) {
+                    // Odd: net user intent was
+                    // pause. Skip autoPlay; the
+                    // wavesurfer stays paused and
+                    // the user can hit play when
+                    // they're ready.
+                    return;
+                }
                 if (autoPlay) {
                     this.wavesurfer.play();
                 }
@@ -859,7 +915,36 @@ export function registerGlobalPlayer(Alpine) {
         togglePlay() {
             if (this.wavesurfer) {
                 this.wavesurfer.playPause();
+                return;
             }
+            // The wavesurfer isn't ready yet
+            // (load() scheduled _setupWaveSurfer
+            // via $nextTick and the audio is
+            // still being fetched / decoded).
+            // Without this branch the click would
+            // be silently lost -- the user sees
+            // the pause icon (or play icon) on
+            // the card briefly, clicks it, nothing
+            // happens, the wavesurfer finishes
+            // loading, autoPlay kicks in, and the
+            // track plays even though the user
+            // wanted pause. This is the
+            // "play/pause works sometimes but
+            // sometimes does not" bug.
+            //
+            // Queue the toggle by incrementing
+            // the parity counter. The wavesurfer
+            // 'ready' handler reads the counter
+            // and either honours autoPlay (even
+            // count -- net user intent was
+            // "playing") or suppresses it (odd
+            // count -- net intent was "paused").
+            // Incrementing the counter rather
+            // than setting a boolean matters for
+            // the "play, pause, play" sequence:
+            // two toggles should leave the track
+            // playing, not paused.
+            this._pendingToggleCount += 1;
         },
 
         seekBy(seconds) {
