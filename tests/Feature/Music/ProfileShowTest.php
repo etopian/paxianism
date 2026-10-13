@@ -313,6 +313,164 @@ class ProfileShowTest extends TestCase
         $this->assertSame(['Live cuts', 'Mix tape'], $playlists->pluck('title')->all());
     }
 
+    public function test_profile_toggle_repost_updates_count_in_rendered_card(): void
+    {
+        // Regression test for the full
+        // round-trip: the user clicks
+        // the Repost button on a
+        // SoundCloud-style track card
+        // (which dispatches
+        // `wire:click="toggleRepost(...)"`
+        // on the Livewire component),
+        // and the card's reposts count
+        // span updates in the SAME
+        // render -- not on the next
+        // page load. The component
+        // unsets `tabContent` and
+        // `repostedTrackIds` after the
+        // action so the next access
+        // recomputes the paginator and
+        // the liked/reposted id list.
+        // Without the unset, the
+        // paginator would still hold
+        // the old `Track` instance
+        // with `reposts_count = 0`,
+        // and the user would see the
+        // click "not work" (the count
+        // stays at 0 until the next
+        // full page reload).
+        $owner = User::factory()->create();
+        $viewer = User::factory()->create();
+        $track = Track::factory()->for($owner)->create([
+            'title' => 'Repostable Track',
+            'is_public' => true,
+            'reposts_count' => 0,
+        ]);
+
+        $component = Livewire::actingAs($viewer)
+            ->test(ProfileShow::class, ['user' => $owner, 'tab' => 'tracks']);
+
+        // Before: count is 0. We anchor
+        // on the `data-test="track-card-soundcloud-repost"`
+        // attribute (the unique
+        // selector for the repost
+        // button) and read the
+        // numeric span that follows.
+        $beforeHtml = $component->html();
+        $this->assertMatchesRegularExpression(
+            '/data-test="track-card-soundcloud-repost".*?<span[^>]*>0<\/span>/s',
+            $beforeHtml,
+            'before clicking repost, the card should show a count of 0',
+        );
+
+        $component->call('toggleRepost', $track->id);
+
+        // After: count is 1 in the SAME
+        // render (no full page reload).
+        $afterHtml = $component->html();
+        $this->assertMatchesRegularExpression(
+            '/data-test="track-card-soundcloud-repost".*?<span[^>]*>1<\/span>/s',
+            $afterHtml,
+            'after clicking repost, the card should show a count of 1 in the same render (the tabContent + repostedTrackIds computed properties must be invalidated so the paginator re-queries the DB and picks up the incremented reposts_count)',
+        );
+
+        // The DB state matches the
+        // rendered state: a Repost
+        // row exists and the track's
+        // counter has moved.
+        $this->assertDatabaseHas('reposts', [
+            'user_id' => $viewer->id,
+            'track_id' => $track->id,
+        ]);
+        $this->assertSame(1, $track->fresh()->reposts_count);
+    }
+
+    public function test_profile_reposts_tab_filled_with_track_cards_after_user_reposts(): void
+    {
+        // End-to-end: user A creates a
+        // track, user B reposts it,
+        // user B's `/u/<username>/reposts`
+        // page renders the reposted
+        // track using the same
+        // `<x-track-card-soundcloud>`
+        // component the other tabs
+        // use. The data layer is the
+        // `Repost` model (so a
+        // deleted repost drops the
+        // row automatically), the
+        // paginator is `LengthAwarePaginator<int, Repost>`,
+        // and the view iterates the
+        // paginator and passes
+        // `$repost->track` to the
+        // card. The test exercises
+        // the full chain:
+        //   `wire:click="toggleRepost"`
+        //   -> Livewire method
+        //   -> `App\Livewire\Actions\ToggleRepost`
+        //   -> `Repost::create(...)`
+        //   -> `Repost::created` event
+        //      increments `reposts_count`
+        //   -> `tabContent` invalidated
+        //   -> reposts paginator
+        //      re-queries on next
+        //      access
+        //   -> reposts tab renders the
+        //      card with the reposted
+        //      track.
+        $owner = User::factory()->create();
+        $viewer = User::factory()->create();
+        $track = Track::factory()->for($owner)->create([
+            'title' => 'Reposted Track',
+            'is_public' => true,
+            'reposts_count' => 0,
+        ]);
+
+        // The viewer reposts via the
+        // component (the same path a
+        // real `wire:click` on the
+        // card takes), not via the
+        // action directly. This
+        // exercises the full chain.
+        Livewire::actingAs($viewer)
+            ->test(ProfileShow::class, ['user' => $owner, 'tab' => 'tracks'])
+            ->call('toggleRepost', $track->id);
+
+        // Now visit the viewer's
+        // OWN reposts tab. The
+        // paginator should have one
+        // item (the track we just
+        // reposted), the empty state
+        // should NOT render, and the
+        // `<x-track-card-soundcloud>`
+        // component should appear
+        // with the track's title in
+        // the markup.
+        $component = Livewire::actingAs($viewer)
+            ->test(ProfileShow::class, ['user' => $viewer, 'tab' => 'reposts']);
+
+        $html = $component->html();
+        $this->assertStringContainsString(
+            'data-test="profile-reposts"',
+            $html,
+            'the reposts tab should render the `profile-reposts` container (not the empty state) when the user has at least one repost',
+        );
+        $this->assertStringNotContainsString(
+            'data-test="profile-reposts-empty"',
+            $html,
+            'the reposts tab should NOT render the empty-state placeholder when the user has at least one repost',
+        );
+        $this->assertStringContainsString(
+            'data-test="track-card-soundcloud"',
+            $html,
+            'the reposts tab should render the same `<x-track-card-soundcloud>` component the other profile tabs use (so the visual contract is consistent across the page)',
+        );
+        $this->assertStringContainsString(
+            'Reposted Track',
+            $html,
+            'the reposts tab should render the reposted track\'s title in the card',
+        );
+    }
+
     public function test_profile_reposts_tab_lists_reposted_tracks(): void
     {
         // The "Reposts" tab shows the tracks the user
