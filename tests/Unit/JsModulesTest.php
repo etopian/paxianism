@@ -623,6 +623,128 @@ class JsModulesTest extends TestCase
         );
     }
 
+    public function test_card_waveform_syncs_playhead_to_global_player_position(): void
+    {
+        // The local WaveSurfer on the card
+        // is peaks-only (no audio). To show
+        // a "now playing" progress effect,
+        // the factory reads
+        // `Alpine.store('playerPosition').positionMs`
+        // and calls `wavesurfer.setTime(...)`
+        // on every update. The rose-coloured
+        // `progressColor` then highlights the
+        // bars before the playhead.
+        //
+        // This test pins the contract: the
+        // factory must
+        //   (a) read `positionMs` from the
+        //       store (via Alpine.effect);
+        //   (b) call `wavesurfer.setTime(
+        //       positionMs / 1000)` so the
+        //       WaveSurfer's internal position
+        //       is in seconds;
+        //   (c) throttle to sub-50ms deltas so
+        //       the global player's
+        //       ~10-times-per-second
+        //       timeupdate events don't cause
+        //       redundant canvas re-renders;
+        //   (d) gate the sync on
+        //       `isCurrentTrack && isReady &&
+        //        this.wavesurfer` so the
+        //       effect doesn't run before
+        //       the WaveSurfer is mounted,
+        //       and doesn't try to sync a
+        //       card whose track isn't the
+        //       current one.
+        $module = file_get_contents(
+            base_path('resources/js/player/card-waveform.js'),
+        );
+        $this->assertNotFalse($module);
+
+        $this->assertStringContainsString(
+            '_syncPlayhead(',
+            $module,
+            'cardWaveform must expose a _syncPlayhead method for the playhead sync',
+        );
+        $this->assertStringContainsString(
+            'setTime(',
+            $module,
+            '_syncPlayhead must call wavesurfer.setTime(...) so WaveSurfer updates the visual playhead',
+        );
+        $this->assertStringContainsString(
+            'positionMs / 1000',
+            $module,
+            'setTime expects seconds; the position is in milliseconds and must be divided by 1000',
+        );
+        $this->assertStringContainsString(
+            '_lastSyncedPositionMs',
+            $module,
+            'cardWaveform must track the last synced position so the sync can be throttled',
+        );
+        // The throttle threshold is 50 ms. Pin
+        // the literal so a future "tighten it
+        // to 16ms" change doesn't cause 60
+        // canvas re-renders per second.
+        $this->assertMatchesRegularExpression(
+            '/< 50\b/',
+            $module,
+            'cardWaveform must throttle playhead syncs to >= 50ms deltas',
+        );
+    }
+
+    public function test_card_waveform_waits_for_create_promise_and_guards_against_detached_container(): void
+    {
+        // Regression guard for the
+        // `Uncaught (in promise) Error:
+        // Container not found` that hit
+        // /u/hamza after the play-button
+        // commit. WaveSurfer 7's
+        // `create(options)` returns a
+        // Promise that resolves to the
+        // instance after the engine has
+        // initialised; if the container is
+        // detached from the document at
+        // init time, the engine throws
+        // "Container not found" inside the
+        // promise, which surfaces as an
+        // unhandled rejection if the
+        // factory doesn't `await`/`then`
+        // it.
+        //
+        // The factory must:
+        //   (a) verify the container is
+        //       still in the document
+        //       (`document.body.contains`)
+        //       before calling
+        //       `WaveSurfer.create()`;
+        //   (b) await the create() promise
+        //       (or use `.then()`);
+        //   (c) have a `.catch()` on the
+        //       promise so a rejection
+        //       doesn't surface as an
+        //       unhandled error.
+        $module = file_get_contents(
+            base_path('resources/js/player/card-waveform.js'),
+        );
+        $this->assertNotFalse($module);
+
+        $this->assertStringContainsString(
+            'document.body.contains(',
+            $module,
+            'cardWaveform must verify the container is still in the document before creating WaveSurfer (prevents "Container not found" on detached elements)',
+        );
+        $this->assertStringContainsString(
+            '.then(',
+            $module,
+            'cardWaveform must await WaveSurfer.create() (which returns a Promise) so the instance and its events are accessible',
+        );
+        $this->assertStringContainsString(
+            '.catch(',
+            $module,
+            'cardWaveform must catch the create() promise so a rejection (container not found, engine init failure) doesn\'t surface as an unhandled rejection',
+        );
+    }
+
     public function test_card_waveform_reads_peaks_from_inner_array_not_whole_response(): void
     {
         // Regression guard for the bug that hid

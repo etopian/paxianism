@@ -32,11 +32,15 @@
 // its track is the one the global player is currently
 // showing. When it is, the play button on the card swaps
 // from the play icon to the pause icon -- matching the
-// behaviour on the global player bar. The store is the
-// single source of truth, so navigating between a track
-// page and a profile page (where the global player bar
-// stays mounted via @persist('player')) doesn't desync the
-// card icon from the actual playing state.
+// behaviour on the global player bar -- AND the local
+// WaveSurfer's playhead is moved to the global player's
+// current position so the rose-coloured `progressColor`
+// highlights the bars before the playhead (the "now
+// playing" progress effect). The store is the single source
+// of truth, so navigating between a track page and a
+// profile page (where the global player bar stays mounted
+// via @persist('player')) doesn't desync the card icon or
+// playhead from the actual playing state.
 
 export function registerCardWaveform(Alpine) {
     Alpine.data('cardWaveform', (config) => ({
@@ -60,19 +64,27 @@ export function registerCardWaveform(Alpine) {
         trackId: config.trackId,
         peaksUrl: config.peaksUrl,
         duration: config.duration ?? 0,
+        // The actual WaveSurfer instance. NULL while
+        // the create() promise is in flight; set on
+        // resolve. Read by the position-sync logic in
+        // the Alpine.effect callback to know when it's
+        // safe to call setTime.
         wavesurfer: null,
         isReady: false,
         // Failed-state flag: set if the peaks fetch
         // rejected (404 because the file isn't on disk,
-        // 500 because the storage disk is broken, etc).
-        // The view uses it to render a thin "waveform
+        // 500 because the storage disk is broken, etc)
+        // OR if the container was detached from the DOM
+        // before WaveSurfer could mount into it. The
+        // view uses it to render a thin "waveform
         // unavailable" hint instead of an empty
         // container.
         loadFailed: false,
         // True while this card's track is the one the
         // global player is currently showing. Set from
         // the shared Alpine store. Drives the play /
-        // pause icon swap on the card's play button.
+        // pause icon swap on the card's play button
+        // AND the playhead sync described below.
         isCurrentTrack: false,
         // True while the global player is actively
         // playing. Independent of `isCurrentTrack` --
@@ -81,6 +93,16 @@ export function registerCardWaveform(Alpine) {
         // icon) shows. Read from the same shared
         // store.
         isPlaying: false,
+        // Last position (ms) we synced to the local
+        // WaveSurfer. Used to throttle the setTime
+        // updates -- the global player's
+        // `timeupdate` event fires ~10 times a second,
+        // and we don't need to re-render the canvas
+        // for sub-50ms deltas. The throttling lives in
+        // the Alpine effect callback, not in
+        // WaveSurfer itself, so the global player
+        // still updates at full rate.
+        _lastSyncedPositionMs: null,
 
         init() {
             // Subscribe to the shared playerPosition
@@ -90,10 +112,18 @@ export function registerCardWaveform(Alpine) {
             // (resources/js/player/global-player.js)
             // on every relevant transition. Using
             // Alpine.effect here means the card's
-            // `isCurrentTrack` / `isPlaying` flags
-            // update automatically as the global
-            // player's state changes -- no manual
-            // event wiring, no polling.
+            // reactive flags update automatically as
+            // the global player's state changes -- no
+            // manual event wiring, no polling.
+            //
+            // The effect callback ALSO updates the
+            // local WaveSurfer's playhead when this
+            // card's track is the one currently
+            // playing. The rose-coloured
+            // `progressColor` on the bars before the
+            // playhead is the "now playing" progress
+            // effect -- a glanceable visual that
+            // mirrors the global player bar's fill.
             //
             // Falls back to a one-shot read for
             // environments where the store isn't
@@ -108,6 +138,30 @@ export function registerCardWaveform(Alpine) {
                     const store = Alpine.store('playerPosition');
                     this.isCurrentTrack = store ? store.trackId === this.trackId : false;
                     this.isPlaying = store ? !! store.isPlaying : false;
+                    // Sync the local playhead to
+                    // the global player's
+                    // position. `isReady` and
+                    // `this.wavesurfer` are
+                    // both reactive properties of
+                    // this factory, so reading
+                    // them inside the effect
+                    // registers them as
+                    // dependencies. When
+                    // `isReady` flips from
+                    // false to true (the
+                    // wavesurfer 'ready' event
+                    // fires), the effect
+                    // re-runs and the first
+                    // sync happens
+                    // automatically.
+                    if (this.isCurrentTrack
+                        && this.isReady
+                        && this.wavesurfer
+                        && store
+                        && store.positionMs > 0
+                    ) {
+                        this._syncPlayhead(store.positionMs);
+                    }
                 });
             }
             if (! this.peaksUrl) {
@@ -178,6 +232,37 @@ export function registerCardWaveform(Alpine) {
             return this.isCurrentTrack && this.isPlaying;
         },
 
+        // Move the local WaveSurfer's playhead to
+        // the given position (in milliseconds). The
+        // rose-coloured `progressColor` is applied to
+        // the bars before the playhead, so this is the
+        // "now playing" progress effect.
+        //
+        // Throttled to 50 ms deltas: the global
+        // player's `timeupdate` event fires ~10
+        // times a second, and WaveSurfer's setTime
+        // does a re-render of the canvas (cheap, but
+        // not free). Skipping sub-50 ms updates
+        // keeps the playhead smooth without paying
+        // for redundant renders. The throttle is
+        // per-card (each card has its own
+        // `_lastSyncedPositionMs`).
+        //
+        // The local WaveSurfer is `interact: false`,
+        // so setTime only updates the visual; the
+        // audio playback happens in the global
+        // player's wavesurfer instance.
+        _syncPlayhead(positionMs) {
+            if (! this.wavesurfer) return;
+            if (this._lastSyncedPositionMs !== null
+                && Math.abs(positionMs - this._lastSyncedPositionMs) < 50
+            ) {
+                return;
+            }
+            this._lastSyncedPositionMs = positionMs;
+            this.wavesurfer.setTime(positionMs / 1000);
+        },
+
         // Click handler for the card's play button.
         // Two branches:
         //
@@ -198,22 +283,25 @@ export function registerCardWaveform(Alpine) {
         //      track payload; the global player's
         //      `@track-selected.window` handler
         //      loads the track and starts
-        //      playback. This is the same path
-        //      the small track-card uses, so
-        //      the rest of the app stays in
-        //      sync.
+        //      playback. The payload comes from
+        //      the Blade template (which has
+        //      direct access to the Track model)
+        //      so the global player can build the
+        //      audio URL from the slug WITHOUT a
+        //      Livewire roundtrip. This is the
+        //      same path the small track-card
+        //      uses, so the rest of the app
+        //      stays in sync.
         //
         // Never calls Livewire from this button --
         // a server roundtrip would re-render the
         // card and destroy the WaveSurfer instance
         // in the waveform below.
-        onPlayClick() {
+        onPlayClick(payload) {
             if (this.isCurrentTrack) {
                 window.dispatchEvent(new CustomEvent('player-toggle-play'));
             } else {
-                window.dispatchEvent(new CustomEvent('track-selected', { detail: {
-                    id: this.trackId,
-                }}));
+                window.dispatchEvent(new CustomEvent('track-selected', { detail: payload }));
             }
         },
 
@@ -262,6 +350,33 @@ export function registerCardWaveform(Alpine) {
                 return;
             }
             if (this.wavesurfer) {
+                return;
+            }
+            // WaveSurfer 7's `create()` is asynchronous:
+            // it returns a Promise that resolves to the
+            // instance after the audio / peaks engine
+            // has been initialised. If the container is
+            // detached from the DOM, the engine throws
+            // "Container not found" inside the promise,
+            // which surfaces as an unhandled promise
+            // rejection in the console if we don't
+            // catch it.
+            //
+            // The DOM-detached case is the one that
+            // bit /u/hamza: after a Livewire re-render
+            // of the parent (caused by a sibling
+            // wire:click action), the `x-ref="waveform"`
+            // element was momentarily detached, and the
+            // IntersectionObserver fired against the
+            // detached ref. Verifying the element is
+            // still in the document before calling
+            // create() prevents the rejected promise.
+            // The catch() at the end is the second line
+            // of defence in case the element is
+            // detached between this check and the
+            // create() call.
+            if (! document.body.contains(el)) {
+                this.loadFailed = true;
                 return;
             }
 
@@ -329,8 +444,32 @@ export function registerCardWaveform(Alpine) {
                     if (! window.WaveSurfer) {
                         return;
                     }
+                    // Re-verify the container is
+                    // still in the document.
+                    // Between the fetch starting
+                    // and now, a Livewire
+                    // roundtrip could have
+                    // detached the element
+                    // (sibling wire:click from
+                    // the Like / Repost button
+                    // on the same card). If
+                    // it's gone, skip the
+                    // create() and mark the
+                    // card as failed; the
+                    // placeholder strip will
+                    // show. The waveform will
+                    // re-initialise on the next
+                    // mount via the parent's
+                    // init() if the card ever
+                    // scrolls back into view
+                    // after the re-render.
+                    if (! document.body.contains(this.$refs.waveform)) {
+                        this.loadFailed = true;
+                        return;
+                    }
+                    const containerEl = this.$refs.waveform;
                     this.wavesurfer = window.WaveSurfer.create({
-                        container: el,
+                        container: containerEl,
                         // Wrap the peaks in an array
                         // because WaveSurfer expects
                         // one peaks array per channel;
@@ -363,19 +502,115 @@ export function registerCardWaveform(Alpine) {
                         barRadius: 1,
                         normalize: true,
                     });
-                    this.wavesurfer.on('ready', () => {
-                        this.isReady = true;
-                    });
-                    // WaveSurfer 7 emits a 'decode' event
-                    // when the peaks finish rendering.
-                    // We don't need to listen for it --
-                    // the visual is up by the time
-                    // 'ready' fires -- but a console
-                    // error is helpful for debugging
-                    // empty renders.
-                    this.wavesurfer.on('error', () => {
-                        this.loadFailed = true;
-                    });
+                    // WaveSurfer 7's create()
+                    // returns a Promise that
+                    // resolves to the
+                    // instance. Wait for it
+                    // before attaching event
+                    // listeners and
+                    // considering the
+                    // instance "ready". The
+                    // .catch() handles the
+                    // "Container not found"
+                    // case (and any other
+                    // init-time failure) --
+                    // without it, a rejected
+                    // promise would surface
+                    // as an unhandled
+                    // rejection in the
+                    // console even though
+                    // we've already set
+                    // `loadFailed = true`
+                    // (the in-DOM check
+                    // above catches most
+                    // cases, but this is
+                    // belt-and-braces for
+                    // anything else that
+                    // could go wrong during
+                    // init).
+                    if (this.wavesurfer && typeof this.wavesurfer.then === 'function') {
+                        this.wavesurfer
+                            .then((instance) => {
+                                this.wavesurfer = instance;
+                                instance.on('ready', () => {
+                                    this.isReady = true;
+                                    // One-time sync: if
+                                    // this card's track
+                                    // is already
+                                    // playing, jump
+                                    // the playhead to
+                                    // the current
+                                    // position. The
+                                    // Alpine.effect
+                                    // above will keep
+                                    // it in sync from
+                                    // here on, but
+                                    // this prevents a
+                                    // flash of the
+                                    // "not started
+                                    // yet" state when
+                                    // the user
+                                    // navigates to a
+                                    // profile with a
+                                    // track already
+                                    // playing.
+                                    if (this.isCurrentTrack
+                                        && window.Alpine
+                                        && window.Alpine.store
+                                    ) {
+                                        const store = window.Alpine.store('playerPosition');
+                                        if (store && store.positionMs > 0) {
+                                            this._syncPlayhead(store.positionMs);
+                                        }
+                                    }
+                                });
+                                // WaveSurfer 7 emits
+                                // an 'error' event
+                                // when the peaks
+                                // engine fails to
+                                // render. We don't
+                                // need to listen
+                                // for it -- the
+                                // visual is up by
+                                // the time 'ready'
+                                // fires -- but a
+                                // console error is
+                                // helpful for
+                                // debugging empty
+                                // renders.
+                                instance.on('error', () => {
+                                    this.loadFailed = true;
+                                });
+                            })
+                            .catch(() => {
+                                // Container
+                                // not found,
+                                // engine
+                                // init
+                                // failure,
+                                // etc. Mark
+                                // the card
+                                // as failed
+                                // and let
+                                // the
+                                // placeholder
+                                // strip
+                                // show.
+                                this.loadFailed = true;
+                            });
+                    } else if (this.wavesurfer && typeof this.wavesurfer.on === 'function') {
+                        // Defensive: if a future
+                        // WaveSurfer returns a
+                        // bare instance (not a
+                        // Promise), attach the
+                        // listeners directly.
+                        this.wavesurfer.on('ready', () => {
+                            this.isReady = true;
+                        });
+                        this.wavesurfer.on('error', () => {
+                            this.loadFailed = true;
+                        });
+                    }
                 })
                 .catch(() => {
                     // Network blip, 404, malformed
