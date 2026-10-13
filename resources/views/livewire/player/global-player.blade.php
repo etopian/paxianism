@@ -26,12 +26,28 @@
                     :aria-pressed="isPlaying ? 'true' : 'false'"
                     data-test="global-player-toggle"
                 >
-                    <svg x-show="! isPlaying" class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
-                        <path d="M8 5v14l11-7z"/>
-                    </svg>
-                    <svg x-show="isPlaying" x-cloak class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
-                        <path d="M6 5h4v14H6zm8 0h4v14h-4z"/>
-                    </svg>
+                    {{-- Single icon at a time. `<template
+                         x-if>` adds / removes the SVG from
+                         the DOM based on `isPlaying`, so
+                         the source markup is honest
+                         (one icon, not two with the
+                         inactive one `display: none`)
+                         and there's no first-paint flash
+                         of the play icon before Alpine
+                         hydrates and evaluates `x-show`.
+                         The same pattern is used on the
+                         SoundCloud track card's play
+                         button. --}}
+                    <template x-if="! isPlaying">
+                        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <path d="M8 5v14l11-7z"/>
+                        </svg>
+                    </template>
+                    <template x-if="isPlaying">
+                        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <path d="M6 5h4v14H6zm8 0h4v14h-4z"/>
+                        </svg>
+                    </template>
                 </button>
 
                 <button

@@ -969,21 +969,37 @@ class ProfileShowTest extends TestCase
 
     public function test_profile_track_card_play_button_swaps_icon_when_current_track_is_playing(): void
     {
-        // The play button shows the play icon
-        // by default. When this card's track
-        // becomes the global player's current
+        // The play button shows ONE icon at a
+        // time: a play triangle by default,
+        // a pause-bars shape when this card's
+        // track is the global player's current
         // track AND the global player is
-        // actively playing, the button must
-        // swap to the pause icon. The Blade
-        // template uses `x-show` on two SVGs
+        // actively playing. The icon swap is
         // driven by the `showPauseIcon` getter
         // on the cardWaveform Alpine factory.
         //
-        // We assert the markup contract: both
-        // icons are present in the rendered
-        // HTML, and the conditional is wired
-        // to `showPauseIcon`. At runtime
-        // Alpine will swap them based on the
+        // We use `<template x-if>` (NOT
+        // `x-show` on two SVGs) so only one
+        // icon is in the DOM at any time. With
+        // `x-show`, the source has both SVGs
+        // and the inactive one is just
+        // `display: none` -- readers looking
+        // at the markup see "play AND pause"
+        // icons on the same button, which is
+        // misleading, and on first paint
+        // (before Alpine hydrates) both icons
+        // would briefly be visible. `x-if`
+        // adds / removes the element from the
+        // DOM based on the condition, so the
+        // source is honest and there's no
+        // first-paint flash.
+        //
+        // We assert the markup contract: the
+        // button has TWO `<template x-if>`
+        // directives (one for each state), and
+        // the two icon paths are inside the
+        // templates. At runtime Alpine will
+        // mount only ONE of them based on the
         // shared `playerPosition` store.
         $user = User::factory()->create();
         Track::factory()->for($user)->create();
@@ -992,20 +1008,20 @@ class ProfileShowTest extends TestCase
             ->get(route('profile.show', [$user, 'tracks']));
         $html = (string) $response->getContent();
 
-        // The play icon is shown when
-        // `! showPauseIcon` (i.e. the
-        // default state).
+        // The play icon (triangle) is
+        // shown when `! showPauseIcon`.
         $this->assertStringContainsString(
-            'x-show="! showPauseIcon"',
+            '<template x-if="! showPauseIcon"',
             $html,
-            'play icon SVG must be gated on `! showPauseIcon`',
+            'play icon SVG must be inside `<template x-if="! showPauseIcon">` so only one icon is in the DOM at a time',
         );
-        // The pause icon is shown when
-        // `showPauseIcon` is true.
+        // The pause icon (two bars) is
+        // shown when `showPauseIcon` is
+        // true.
         $this->assertStringContainsString(
-            'x-show="showPauseIcon"',
+            '<template x-if="showPauseIcon"',
             $html,
-            'pause icon SVG must be gated on `showPauseIcon`',
+            'pause icon SVG must be inside `<template x-if="showPauseIcon">` so only one icon is in the DOM at a time',
         );
         // The pause icon is a two-bar shape
         // (M6 4h4v16H6V4zm8 0h4v16h-4V4z),
@@ -1015,6 +1031,25 @@ class ProfileShowTest extends TestCase
             'M6 4h4v16H6V4zm8 0h4v16h-4V4z',
             $html,
             'pause icon path (two bars) must be in the rendered HTML',
+        );
+        // The OLD `x-show` pattern is gone --
+        // we don't have a play SVG with
+        // `x-show="! showPauseIcon"` and a
+        // pause SVG with `x-show="showPauseIcon"`
+        // sitting next to each other. This
+        // guards against a future "simplification"
+        // that reverts to `x-show` and
+        // reintroduces the "two icons in
+        // the same button" issue.
+        $this->assertStringNotContainsString(
+            'x-show="! showPauseIcon"',
+            $html,
+            'play icon must NOT use x-show (it would leave a second SVG in the DOM as display: none)',
+        );
+        $this->assertStringNotContainsString(
+            'x-show="showPauseIcon"',
+            $html,
+            'pause icon must NOT use x-show (it would leave a second SVG in the DOM as display: none)',
         );
     }
 
@@ -1046,6 +1081,64 @@ class ProfileShowTest extends TestCase
             '/<div[^>]*data-test="track-card-soundcloud-waveform"[^>]*@click="onWaveformClick/s',
             $html,
             'waveform wrapper must have @click="onWaveformClick" so clicks dispatch a seek-track event for the global player',
+        );
+    }
+
+    public function test_global_player_toggle_button_uses_template_x_if_for_single_icon_at_a_time(): void
+    {
+        // The global player bar's play/pause
+        // toggle button must show ONE icon at
+        // a time, not two SVGs sitting next to
+        // each other with one `display: none`.
+        // The same `<template x-if>` pattern
+        // is used on the SoundCloud track
+        // card's play button (see
+        // test_profile_track_card_play_button_swaps_icon_when_current_track_is_playing).
+        //
+        // The global player is mounted in the
+        // landing layout, so it renders on the
+        // profile page. We assert:
+        //   1. The button has TWO `<template
+        //      x-if>` directives (one for
+        //      `! isPlaying`, one for
+        //      `isPlaying`).
+        //   2. The OLD `x-show` pattern is gone.
+        //   3. The two icon paths (play
+        //      triangle + pause bars) are in
+        //      the source, so Alpine has both
+        //      shapes to swap between.
+        $user = User::factory()->create();
+        Track::factory()->for($user)->create();
+
+        $response = $this->actingAs(User::factory()->create())
+            ->get(route('profile.show', [$user, 'tracks']));
+        $html = (string) $response->getContent();
+
+        $this->assertStringContainsString(
+            'data-test="global-player-toggle"',
+            $html,
+            'global player toggle button must be in the rendered HTML',
+        );
+        $this->assertStringContainsString(
+            '<template x-if="! isPlaying"',
+            $html,
+            'global player play icon must be inside `<template x-if="! isPlaying">` so only one icon is in the DOM at a time',
+        );
+        $this->assertStringContainsString(
+            '<template x-if="isPlaying"',
+            $html,
+            'global player pause icon must be inside `<template x-if="isPlaying">` so only one icon is in the DOM at a time',
+        );
+        // The OLD `x-show` pattern is gone.
+        $this->assertStringNotContainsString(
+            'x-show="! isPlaying"',
+            $html,
+            'global player play icon must NOT use x-show (it would leave a second SVG in the DOM as display: none)',
+        );
+        $this->assertStringNotContainsString(
+            'x-show="isPlaying"',
+            $html,
+            'global player pause icon must NOT use x-show (it would leave a second SVG in the DOM as display: none)',
         );
     }
 }

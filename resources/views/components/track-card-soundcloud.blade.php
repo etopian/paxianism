@@ -191,25 +191,47 @@
                     aria-label="{{ __('Play :title', ['title' => $track->title]) }}"
                     data-test="track-card-soundcloud-play"
                 >
-                    <svg
-                        x-show="! showPauseIcon"
-                        class="ml-0.5 h-4 w-4"
-                        viewBox="0 0 24 24"
-                        fill="currentColor"
-                        aria-hidden="true"
-                    >
-                        <path d="M8 5v14l11-7z"/>
-                    </svg>
-                    <svg
-                        x-show="showPauseIcon"
-                        x-cloak
-                        class="h-4 w-4"
-                        viewBox="0 0 24 24"
-                        fill="currentColor"
-                        aria-hidden="true"
-                    >
-                        <path d="M6 4h4v16H6V4zm8 0h4v16h-4V4z"/>
-                    </svg>
+                    {{-- The button shows ONE icon at a time:
+                         the play triangle when the card's
+                         track is not the global player's
+                         current track (or the global player
+                         is paused), the pause bars when it
+                         IS the current track AND the global
+                         player is actively playing. We use
+                         `<template x-if>` (NOT `x-show` on
+                         two SVGs) so only one icon is in
+                         the DOM at a time. With `x-show`,
+                         the source has both SVGs and the
+                         inactive one is just `display: none`
+                         -- readers looking at the markup see
+                         "play AND pause" icons on the same
+                         button, which is misleading, and on
+                         first paint (before Alpine hydrates)
+                         both icons would briefly be
+                         visible. `x-if` adds / removes the
+                         element from the DOM based on the
+                         condition, so the source is honest
+                         and there's no first-paint flash. --}}
+                    <template x-if="! showPauseIcon">
+                        <svg
+                            class="ml-0.5 h-4 w-4"
+                            viewBox="0 0 24 24"
+                            fill="currentColor"
+                            aria-hidden="true"
+                        >
+                            <path d="M8 5v14l11-7z"/>
+                        </svg>
+                    </template>
+                    <template x-if="showPauseIcon">
+                        <svg
+                            class="h-4 w-4"
+                            viewBox="0 0 24 24"
+                            fill="currentColor"
+                            aria-hidden="true"
+                        >
+                            <path d="M6 4h4v16H6V4zm8 0h4v16h-4V4z"/>
+                        </svg>
+                    </template>
                 </button>
 
                 {{-- uploader + title block. min-w-0 lets
