@@ -2254,6 +2254,198 @@ class JsModulesTest extends TestCase
         );
     }
 
+    public function test_card_waveform_accepts_cover_image_url_for_color_extraction(): void
+    {
+        // The track-page hero waveform passes
+        // a `coverImageUrl` so the factory can
+        // extract the dominant color via
+        // color-thief and re-tint the
+        // WaveSurfer's `waveColor` /
+        // `progressColor`. The card grid
+        // doesn't pass this (a dozen
+        // synchronous image loads on first
+        // paint would be wasteful). The
+        // factory must:
+        //   - read `coverImageUrl` from the
+        //     config (defaulting to null so the
+        //     card grid keeps working);
+        //   - import the
+        //     `extractColorsFromImage` helper
+        //     from `./color-extractor.js`;
+        //   - expose a `_applyExtractedColors`
+        //     method that's called AFTER the
+        //     WaveSurfer handlers are attached
+        //     (so the instance exists by the
+        //     time the colors resolve);
+        //   - call `setOptions({ waveColor,
+        //     progressColor })` on the
+        //     resolved instance to re-tint
+        //     without a full destroy + recreate
+        //     (which would re-fetch the peaks
+        //     JSON and briefly blank the
+        //     canvas).
+        $module = file_get_contents(
+            base_path('resources/js/player/card-waveform.js'),
+        );
+        $this->assertNotFalse($module);
+
+        $this->assertStringContainsString(
+            "import { extractColorsFromImage } from './color-extractor.js'",
+            $module,
+            'card-waveform.js must import extractColorsFromImage from color-extractor.js',
+        );
+        $this->assertStringContainsString(
+            'config.coverImageUrl',
+            $module,
+            'cardWaveform must read coverImageUrl from the config object (defaulting to null for the card grid)',
+        );
+        $this->assertStringContainsString(
+            '_applyExtractedColors',
+            $module,
+            'cardWaveform must expose a _applyExtractedColors method that runs the color extraction and re-tints the WaveSurfer instance',
+        );
+        $this->assertStringContainsString(
+            'this.wavesurfer.setOptions',
+            $module,
+            'cardWaveform must call setOptions on the WaveSurfer instance to apply the extracted colors (cheaper than destroy + recreate)',
+        );
+        $this->assertStringContainsString(
+            'colors.light',
+            $module,
+            'cardWaveform must pass colors.light as the new waveColor (a lightened version of the dominant cover color)',
+        );
+        $this->assertStringContainsString(
+            'colors.dark',
+            $module,
+            'cardWaveform must pass colors.dark as the new progressColor (a darkened version of the dominant cover color)',
+        );
+    }
+
+    public function test_color_extractor_module_exports_extract_function(): void
+    {
+        // The color extraction utility lives
+        // in its own module so it can be
+        // imported by card-waveform.js
+        // (track-page hero) without being
+        // pulled into the card grid (where
+        // a dozen synchronous image loads
+        // on first paint would be wasteful).
+        //
+        // The module must:
+        //   - import color-thief (the npm
+        //     package Lokesh Dhakar ships);
+        //   - export an async
+        //     `extractColorsFromImage(url)`
+        //     function that returns
+        //     `{light, dark, dominant}` hex
+        //     strings or `null` on failure;
+        //   - be robust to 404 / CORS /
+        //     decode errors (return null
+        //     instead of throwing).
+        $module = file_get_contents(
+            base_path('resources/js/player/color-extractor.js'),
+        );
+        $this->assertNotFalse($module);
+
+        $this->assertStringContainsString(
+            "import ColorThief from 'color-thief'",
+            $module,
+            'color-extractor.js must import the color-thief npm package',
+        );
+        $this->assertStringContainsString(
+            'export async function extractColorsFromImage',
+            $module,
+            'color-extractor.js must export an async extractColorsFromImage function',
+        );
+        $this->assertStringContainsString(
+            'thief.getColor(img',
+            $module,
+            'extractColorsFromImage must use color-thief\'s getColor() to read the dominant color',
+        );
+        $this->assertStringContainsString(
+            'return null',
+            $module,
+            'extractColorsFromImage must return null on failure (CORS, 404, decode error) so the caller can fall back to default colors',
+        );
+        $this->assertStringContainsString(
+            '#',
+            $module,
+            'extractColorsFromImage must convert the [r, g, b] triplet to a CSS hex string (the format WaveSurfer\'s waveColor / progressColor options accept)',
+        );
+    }
+
+    public function test_track_page_blade_passes_cover_image_url_to_waveform(): void
+    {
+        // The track page's Blade view must
+        // pass the track's cover image URL
+        // (when one exists) into the
+        // cardWaveform factory's config so
+        // the hero waveform can be
+        // color-shaded by the cover. The
+        // URL is built via the same
+        // \App\Support\StorageUrl::public()
+        // helper the comment-marker avatars
+        // use (path-relative so the browser
+        // resolves it against the current
+        // page's origin, not the
+        // APP_URL).
+        $view = file_get_contents(
+            base_path('resources/views/livewire/tracks/show.blade.php'),
+        );
+
+        $this->assertStringContainsString(
+            'coverImageUrl:',
+            $view,
+            'track page must pass coverImageUrl to cardWaveform',
+        );
+        $this->assertStringContainsString(
+            'StorageUrl::public($track->cover_image_path)',
+            $view,
+            'track page must build the cover URL via \\App\\Support\\StorageUrl::public() (path-relative, no CORS issues for color-thief\'s canvas read)',
+        );
+    }
+
+    public function test_track_page_blade_renders_hero_waveform_with_time_display(): void
+    {
+        // The track-page hero waveform
+        // shows the elapsed time (from the
+        // global player's playerPosition
+        // store, read via the
+        // `cardWaveform.formatTime()`
+        // helper) and the total time
+        // (the track's duration in m:ss)
+        // to the right of the waveform.
+        $view = file_get_contents(
+            base_path('resources/views/livewire/tracks/show.blade.php'),
+        );
+
+        $this->assertStringContainsString(
+            'data-test="track-page-time-display"',
+            $view,
+            'track page must render a time display container next to the waveform',
+        );
+        $this->assertStringContainsString(
+            'data-test="track-page-elapsed-time"',
+            $view,
+            'track page must render the elapsed-time label (bound to the global player\'s position via the cardWaveform factory)',
+        );
+        $this->assertStringContainsString(
+            'data-test="track-page-total-time"',
+            $view,
+            'track page must render the total-time label (the track\'s duration in m:ss)',
+        );
+        $this->assertStringContainsString(
+            'showCursor: true',
+            $view,
+            'track page must pass showCursor: true so the 1 px vertical playhead line is visible (the card grid omits it)',
+        );
+        $this->assertStringContainsString(
+            'waveformHeight: 128',
+            $view,
+            'track page must pass a larger waveformHeight so the hero reads as a hero on desktop',
+        );
+    }
+
     public function test_blade_view_still_uses_global_player_data_factory(): void
     {
         $view = file_get_contents(

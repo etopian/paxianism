@@ -1,6 +1,7 @@
 // Alpine data factory for the small read-only waveform that
 // renders inside each SoundCloud-style track card
-// (resources/views/components/track-card-soundcloud.blade.php).
+// (resources/views/components/track-card-soundcloud.blade.php)
+// AND the track page's hero waveform.
 //
 // Distinct from `trackPagePlayer` (the inline player on the
 // track page) for two reasons:
@@ -41,6 +42,19 @@
 // profile page (where the global player bar stays mounted
 // via @persist('player')) doesn't desync the card icon or
 // playhead from the actual playing state.
+//
+// Optional `coverImageUrl`: the track page's hero waveform
+// passes the cover image URL so the factory can extract
+// the dominant color via [color-thief](https://github.com/lokesh/color-thief)
+// and re-tint the waveform's `waveColor` / `progressColor`
+// to match the cover. The card grid doesn't pass this
+// (extracting on a dozen cards would mean a dozen
+// synchronous image loads on first paint). When
+// `coverImageUrl` is omitted, the waveform uses the
+// default zinc / rose colors. See `_applyExtractedColors`
+// for the setOptions() race handling.
+
+import { extractColorsFromImage } from './color-extractor.js';
 
 export function registerCardWaveform(Alpine) {
     Alpine.data('cardWaveform', (config) => ({
@@ -61,9 +75,38 @@ export function registerCardWaveform(Alpine) {
         //              pre-computed peaks (without it the
         //              x-axis can't scale to the track's
         //              full length).
+        // - coverImageUrl  OPTIONAL. When present, the
+        //              factory extracts the dominant
+        //              color from the cover image and
+        //              re-tints the waveform's
+        //              `waveColor` / `progressColor` via
+        //              `setOptions()` once the colors
+        //              resolve. Null on the card grid
+        //              (no per-card color extraction);
+        //              the track-page hero passes the
+        //              cover image URL so the hero
+        //              waveform "shades" to match the
+        //              cover.
         trackId: config.trackId,
         peaksUrl: config.peaksUrl,
         duration: config.duration ?? 0,
+        coverImageUrl: config.coverImageUrl ?? null,
+        // OPTIONAL. When truthy, the WaveSurfer
+        // instance renders a 1 px cursor at the
+        // current playhead position (the vertical
+        // "now playing" line). The track-page hero
+        // passes `true`; the card grid doesn't
+        // (the cursor would be visual noise on a
+        // 40 px-tall mini-waveform where the
+        // progressColor bars already convey the
+        // playhead).
+        showCursor: config.showCursor ?? false,
+        // OPTIONAL. WaveSurfer `height` in CSS px.
+        // Defaults to 40 (the card grid's compact
+        // mini-waveform). The track-page hero
+        // passes a larger value so the bars read
+        // as a hero on a desktop browser.
+        waveformHeight: config.waveformHeight ?? 40,
         // The actual WaveSurfer instance. NULL while
         // the create() promise is in flight; set on
         // resolve. Read by the position-sync logic in
@@ -230,6 +273,42 @@ export function registerCardWaveform(Alpine) {
         // when the underlying store updates.
         get showPauseIcon() {
             return this.isCurrentTrack && this.isPlaying;
+        },
+
+        // Convenience getter for the shared
+        // `playerPosition` store. Returns `null`
+        // when the store isn't registered (e.g. a
+        // future test that stubs resources/js/app.js
+        // without the store) so callers can guard
+        // with `if (store)` instead of try/catch.
+        //
+        // Reactive: any `x-text` bound to this getter
+        // re-evaluates when the store changes.
+        get store() {
+            if (typeof window === 'undefined' || ! window.Alpine) {
+                return null;
+            }
+            if (! window.Alpine.store || ! window.Alpine.store('playerPosition')) {
+                return null;
+            }
+            return window.Alpine.store('playerPosition');
+        },
+
+        // Format a position (in seconds) as m:ss.
+        // Used by the track-page hero's time
+        // display (`x-text="formatTime(store
+        // ? store.positionMs / 1000 : 0)"`).
+        // Returns "0:00" for non-finite / negative
+        // inputs (defensive: a wavesurfer reading
+        // can briefly be < 0 on mount).
+        formatTime(seconds) {
+            if (! Number.isFinite(seconds) || seconds < 0) {
+                return '0:00';
+            }
+            const s = Math.floor(seconds);
+            const mm = Math.floor(s / 60);
+            const ss = s % 60;
+            return mm + ':' + (ss < 10 ? '0' : '') + ss;
         },
 
         // Move the local WaveSurfer's playhead to
@@ -771,9 +850,40 @@ export function registerCardWaveform(Alpine) {
                         // `seek-track` for the
                         // global player.
                         interact: false,
-                        height: 40,
+                        // Configurable height
+                        // (40 px on the card
+                        // grid, larger on the
+                        // track-page hero). The
+                        // container's CSS height
+                        // (`h-24 sm:h-32` on the
+                        // track page, `h-10` on
+                        // the card) is the
+                        // source of truth for the
+                        // wrapper; the
+                        // WaveSurfer `height`
+                        // option controls the
+                        // canvas pixel height
+                        // (the bars), not the
+                        // container. They need
+                        // to match so the bars
+                        // fill the wrapper
+                        // without vertical
+                        // letterboxing.
+                        height: this.waveformHeight,
                         waveColor: '#a1a1aa',
                         progressColor: '#f43f5e',
+                        // The 1 px vertical
+                        // cursor at the current
+                        // playhead. Only
+                        // enabled on the
+                        // track-page hero
+                        // (`showCursor: true`);
+                        // the card grid omits
+                        // it to keep the
+                        // mini-waveform
+                        // uncluttered.
+                        cursorWidth: this.showCursor ? 1 : 0,
+                        cursorColor: this.showCursor ? '#18181b' : 'transparent',
                         // Match the track-page
                         // preview strip's
                         // proportions so the
@@ -815,6 +925,7 @@ export function registerCardWaveform(Alpine) {
                             .then((instance) => {
                                 this.wavesurfer = instance;
                                 this._attachWaveSurferHandlers(instance);
+                                this._applyExtractedColors();
                             })
                             .catch(() => {
                                 // Container
@@ -874,6 +985,7 @@ export function registerCardWaveform(Alpine) {
                         // sync runs regardless
                         // of which one fires.
                         this._attachWaveSurferHandlers(this.wavesurfer);
+                        this._applyExtractedColors();
                     }
                 })
                 .catch(() => {
@@ -882,6 +994,70 @@ export function registerCardWaveform(Alpine) {
                     // graceful "no waveform" state.
                     this.loadFailed = true;
                 });
+        },
+
+        // Extract the dominant color from the cover
+        // image (if `coverImageUrl` was passed in
+        // the config) and re-tint the WaveSurfer's
+        // `waveColor` / `progressColor` to match.
+        //
+        // Called from the `.then(...)` /
+        // `else if (...)` branches in `_setup()`
+        // AFTER `_attachWaveSurferHandlers` so the
+        // WaveSurfer instance exists. The
+        // extraction is async (image load +
+        // canvas read + median-cut quantize), so
+        // we fire it and let the resolved colors
+        // flow into `setOptions()`. WaveSurfer's
+        // `setOptions()` calls `reRender()`
+        // internally, so the bars repaint with
+        // the new colors without a full destroy
+        // + recreate (which would re-fetch the
+        // peaks JSON and briefly blank the
+        // canvas).
+        //
+        // If `coverImageUrl` is null (the card
+        // grid case), this method is a no-op --
+        // the factory keeps the default zinc /
+        // rose colors.
+        _applyExtractedColors() {
+            if (! this.coverImageUrl) {
+                return;
+            }
+            extractColorsFromImage(this.coverImageUrl).then((colors) => {
+                if (! colors) {
+                    // Image failed to load
+                    // (404, CORS, decode
+                    // error) or color-thief
+                    // returned nothing useful.
+                    // Keep the default colors.
+                    return;
+                }
+                if (! this.wavesurfer) {
+                    // The wavesurfer was
+                    // destroyed in the
+                    // meantime (Livewire
+                    // re-render, user
+                    // navigated away, etc).
+                    // Discard the colors.
+                    return;
+                }
+                // setOptions() -> reRender() on
+                // the renderer; the bars
+                // repaint with the new colors.
+                // No destroy + recreate.
+                try {
+                    this.wavesurfer.setOptions({
+                        waveColor: colors.light,
+                        progressColor: colors.dark,
+                    });
+                } catch {
+                    // setOptions throws on a
+                    // destroyed instance; ignore
+                    // (the wavesurfer is gone
+                    // anyway).
+                }
+            });
         },
     }));
 }

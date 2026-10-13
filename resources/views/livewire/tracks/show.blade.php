@@ -58,6 +58,37 @@
             trackId: @js($track->id),
             peaksUrl: @js($peaksUrl),
             duration: {{ (int) ($track->duration_ms ?? 0) / 1000 }},
+            coverImageUrl: @js($track->cover_image_path ? \App\Support\StorageUrl::public($track->cover_image_path) : null),
+            {{--
+              The track-page hero passes:
+                - `showCursor: true` so the 1 px
+                  vertical line at the current
+                  playhead is visible (the
+                  cursor is what makes the
+                  "now playing" position
+                  glanceable on a tall hero
+                  waveform; the card grid
+                  omits it).
+                - `waveformHeight: 128` to
+                  match the wrapper's
+                  `sm:h-32` (Tailwind's
+                  `h-32` is 8 rem = 128 px).
+                  The hero looks like a
+                  hero on desktop; on
+                  mobile the wrapper
+                  collapses to `h-24`
+                  (96 px) and the
+                  bars still fit
+                  (WaveSurfer scales
+                  internally; the
+                  `height` option is
+                  the canvas pixel
+                  height, which the
+                  browser scales to
+                  the wrapper).
+            --}}
+            showCursor: true,
+            waveformHeight: 128,
         })"
         class="mx-auto max-w-5xl space-y-8 p-4"
     >
@@ -282,96 +313,160 @@
                     class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700"
                     data-test="track-page-waveform-section"
                 >
+                    {{--
+                      Hero waveform layout.
+
+                      Two-column flex row:
+                        - LEFT: the WaveSurfer canvas (flex: 1, min-w-0
+                          so it can shrink below its content width).
+                        - RIGHT: the time display (elapsed / total),
+                          56 px wide so the two labels stack vertically
+                          without crowding the wave.
+
+                      The whole row is 128 px tall (h-32) — more than
+                      twice the 40 px the card's waveform uses, so
+                      this reads as a hero on a desktop browser. The
+                      h-32 on mobile collapses to h-24 (96 px) so a
+                      narrow viewport doesn't waste vertical space.
+
+                      `container-type: inline-size` on the wrapper
+                      would let us express the time column as a
+                      container query if we wanted to swap the
+                      time display to a compact "1:23 / 5:12" on
+                      narrow widths; for now the 2-line stack works
+                      at every breakpoint.
+                    --}}
                     <div
-                        class="relative"
-                        wire:ignore
-                        wire:key="track-page-waveform-{{ $track->id }}"
+                        class="flex items-stretch gap-3"
+                        data-test="track-page-waveform-row"
                     >
                         <div
-                            @click="onWaveformClick($event)"
-                            class="h-20 w-full cursor-pointer"
-                            data-test="track-page-waveform"
-                            data-track-id="{{ $track->id }}"
+                            class="relative min-w-0 flex-1"
+                            wire:ignore
+                            wire:key="track-page-waveform-{{ $track->id }}"
                         >
                             <div
-                                x-ref="waveform"
-                                class="h-full w-full"
-                                data-test="track-waveform-preview"
-                            ></div>
-                        </div>
-                        <div
-                            x-show="loadFailed"
-                            x-cloak
-                            class="mt-2 h-1 w-full rounded-full bg-zinc-200 dark:bg-zinc-700"
-                            aria-hidden="true"
-                        ></div>
-
-                        @if ($track->isProcessed() && ($track->duration_ms ?? 0) > 0 && ! empty($this->commentMarkers))
-                            {{--
-                              Waveform comment markers.
-
-                              For every comment with a non-null timestamp,
-                              render a small (24 px) circular avatar at the
-                              corresponding position on the waveform. The
-                              position is computed as
-                              `timestamp_ms / duration_ms * 100%` and
-                              offset by `-50%` so the centre of the avatar
-                              lines up with the timestamp, not its top-left.
-
-                              Clicking a marker dispatches the same
-                              `seek-track` window event the global player
-                              listens for. The `seek-track` event
-                              payload (`{ trackId, positionMs }`) is
-                              identical to the comment-row timestamp pill
-                              payload, so the two UX paths share one
-                              listener (`global-player.js`).
-
-                              The overlay sits ABOVE the waveform wrapper
-                              but is `pointer-events: none` by default
-                              (so empty space falls through to
-                              `onWaveformClick` and seeks the global
-                              player). Each marker button is
-                              `pointer-events: auto` so the click is
-                              captured by the marker, not the waveform.
-
-                              The wrapper has `z-10` so the markers
-                              stay above the WaveSurfer canvas.
-
-                              Sorted ascending by `timestamp_ms` so the
-                              query's index-only path is used (see
-                              `commentMarkers()` on the Livewire component
-                              for the index story).
-                            --}}
-                            <div
-                                class="pointer-events-none absolute inset-x-0 top-0 z-10 h-20"
-                                data-test="comment-markers-overlay"
+                                @click="onWaveformClick($event)"
+                                class="h-24 w-full cursor-pointer sm:h-32"
+                                data-test="track-page-waveform"
+                                data-track-id="{{ $track->id }}"
                             >
-                                @foreach ($this->commentMarkers as $marker)
-                                    <button
-                                        type="button"
-                                        onclick='window.dispatchEvent(new CustomEvent("seek-track", { detail: { trackId: {{ (int) $track->id }}, positionMs: {{ (int) $marker['timestamp_ms'] }} } }))'
-                                        class="pointer-events-auto absolute top-0 -translate-x-1/2 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-900"
-                                        style="left: {{ number_format(((int) $marker['timestamp_ms'] / (int) $track->duration_ms) * 100, 4, '.', '') }}%"
-                                        aria-label="{{ __('Jump to :name’s comment at :time', ['name' => $marker['name'], 'time' => $formatMs((int) $marker['timestamp_ms'])]) }}"
-                                        data-test="comment-marker"
-                                    >
-                                        @if (! empty($marker['avatar_path']))
-                                            <img
-                                                src="{{ \App\Support\StorageUrl::public($marker['avatar_path']) }}"
-                                                alt=""
-                                                class="h-6 w-6 rounded-full border-2 border-white object-cover shadow-sm dark:border-zinc-900"
-                                                loading="lazy"
-                                            />
-                                        @else
-                                            <span
-                                                class="flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-rose-500 text-[10px] font-semibold text-white shadow-sm dark:border-zinc-900"
-                                                aria-hidden="true"
-                                            >{{ $marker['initials'] }}</span>
-                                        @endif
-                                    </button>
-                                @endforeach
+                                <div
+                                    x-ref="waveform"
+                                    class="h-full w-full"
+                                    data-test="track-waveform-preview"
+                                ></div>
                             </div>
-                        @endif
+                            <div
+                                x-show="loadFailed"
+                                x-cloak
+                                class="mt-2 h-1 w-full rounded-full bg-zinc-200 dark:bg-zinc-700"
+                                aria-hidden="true"
+                            ></div>
+
+                            @if ($track->isProcessed() && ($track->duration_ms ?? 0) > 0 && ! empty($this->commentMarkers))
+                                {{--
+                                  Waveform comment markers.
+
+                                  For every comment with a non-null timestamp,
+                                  render a small (24 px) circular avatar at the
+                                  corresponding position on the waveform. The
+                                  position is computed as
+                                  `timestamp_ms / duration_ms * 100%` and
+                                  offset by `-50%` so the centre of the avatar
+                                  lines up with the timestamp, not its top-left.
+
+                                  Clicking a marker dispatches the same
+                                  `seek-track` window event the global player
+                                  listens for. The `seek-track` event
+                                  payload (`{ trackId, positionMs }`) is
+                                  identical to the comment-row timestamp pill
+                                  payload, so the two UX paths share one
+                                  listener (`global-player.js`).
+
+                                  The overlay sits ABOVE the waveform wrapper
+                                  but is `pointer-events: none` by default
+                                  (so empty space falls through to
+                                  `onWaveformClick` and seeks the global
+                                  player). Each marker button is
+                                  `pointer-events: auto` so the click is
+                                  captured by the marker, not the waveform.
+
+                                  The wrapper has `z-10` so the markers
+                                  stay above the WaveSurfer canvas.
+
+                                  The overlay's height matches the
+                                  waveform wrapper's responsive height
+                                  (h-24 / sm:h-32) so the markers stay
+                                  centered on the bars at every
+                                  breakpoint.
+
+                                  Sorted ascending by `timestamp_ms` so the
+                                  query's index-only path is used (see
+                                  `commentMarkers()` on the Livewire component
+                                  for the index story).
+                                --}}
+                                <div
+                                    class="pointer-events-none absolute inset-x-0 top-0 z-10 h-24 sm:h-32"
+                                    data-test="comment-markers-overlay"
+                                >
+                                    @foreach ($this->commentMarkers as $marker)
+                                        <button
+                                            type="button"
+                                            onclick='window.dispatchEvent(new CustomEvent("seek-track", { detail: { trackId: {{ (int) $track->id }}, positionMs: {{ (int) $marker['timestamp_ms'] }} } }))'
+                                            class="pointer-events-auto absolute top-0 -translate-x-1/2 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-900"
+                                            style="left: {{ number_format(((int) $marker['timestamp_ms'] / (int) $track->duration_ms) * 100, 4, '.', '') }}%"
+                                            aria-label="{{ __('Jump to :name’s comment at :time', ['name' => $marker['name'], 'time' => $formatMs((int) $marker['timestamp_ms'])]) }}"
+                                            data-test="comment-marker"
+                                        >
+                                            @if (! empty($marker['avatar_path']))
+                                                <img
+                                                    src="{{ \App\Support\StorageUrl::public($marker['avatar_path']) }}"
+                                                    alt=""
+                                                    class="h-6 w-6 rounded-full border-2 border-white object-cover shadow-sm dark:border-zinc-900"
+                                                    loading="lazy"
+                                                />
+                                            @else
+                                                <span
+                                                    class="flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-rose-500 text-[10px] font-semibold text-white shadow-sm dark:border-zinc-900"
+                                                    aria-hidden="true"
+                                                >{{ $marker['initials'] }}</span>
+                                            @endif
+                                        </button>
+                                    @endforeach
+                                </div>
+                            @endif
+                        </div>
+
+                        {{--
+                          Time display. Two lines stacked vertically,
+                          right-aligned, in a 56 px column so the wave
+                          has the rest of the row to itself.
+
+                          The elapsed time is bound to the shared
+                          `playerPosition` store (same source the
+                          global player bar reads from), so this stays
+                          in sync without a Livewire roundtrip. The
+                          total time is the track's duration in
+                          mm:ss, computed server-side.
+
+                          `tabular-nums` keeps the digits at a
+                          consistent width so the numbers don't
+                          shift as the elapsed time changes.
+                        --}}
+                        <div
+                            class="flex w-14 shrink-0 flex-col justify-between text-right tabular-nums"
+                            data-test="track-page-time-display"
+                        >
+                            <div
+                                class="text-base font-medium text-zinc-900 dark:text-zinc-100"
+                                data-test="track-page-elapsed-time"
+                            ><span x-text="formatTime(store ? store.positionMs / 1000 : 0)">{{ $formatMs(0) }}</span></div>
+                            <div
+                                class="text-xs text-zinc-500 dark:text-zinc-400"
+                                data-test="track-page-total-time"
+                            >{{ $formatMs((int) ($track->duration_ms ?? 0)) }}</div>
+                        </div>
                     </div>
 
                     @if (! $track->isProcessed())
