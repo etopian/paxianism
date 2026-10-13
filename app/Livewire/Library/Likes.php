@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Livewire\Library;
 
+use App\Concerns\InteractsWithTrackLikesAndReposts;
 use App\Models\Track;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Relations\Pivot;
@@ -27,6 +28,7 @@ use Livewire\WithPagination;
 #[Title('Your likes')]
 class Likes extends Component
 {
+    use InteractsWithTrackLikesAndReposts;
     use WithoutUrlPagination, WithPagination;
 
     private const PER_PAGE = 12;

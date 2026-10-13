@@ -13,9 +13,9 @@
             {{ __('No public tracks tagged with this yet.') }}
         </p>
     @else
-        <div class="grid grid-cols-1 gap-1 sm:grid-cols-2" data-test="tag-tracks">
+        <div class="space-y-2" data-test="tag-tracks">
             @foreach ($this->tracks as $track)
-                <x-track-card :track="$track" />
+                <x-track-card-soundcloud :track="$track" />
             @endforeach
         </div>
 

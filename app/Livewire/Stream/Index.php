@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Livewire\Stream;
 
+use App\Concerns\InteractsWithTrackLikesAndReposts;
 use App\Models\Track;
 use Illuminate\Contracts\View\View;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -29,6 +30,7 @@ use Livewire\WithPagination;
 #[Title('Stream')]
 class Index extends Component
 {
+    use InteractsWithTrackLikesAndReposts;
     use WithoutUrlPagination, WithPagination;
 
     /**

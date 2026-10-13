@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Livewire\Search;
 
+use App\Concerns\InteractsWithTrackLikesAndReposts;
 use App\Models\Track;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
@@ -30,6 +31,8 @@ use Livewire\Component;
 #[Title('Search')]
 class Index extends Component
 {
+    use InteractsWithTrackLikesAndReposts;
+
     /**
      * Search query, bound to ?q= in the URL.
      */

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Livewire\Playlists;
 
+use App\Concerns\InteractsWithTrackLikesAndReposts;
 use App\Livewire\Actions\ManagePlaylistTracks;
 use App\Models\Playlist;
 use App\Models\Track;
@@ -29,6 +30,8 @@ use Livewire\Component;
 #[Title('Playlist')]
 class Show extends Component
 {
+    use InteractsWithTrackLikesAndReposts;
+
     public Playlist $playlist;
 
     /**

@@ -19,9 +19,9 @@
             </a>
         </p>
     @else
-        <div class="grid grid-cols-1 gap-1 sm:grid-cols-2" data-test="library-tracks-grid">
+        <div class="space-y-2" data-test="library-tracks-grid">
             @foreach ($this->tracks as $track)
-                <x-track-card :track="$track" :show-uploader="false" />
+                <x-track-card-soundcloud :track="$track" :show-uploader="false" />
             @endforeach
         </div>
 

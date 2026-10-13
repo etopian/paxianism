@@ -43,13 +43,13 @@
             </p>
         @else
             <div
-                class="grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-3"
+                class="space-y-2"
                 data-test="stream-grid"
                 wire:loading.class="opacity-60"
                 wire:target="gotoPage, nextPage, previousPage"
             >
                 @foreach ($this->tracks as $track)
-                    <x-track-card :track="$track" />
+                    <x-track-card-soundcloud :track="$track" />
                 @endforeach
             </div>
 

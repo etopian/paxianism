@@ -48,10 +48,12 @@
                 @endif
             </p>
         @else
-            <ul class="space-y-1" data-test="playlist-tracks">
+            <ul class="space-y-2" data-test="playlist-tracks">
                 @foreach ($this->tracks as $track)
                     <li class="flex items-center gap-2">
-                        <x-track-card :track="$track" />
+                        <div class="min-w-0 flex-1">
+                            <x-track-card-soundcloud :track="$track" />
+                        </div>
                         @if ($isOwner)
                             <button
                                 type="button"
@@ -130,11 +132,12 @@
                 >
                     @foreach ($this->trackResults as $track)
                         <li class="flex items-center gap-2">
-                            <x-track-card
-                                :track="$track"
-                                size="sm"
-                                :show-uploader="true"
-                            />
+                            <div class="min-w-0 flex-1">
+                                <x-track-card-soundcloud
+                                    :track="$track"
+                                    :show-uploader="true"
+                                />
+                            </div>
 
                             <button
                                 type="button"

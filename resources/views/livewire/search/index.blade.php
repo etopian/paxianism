@@ -23,9 +23,9 @@
         @if ($this->tracks->isNotEmpty())
             <section class="space-y-2">
                 <h2 class="text-lg font-medium">{{ __('Tracks') }} <span class="text-sm text-zinc-500">·</span> <span class="text-sm text-zinc-500">{{ $this->tracks->count() }}</span></h2>
-                <div class="grid grid-cols-1 gap-1 sm:grid-cols-2" data-test="search-tracks">
+                <div class="space-y-2" data-test="search-tracks">
                     @foreach ($this->tracks as $track)
-                        <x-track-card :track="$track" />
+                        <x-track-card-soundcloud :track="$track" />
                     @endforeach
                 </div>
             </section>
