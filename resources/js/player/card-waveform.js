@@ -107,6 +107,23 @@ export function registerCardWaveform(Alpine) {
         // passes a larger value so the bars read
         // as a hero on a desktop browser.
         waveformHeight: config.waveformHeight ?? 40,
+        // The colors extracted from the cover
+        // image, exposed as reactive Alpine state
+        // so the Blade view can bind them to the
+        // hero's background gradient. NULL until
+        // `extractColorsFromImage()` resolves;
+        // the view's `:style` binding checks for
+        // null and falls back to the default
+        // white / zinc background in that case.
+        // Shape: `{ dominant: '#rrggbb',
+        //           light: '#rrggbb',
+        //           dark: '#rrggbb' }`. The
+        // `light` variant (60% mixed toward
+        // white) is the one we use for the
+        // hero's background gradient — it gives
+        // a subtle, "tinted glass" feel that
+        // doesn't fight the foreground text.
+        coverColors: null,
         // The actual WaveSurfer instance. NULL while
         // the create() promise is in flight; set on
         // resolve. Read by the position-sync logic in
@@ -1042,6 +1059,34 @@ export function registerCardWaveform(Alpine) {
                     // Discard the colors.
                     return;
                 }
+                // Publish the extracted colors
+                // as reactive Alpine state. The
+                // Blade view's `:style` binding
+                // on the hero section reads
+                // `coverColors.light` to build a
+                // top-to-bottom gradient that
+                // tints the hero in the cover's
+                // dominant color. The gradient
+                // appears ~1-2 seconds after
+                // page load (the time it takes
+                // for the cover image to load
+                // + colorthief to quantize it);
+                // before that, `coverColors` is
+                // null and the hero uses the
+                // default white / zinc
+                // background. This is the
+                // graceful-degradation path:
+                // a slow image load (or a
+                // colorthief that returns null
+                // for a too-small cover) just
+                // means the hero stays plain
+                // rather than breaking the
+                // layout.
+                this.coverColors = {
+                    dominant: colors.dominant,
+                    light: colors.light,
+                    dark: colors.dark,
+                };
                 // setOptions() -> reRender() on
                 // the renderer; the bars
                 // repaint with the new colors.

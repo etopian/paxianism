@@ -2321,6 +2321,110 @@ class JsModulesTest extends TestCase
         );
     }
 
+    public function test_card_waveform_publishes_extracted_colors_as_reactive_alpine_state(): void
+    {
+        // The user asked: "tint the hero
+        // with a gradient using the color
+        // thief extracted color."
+        //
+        // The hero's background gradient
+        // is bound via Alpine `:style` to
+        // `coverColors.light` and
+        // `coverColors.dominant`. For
+        // that binding to update when
+        // colorthief resolves, the
+        // factory must publish the
+        // extracted colors as REACTIVE
+        // Alpine state (not just a local
+        // variable inside the .then()
+        // callback).
+        //
+        // The contract:
+        //   - `coverColors: null` is the
+        //     initial state (declared in
+        //     the factory's `data()`
+        //     return value so Alpine
+        //     wraps it in a reactive
+        //     proxy);
+        //   - `_applyExtractedColors()`
+        //     sets `this.coverColors = ...`
+        //     (using `this`, not a local
+        //     `const`) on success;
+        //   - the published value is an
+        //     object with `dominant`,
+        //     `light`, `dark` keys (the
+        //     same shape the Blade view
+        //     reads);
+        //   - extraction failure leaves
+        //     `coverColors` as null
+        //     (so the `:style` binding
+        //     falls through to the empty
+        //     string and the hero uses
+        //     its default background).
+        $module = file_get_contents(
+            base_path('resources/js/player/card-waveform.js'),
+        );
+        $this->assertNotFalse($module);
+
+        // The factory must declare
+        // `coverColors: null` as initial
+        // state so Alpine wraps it in a
+        // reactive proxy.
+        $this->assertStringContainsString(
+            'coverColors: null',
+            $module,
+            'cardWaveform factory must declare coverColors: null as initial reactive state (so the :style binding on the hero can react to it)',
+        );
+
+        // The factory must set
+        // `this.coverColors` (NOT a local
+        // `const` inside the .then()
+        // callback -- that wouldn't be
+        // reactive) on successful
+        // extraction.
+        $this->assertStringContainsString(
+            'this.coverColors =',
+            $module,
+            'cardWaveform must publish the extracted colors by assigning to this.coverColors (NOT a local const, which would not be reactive)',
+        );
+
+        // The published value must be an
+        // object with all three color
+        // keys so the Blade view's
+        // `:style` binding can read
+        // `coverColors.light` and
+        // `coverColors.dominant`. The
+        // assignment in the factory uses
+        // object-literal keys (NOT dotted
+        // access) -- e.g.
+        // `this.coverColors = {
+        //   dominant: colors.dominant,
+        //   light: colors.light,
+        //   dark: colors.dark,
+        // }`. We assert the three keys
+        // appear in that assignment so a
+        // future refactor that drops one
+        // (e.g. someone simplifies to
+        // `this.coverColors = colors`
+        // after refactoring the extractor)
+        // fails this test.
+        $this->assertMatchesRegularExpression(
+            '/this\.coverColors\s*=\s*\{[^}]*\bdominant\s*:/s',
+            $module,
+            'The published coverColors object must include a `dominant:` key (used by the hero gradient\'s middle stop)',
+        );
+        $this->assertMatchesRegularExpression(
+            '/this\.coverColors\s*=\s*\{[^}]*\blight\s*:/s',
+            $module,
+            'The published coverColors object must include a `light:` key (used by the hero gradient\'s top stop -- 15% alpha of the light variant)',
+        );
+        $this->assertMatchesRegularExpression(
+            '/this\.coverColors\s*=\s*\{[^}]*\bdark\s*:/s',
+            $module,
+            'The published coverColors object must include a `dark:` key (reserved for future gradient work; the current track-page gradient only uses light + dominant)',
+        );
+    }
+
     public function test_color_extractor_module_exports_extract_function(): void
     {
         // The color extraction utility lives
@@ -2472,6 +2576,92 @@ class JsModulesTest extends TestCase
             'waveformHeight: 128',
             $view,
             'track page must pass a larger waveformHeight so the hero reads as a hero on desktop',
+        );
+    }
+
+    public function test_track_page_blade_binds_hero_gradient_to_cover_colors(): void
+    {
+        // The user asked: "tint the hero
+        // with a gradient using the color
+        // thief extracted color."
+        //
+        // The hero's background gradient
+        // is applied via an Alpine
+        // `:style` binding that reads
+        // `coverColors.light` (top stop,
+        // 15% alpha) and
+        // `coverColors.dominant` (middle
+        // stop, 8% alpha), fading to
+        // transparent at the bottom
+        // (70% down). The `data-has-cover-tint`
+        // attribute is a stable
+        // server-render-time handle for
+        // tests / debugging -- it starts
+        // as "false" and flips to "true"
+        // once colorthief resolves
+        // client-side.
+        $view = file_get_contents(
+            base_path('resources/views/livewire/tracks/show.blade.php'),
+        );
+
+        // The hero's `:style` binding must
+        // read `coverColors` (the reactive
+        // Alpine state on the
+        // `cardWaveform` factory).
+        $this->assertStringContainsString(
+            'coverColors',
+            $view,
+            'Hero must have an Alpine :style binding that reads coverColors',
+        );
+
+        // The gradient must be a
+        // top-to-bottom linear gradient
+        // (180deg), not a radial one --
+        // a linear gradient gives a
+        // cleaner "tinted glass" feel
+        // and works at every viewport
+        // size.
+        $this->assertStringContainsString(
+            'linear-gradient(180deg',
+            $view,
+            'Hero gradient must be a top-to-bottom linear-gradient(180deg, ...) so the tint fades from top to bottom',
+        );
+
+        // The top stop must use the
+        // light variant (15% alpha --
+        // 0x26 = 38, 38/255 \u2248 0.15).
+        // The middle stop must use the
+        // dominant color (8% alpha --
+        // 0x14 = 20, 20/255 \u2248 0.08).
+        $this->assertStringContainsString(
+            'coverColors.light}26',
+            $view,
+            'Hero gradient top stop must use the light variant at 15% alpha (0x26 suffix)',
+        );
+        $this->assertStringContainsString(
+            'coverColors.dominant}14',
+            $view,
+            'Hero gradient middle stop must use the dominant color at 8% alpha (0x14 suffix)',
+        );
+
+        // The bottom stop must be
+        // transparent so the gradient
+        // fades out rather than ending
+        // abruptly.
+        $this->assertStringContainsString(
+            'transparent 70%',
+            $view,
+            'Hero gradient must fade to transparent at 70% (so the bottom of the hero uses the default white / zinc background)',
+        );
+
+        // The `data-has-cover-tint`
+        // attribute must be present
+        // and dynamically bound
+        // (`x-bind:data-has-cover-tint`).
+        $this->assertStringContainsString(
+            'data-has-cover-tint',
+            $view,
+            'Hero must have a data-has-cover-tint attribute that flips true/false based on coverColors',
         );
     }
 

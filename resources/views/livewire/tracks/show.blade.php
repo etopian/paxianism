@@ -147,6 +147,8 @@
         --}}
         <section
             class="space-y-5 rounded-xl border border-zinc-200 bg-white p-5 shadow-sm sm:p-6 dark:border-zinc-700 dark:bg-zinc-900"
+            :style="coverColors ? `background-image: linear-gradient(180deg, ${coverColors.light}26 0%, ${coverColors.dominant}14 35%, transparent 70%)` : ''"
+            :data-has-cover-tint="coverColors ? 'true' : 'false'"
             data-test="track-page-hero"
         >
             {{--

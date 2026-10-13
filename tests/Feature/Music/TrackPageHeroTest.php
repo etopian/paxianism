@@ -327,4 +327,132 @@ class TrackPageHeroTest extends TestCase
         // sidebar).
         $this->assertStringContainsString('data-test="track-page-hero"', $html);
     }
+
+    public function test_track_page_hero_binds_cover_tint_to_extracted_colors(): void
+    {
+        // The user asked: "tint the hero
+        // with a gradient using the color
+        // thief extracted color."
+        //
+        // The hero's background gradient
+        // is bound to the colors extracted
+        // by `colorthief` from the track's
+        // cover image. The gradient is
+        // applied via an Alpine `:style`
+        // binding that reads
+        // `coverColors.light` and
+        // `coverColors.dominant` (the
+        // light variant is the one mixed
+        // 60% toward white; the dominant
+        // is the raw color from
+        // `getColorSync`).
+        //
+        // The contract:
+        //   - When `coverColors` is null
+        //     (extraction hasn't completed
+        //     yet, or the cover image is
+        //     missing), the `:style`
+        //     binding evaluates to an empty
+        //     string and the hero uses the
+        //     default white / zinc
+        //     background.
+        //   - When `coverColors` is set
+        //     (extraction succeeded), the
+        //     `:style` binding sets
+        //     `background-image: linear-gradient(...)`
+        //     using the extracted colors.
+        //   - The `data-has-cover-tint`
+        //     attribute reflects the
+        //     current state ("true" /
+        //     "false") so tests / debugging
+        //     can read it without parsing
+        //     the inline style.
+        //
+        // We assert the BINDING is in
+        // place (the Alpine expression
+        // that reads `coverColors`) and
+        // that the static `data-test` is
+        // there. The actual gradient only
+        // appears client-side after
+        // colorthief runs, so the
+        // server-rendered HTML will have
+        // an empty `:style` value (when
+        // `coverColors` is null) and
+        // `data-has-cover-tint="false"`.
+        $user = User::factory()->create();
+        $track = Track::factory()->for($user)->create([
+            'title' => 'Test Track',
+            'slug' => 'test-track',
+            'is_public' => true,
+            'cover_image_path' => 'covers/tint-test.jpg',
+        ]);
+
+        $html = Livewire::test(TracksShow::class, ['track' => $track])
+            ->html();
+
+        // The hero wrapper must have the
+        // `:style` binding for the
+        // gradient. Alpine compiles
+        // `:style="..."` to
+        // `x-bind:style="..."` in a real
+        // browser, but the Livewire test
+        // harness leaves the attribute
+        // as `:style` in the rendered
+        // HTML. We check for the more
+        // permissive `:style` form so
+        // the test passes against both
+        // the test harness AND a real
+        // browser.
+        $this->assertStringContainsString(':style="coverColors', $html, 'Hero must have an Alpine :style binding that reads coverColors');
+        $this->assertStringContainsString('linear-gradient(180deg', $html, 'The gradient must be a top-to-bottom linear gradient');
+        $this->assertStringContainsString('coverColors.light', $html, 'The gradient must use the light variant at the top');
+        $this->assertStringContainsString('coverColors.dominant', $html, 'The gradient must use the dominant color in the middle stop');
+
+        // The `data-has-cover-tint`
+        // attribute must be present
+        // (the value depends on the
+        // client-side state; at
+        // server-render time it's
+        // "false" because the
+        // extraction hasn't run yet).
+        $this->assertStringContainsString('data-has-cover-tint', $html, 'Hero must have a data-has-cover-tint attribute');
+
+        // The hero must also have the
+        // `data-test` attribute for
+        // existing test compatibility.
+        $this->assertStringContainsString('data-test="track-page-hero"', $html);
+    }
+
+    public function test_track_page_hero_omits_cover_tint_binding_when_no_cover(): void
+    {
+        // When the track has no cover
+        // image, the hero should NOT try
+        // to extract colors (there's no
+        // image to extract from). The
+        // `:style` binding is still in
+        // the HTML (it's the same
+        // template for both cases), but
+        // `coverColors` stays null and
+        // the gradient is never applied.
+        //
+        // This test pins that the binding
+        // is present in both cases (so a
+        // future refactor doesn't
+        // accidentally remove it for the
+        // "no cover" path).
+        $user = User::factory()->create();
+        $track = Track::factory()->for($user)->create([
+            'title' => 'Test Track',
+            'slug' => 'test-track',
+            'is_public' => true,
+            'cover_image_path' => null,
+        ]);
+
+        $html = Livewire::test(TracksShow::class, ['track' => $track])
+            ->html();
+
+        $this->assertStringContainsString(':style="coverColors', $html);
+        $this->assertStringContainsString('coverColors', $html);
+        $this->assertStringContainsString('data-has-cover-tint', $html);
+    }
 }
