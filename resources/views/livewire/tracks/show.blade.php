@@ -90,7 +90,6 @@
             showCursor: true,
             waveformHeight: 128,
         })"
-        class="mx-auto max-w-5xl space-y-8 p-4"
     >
         @php
             // Inline helper used by both the comment-row timestamp
@@ -105,764 +104,840 @@
         @endphp
 
         {{--
-          Track header — SoundCloud-inspired 2-column layout.
+          HERO — the whole top section wrapped in a
+          single visual block (rounded card, subtle
+          border, white background). Contains:
 
-          Left column: Play button + title/meta + actions + waveform + composer.
-          Right column: cover art (square).
+            - ROW 1: cover art (left) +
+              play / title / artist (right)
+            - ROW 2: action buttons
+              (like / repost / follow / edit / delete)
+            - ROW 3: hero waveform + time display
+            - ROW 4: comment composer
 
-          The header ends with the comment composer because SoundCloud
-          does the same — the comment box is part of the track "view"
-          rather than a separate "comments" section. The comment *list*
-          lives in its own section below the header.
+          The previous layout was a 2-column grid with
+          the cover on the right. That made the
+          waveform + actions feel like they belonged to
+          a sidebar instead of the page's main story.
+          This hero keeps the cover (the track's
+          visual identity) as the lead element on the
+          left, with the title / play / artist / tags /
+          description filling the right, and the
+          waveform / actions / composer below as
+          equally-weighted sub-sections of the same
+          card.
 
-          ONE play button on the page: the header button
-          (`data-test="header-play-button"`). It uses the
-          same `onPlayClick` method as the card's play
-          button, so the icon swaps between play / pause
-          via the `<template x-if>` pattern (one icon in
-          the DOM at a time, not `x-show` on two SVGs).
-          The previous local `play-button` and
-          `play-on-global-button` are gone -- the global
-          player is the only audio source.
+          ONE play button on the page:
+          `data-test="header-play-button"`. It uses
+          the same `onPlayClick` method as the card's
+          play button, so the icon swaps between
+          play / pause via the `<template x-if>`
+          pattern (one icon in the DOM at a time, not
+          `x-show` on two SVGs). The previous local
+          `play-button` and `play-on-global-button`
+          are gone -- the global player is the only
+          audio source.
+
+          The artist's avatar (the "profile image"
+          the user asked about) is a small (32 px)
+          circle next to the artist name in ROW 1.
+          The cover is the track's visual identity;
+          the avatar is the artist's identity. Both
+          are in the hero.
         --}}
-        <section class="grid grid-cols-1 items-start gap-6 md:grid-cols-[minmax(0,1fr)_280px]">
-            {{-- LEFT column: header content --}}
-            <div class="min-w-0 space-y-5">
-                {{-- HEADER row: Play button + Title + meta --}}
-                <header class="flex items-start gap-4">
+        <section
+            class="space-y-5 rounded-xl border border-zinc-200 bg-white p-5 shadow-sm sm:p-6 dark:border-zinc-700 dark:bg-zinc-900"
+            data-test="track-page-hero"
+        >
+            {{--
+              ROW 1 — Cover + Play/Title/Artist.
+
+              Two-column flex on `sm:` and up,
+              stacked on mobile. The cover is the
+              lead element; on `sm:` it's a 192 px
+              square (h-48 w-48, larger than the
+              card's 112 px so it reads as a hero).
+              On mobile the cover takes the full
+              row width and is constrained to a
+              192 px max-width so it doesn't
+              dominate the viewport.
+
+              To the right of the cover: the play
+              button (circular, 56 px) sits next
+              to the title so the eye lands on
+              "play OR read" first, then the
+              artist row (avatar + name + meta)
+              below.
+            --}}
+            <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-5">
+                <div class="shrink-0">
+                    @if ($track->cover_image_path)
+                        <img
+                            src="{{ \App\Support\StorageUrl::public($track->cover_image_path) }}"
+                            alt="{{ $track->title }}"
+                            class="h-32 w-32 rounded-lg object-cover shadow-md sm:h-48 sm:w-48"
+                            data-test="track-cover"
+                        />
+                    @else
+                        <div
+                            class="flex h-32 w-32 items-center justify-center rounded-lg bg-zinc-200 text-zinc-500 sm:h-48 sm:w-48 dark:bg-zinc-800 dark:text-zinc-400"
+                            data-test="track-cover-placeholder"
+                        >
+                            <flux:icon.musical-note class="h-12 w-12 sm:h-16 sm:w-16" />
+                        </div>
+                    @endif
+                </div>
+
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-start gap-4">
+                        <button
+                            type="button"
+                            @click="onPlayClick({
+                                id: @js($track->id),
+                                slug: @js($track->slug),
+                                title: @js($track->title),
+                                artist: @js($track->user->name),
+                                duration_ms: @js($track->duration_ms),
+                            })"
+                            class="mt-1 flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white shadow-md transition hover:bg-zinc-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 focus-visible:ring-offset-2 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+                            :aria-label="showPauseIcon ? @js(__('Pause :title', ['title' => $track->title])) : @js(__('Play :title', ['title' => $track->title]))"
+                            :aria-pressed="showPauseIcon ? 'true' : 'false'"
+                            aria-label="{{ __('Play :title', ['title' => $track->title]) }}"
+                            data-test="header-play-button"
+                        >
+                            {{-- ONE icon in the DOM at a time:
+                                 play triangle when the track is
+                                 not the global player's current
+                                 track (or the global player is
+                                 paused), pause bars when it IS
+                                 the current track AND the global
+                                 player is actively playing. The
+                                 `<template x-if>` swap avoids the
+                                 first-paint flash that two
+                                 `x-show` SVGs would have. --}}
+                            <template x-if="! showPauseIcon">
+                                <svg class="ml-0.5 h-6 w-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                    <path d="M8 5v14l11-7z"/>
+                                </svg>
+                            </template>
+                            <template x-if="showPauseIcon">
+                                <svg class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                    <path d="M6 5h4v14H6zm8 0h4v14h-4z"/>
+                                </svg>
+                            </template>
+                        </button>
+
+                        <div class="min-w-0 flex-1">
+                            <h1 class="truncate text-2xl font-semibold leading-tight sm:text-3xl" title="{{ $track->title }}">{{ $track->title }}</h1>
+
+                            {{--
+                              Artist row: the artist's
+                              avatar (32 px circle) is
+                              the "profile image" the
+                              hero shows next to the
+                              artist's name. Clicking
+                              either the avatar or
+                              the name navigates to
+                              the artist's profile
+                              page. The avatar
+                              inherits the same
+                              `wire:navigate` SPA
+                              navigation as the
+                              name link.
+                            --}}
+                            <div class="mt-2 flex items-center gap-2">
+                                <a
+                                    href="/u/{{ $track->user->username }}"
+                                    class="shrink-0"
+                                    aria-label="{{ __('View :name\'s profile', ['name' => $track->user->name]) }}"
+                                    wire:navigate
+                                    data-test="track-artist-avatar-link"
+                                >
+                                    @if ($track->user->avatar_path)
+                                        <img
+                                            src="{{ \App\Support\StorageUrl::public($track->user->avatar_path) }}"
+                                            alt="{{ $track->user->name }}"
+                                            class="h-8 w-8 rounded-full object-cover"
+                                            data-test="track-artist-avatar-image"
+                                        />
+                                    @else
+                                        <span
+                                            class="flex h-8 w-8 items-center justify-center rounded-full bg-rose-500 text-xs font-semibold text-white"
+                                            aria-hidden="true"
+                                            data-test="track-artist-avatar-initials"
+                                        >{{ $track->user->initials() }}</span>
+                                    @endif
+                                </a>
+                                <p class="min-w-0 truncate text-sm text-zinc-500 dark:text-zinc-400">
+                                    <a href="/u/{{ $track->user->username }}" class="font-medium text-zinc-900 underline dark:text-zinc-100" wire:navigate>{{ $track->user->name }}</a>
+                                    @if (! empty($track->tags))
+                                        ·
+                                        <a href="/tags/{{ $track->tags[0] }}" class="underline" wire:navigate>{{ $track->tags[0] }}</a>
+                                    @endif
+                                    · {{ $track->created_at->diffForHumans() }}
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    @if ($track->description)
+                        <p class="mt-3 text-sm text-zinc-700 dark:text-zinc-300">{{ $track->description }}</p>
+                    @endif
+
+                    @if (! empty($track->tags))
+                        <div class="mt-3 flex flex-wrap gap-1.5">
+                            @foreach ($track->tags as $tag)
+                                <span class="rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">#{{ $tag }}</span>
+                            @endforeach
+                        </div>
+                    @endif
+                </div>
+            </div>
+
+            {{--
+              ROW 2 — Action row.
+
+              SoundCloud-style: like, repost, follow,
+              edit, delete. The action row is part
+              of the hero (not below it) so the user
+              has all the primary affordances in one
+              place. The `flex-wrap` lets the buttons
+              wrap to a second line on narrow viewports
+              without overflowing.
+            --}}
+            <div class="flex flex-wrap items-center gap-2">
+                <button
+                    type="button"
+                    wire:click="toggleLike"
+                    @disabled(auth()->id() === null)
+                    class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                    data-test="like-button"
+                >
+                    @php
+                        $liked = $authId !== null && $track->likes()->where('user_id', $authId)->exists();
+                    @endphp
+                    <span class="text-rose-500">{{ $liked ? '♥' : '♡' }}</span>
+                    <span>{{ $track->likes_count }}</span>
+                </button>
+
+                @if (! $isOwner)
                     <button
                         type="button"
-                        @click="onPlayClick({
-                            id: @js($track->id),
-                            slug: @js($track->slug),
-                            title: @js($track->title),
-                            artist: @js($track->user->name),
-                            duration_ms: @js($track->duration_ms),
-                        })"
-                        class="mt-1 flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white shadow-md transition hover:bg-zinc-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 focus-visible:ring-offset-2 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
-                        :aria-label="showPauseIcon ? @js(__('Pause :title', ['title' => $track->title])) : @js(__('Play :title', ['title' => $track->title]))"
-                        :aria-pressed="showPauseIcon ? 'true' : 'false'"
-                        aria-label="{{ __('Play :title', ['title' => $track->title]) }}"
-                        data-test="header-play-button"
+                        wire:click="toggleRepost"
+                        @disabled(auth()->id() === null)
+                        class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                        data-test="repost-button"
                     >
-                        {{-- ONE icon in the DOM at a time:
-                             play triangle when the track is
-                             not the global player's current
-                             track (or the global player is
-                             paused), pause bars when it IS
-                             the current track AND the global
-                             player is actively playing. The
-                             `<template x-if>` swap avoids the
-                             first-paint flash that two
-                             `x-show` SVGs would have. --}}
-                        <template x-if="! showPauseIcon">
-                            <svg class="ml-0.5 h-6 w-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                                <path d="M8 5v14l11-7z"/>
-                            </svg>
-                        </template>
-                        <template x-if="showPauseIcon">
-                            <svg class="h-6 w-6" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                                <path d="M6 5h4v14H6zm8 0h4v14h-4z"/>
-                            </svg>
-                        </template>
+                        @php
+                            $reposted = $authId !== null && $track->reposts()->where('user_id', $authId)->exists();
+                        @endphp
+                        <flux:icon.arrow-path class="h-4 w-4 {{ $reposted ? 'text-emerald-500' : '' }}" />
+                        <span>{{ $track->reposts_count }}</span>
+                    </button>
+                @endif
+
+                @if (! $isOwner)
+                    <button
+                        type="button"
+                        wire:click="toggleFollow"
+                        @disabled(auth()->id() === null)
+                        class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                        data-test="follow-button"
+                    >
+                        @php
+                            $following = $authId !== null
+                                && $track->user->followers()->where('follower_id', $authId)->exists();
+                        @endphp
+                        <span>{{ $following ? __('Following') : __('Follow') }}</span>
+                        <span class="text-zinc-500">·</span>
+                        <span>{{ $track->user->followers_count }}</span>
+                    </button>
+                @endif
+
+                @if ($isOwner)
+                    <button
+                        type="button"
+                        wire:click="openEditModal"
+                        class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                        data-test="edit-track-button"
+                    >
+                        {{ __('Edit') }}
                     </button>
 
-                    <div class="min-w-0 flex-1">
-                        <h1 class="truncate text-2xl font-semibold leading-tight sm:text-3xl" title="{{ $track->title }}">{{ $track->title }}</h1>
+                    <button
+                        type="button"
+                        wire:click="deleteTrack"
+                        wire:confirm="{{ __('Delete this track? This cannot be undone.') }}"
+                        class="inline-flex items-center gap-1.5 rounded-md border border-rose-200 px-3 py-1.5 text-sm font-medium text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950"
+                        data-test="delete-track-button"
+                    >
+                        {{ __('Delete') }}
+                    </button>
+                @endif
+            </div>
 
-                        <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-                            <a href="/u/{{ $track->user->username }}" class="font-medium text-zinc-900 underline dark:text-zinc-100" wire:navigate>{{ $track->user->name }}</a>
-                            @if (! empty($track->tags))
-                                ·
-                                <a href="/tags/{{ $track->tags[0] }}" class="underline" wire:navigate>{{ $track->tags[0] }}</a>
-                            @endif
-                            · {{ $track->created_at->diffForHumans() }}
-                        </p>
+            {{--
+              ROW 3 — Hero waveform.
 
-                        @if ($track->description)
-                            <p class="mt-2 text-sm text-zinc-700 dark:text-zinc-300">{{ $track->description }}</p>
-                        @endif
+              Same peaks-only WaveSurfer as the
+              card, with the extra hero config
+              (`showCursor: true`,
+              `waveformHeight: 128`,
+              `coverImageUrl: ...`). The
+              waveform wrapper has `wire:ignore`
+              + `wire:key` so Livewire's
+              morphdom doesn't touch the
+              WaveSurfer canvas (a re-render
+              would reset the playhead and
+              briefly blank the bars).
 
-                        @if (! empty($track->tags))
-                            <div class="mt-2 flex flex-wrap gap-1.5">
-                                @foreach ($track->tags as $tag)
-                                    <span class="rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">#{{ $tag }}</span>
+              The time display sits to the
+              right of the waveform. On
+              mobile (below `sm:`) the time
+              display drops below the
+              waveform via `flex-col
+              sm:flex-row` (note: the
+              container stays flex-row on
+              sm+ to keep the time column
+              to the right).
+            --}}
+            <section
+                class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700"
+                data-test="track-page-waveform-section"
+            >
+                <div
+                    class="flex flex-col gap-3 sm:flex-row sm:items-stretch sm:gap-3"
+                    data-test="track-page-waveform-row"
+                >
+                    <div
+                        class="relative min-w-0 flex-1"
+                        wire:ignore
+                        wire:key="track-page-waveform-{{ $track->id }}"
+                    >
+                        <div
+                            @click="onWaveformClick($event)"
+                            class="h-24 w-full cursor-pointer sm:h-32"
+                            data-test="track-page-waveform"
+                            data-track-id="{{ $track->id }}"
+                        >
+                            <div
+                                x-ref="waveform"
+                                class="h-full w-full"
+                                data-test="track-waveform-preview"
+                            ></div>
+                        </div>
+                        <div
+                            x-show="loadFailed"
+                            x-cloak
+                            class="mt-2 h-1 w-full rounded-full bg-zinc-200 dark:bg-zinc-700"
+                            aria-hidden="true"
+                        ></div>
+
+                        @if ($track->isProcessed() && ($track->duration_ms ?? 0) > 0 && ! empty($this->commentMarkers))
+                            {{--
+                              Waveform comment markers.
+
+                              For every comment with a non-null timestamp,
+                              render a small (24 px) circular avatar at the
+                              corresponding position on the waveform. The
+                              position is computed as
+                              `timestamp_ms / duration_ms * 100%` and
+                              offset by `-50%` so the centre of the avatar
+                              lines up with the timestamp, not its top-left.
+
+                              Clicking a marker dispatches the same
+                              `seek-track` window event the global player
+                              listens for. The `seek-track` event
+                              payload (`{ trackId, positionMs }`) is
+                              identical to the comment-row timestamp pill
+                              payload, so the two UX paths share one
+                              listener (`global-player.js`).
+
+                              The overlay sits ABOVE the waveform wrapper
+                              but is `pointer-events: none` by default
+                              (so empty space falls through to
+                              `onWaveformClick` and seeks the global
+                              player). Each marker button is
+                              `pointer-events: auto` so the click is
+                              captured by the marker, not the waveform.
+
+                              The wrapper has `z-10` so the markers
+                              stay above the WaveSurfer canvas.
+
+                              The overlay's height matches the
+                              waveform wrapper's responsive height
+                              (h-24 / sm:h-32) so the markers stay
+                              centered on the bars at every
+                              breakpoint.
+
+                              Sorted ascending by `timestamp_ms` so the
+                              query's index-only path is used (see
+                              `commentMarkers()` on the Livewire component
+                              for the index story).
+                            --}}
+                            <div
+                                class="pointer-events-none absolute inset-x-0 top-0 z-10 h-24 sm:h-32"
+                                data-test="comment-markers-overlay"
+                            >
+                                @foreach ($this->commentMarkers as $marker)
+                                    <button
+                                        type="button"
+                                        onclick='window.dispatchEvent(new CustomEvent("seek-track", { detail: { trackId: {{ (int) $track->id }}, positionMs: {{ (int) $marker['timestamp_ms'] }} } }))'
+                                        class="pointer-events-auto absolute top-0 -translate-x-1/2 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-900"
+                                        style="left: {{ number_format(((int) $marker['timestamp_ms'] / (int) $track->duration_ms) * 100, 4, '.', '') }}%"
+                                        aria-label="{{ __('Jump to :name’s comment at :time', ['name' => $marker['name'], 'time' => $formatMs((int) $marker['timestamp_ms'])]) }}"
+                                        data-test="comment-marker"
+                                    >
+                                        @if (! empty($marker['avatar_path']))
+                                            <img
+                                                src="{{ \App\Support\StorageUrl::public($marker['avatar_path']) }}"
+                                                alt=""
+                                                class="h-6 w-6 rounded-full border-2 border-white object-cover shadow-sm dark:border-zinc-900"
+                                                loading="lazy"
+                                            />
+                                        @else
+                                            <span
+                                                class="flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-rose-500 text-[10px] font-semibold text-white shadow-sm dark:border-zinc-900"
+                                                aria-hidden="true"
+                                            >{{ $marker['initials'] }}</span>
+                                        @endif
+                                    </button>
                                 @endforeach
                             </div>
                         @endif
                     </div>
-                </header>
 
-                {{-- ACTION row: like / repost / follow / edit / delete --}}
-                <div class="flex flex-wrap items-center gap-2">
-                    <button
-                        type="button"
-                        wire:click="toggleLike"
-                        @disabled(auth()->id() === null)
-                        class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
-                        data-test="like-button"
-                    >
-                        @php
-                            $liked = $authId !== null && $track->likes()->where('user_id', $authId)->exists();
-                        @endphp
-                        <span class="text-rose-500">{{ $liked ? '♥' : '♡' }}</span>
-                        <span>{{ $track->likes_count }}</span>
-                    </button>
-
-                    @if (! $isOwner)
-                        <button
-                            type="button"
-                            wire:click="toggleRepost"
-                            @disabled(auth()->id() === null)
-                            class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
-                            data-test="repost-button"
-                        >
-                            @php
-                                $reposted = $authId !== null && $track->reposts()->where('user_id', $authId)->exists();
-                            @endphp
-                            <flux:icon.arrow-path class="h-4 w-4 {{ $reposted ? 'text-emerald-500' : '' }}" />
-                            <span>{{ $track->reposts_count }}</span>
-                        </button>
-                    @endif
-
-                    @if (! $isOwner)
-                        <button
-                            type="button"
-                            wire:click="toggleFollow"
-                            @disabled(auth()->id() === null)
-                            class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
-                            data-test="follow-button"
-                        >
-                            @php
-                                $following = $authId !== null
-                                    && $track->user->followers()->where('follower_id', $authId)->exists();
-                            @endphp
-                            <span>{{ $following ? __('Following') : __('Follow') }}</span>
-                            <span class="text-zinc-500">·</span>
-                            <span>{{ $track->user->followers_count }}</span>
-                        </button>
-                    @endif
-
-                    @if ($isOwner)
-                        <button
-                            type="button"
-                            wire:click="openEditModal"
-                            class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
-                            data-test="edit-track-button"
-                        >
-                            {{ __('Edit') }}
-                        </button>
-
-                        <button
-                            type="button"
-                            wire:click="deleteTrack"
-                            wire:confirm="{{ __('Delete this track? This cannot be undone.') }}"
-                            class="inline-flex items-center gap-1.5 rounded-md border border-rose-200 px-3 py-1.5 text-sm font-medium text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950"
-                            data-test="delete-track-button"
-                        >
-                            {{ __('Delete') }}
-                        </button>
-                    @endif
-                </div>
-
-                {{-- TRACK PAGE WAVEFORM: peaks-only WaveSurfer
-                     that mirrors the global player's
-                     playback position. Same contract as the
-                     SoundCloud-style track card's
-                     waveform -- no audio fetch, no local
-                     play/pause. The header play button
-                     above dispatches `track-selected` /
-                     calls `player.togglePlay()`; the
-                     global player is the only audio
-                     source.
-
-                     Structure mirrors the card's
-                     `sound__waveform` block:
-                       - `wire:ignore` so Livewire's
-                         morphdom doesn't touch the
-                         WaveSurfer canvas (a re-render
-                         would reset the playhead and
-                         briefly blank the bars);
-                       - `wire:key` so morphdom treats it
-                         as a stable node across
-                         re-renders (e.g. after a like
-                         toggle, the canvas keeps its
-                         state);
-                       - `@click="onWaveformClick($event)"`
-                         on the wrapper delegates to
-                         `cardWaveform.onWaveformClick`,
-                         which computes the click ratio
-                         and dispatches a `seek-track`
-                         window event the global player
-                         picks up. (Same code path the
-                         card uses.)
-                       - `x-ref="waveform"` is the mount
-                         point for the peaks-only
-                         WaveSurfer instance created in
-                         `cardWaveform._setup()`.
-
-                     The wrapper's `h-20 w-full` matches
-                     the card's waveform height (40 px) +
-                     a bit more (8 px above for marker
-                     avatars) so the markers don't get
-                     clipped at the top edge. The
-                     `data-test="track-page-waveform"`
-                     selector is the stable test handle
-                     for this section. --}}
-                <section
-                    class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700"
-                    data-test="track-page-waveform-section"
-                >
                     {{--
-                      Hero waveform layout.
+                      Time display. Two labels stacked
+                      vertically, right-aligned on
+                      `sm:` and up, in a 56 px column
+                      so the wave has the rest of the
+                      row to itself. On mobile the
+                      time display drops below the
+                      waveform in a horizontal row
+                      (elapsed on the left, total on
+                      the right) so the 56 px column
+                      doesn't waste vertical space.
 
-                      Two-column flex row:
-                        - LEFT: the WaveSurfer canvas (flex: 1, min-w-0
-                          so it can shrink below its content width).
-                        - RIGHT: the time display (elapsed / total),
-                          56 px wide so the two labels stack vertically
-                          without crowding the wave.
+                      The elapsed time is bound to
+                      the shared `playerPosition`
+                      store (same source the global
+                      player bar reads from), so
+                      this stays in sync without a
+                      Livewire roundtrip. The total
+                      time is the track's duration
+                      in mm:ss, computed
+                      server-side.
 
-                      The whole row is 128 px tall (h-32) — more than
-                      twice the 40 px the card's waveform uses, so
-                      this reads as a hero on a desktop browser. The
-                      h-32 on mobile collapses to h-24 (96 px) so a
-                      narrow viewport doesn't waste vertical space.
-
-                      `container-type: inline-size` on the wrapper
-                      would let us express the time column as a
-                      container query if we wanted to swap the
-                      time display to a compact "1:23 / 5:12" on
-                      narrow widths; for now the 2-line stack works
-                      at every breakpoint.
+                      `tabular-nums` keeps the
+                      digits at a consistent width
+                      so the numbers don't shift as
+                      the elapsed time changes.
                     --}}
                     <div
-                        class="flex items-stretch gap-3"
-                        data-test="track-page-waveform-row"
+                        class="flex w-full shrink-0 flex-row items-center justify-between gap-3 text-left tabular-nums sm:w-14 sm:flex-col sm:justify-between sm:text-right"
+                        data-test="track-page-time-display"
                     >
                         <div
-                            class="relative min-w-0 flex-1"
-                            wire:ignore
-                            wire:key="track-page-waveform-{{ $track->id }}"
-                        >
-                            <div
-                                @click="onWaveformClick($event)"
-                                class="h-24 w-full cursor-pointer sm:h-32"
-                                data-test="track-page-waveform"
-                                data-track-id="{{ $track->id }}"
-                            >
-                                <div
-                                    x-ref="waveform"
-                                    class="h-full w-full"
-                                    data-test="track-waveform-preview"
-                                ></div>
-                            </div>
-                            <div
-                                x-show="loadFailed"
-                                x-cloak
-                                class="mt-2 h-1 w-full rounded-full bg-zinc-200 dark:bg-zinc-700"
-                                aria-hidden="true"
-                            ></div>
-
-                            @if ($track->isProcessed() && ($track->duration_ms ?? 0) > 0 && ! empty($this->commentMarkers))
-                                {{--
-                                  Waveform comment markers.
-
-                                  For every comment with a non-null timestamp,
-                                  render a small (24 px) circular avatar at the
-                                  corresponding position on the waveform. The
-                                  position is computed as
-                                  `timestamp_ms / duration_ms * 100%` and
-                                  offset by `-50%` so the centre of the avatar
-                                  lines up with the timestamp, not its top-left.
-
-                                  Clicking a marker dispatches the same
-                                  `seek-track` window event the global player
-                                  listens for. The `seek-track` event
-                                  payload (`{ trackId, positionMs }`) is
-                                  identical to the comment-row timestamp pill
-                                  payload, so the two UX paths share one
-                                  listener (`global-player.js`).
-
-                                  The overlay sits ABOVE the waveform wrapper
-                                  but is `pointer-events: none` by default
-                                  (so empty space falls through to
-                                  `onWaveformClick` and seeks the global
-                                  player). Each marker button is
-                                  `pointer-events: auto` so the click is
-                                  captured by the marker, not the waveform.
-
-                                  The wrapper has `z-10` so the markers
-                                  stay above the WaveSurfer canvas.
-
-                                  The overlay's height matches the
-                                  waveform wrapper's responsive height
-                                  (h-24 / sm:h-32) so the markers stay
-                                  centered on the bars at every
-                                  breakpoint.
-
-                                  Sorted ascending by `timestamp_ms` so the
-                                  query's index-only path is used (see
-                                  `commentMarkers()` on the Livewire component
-                                  for the index story).
-                                --}}
-                                <div
-                                    class="pointer-events-none absolute inset-x-0 top-0 z-10 h-24 sm:h-32"
-                                    data-test="comment-markers-overlay"
-                                >
-                                    @foreach ($this->commentMarkers as $marker)
-                                        <button
-                                            type="button"
-                                            onclick='window.dispatchEvent(new CustomEvent("seek-track", { detail: { trackId: {{ (int) $track->id }}, positionMs: {{ (int) $marker['timestamp_ms'] }} } }))'
-                                            class="pointer-events-auto absolute top-0 -translate-x-1/2 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-900"
-                                            style="left: {{ number_format(((int) $marker['timestamp_ms'] / (int) $track->duration_ms) * 100, 4, '.', '') }}%"
-                                            aria-label="{{ __('Jump to :name’s comment at :time', ['name' => $marker['name'], 'time' => $formatMs((int) $marker['timestamp_ms'])]) }}"
-                                            data-test="comment-marker"
-                                        >
-                                            @if (! empty($marker['avatar_path']))
-                                                <img
-                                                    src="{{ \App\Support\StorageUrl::public($marker['avatar_path']) }}"
-                                                    alt=""
-                                                    class="h-6 w-6 rounded-full border-2 border-white object-cover shadow-sm dark:border-zinc-900"
-                                                    loading="lazy"
-                                                />
-                                            @else
-                                                <span
-                                                    class="flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-rose-500 text-[10px] font-semibold text-white shadow-sm dark:border-zinc-900"
-                                                    aria-hidden="true"
-                                                >{{ $marker['initials'] }}</span>
-                                            @endif
-                                        </button>
-                                    @endforeach
-                                </div>
-                            @endif
-                        </div>
-
-                        {{--
-                          Time display. Two lines stacked vertically,
-                          right-aligned, in a 56 px column so the wave
-                          has the rest of the row to itself.
-
-                          The elapsed time is bound to the shared
-                          `playerPosition` store (same source the
-                          global player bar reads from), so this stays
-                          in sync without a Livewire roundtrip. The
-                          total time is the track's duration in
-                          mm:ss, computed server-side.
-
-                          `tabular-nums` keeps the digits at a
-                          consistent width so the numbers don't
-                          shift as the elapsed time changes.
-                        --}}
+                            class="text-base font-medium text-zinc-900 dark:text-zinc-100"
+                            data-test="track-page-elapsed-time"
+                        ><span x-text="formatTime(store ? store.positionMs / 1000 : 0)">{{ $formatMs(0) }}</span></div>
                         <div
-                            class="flex w-14 shrink-0 flex-col justify-between text-right tabular-nums"
-                            data-test="track-page-time-display"
-                        >
-                            <div
-                                class="text-base font-medium text-zinc-900 dark:text-zinc-100"
-                                data-test="track-page-elapsed-time"
-                            ><span x-text="formatTime(store ? store.positionMs / 1000 : 0)">{{ $formatMs(0) }}</span></div>
-                            <div
-                                class="text-xs text-zinc-500 dark:text-zinc-400"
-                                data-test="track-page-total-time"
-                            >{{ $formatMs((int) ($track->duration_ms ?? 0)) }}</div>
-                        </div>
+                            class="text-xs text-zinc-500 dark:text-zinc-400"
+                            data-test="track-page-total-time"
+                        >{{ $formatMs((int) ($track->duration_ms ?? 0)) }}</div>
                     </div>
+                </div>
 
-                    @if (! $track->isProcessed())
-                        <p class="mt-2 text-xs text-amber-700 dark:text-amber-300" data-test="track-page-processing-notice">
-                            {{ __('Still processing — waveform will appear once finished.') }}
-                        </p>
-                    @endif
-                </section>
+                @if (! $track->isProcessed())
+                    <p class="mt-2 text-xs text-amber-700 dark:text-amber-300" data-test="track-page-processing-notice">
+                        {{ __('Still processing — waveform will appear once finished.') }}
+                    </p>
+                @endif
+            </section>
 
-                {{-- AUDIO STATUS banner --}}
-                @if ($audioIsMissing || $isStuckProcessing)
-                    <div
-                        class="rounded-md border p-3 text-sm {{ $audioIsMissing ? 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200' : 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200' }}"
-                        role="alert"
-                        data-test="track-needs-attention-banner"
-                    >
-                        <p class="font-medium">
-                            @if ($audioIsMissing)
-                                {{ __('Audio unavailable') }}
-                            @else
-                                {{ __('Still processing…') }}
+            {{-- AUDIO STATUS banner — sits inside the
+                 hero so the user sees it immediately
+                 when the track has a problem (audio
+                 file missing on disk, processing
+                 stuck). Renders only when
+                 `$audioIsMissing || $isStuckProcessing`
+                 is true; otherwise this block is
+                 empty and contributes no height. --}}
+            @if ($audioIsMissing || $isStuckProcessing)
+                <div
+                    class="rounded-md border p-3 text-sm {{ $audioIsMissing ? 'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200' : 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200' }}"
+                    role="alert"
+                    data-test="track-needs-attention-banner"
+                >
+                    <p class="font-medium">
+                        @if ($audioIsMissing)
+                            {{ __('Audio unavailable') }}
+                        @else
+                            {{ __('Still processing…') }}
+                        @endif
+                    </p>
+                    <p class="mt-1 text-xs">
+                        @if ($audioIsMissing)
+                            {{ __('The audio file for this track is missing on disk. The track row exists but the underlying file was never stored — most often because the original upload was rejected by PHP') }}
+                            (<code class="font-mono">upload_max_filesize</code>).
+                            @if ($isOwner)
+                                {{ __('You can delete this track and re-upload.') }}
                             @endif
-                        </p>
-                        <p class="mt-1 text-xs">
-                            @if ($audioIsMissing)
-                                {{ __('The audio file for this track is missing on disk. The track row exists but the underlying file was never stored — most often because the original upload was rejected by PHP') }}
-                                (<code class="font-mono">upload_max_filesize</code>).
-                                @if ($isOwner)
-                                    {{ __('You can delete this track and re-upload.') }}
-                                @endif
-                            @else
-                                {{ __('This track is still being processed in the background. If it doesn\u2019t finish in a few seconds, you can retry processing or delete the track and re-upload.') }}
-                            @endif
-                        </p>
+                        @else
+                            {{ __('This track is still being processed in the background. If it doesn’t finish in a few seconds, you can retry processing or delete the track and re-upload.') }}
+                        @endif
+                    </p>
 
-                        @if ($isOwner)
-                            <div class="mt-3 flex flex-wrap items-center gap-2">
-                                @if ($isStuckProcessing)
-                                    <button
-                                        type="button"
-                                        wire:click="retryProcessing"
-                                        class="inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950 dark:hover:bg-amber-900"
-                                        data-test="retry-processing-button"
-                                        wire:loading.attr="disabled"
-                                        wire:target="retryProcessing"
-                                    >
-                                        <span wire:loading.remove wire:target="retryProcessing">{{ __('Retry processing') }}</span>
-                                        <span wire:loading wire:target="retryProcessing">{{ __('Retrying…') }}</span>
-                                    </button>
-                                @endif
+                    @if ($isOwner)
+                        <div class="mt-3 flex flex-wrap items-center gap-2">
+                            @if ($isStuckProcessing)
                                 <button
                                     type="button"
-                                    wire:click="deleteTrack"
-                                    wire:confirm="{{ __('Delete this track? This cannot be undone.') }}"
-                                    class="inline-flex items-center gap-1.5 rounded-md border border-rose-300 bg-white px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100 dark:border-rose-700 dark:bg-rose-950 dark:text-rose-300 dark:hover:bg-rose-900"
-                                    data-test="banner-delete-track-button"
+                                    wire:click="retryProcessing"
+                                    class="inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950 dark:hover:bg-amber-900"
+                                    data-test="retry-processing-button"
+                                    wire:loading.attr="disabled"
+                                    wire:target="retryProcessing"
                                 >
-                                    {{ __('Delete this track') }}
+                                    <span wire:loading.remove wire:target="retryProcessing">{{ __('Retry processing') }}</span>
+                                    <span wire:loading wire:target="retryProcessing">{{ __('Retrying…') }}</span>
+                                </button>
+                            @endif
+                            <button
+                                type="button"
+                                wire:click="deleteTrack"
+                                wire:confirm="{{ __('Delete this track? This cannot be undone.') }}"
+                                class="inline-flex items-center gap-1.5 rounded-md border border-rose-300 bg-white px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100 dark:border-rose-700 dark:bg-rose-950 dark:text-rose-300 dark:hover:bg-rose-900"
+                                data-test="banner-delete-track-button"
+                            >
+                                {{ __('Delete this track') }}
+                            </button>
+                        </div>
+                    @endif
+                </div>
+            @endif
+
+            {{--
+              ROW 4 — Comment composer.
+
+              Part of the hero so the user can
+              drop a comment without scrolling
+              past the actions / waveform. The
+              composer uses the same
+              `commentComposer` Alpine factory
+              the track page already had; the
+              only thing that changed is its
+              parent (the hero card instead of
+              the left column of a 2-col grid).
+            --}}
+            <section class="space-y-2 pt-2" data-test="track-page-comment-composer-section">
+                <h2 class="text-lg font-medium">{{ __('Comments') }} <span class="text-zinc-500">·</span> <span class="text-zinc-500">{{ $track->comments_count }}</span></h2>
+
+                @auth
+                    {{--
+                      Comment composer (Phase 7 — timestamp capture).
+
+                      Alpine-bound, not pure Livewire. The reason this
+                      uses `@submit.prevent="submit()"` (Alpine) rather
+                      than `wire:submit.prevent="postComment"` is that
+                      we need access to the Alpine-local `ts` value at
+                      submit time, and Livewire's `wire:` directives
+                      only evaluate JS expressions in the *wire scope*
+                      — they cannot see Alpine `x-data` properties.
+                      A multi-statement expression such as
+                      `wire:submit.prevent="captureTs(); $wire.postComment(ts)"`
+                      was tried first; Livewire parses the value as
+                      `<first-identifier>(<args>)`, treats
+                      `captureTs` as the method name, and throws
+                      `MethodNotFoundException` because `captureTs`
+                      isn't a public method on the component — it's an
+                      Alpine method on `commentComposer`. Pinning this
+                      so a future reader doesn't try the same thing
+                      again.
+
+                      Flow now:
+                        1. Alpine `@submit.prevent="submit()"` fires
+                           the form's submit event in the Alpine scope.
+                        2. `submit()` calls `captureTs()` (Alpine
+                           method on the same x-data) which reads
+                           `Alpine.store('playerPosition')` and
+                           captures the current `trackId` /
+                           `positionMs` into `this.ts`.
+                        3. `submit()` then calls
+                           `this.$wire.postComment(ts)` — the
+                           standard Alpine→Livewire bridge. Livewire
+                           sees a regular `postComment` roundtrip and
+                           the existing `wire:target="postComment"`
+                           + `wire:loading.*` directives on the
+                           submit button continue to drive the
+                           "Post / Posting…" swap and disabled state
+                           (those directives target the method by name,
+                           not by trigger).
+                        4. The server's `App\Livewire\Tracks\Show::
+                           postComment(?int $timestampMs = null)`
+                           forwards to `PostComment::post()` which
+                           clamps `<= 0` to NULL — a brief out-of-range
+                           wavesurfer reading can't poison the column.
+
+                      Both the global player and the inline track-page
+                      player write their `trackId` and `positionMs`
+                      into the store on every wavesurfer `timeupdate`,
+                      and the placeholder text reflects those values
+                      reactively — so the user sees "Comment at 2:42"
+                      while playback is on this track, and "Add a
+                      comment…" otherwise (or before they hit Play).
+                    --}}
+                    <form
+                        @submit.prevent="submit()"
+                        x-data="commentComposer({ trackId: @js((int) $track->id), minHeight: 48, maxHeight: 200, maxChars: 2000 })"
+                        class="overflow-hidden rounded-lg border border-zinc-200 focus-within:border-zinc-400 focus-within:ring-1 focus-within:ring-zinc-400 dark:border-zinc-700 dark:focus-within:border-zinc-500 dark:focus-within:ring-zinc-500"
+                        data-test="comment-composer"
+                    >
+                        {{-- Reply-mode header. Renders only
+                             when `replyTarget` is non-null,
+                             which means the user clicked
+                             "Reply" on some comment. The
+                             header shows who they're replying
+                             to and a Cancel button that
+                             returns the composer to top-level
+                             mode. The `$this->replyTarget`
+                             accessor (`#[Computed] replyTarget()`)
+                             scopes the lookup to the current
+                             track so a hand-crafted
+                             replyToCommentId value can't pull
+                             a comment from a different track
+                             into the page. --}}
+                        @if ($this->replyTarget)
+                            <div
+                                class="flex items-center justify-between gap-2 border-b border-zinc-100 bg-zinc-50 px-3 py-1.5 text-xs text-zinc-600 dark:border-zinc-700/60 dark:bg-zinc-800/40 dark:text-zinc-400"
+                                data-test="comment-reply-header"
+                            >
+                                <span class="truncate">
+                                    {{ __('Replying to') }}
+                                    <a
+                                        href="/u/{{ $this->replyTarget->user->username }}"
+                                        class="font-medium text-rose-600 hover:underline dark:text-rose-400"
+                                        wire:navigate
+                                    >{{ '@' }}{{ $this->replyTarget->user->username }}</a>
+                                </span>
+                                <button
+                                    type="button"
+                                    wire:click="cancelReply"
+                                    class="rounded px-1.5 py-0.5 font-medium text-zinc-500 hover:bg-zinc-200 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-white"
+                                    data-test="comment-reply-cancel"
+                                >
+                                    {{ __('Cancel') }}
                                 </button>
                             </div>
                         @endif
-                    </div>
-                @endif
+                        <div class="relative" data-test="comment-composer-textarea-wrap">
+                            <textarea
+                                wire:model.live.debounce.150ms="newCommentBody"
+                                x-model="body"
+                                x-ref="composer"
+                                rows="2"
+                                maxlength="2000"
+                                x-init="expand()"
+                                @input="expand(); detectMention()"
+                                @keydown="onComposerKeydown($event)"
+                                :placeholder="placeholder"
+                                aria-describedby="comment-composer-meta"
+                                class="block w-full resize-none border-0 bg-transparent px-3 py-3 text-sm leading-6 text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-0 dark:bg-transparent dark:text-zinc-100 min-h-[48px] max-h-[200px]"
+                                data-test="comment-composer-textarea"
+                            ></textarea>
 
-                {{-- COMMENT composer --}}
-                <section class="space-y-4 pt-2">
-                    <h2 class="text-lg font-medium">{{ __('Comments') }} <span class="text-zinc-500">·</span> <span class="text-zinc-500">{{ $track->comments_count }}</span></h2>
+                            {{-- @ mention autocomplete dropdown.
+                                 `x-show` is bound to the
+                                 `suggestedUsers.length` getter
+                                 so the dropdown only appears
+                                 when there are results. The
+                                 dropdown is positioned
+                                 `absolute top-full` against
+                                 the wrapping div, so it
+                                 overlays the area below the
+                                 textarea without pushing the
+                                 composer footer down.
 
-                    @auth
-                        {{--
-                          Comment composer (Phase 7 — timestamp capture).
+                                 The list is rendered as plain
+                                 buttons (not <li><a>) so a
+                                 mouse click triggers
+                                 `selectMention()` without
+                                 a form submit. The
+                                 `mentionActiveIndex` state
+                                 drives the highlighted row;
+                                 ArrowUp/ArrowDown/Enter/
+                                 Escape on the textarea
+                                 (`onComposerKeydown`) and a
+                                 direct click here both work.
 
-                          Alpine-bound, not pure Livewire. The reason this
-                          uses `@submit.prevent="submit()"` (Alpine) rather
-                          than `wire:submit.prevent="postComment"` is that
-                          we need access to the Alpine-local `ts` value at
-                          submit time, and Livewire's `wire:` directives
-                          only evaluate JS expressions in the *wire scope*
-                          — they cannot see Alpine `x-data` properties.
-                          A multi-statement expression such as
-                          `wire:submit.prevent="captureTs(); $wire.postComment(ts)"`
-                          was tried first; Livewire parses the value as
-                          `<first-identifier>(<args>)`, treats
-                          `captureTs` as the method name, and throws
-                          `MethodNotFoundException` because `captureTs`
-                          isn't a public method on the component — it's an
-                          Alpine method on `commentComposer`. Pinning this
-                          so a future reader doesn't try the same thing
-                          again.
-
-                          Flow now:
-                            1. Alpine `@submit.prevent="submit()"` fires
-                               the form's submit event in the Alpine scope.
-                            2. `submit()` calls `captureTs()` (Alpine
-                               method on the same x-data) which reads
-                               `Alpine.store('playerPosition')` and
-                               captures the current `trackId` /
-                               `positionMs` into `this.ts`.
-                            3. `submit()` then calls
-                               `this.$wire.postComment(ts)` — the
-                               standard Alpine→Livewire bridge. Livewire
-                               sees a regular `postComment` roundtrip and
-                               the existing `wire:target="postComment"`
-                               + `wire:loading.*` directives on the
-                               submit button continue to drive the
-                               "Post / Posting…" swap and disabled state
-                               (those directives target the method by name,
-                               not by trigger).
-                            4. The server's `App\Livewire\Tracks\Show::
-                               postComment(?int $timestampMs = null)`
-                               forwards to `PostComment::post()` which
-                               clamps `<= 0` to NULL — a brief out-of-range
-                               wavesurfer reading can't poison the column.
-
-                          Both the global player and the inline track-page
-                          player write their `trackId` and `positionMs`
-                          into the store on every wavesurfer `timeupdate`,
-                          and the placeholder text reflects those values
-                          reactively — so the user sees "Comment at 2:42"
-                          while playback is on this track, and "Add a
-                          comment…" otherwise (or before they hit Play).
-                        --}}
-                        <form
-                            @submit.prevent="submit()"
-                            x-data="commentComposer({ trackId: @js((int) $track->id), minHeight: 48, maxHeight: 200, maxChars: 2000 })"
-                            class="overflow-hidden rounded-lg border border-zinc-200 focus-within:border-zinc-400 focus-within:ring-1 focus-within:ring-zinc-400 dark:border-zinc-700 dark:focus-within:border-zinc-500 dark:focus-within:ring-zinc-500"
-                            data-test="comment-composer"
-                        >
-                            {{-- Auto-expanding textarea (Phase 7).
-                                 The composer data factory exposes
-                                 `expand()`, which sets
-                                 `style.height = scrollHeight + 'px'`
-                                 clamped between the minHeight /
-                                 maxHeight values passed in above.
-                                 minHeight matches the rows="2" baseline
-                                 so an empty field never collapses;
-                                 maxHeight (~7-8 lines) is the
-                                 SoundCloud-style "scroll internally
-                                 past this point" cap. The
-                                 matching Tailwind utilities below keep
-                                 the visual cap consistent if the
-                                 inline style is ever cleared. --}}
-                            {{-- Reply-mode header. Renders only
-                                 when `replyTarget` is non-null,
-                                 which means the user clicked
-                                 "Reply" on some comment. The
-                                 header shows who they're replying
-                                 to and a Cancel button that
-                                 returns the composer to top-level
-                                 mode. The `$this->replyTarget`
-                                 accessor (`#[Computed] replyTarget()`)
-                                 scopes the lookup to the current
-                                 track so a hand-crafted
-                                 replyToCommentId value can't pull
-                                 a comment from a different track
-                                 into the page. --}}
-                            @if ($this->replyTarget)
-                                <div
-                                    class="flex items-center justify-between gap-2 border-b border-zinc-100 bg-zinc-50 px-3 py-1.5 text-xs text-zinc-600 dark:border-zinc-700/60 dark:bg-zinc-800/40 dark:text-zinc-400"
-                                    data-test="comment-reply-header"
-                                >
-                                    <span class="truncate">
-                                        {{ __('Replying to') }}
-                                        <a
-                                            href="/u/{{ $this->replyTarget->user->username }}"
-                                            class="font-medium text-rose-600 hover:underline dark:text-rose-400"
-                                            wire:navigate
-                                        >{{ '@' }}{{ $this->replyTarget->user->username }}</a>
-                                    </span>
+                                 The `@mousedown.prevent` on
+                                 each button is the
+                                 unsung hero: it stops the
+                                 textarea from losing focus
+                                 (and triggering a
+                                 `blur`-time state reset) the
+                                 instant the user clicks a
+                                 suggestion. Without it, the
+                                 user clicks a row and the
+                                 dropdown vanishes before the
+                                 click handler runs. --}}
+                            <div
+                                x-show="suggestedUsers.length > 0"
+                                x-cloak
+                                @click.outside="_closeMention()"
+                                class="absolute left-2 right-2 top-full z-20 mt-1 max-h-60 overflow-y-auto rounded-md border border-zinc-200 bg-white py-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-800"
+                                data-test="comment-mention-dropdown"
+                            >
+                                <template x-for="(user, idx) in suggestedUsers" :key="user.id">
                                     <button
                                         type="button"
-                                        wire:click="cancelReply"
-                                        class="rounded px-1.5 py-0.5 font-medium text-zinc-500 hover:bg-zinc-200 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-white"
-                                        data-test="comment-reply-cancel"
+                                        @mousedown.prevent="selectMention(user)"
+                                        @mouseenter="mentionActiveIndex = idx"
+                                        :class="mentionActiveIndex === idx ? 'bg-zinc-100 dark:bg-zinc-700' : ''"
+                                        class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm"
+                                        data-test="comment-mention-option"
                                     >
-                                        {{ __('Cancel') }}
+                                        <template x-if="user.avatar_path">
+                                            <img
+                                                :src="`/storage/${user.avatar_path}`"
+                                                :alt="user.name"
+                                                class="h-6 w-6 shrink-0 rounded-full object-cover"
+                                            />
+                                        </template>
+                                        <template x-if="! user.avatar_path">
+                                            <span
+                                                class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-rose-500 text-[10px] font-semibold text-white"
+                                                aria-hidden="true"
+                                            ><span x-text="user.name.split(' ').map(p => p[0]).join('').slice(0, 2).toUpperCase()"></span></span>
+                                        </template>
+                                        <span class="min-w-0 flex-1 truncate">
+                                            <span class="font-medium" x-text="user.name"></span>
+                                        </span>
+                                        <span class="shrink-0 text-xs text-zinc-500 dark:text-zinc-400" x-text="'@' + user.username"></span>
                                     </button>
-                                </div>
-                            @endif
-                            <div class="relative" data-test="comment-composer-textarea-wrap">
-                                <textarea
-                                    wire:model.live.debounce.150ms="newCommentBody"
-                                    x-model="body"
-                                    x-ref="composer"
-                                    rows="2"
-                                    maxlength="2000"
-                                    x-init="expand()"
-                                    @input="expand(); detectMention()"
-                                    @keydown="onComposerKeydown($event)"
-                                    :placeholder="placeholder"
-                                    aria-describedby="comment-composer-meta"
-                                    class="block w-full resize-none border-0 bg-transparent px-3 py-3 text-sm leading-6 text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-0 dark:bg-transparent dark:text-zinc-100 min-h-[48px] max-h-[200px]"
-                                    data-test="comment-composer-textarea"
-                                ></textarea>
-
-                                {{-- @ mention autocomplete dropdown.
-                                     `x-show` is bound to the
-                                     `suggestedUsers.length` getter
-                                     so the dropdown only appears
-                                     when there are results. The
-                                     dropdown is positioned
-                                     `absolute top-full` against
-                                     the wrapping div, so it
-                                     overlays the area below the
-                                     textarea without pushing the
-                                     composer footer down.
-
-                                     The list is rendered as plain
-                                     buttons (not <li><a>) so a
-                                     mouse click triggers
-                                     `selectMention()` without
-                                     a form submit. The
-                                     `mentionActiveIndex` state
-                                     drives the highlighted row;
-                                     ArrowUp/ArrowDown/Enter/
-                                     Escape on the textarea
-                                     (`onComposerKeydown`) and a
-                                     direct click here both work.
-
-                                     The `@mousedown.prevent` on
-                                     each button is the
-                                     unsung hero: it stops the
-                                     textarea from losing focus
-                                     (and triggering a
-                                     `blur`-time state reset) the
-                                     instant the user clicks a
-                                     suggestion. Without it, the
-                                     user clicks a row and the
-                                     dropdown vanishes before the
-                                     click handler runs. --}}
-                                <div
-                                    x-show="suggestedUsers.length > 0"
-                                    x-cloak
-                                    @click.outside="_closeMention()"
-                                    class="absolute left-2 right-2 top-full z-20 mt-1 max-h-60 overflow-y-auto rounded-md border border-zinc-200 bg-white py-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-800"
-                                    data-test="comment-mention-dropdown"
-                                >
-                                    <template x-for="(user, idx) in suggestedUsers" :key="user.id">
-                                        <button
-                                            type="button"
-                                            @mousedown.prevent="selectMention(user)"
-                                            @mouseenter="mentionActiveIndex = idx"
-                                            :class="mentionActiveIndex === idx ? 'bg-zinc-100 dark:bg-zinc-700' : ''"
-                                            class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm"
-                                            data-test="comment-mention-option"
-                                        >
-                                            <template x-if="user.avatar_path">
-                                                <img
-                                                    :src="`/storage/${user.avatar_path}`"
-                                                    :alt="user.name"
-                                                    class="h-6 w-6 shrink-0 rounded-full object-cover"
-                                                />
-                                            </template>
-                                            <template x-if="! user.avatar_path">
-                                                <span
-                                                    class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-rose-500 text-[10px] font-semibold text-white"
-                                                    aria-hidden="true"
-                                                ><span x-text="user.name.split(' ').map(p => p[0]).join('').slice(0, 2).toUpperCase()"></span></span>
-                                            </template>
-                                            <span class="min-w-0 flex-1 truncate">
-                                                <span class="font-medium" x-text="user.name"></span>
-                                            </span>
-                                            <span class="shrink-0 text-xs text-zinc-500 dark:text-zinc-400" x-text="'@' + user.username"></span>
-                                        </button>
-                                    </template>
-                                </div>
+                                </template>
                             </div>
-                            {{-- Composer footer: live word + char
-                                 counters on the left, Post button on
-                                 the right. The two counters share the
-                                 `tabular-nums` utility so the digit
-                                 columns stay aligned as the user
-                                 types (otherwise the "9 → 10"
-                                 transition would shift the layout
-                                 and the Post button would visibly
-                                 jump). The char counter is
-                                 colour-coded against maxChars:
-                                 zinc by default, amber at 90% of
-                                 the cap, rose at the cap. The 90%
-                                 threshold is a deliberate pre-warning
-                                 so the user has room to trim
-                                 before the textarea actually refuses
-                                 further input. --}}
-                            <div class="flex items-center justify-between gap-3 border-t border-zinc-100 px-3 py-2 dark:border-zinc-700/60">
-                                <div
-                                    id="comment-composer-meta"
-                                    class="flex items-center gap-3 text-xs tabular-nums text-zinc-500 dark:text-zinc-400"
-                                    data-test="comment-composer-meta"
+                        </div>
+                        {{-- Composer footer: live word + char
+                             counters on the left, Post button on
+                             the right. The two counters share the
+                             `tabular-nums` utility so the digit
+                             columns stay aligned as the user
+                             types (otherwise the "9 → 10"
+                             transition would shift the layout
+                             and the Post button would visibly
+                             jump). The char counter is
+                             colour-coded against maxChars:
+                             zinc by default, amber at 90% of
+                             the cap, rose at the cap. The 90%
+                             threshold is a deliberate pre-warning
+                             so the user has room to trim
+                             before the textarea actually refuses
+                             further input. --}}
+                        <div class="flex items-center justify-between gap-3 border-t border-zinc-100 px-3 py-2 dark:border-zinc-700/60">
+                            <div
+                                id="comment-composer-meta"
+                                class="flex items-center gap-3 text-xs tabular-nums text-zinc-500 dark:text-zinc-400"
+                                data-test="comment-composer-meta"
+                            >
+                                <span data-test="comment-composer-word-count">
+                                    <span class="font-medium" x-text="wordCount"></span>
+                                    <span x-text="wordCount === 1 ? ' {{ __('word') }}' : ' {{ __('words') }}'"></span>
+                                </span>
+                                <span aria-hidden="true" class="text-zinc-300 dark:text-zinc-600">·</span>
+                                <span
+                                    data-test="comment-composer-char-count"
+                                    :class="{
+                                        'text-rose-600 dark:text-rose-400 font-semibold': charCount >= maxChars,
+                                        'text-amber-600 dark:text-amber-400': charCount >= Math.floor(maxChars * 0.9) && charCount < maxChars,
+                                        'text-zinc-500 dark:text-zinc-400': charCount < Math.floor(maxChars * 0.9),
+                                    }"
                                 >
-                                    <span data-test="comment-composer-word-count">
-                                        <span class="font-medium" x-text="wordCount"></span>
-                                        <span x-text="wordCount === 1 ? ' {{ __('word') }}' : ' {{ __('words') }}'"></span>
-                                    </span>
-                                    <span aria-hidden="true" class="text-zinc-300 dark:text-zinc-600">·</span>
-                                    <span
-                                        data-test="comment-composer-char-count"
-                                        :class="{
-                                            'text-rose-600 dark:text-rose-400 font-semibold': charCount >= maxChars,
-                                            'text-amber-600 dark:text-amber-400': charCount >= Math.floor(maxChars * 0.9) && charCount < maxChars,
-                                            'text-zinc-500 dark:text-zinc-400': charCount < Math.floor(maxChars * 0.9),
-                                        }"
-                                    >
-                                        <span x-text="charCount"></span> / <span x-text="maxChars"></span>
-                                    </span>
-                                </div>
-                                <button
-                                    type="submit"
-                                    class="inline-flex items-center gap-2 rounded-md bg-zinc-900 px-4 py-1.5 text-sm font-medium text-white hover:bg-zinc-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200 dark:focus-visible:ring-offset-zinc-800"
-                                    x-bind:disabled="body.trim() === ''"
-                                    data-test="comment-submit"
-                                    wire:loading.attr="disabled"
-                                    wire:target="postComment"
-                                >
-                                    <span wire:loading.remove wire:target="postComment">{{ __('Post') }}</span>
-                                    <span wire:loading wire:target="postComment" class="inline-flex items-center gap-1">
-                                        <svg class="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                                            <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" stroke-dasharray="32" stroke-dashoffset="16" stroke-linecap="round"/>
-                                        </svg>
-                                        {{ __('Posting…') }}
-                                    </span>
-                                </button>
+                                    <span x-text="charCount"></span> / <span x-text="maxChars"></span>
+                                </span>
                             </div>
-                        </form>
-                        {{-- Keyboard-shortcut hint. Sits
-                             immediately below the form (still
-                             inside the @auth block) so it's
-                             only visible to signed-in users
-                             who can actually use the composer.
-                             Mirrors the SoundCloud / Twitter
-                             convention wired up in
-                             `onComposerKeydown`: Enter (no
-                             shift) submits, Shift+Enter inserts
-                             a newline, the mention dropdown
-                             keeps its own priority (Enter on a
-                             highlighted row picks that user).
-                             Each key chip uses `kbd` for
-                             accessibility — screen readers
-                             announce the literal "Enter" /
-                             "Shift" instead of trying to read
-                             the styling. The chip styling
-                             matches the visual language of
-                             Flux's docs so the page reads
-                             like a single design system. --}}
-                        <p
-                            class="mt-1.5 flex items-center gap-1.5 px-1 text-xs text-zinc-500 dark:text-zinc-400"
-                            data-test="comment-composer-hint"
-                        >
-                            <svg
-                                class="h-3.5 w-3.5 shrink-0"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="1.75"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                                aria-hidden="true"
-                            ><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
-                            <span>
-                                {{ __('Press') }}
-                                <kbd class="rounded border border-zinc-300 bg-zinc-100 px-1 py-0.5 font-mono text-[10px] text-zinc-700 dark:border-zinc-600 dark:bg-zinc-700 dark:text-zinc-200">Enter</kbd>
-                                {{ __('to post') }}
-                            </span>
-                            <span aria-hidden="true" class="text-zinc-300 dark:text-zinc-600">·</span>
-                            <span>
-                                <kbd class="rounded border border-zinc-300 bg-zinc-100 px-1 py-0.5 font-mono text-[10px] text-zinc-700 dark:border-zinc-600 dark:bg-zinc-700 dark:text-zinc-200">Shift</kbd>
-                                +
-                                <kbd class="rounded border border-zinc-300 bg-zinc-100 px-1 py-0.5 font-mono text-[10px] text-zinc-700 dark:border-zinc-600 dark:bg-zinc-700 dark:text-zinc-200">Enter</kbd>
-                                {{ __('for a new line') }}
-                            </span>
-                        </p>
-                    @endauth
-                </section>
-            </div>
-
-            {{-- RIGHT column: cover art --}}
-            <aside class="order-first md:order-last">
-                @if ($track->cover_image_path)
-                    <img
-                        src="{{ \App\Support\StorageUrl::public($track->cover_image_path) }}"
-                        alt="{{ $track->title }}"
-                        class="aspect-square w-full rounded-lg object-cover shadow-md"
-                        data-test="track-cover"
-                    />
-                @else
-                    <div
-                        class="flex aspect-square w-full items-center justify-center rounded-lg bg-zinc-200 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
-                        data-test="track-cover-placeholder"
+                            <button
+                                type="submit"
+                                class="inline-flex items-center gap-2 rounded-md bg-zinc-900 px-4 py-1.5 text-sm font-medium text-white hover:bg-zinc-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200 dark:focus-visible:ring-offset-zinc-800"
+                                x-bind:disabled="body.trim() === ''"
+                                data-test="comment-submit"
+                                wire:loading.attr="disabled"
+                                wire:target="postComment"
+                            >
+                                <span wire:loading.remove wire:target="postComment">{{ __('Post') }}</span>
+                                <span wire:loading wire:target="postComment" class="inline-flex items-center gap-1">
+                                    <svg class="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                        <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" stroke-dasharray="32" stroke-dashoffset="16" stroke-linecap="round"/>
+                                    </svg>
+                                    {{ __('Posting…') }}
+                                </span>
+                            </button>
+                        </div>
+                    </form>
+                    {{-- Keyboard-shortcut hint. Sits
+                         immediately below the form (still
+                         inside the @auth block) so it's
+                         only visible to signed-in users
+                         who can actually use the composer.
+                         Mirrors the SoundCloud / Twitter
+                         convention wired up in
+                         `onComposerKeydown`: Enter (no
+                         shift) submits, Shift+Enter inserts
+                         a newline, the mention dropdown
+                         keeps its own priority (Enter on a
+                         highlighted row picks that user).
+                         Each key chip uses `kbd` for
+                         accessibility — screen readers
+                         announce the literal "Enter" /
+                         "Shift" instead of trying to read
+                         the styling. The chip styling
+                         matches the visual language of
+                         Flux's docs so the page reads
+                         like a single design system. --}}
+                    <p
+                        class="mt-1.5 flex items-center gap-1.5 px-1 text-xs text-zinc-500 dark:text-zinc-400"
+                        data-test="comment-composer-hint"
                     >
-                        <flux:icon.musical-note class="h-16 w-16" />
-                    </div>
-                @endif
-            </aside>
+                        <svg
+                            class="h-3.5 w-3.5 shrink-0"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.75"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                        ><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
+                        <span>
+                            {{ __('Press') }}
+                            <kbd class="rounded border border-zinc-300 bg-zinc-100 px-1 py-0.5 font-mono text-[10px] text-zinc-700 dark:border-zinc-600 dark:bg-zinc-700 dark:text-zinc-200">Enter</kbd>
+                            {{ __('to post') }}
+                        </span>
+                        <span aria-hidden="true" class="text-zinc-300 dark:text-zinc-600">·</span>
+                        <span>
+                            <kbd class="rounded border border-zinc-300 bg-zinc-100 px-1 py-0.5 font-mono text-[10px] text-zinc-700 dark:border-zinc-600 dark:bg-zinc-700 dark:text-zinc-200">Shift</kbd>
+                            +
+                            <kbd class="rounded border border-zinc-300 bg-zinc-100 px-1 py-0.5 font-mono text-[10px] text-zinc-700 dark:border-zinc-600 dark:bg-zinc-700 dark:text-zinc-200">Enter</kbd>
+                            {{ __('for a new line') }}
+                        </span>
+                    </p>
+                @endauth
+            </section>
         </section>
 
-        {{-- COMMENTS LIST --}}
-        <section class="space-y-4">
+        {{--
+          COMMENTS LIST — sits BELOW the hero, not
+          inside it. The hero is the "track view"
+          (what you'd see on SoundCloud when you click
+          "play on a track"); the comments list is
+          the "discussion" that hangs off the bottom.
+          Mixing them would make the hero too tall on
+          long-discussed tracks and defeat the purpose
+          of grouping cover + title + actions +
+          waveform + composer into one visual block.
+        --}}
+        <section class="mt-8 space-y-4">
             <ul class="space-y-3" data-test="comments-list">
                 @forelse ($this->comments as $comment)
                     <li class="flex gap-3 rounded-md border border-zinc-200 p-3 dark:border-zinc-700" data-test="comment-row">

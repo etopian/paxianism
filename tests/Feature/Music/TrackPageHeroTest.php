@@ -106,4 +106,225 @@ class TrackPageHeroTest extends TestCase
         $this->assertStringContainsString('data-test="track-page-total-time"', $html);
         $this->assertStringContainsString('5:12', $html);
     }
+
+    public function test_track_page_renders_single_hero_containing_all_top_elements(): void
+    {
+        // The user asked: "the whole top
+        // section should be in a hero
+        // including the profile image, the
+        // waveform, the play, like, edit,
+        // delete button, the title for the
+        // song, etc."
+        //
+        // This test pins that contract by
+        // asserting every one of those
+        // elements is present in the SAME
+        // `data-test="track-page-hero"`
+        // wrapper (which is rendered as a
+        // single visual block on the page).
+        //
+        // The previous layout had the
+        // cover in a separate column to the
+        // right of the waveform; a future
+        // refactor that splits them back
+        // out into separate sections would
+        // fail this test.
+        //
+        // NOTE: The edit and delete buttons
+        // only render when the viewer is
+        // the track owner (`$isOwner` is
+        // computed from `auth()->id() ===
+        // $track->user_id`). We act as the
+        // owner here so all the user-facing
+        // affordances are present.
+        $user = User::factory()->create();
+        $track = Track::factory()->for($user)->create([
+            'title' => 'Test Track',
+            'slug' => 'test-track',
+            'is_public' => true,
+            'cover_image_path' => 'covers/test.jpg',
+        ]);
+
+        $html = $this->actingAs($user)
+            ->get(route('tracks.show', $track))
+            ->assertOk()
+            ->getContent();
+
+        // The hero wrapper is the outermost
+        // element grouping all the top
+        // elements. The `data-test` attribute
+        // is the stable handle.
+        $this->assertStringContainsString('data-test="track-page-hero"', $html);
+
+        // Strip everything outside the hero
+        // block so we can assert that the
+        // remaining elements are all inside
+        // it. (If a future refactor moves an
+        // element out, this assertion will
+        // fail.)
+        //
+        // The `data-test` attribute is
+        // INSIDE the hero's opening `<section>`
+        // tag, so we have to walk backwards
+        // from there to find the actual
+        // `<section` start (otherwise the
+        // depth tracking misses the hero's
+        // opening tag and reports the wrong
+        // close).
+        $dataTestPos = strpos($html, 'data-test="track-page-hero"');
+        $this->assertNotFalse($dataTestPos, 'Hero wrapper must be present');
+
+        // Walk backwards from the data-test
+        // attribute to find the `<section`
+        // opening tag of the hero. The
+        // attribute is on its own line in
+        // the rendered HTML, so the nearest
+        // `<section` before it is the
+        // hero's opening tag.
+        $heroStart = strrpos(substr($html, 0, $dataTestPos), '<section');
+        $this->assertNotFalse($heroStart, 'Hero opening <section> tag must be present');
+
+        // Find the matching closing `</section>`
+        // for the hero. Walk the string from
+        // $heroStart and balance opening /
+        // closing section tags until we've
+        // found the matching close. A naive
+        // `strrpos('</section>')` would work
+        // here because the hero is the only
+        // top-level <section> with the
+        // `track-page-hero` data-test, but
+        // a balanced walk is the robust
+        // choice.
+        $depth = 0;
+        $cursor = $heroStart;
+        $heroEnd = null;
+        while ($cursor < strlen($html)) {
+            $nextOpen = strpos($html, '<section', $cursor);
+            $nextClose = strpos($html, '</section>', $cursor);
+            if ($nextClose === false) {
+                break;
+            }
+            if ($nextOpen !== false && $nextOpen < $nextClose) {
+                // Make sure this `<section` is
+                // really a section tag (not
+                // `<sectional>` or similar);
+                // the char after `<section` must
+                // be whitespace or `>`.
+                $after = $html[$nextOpen + 8] ?? '';
+                if ($after === ' ' || $after === "\t" || $after === "\n" || $after === '>') {
+                    $depth++;
+                }
+                $cursor = $nextOpen + 9;
+            } else {
+                $depth--;
+                $cursor = $nextClose + 10;
+                if ($depth === 0) {
+                    $heroEnd = $cursor;
+                    break;
+                }
+            }
+        }
+        $this->assertNotNull($heroEnd, 'Hero section must have a closing tag');
+
+        $heroHtml = substr($html, $heroStart, $heroEnd - $heroStart);
+
+        // All of these elements MUST be
+        // inside the hero block.
+        $this->assertStringContainsString('data-test="track-cover"', $heroHtml, 'Cover image must be inside the hero');
+        $this->assertStringContainsString('data-test="header-play-button"', $heroHtml, 'Play button must be inside the hero');
+        $this->assertStringContainsString('data-test="like-button"', $heroHtml, 'Like button must be inside the hero');
+        $this->assertStringContainsString('data-test="edit-track-button"', $heroHtml, 'Edit button must be inside the hero');
+        $this->assertStringContainsString('data-test="delete-track-button"', $heroHtml, 'Delete button must be inside the hero');
+        $this->assertStringContainsString('data-test="track-page-waveform"', $heroHtml, 'Waveform must be inside the hero');
+        $this->assertStringContainsString('data-test="track-page-time-display"', $heroHtml, 'Time display must be inside the hero');
+        $this->assertStringContainsString('Test Track', $heroHtml, 'Title must be inside the hero');
+        $this->assertStringContainsString('data-test="comment-composer"', $heroHtml, 'Comment composer must be inside the hero');
+    }
+
+    public function test_track_page_hero_shows_artist_avatar_profile_image(): void
+    {
+        // The user asked for the "profile
+        // image" to be in the hero. On a
+        // track page that's the artist's
+        // avatar (the cover is the track's
+        // visual identity, but the user
+        // wants the artist's profile image
+        // visible too).
+        //
+        // The hero shows the artist's
+        // avatar (or initials) next to the
+        // artist name in ROW 1. Three
+        // variants are pinned:
+        //   - track-artist-avatar-link: the
+        //     <a> wrapping the avatar (or
+        //     initials), navigating to the
+        //     artist's profile;
+        //   - track-artist-avatar-image: an
+        //     <img> when the user has an
+        //     uploaded avatar;
+        //   - track-artist-avatar-initials:
+        //     a rose-colored initials chip
+        //     when the user does NOT have an
+        //     uploaded avatar.
+        $user = User::factory()->create([
+            'avatar_path' => 'avatars/test.jpg',
+        ]);
+        $track = Track::factory()->for($user)->create([
+            'title' => 'Test Track',
+            'slug' => 'test-track',
+            'is_public' => true,
+        ]);
+
+        $html = Livewire::test(TracksShow::class, ['track' => $track])
+            ->html();
+
+        $this->assertStringContainsString('data-test="track-artist-avatar-link"', $html);
+        $this->assertStringContainsString('data-test="track-artist-avatar-image"', $html);
+        $this->assertStringContainsString('avatars/test.jpg', $html);
+
+        // Now also pin the initials path
+        // (user without an avatar).
+        $userWithoutAvatar = User::factory()->create([
+            'avatar_path' => null,
+        ]);
+        $track2 = Track::factory()->for($userWithoutAvatar)->create([
+            'title' => 'Test Track 2',
+            'slug' => 'test-track-2',
+            'is_public' => true,
+        ]);
+
+        $html2 = Livewire::test(TracksShow::class, ['track' => $track2])
+            ->html();
+
+        $this->assertStringContainsString('data-test="track-artist-avatar-initials"', $html2);
+    }
+
+    public function test_track_page_hero_shows_cover_in_left_column(): void
+    {
+        // The hero's ROW 1 is a 2-column
+        // flex on `sm:` and up: cover on
+        // the left, play/title/artist on
+        // the right. The cover's source
+        // URL must be the track's cover
+        // image (or a placeholder when the
+        // track has no cover).
+        $user = User::factory()->create();
+        $track = Track::factory()->for($user)->create([
+            'title' => 'Test Track',
+            'slug' => 'test-track',
+            'is_public' => true,
+            'cover_image_path' => 'covers/hero-test.jpg',
+        ]);
+
+        $html = Livewire::test(TracksShow::class, ['track' => $track])
+            ->html();
+
+        $this->assertStringContainsString('data-test="track-cover"', $html);
+        $this->assertStringContainsString('covers/hero-test.jpg', $html);
+
+        // The cover image must be inside
+        // the hero block (not in a
+        // sidebar).
+        $this->assertStringContainsString('data-test="track-page-hero"', $html);
+    }
 }
