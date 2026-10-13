@@ -403,10 +403,25 @@ class TrackPageHeroTest extends TestCase
         // the test passes against both
         // the test harness AND a real
         // browser.
-        $this->assertStringContainsString(':style="coverColors', $html, 'Hero must have an Alpine :style binding that reads coverColors');
+        $this->assertStringContainsString(':style="typeof coverColors', $html, 'Hero must have an Alpine :style binding that reads coverColors');
         $this->assertStringContainsString('linear-gradient(180deg', $html, 'The gradient must be a top-to-bottom linear gradient');
         $this->assertStringContainsString('coverColors.light', $html, 'The gradient must use the light variant at the top');
         $this->assertStringContainsString('coverColors.dominant', $html, 'The gradient must use the dominant color in the middle stop');
+
+        // The binding MUST be wrapped in
+        // a `typeof coverColors !== 'undefined'`
+        // guard. Without it, Alpine
+        // throws `ReferenceError:
+        // coverColors is not defined`
+        // if the JS factory ever ships
+        // without the `coverColors: null`
+        // initial state. The `typeof`
+        // operator is the standard
+        // safe-guard: it returns
+        // `'undefined'` for an
+        // undeclared identifier instead
+        // of throwing.
+        $this->assertStringContainsString("typeof coverColors !== 'undefined'", $html, 'The :style binding must use `typeof coverColors !== \'undefined\'` to guard against the property being missing (otherwise Alpine throws "ReferenceError: coverColors is not defined")');
 
         // The `data-has-cover-tint`
         // attribute must be present
@@ -451,7 +466,7 @@ class TrackPageHeroTest extends TestCase
         $html = Livewire::test(TracksShow::class, ['track' => $track])
             ->html();
 
-        $this->assertStringContainsString(':style="coverColors', $html);
+        $this->assertStringContainsString(':style="typeof coverColors', $html);
         $this->assertStringContainsString('coverColors', $html);
         $this->assertStringContainsString('data-has-cover-tint', $html);
     }

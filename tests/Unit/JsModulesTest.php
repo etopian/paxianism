@@ -2361,6 +2361,26 @@ class JsModulesTest extends TestCase
         //     falls through to the empty
         //     string and the hero uses
         //     its default background).
+        //
+        // CRITICAL: the `coverColors: null`
+        // initial state MUST be present
+        // in the factory. Without it,
+        // Alpine throws `Alpine Expression
+        // Error: coverColors is not defined`
+        // on the hero's `:style` and
+        // `:data-has-cover-tint` bindings
+        // (both read `coverColors`). This
+        // happened once already (the dev
+        // server was running an old bundle
+        // that pre-dated this field, and
+        // the user saw the error in the
+        // browser). Pinning the exact
+        // string here so a future refactor
+        // that drops the field (e.g.
+        // someone thinks "we don't need
+        // it, the :style binding can read
+        // from a local variable") fails
+        // in CI before the user notices.
         $module = file_get_contents(
             base_path('resources/js/player/card-waveform.js'),
         );
@@ -2369,11 +2389,17 @@ class JsModulesTest extends TestCase
         // The factory must declare
         // `coverColors: null` as initial
         // state so Alpine wraps it in a
-        // reactive proxy.
+        // reactive proxy. The Blade view
+        // reads this property in its
+        // `:style` and `:data-has-cover-tint`
+        // bindings; if it's missing, the
+        // user gets `Alpine Expression
+        // Error: coverColors is not defined`
+        // in the browser console.
         $this->assertStringContainsString(
             'coverColors: null',
             $module,
-            'cardWaveform factory must declare coverColors: null as initial reactive state (so the :style binding on the hero can react to it)',
+            'cardWaveform factory MUST declare `coverColors: null` as initial reactive state -- the hero\'s :style and :data-has-cover-tint bindings read this property, and without it Alpine throws "coverColors is not defined" in the browser',
         );
 
         // The factory must set
@@ -2662,6 +2688,30 @@ class JsModulesTest extends TestCase
             'data-has-cover-tint',
             $view,
             'Hero must have a data-has-cover-tint attribute that flips true/false based on coverColors',
+        );
+
+        // The `:style` binding MUST be
+        // wrapped in a `typeof coverColors
+        // !== 'undefined'` guard. Without
+        // it, Alpine throws `ReferenceError:
+        // coverColors is not defined` if
+        // the JS factory ever ships
+        // without the `coverColors: null`
+        // initial state. The `typeof`
+        // operator is the standard
+        // safe-guard: it returns
+        // `'undefined'` for an undeclared
+        // identifier instead of throwing.
+        // Pinning this here so a future
+        // refactor that drops the guard
+        // (or moves the binding to a
+        // different scope) fails in CI
+        // before the user sees the
+        // browser error.
+        $this->assertStringContainsString(
+            "typeof coverColors !== 'undefined'",
+            $view,
+            'The hero :style binding must guard with `typeof coverColors !== \'undefined\'` to prevent `ReferenceError: coverColors is not defined` if the JS factory ever ships without the field',
         );
     }
 

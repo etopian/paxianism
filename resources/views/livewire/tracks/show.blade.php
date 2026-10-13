@@ -147,8 +147,62 @@
         --}}
         <section
             class="space-y-5 rounded-xl border border-zinc-200 bg-white p-5 shadow-sm sm:p-6 dark:border-zinc-700 dark:bg-zinc-900"
-            :style="coverColors ? `background-image: linear-gradient(180deg, ${coverColors.light}26 0%, ${coverColors.dominant}14 35%, transparent 70%)` : ''"
-            :data-has-cover-tint="coverColors ? 'true' : 'false'"
+            {{--
+              Bind the hero's background
+              gradient to the colors
+              extracted from the cover
+              image by colorthief.
+
+              Two important guards:
+
+              1. `typeof coverColors !== 'undefined'`
+                 wraps the check in a way
+                 that doesn't throw a
+                 ReferenceError if the
+                 property isn't defined on
+                 the Alpine data object.
+                 (The bare `coverColors ?`
+                 check WOULD throw
+                 "ReferenceError: coverColors
+                 is not defined" if the
+                 factory ever ships without
+                 the `coverColors: null`
+                 initial state. We hit this
+                 exact error once when an
+                 old production bundle was
+                 served to a browser that
+                 already had the new Blade
+                 template -- the
+                 `cardWaveform` factory in
+                 the bundle didn't have
+                 `coverColors` as a field,
+                 so Alpine's expression
+                 evaluator threw before it
+                 could evaluate the ternary.
+                 `typeof` is the standard
+                 guard: it returns
+                 `'undefined'` for an
+                 undeclared identifier
+                 instead of throwing.)
+
+              2. `coverColors` is also
+                 checked for truthiness so
+                 a null initial state
+                 (before colorthief
+                 resolves) doesn't
+                 accidentally build a
+                 gradient with `null` in
+                 the URL.
+
+              The `data-has-cover-tint`
+              attribute flips between
+              "true" and "false" based on
+              the same guard, for stable
+              server-render-time handles
+              for tests / debugging.
+            --}}
+            :style="typeof coverColors !== 'undefined' && coverColors ? `background-image: linear-gradient(180deg, ${coverColors.light}26 0%, ${coverColors.dominant}14 35%, transparent 70%)` : ''"
+            :data-has-cover-tint="typeof coverColors !== 'undefined' && coverColors ? 'true' : 'false'"
             data-test="track-page-hero"
         >
             {{--
