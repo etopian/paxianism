@@ -400,6 +400,92 @@ class TrackPageHeroTest extends TestCase
         $this->assertStringContainsString('data-test="track-page-hero"', $html);
     }
 
+    public function test_track_page_hero_keeps_waveform_in_left_column(): void
+    {
+        // The user asked: "the cover
+        // image should be on the right
+        // side, everything else
+        // including the wave should be
+        // on the left in a grid."
+        //
+        // The current hero is a 12-col
+        // Tailwind grid split 8/4: the
+        // LEFT cell (sm:col-span-8)
+        // contains the play / title /
+        // artist / description / tags
+        // / action buttons / waveform
+        // / audio banner / comment
+        // composer (everything that
+        // isn't the cover), and the
+        // RIGHT cell (sm:col-span-4)
+        // contains ONLY the cover
+        // image.
+        //
+        // This test pins that the
+        // waveform (and the rest of
+        // the content) lives in the
+        // LEFT cell by checking that
+        // the waveform's `data-test`
+        // selector comes BEFORE the
+        // cover cell's `data-test`
+        // selector in the rendered
+        // HTML. A future refactor that
+        // moves the waveform below
+        // the cover, or that puts the
+        // waveform in the right
+        // column, would invert these
+        // positions and fail this
+        // test.
+        $user = User::factory()->create();
+        $track = Track::factory()->for($user)->create([
+            'title' => 'Test Track',
+            'slug' => 'test-track',
+            'is_public' => true,
+            'cover_image_path' => 'covers/wave-left.jpg',
+        ]);
+
+        $html = Livewire::test(TracksShow::class, ['track' => $track])
+            ->html();
+
+        // The waveform and the cover
+        // cell must both be present.
+        $this->assertStringContainsString('data-test="track-page-waveform"', $html, 'Waveform must be present in the hero');
+        $this->assertStringContainsString('data-test="track-cover-cell"', $html, 'Cover cell must be present in the hero');
+
+        // The waveform must come
+        // BEFORE the cover cell in
+        // the DOM. This is the
+        // structural proof that the
+        // waveform is in the LEFT
+        // cell and the cover is in
+        // the RIGHT cell: in a
+        // 12-col grid with
+        // `sm:items-start`, the first
+        // cell auto-flows to columns
+        // 1-8 (left) and the second
+        // cell auto-flows to columns
+        // 9-12 (right). DOM order =
+        // visual order.
+        $waveformPos = strpos($html, 'data-test="track-page-waveform"');
+        $coverPos = strpos($html, 'data-test="track-cover-cell"');
+        $this->assertNotFalse($waveformPos, 'Waveform must be in the rendered HTML');
+        $this->assertNotFalse($coverPos, 'Cover cell must be in the rendered HTML');
+        $this->assertLessThan(
+            $coverPos,
+            $waveformPos,
+            'Waveform must come BEFORE the cover cell in the DOM -- the waveform is in the LEFT cell (cols 1-8) and the cover is in the RIGHT cell (cols 9-12), so the waveform\'s data-test must appear earlier in the rendered HTML',
+        );
+
+        // The waveform wrapper must
+        // also be present (the
+        // outer section that
+        // contains the wave canvas
+        // + the time display). The
+        // waveform is INSIDE the
+        // hero, not below it.
+        $this->assertStringContainsString('data-test="track-page-waveform-section"', $html, 'Waveform section must be present in the hero');
+    }
+
     public function test_track_page_hero_binds_cover_tint_to_extracted_colors(): void
     {
         // The user asked: "tint the hero

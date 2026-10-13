@@ -147,7 +147,7 @@
           are in the hero.
         --}}
         <section
-            class="space-y-5 rounded-xl border border-zinc-200 bg-white p-5 shadow-sm sm:p-6 dark:border-zinc-700 dark:bg-zinc-900"
+            class="rounded-xl border border-zinc-200 bg-white p-5 shadow-sm sm:p-6 dark:border-zinc-700 dark:bg-zinc-900"
             {{--
               Bind the hero's background
               gradient to the colors
@@ -268,12 +268,50 @@
             --}}
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-12 sm:items-start sm:gap-5">
                 {{--
-                  Content cell — 8 of 12 columns.
+                  LEFT CELL — 8 of 12 columns.
+                  Contains ALL the hero content:
+                  play / title / artist /
+                  description / tags (ROW 1),
+                  action buttons (ROW 2),
+                  hero waveform (ROW 3),
+                  audio status banner, and
+                  comment composer (ROW 4).
+
                   `min-w-0` is the standard CSS
                   grid dance to make `truncate`
                   work on the title / artist row.
+                  `space-y-5` adds 1.25 rem
+                  spacing between the four rows
+                  (the same gap the previous
+                  hero `<section>` used via its
+                  own `space-y-5`; we moved the
+                  spacing here because the hero
+                  is now a grid wrapper, not a
+                  vertical stack).
+
+                  DOM order: this left cell is
+                  FIRST, so screen readers
+                  announce the title (the most
+                  important info) before the
+                  cover (a visual decoration).
                 --}}
-                <div class="min-w-0 sm:col-span-8">
+                <div class="min-w-0 space-y-5 sm:col-span-8">
+                    {{--
+                      ROW 1 — Play / Title / Artist /
+                      Description / Tags.
+
+                      This block was previously
+                      part of the hero's first
+                      row alongside the cover
+                      image. Now the cover lives
+                      in a separate right column
+                      that spans the full hero
+                      height, and the title /
+                      play / artist / description
+                      / tags content is just the
+                      first of four rows stacked
+                      in the LEFT cell.
+                    --}}
                     <div class="flex items-start gap-4">
                         <button
                             type="button"
@@ -376,7 +414,6 @@
                             @endforeach
                         </div>
                     @endif
-                </div>
 
                 {{--
                   Cover cell — 4 of 12 columns, on
@@ -411,25 +448,17 @@
                   prevents the cover image's
                   intrinsic width from
                   blowing out the grid cell.
+
+                  NOTE: the cover cell is no
+                  longer here. It now lives
+                  in the RIGHT column of the
+                  outer grid, BELOW the
+                  comment composer, so it
+                  spans the full height of
+                  the left content column.
+                  See the right cell comment
+                  near the end of the hero.
                 --}}
-                <div class="min-w-0 sm:col-span-4" data-test="track-cover-cell">
-                    @if ($track->cover_image_path)
-                        <img
-                            src="{{ \App\Support\StorageUrl::public($track->cover_image_path) }}"
-                            alt="{{ $track->title }}"
-                            class="mx-auto aspect-square w-full max-w-[12rem] rounded-lg object-cover shadow-md sm:mx-0 sm:max-w-none"
-                            data-test="track-cover"
-                        />
-                    @else
-                        <div
-                            class="mx-auto flex aspect-square w-full max-w-[12rem] items-center justify-center rounded-lg bg-zinc-200 text-zinc-500 sm:mx-0 sm:max-w-none dark:bg-zinc-800 dark:text-zinc-400"
-                            data-test="track-cover-placeholder"
-                        >
-                            <flux:icon.musical-note class="h-1/2 w-1/2" />
-                        </div>
-                    @endif
-                </div>
-            </div>
 
             {{--
               ROW 2 — Action row.
@@ -1061,6 +1090,80 @@
                     </p>
                 @endauth
             </section>
+            </div>
+
+            {{--
+              RIGHT CELL — 4 of 12 columns.
+              Contains ONLY the cover image.
+              The cell is aligned to the top
+              of the grid row via
+              `sm:items-start` on the outer
+              grid, so the cover sits at the
+              same vertical position as the
+              title / artist row in the left
+              cell.
+
+              The cover is `aspect-square
+              w-full max-w-[12rem] sm:max-w-none`
+              so it fills the 4-col column on
+              desktop, capped at 192 px and
+              centered on mobile. The
+              placeholder uses the same
+              treatment.
+
+              Why is the cover in its own
+              right column (not the left
+              side of ROW 1)?
+
+              The user asked: "the cover
+              image should be on the right
+              side, everything else
+              including the wave should be
+              on the left in a grid."
+
+              The cover is a visual anchor
+              for the page; the content
+              (title, play, artist,
+              description, tags, actions,
+              waveform, composer) is the
+              story. Putting the cover in
+              a dedicated right column
+              means it stays visible as a
+              "side panel" while the user
+              scrolls through the content
+              on the left. The empty space
+              below the cover (the right
+              column extends to the full
+              height of the left content
+              cell) is filled by the hero's
+              colorthief-tinted gradient,
+              which gives the empty space
+              a subtle "tinted glass"
+              effect rather than leaving
+              it as bare background.
+
+              `min-w-0` prevents the cover
+              image's intrinsic width from
+              blowing out the grid cell.
+            --}}
+            <div class="min-w-0 sm:col-span-4" data-test="track-cover-cell">
+                @if ($track->cover_image_path)
+                    <img
+                        src="{{ \App\Support\StorageUrl::public($track->cover_image_path) }}"
+                        alt="{{ $track->title }}"
+                        class="mx-auto aspect-square w-full max-w-[12rem] rounded-lg object-cover shadow-md sm:mx-0 sm:max-w-none"
+                        data-test="track-cover"
+                    />
+                @else
+                    <div
+                        class="mx-auto flex aspect-square w-full max-w-[12rem] items-center justify-center rounded-lg bg-zinc-200 text-zinc-500 sm:mx-0 sm:max-w-none dark:bg-zinc-800 dark:text-zinc-400"
+                        data-test="track-cover-placeholder"
+                    >
+                        <flux:icon.musical-note class="h-1/2 w-1/2" />
+                    </div>
+                @endif
+            </div>
+        </div>
         </section>
 
         {{--
