@@ -108,8 +108,9 @@
           single visual block (rounded card, subtle
           border, white background). Contains:
 
-            - ROW 1: cover art (left) +
-              play / title / artist (right)
+            - ROW 1: play / title / artist (left,
+              8-col) + cover art (right, 4-col) in
+              a 12-col Tailwind grid
             - ROW 2: action buttons
               (like / repost / follow / edit / delete)
             - ROW 3: hero waveform + time display
@@ -208,43 +209,71 @@
             {{--
               ROW 1 — Cover + Play/Title/Artist.
 
-              Two-column flex on `sm:` and up,
-              stacked on mobile. The cover is the
-              lead element; on `sm:` it's a 192 px
-              square (h-48 w-48, larger than the
-              card's 112 px so it reads as a hero).
-              On mobile the cover takes the full
-              row width and is constrained to a
-              192 px max-width so it doesn't
-              dominate the viewport.
+              12-column grid on `sm:` and up, single
+              column (stacked) on mobile. The grid is
+              split 8/4: the play / title / artist /
+              description / tags content block lives in
+              `sm:col-span-8` on the LEFT, and the cover
+              image lives in `sm:col-span-4` on the
+              RIGHT.
 
-              To the right of the cover: the play
+              Why an 8/4 grid (not the previous 2-col
+              flex)?
+
+              - The user asked: "move the cover
+                image to the right side, it should
+                use a tailwind grid probably 8-4
+                grid."
+
+              - The 8/4 split puts the eye on the
+                content first (title is the most
+                important piece of info, and it
+                gets the wider column), with the
+                cover as a visual anchor on the
+                right. SoundCloud's track page
+                layout follows the same split
+                (wider content column, narrower
+                cover column on the right).
+
+              - The cover is `aspect-square w-full`
+                inside its 4-col cell, so on
+                desktop it fills 1/3 of the hero's
+                width. On mobile it stacks below
+                the content at full width with a
+                12 rem (192 px) cap so it doesn't
+                dominate the viewport.
+
+              - `min-w-0` on the content cell is
+                required for CSS grid (the default
+                `min-width: auto` would let the
+                title / artist row overflow the
+                cell instead of truncating with
+                the `truncate` utility).
+
+              The DOM order is content-first,
+              cover-second so screen readers
+              announce the title (the most
+              important info) before the cover
+              (a visual decoration). The 8/4 grid
+              placement puts the content on the
+              left and the cover on the right
+              without needing `order` utilities.
+
+              Inside the content cell, the play
               button (circular, 56 px) sits next
               to the title so the eye lands on
               "play OR read" first, then the
               artist row (avatar + name + meta)
               below.
             --}}
-            <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:gap-5">
-                <div class="shrink-0">
-                    @if ($track->cover_image_path)
-                        <img
-                            src="{{ \App\Support\StorageUrl::public($track->cover_image_path) }}"
-                            alt="{{ $track->title }}"
-                            class="h-32 w-32 rounded-lg object-cover shadow-md sm:h-48 sm:w-48"
-                            data-test="track-cover"
-                        />
-                    @else
-                        <div
-                            class="flex h-32 w-32 items-center justify-center rounded-lg bg-zinc-200 text-zinc-500 sm:h-48 sm:w-48 dark:bg-zinc-800 dark:text-zinc-400"
-                            data-test="track-cover-placeholder"
-                        >
-                            <flux:icon.musical-note class="h-12 w-12 sm:h-16 sm:w-16" />
-                        </div>
-                    @endif
-                </div>
-
-                <div class="min-w-0 flex-1">
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-12 sm:items-start sm:gap-5">
+                {{--
+                  Content cell — 8 of 12 columns.
+                  `min-w-0` is the standard CSS
+                  grid dance to make `truncate`
+                  work on the title / artist row.
+                --}}
+                <div class="min-w-0 sm:col-span-8">
                     <div class="flex items-start gap-4">
                         <button
                             type="button"
@@ -345,6 +374,58 @@
                             @foreach ($track->tags as $tag)
                                 <span class="rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">#{{ $tag }}</span>
                             @endforeach
+                        </div>
+                    @endif
+                </div>
+
+                {{--
+                  Cover cell — 4 of 12 columns, on
+                  the right side of the hero.
+
+                  The cover image is
+                  `aspect-square w-full` so it
+                  fills its 4-col cell on
+                  desktop, with a 12 rem
+                  (192 px) cap on mobile via
+                  `max-w-[12rem] mx-auto`
+                  (centered on the single
+                  column). The placeholder
+                  uses the same `aspect-square
+                  w-full max-w-[12rem] mx-auto`
+                  treatment for visual
+                  consistency.
+
+                  The previous layout had the
+                  cover on the left at
+                  `h-48 w-48` (192 px). This
+                  8/4 grid makes the cover
+                  responsive — on a wide
+                  hero (max-w-3xl or wider)
+                  the cover is ~280-340 px
+                  on the right, which gives
+                  the hero more visual
+                  weight than the old
+                  fixed-size left cover.
+
+                  `min-w-0` on the cover cell
+                  prevents the cover image's
+                  intrinsic width from
+                  blowing out the grid cell.
+                --}}
+                <div class="min-w-0 sm:col-span-4" data-test="track-cover-cell">
+                    @if ($track->cover_image_path)
+                        <img
+                            src="{{ \App\Support\StorageUrl::public($track->cover_image_path) }}"
+                            alt="{{ $track->title }}"
+                            class="mx-auto aspect-square w-full max-w-[12rem] rounded-lg object-cover shadow-md sm:mx-0 sm:max-w-none"
+                            data-test="track-cover"
+                        />
+                    @else
+                        <div
+                            class="mx-auto flex aspect-square w-full max-w-[12rem] items-center justify-center rounded-lg bg-zinc-200 text-zinc-500 sm:mx-0 sm:max-w-none dark:bg-zinc-800 dark:text-zinc-400"
+                            data-test="track-cover-placeholder"
+                        >
+                            <flux:icon.musical-note class="h-1/2 w-1/2" />
                         </div>
                     @endif
                 </div>

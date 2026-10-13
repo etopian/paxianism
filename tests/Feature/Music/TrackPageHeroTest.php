@@ -124,11 +124,15 @@ class TrackPageHeroTest extends TestCase
         // single visual block on the page).
         //
         // The previous layout had the
-        // cover in a separate column to the
-        // right of the waveform; a future
+        // cover on the left of the
+        // content; the current layout
+        // has it on the right (in an
+        // 8/4 12-col grid) and a future
         // refactor that splits them back
-        // out into separate sections would
-        // fail this test.
+        // out into separate sections, or
+        // that moves the cover outside
+        // the hero, would fail this
+        // test.
         //
         // NOTE: The edit and delete buttons
         // only render when the viewer is
@@ -299,15 +303,39 @@ class TrackPageHeroTest extends TestCase
         $this->assertStringContainsString('data-test="track-artist-avatar-initials"', $html2);
     }
 
-    public function test_track_page_hero_shows_cover_in_left_column(): void
+    public function test_track_page_hero_shows_cover_in_right_column(): void
     {
-        // The hero's ROW 1 is a 2-column
-        // flex on `sm:` and up: cover on
-        // the left, play/title/artist on
-        // the right. The cover's source
-        // URL must be the track's cover
-        // image (or a placeholder when the
-        // track has no cover).
+        // The user asked: "move the cover
+        // image to the right side, it
+        // should use a tailwind grid
+        // probably 8-4 grid."
+        //
+        // The hero's ROW 1 is a 12-column
+        // grid on `sm:` and up: the
+        // play / title / artist content
+        // block lives in `sm:col-span-8`
+        // on the LEFT, and the cover
+        // image lives in `sm:col-span-4`
+        // on the RIGHT. The cover's
+        // source URL must be the track's
+        // cover image (or a placeholder
+        // when the track has no cover),
+        // and the cover cell must be
+        // after the content cell in the
+        // DOM (so a future refactor that
+        // reorders them or puts the
+        // cover back on the left fails
+        // this test).
+        //
+        // The DOM order matters for
+        // accessibility: content first
+        // (title / artist) is read
+        // before the visual decoration
+        // (cover). The 8/4 grid
+        // placement puts the content
+        // on the left and the cover on
+        // the right without needing CSS
+        // `order` utilities.
         $user = User::factory()->create();
         $track = Track::factory()->for($user)->create([
             'title' => 'Test Track',
@@ -319,12 +347,56 @@ class TrackPageHeroTest extends TestCase
         $html = Livewire::test(TracksShow::class, ['track' => $track])
             ->html();
 
+        // The cover image and its
+        // cell must be present in the
+        // hero.
         $this->assertStringContainsString('data-test="track-cover"', $html);
+        $this->assertStringContainsString('data-test="track-cover-cell"', $html);
         $this->assertStringContainsString('covers/hero-test.jpg', $html);
 
-        // The cover image must be inside
-        // the hero block (not in a
-        // sidebar).
+        // The cover cell MUST use
+        // `sm:col-span-4` so it takes
+        // 4 of 12 columns on the
+        // right side of the hero.
+        $this->assertStringContainsString('sm:col-span-4', $html, 'Cover cell must use sm:col-span-4 to live in the right 4/12 of the 8/4 grid');
+
+        // The content cell MUST use
+        // `sm:col-span-8` so the
+        // play / title / artist block
+        // takes 8 of 12 columns on the
+        // left. Pinned so a future
+        // refactor that drops the 8/4
+        // split (e.g. reverting to a
+        // 2-col flex) fails this test.
+        $this->assertStringContainsString('sm:col-span-8', $html, 'Content cell must use sm:col-span-8 to live in the left 8/12 of the 8/4 grid');
+
+        // The grid must use Tailwind's
+        // 12-col grid utility (not flex)
+        // so the col-span rules above
+        // actually have an effect.
+        $this->assertStringContainsString('sm:grid-cols-12', $html, 'Hero ROW 1 must use a 12-col Tailwind grid (not 2-col flex) so the 8/4 split is honored');
+
+        // The cover cell must come
+        // AFTER the title in the DOM.
+        // (The test below walks the
+        // string to confirm the order;
+        // a reordering to put the cover
+        // back on the left would invert
+        // these positions and fail the
+        // test.)
+        $titlePos = strpos($html, 'Test Track');
+        $coverPos = strpos($html, 'data-test="track-cover-cell"');
+        $this->assertNotFalse($titlePos, 'Title must be in the rendered HTML');
+        $this->assertNotFalse($coverPos, 'Cover cell must be in the rendered HTML');
+        $this->assertLessThan(
+            $coverPos,
+            $titlePos,
+            'Title must come BEFORE the cover cell in the DOM (so screen readers announce the title first, then the visual decoration)',
+        );
+
+        // The cover image must be
+        // inside the hero block (not
+        // in a sidebar).
         $this->assertStringContainsString('data-test="track-page-hero"', $html);
     }
 
