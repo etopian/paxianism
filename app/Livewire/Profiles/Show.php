@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Livewire\Profiles;
 
+use App\Livewire\Actions\PostComment as PostCommentAction;
 use App\Livewire\Actions\ToggleFollow;
 use App\Livewire\Actions\ToggleRepost as ToggleRepostAction;
 use App\Livewire\Actions\ToggleTrackLike as ToggleTrackLikeAction;
@@ -17,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -370,6 +372,88 @@ class Show extends Component
         (new ToggleRepostAction)->toggle($track);
         unset($this->tabContent);
         unset($this->repostedTrackIds);
+    }
+
+    /**
+     * Post a comment on a track from the
+     * SoundCloud-style track card's inline
+     * comment form. The form sits at the
+     * bottom of every card and lets the
+     * viewer write a comment without leaving
+     * the profile page.
+     *
+     * The action layer
+     * (`App\Livewire\Actions\PostComment`)
+     * enforces:
+     *   - auth (guests get a
+     *     `ValidationException` on
+     *     `body` saying "You must be
+     *     signed in to comment");
+     *   - body presence + length
+     *     (`required`, `min:1`,
+     *     `max:2000`, matching the
+     *     track-page composer);
+     *   - the Comment model's
+     *     `created` event
+     *     automatically increments
+     *     `tracks.comments_count`.
+     *
+     * The card-side form
+     * (`<form>` at the bottom of
+     * `track-card-soundcloud.blade.php`)
+     * already disables the submit button
+     * when the input is empty, so the
+     * `required` rule is belt-and-braces.
+     *
+     * We unset `tabContent` so the next
+     * access re-queries the paginator
+     * and picks up the incremented
+     * `comments_count` for the card the
+     * comment was posted on. The
+     * `likedTrackIds` / `repostedTrackIds`
+     * caches don't need invalidating
+     * because the comment action doesn't
+     * touch likes or reposts.
+     *
+     * The track-page composer's
+     * `postComment` is intentionally NOT
+     * reused here: the card form is a
+     * single-line text input (no
+     * auto-expand, no @ mention
+     * autocomplete, no timestamp pill),
+     * and the track-page method accepts
+     * an optional `$timestampMs` for
+     * the "▶ 2:42" pill. Calling the
+     * track-page method with `null`
+     * would technically work, but a
+     * dedicated method makes the
+     * contract explicit and the test
+     * surface smaller.
+     */
+    public function postCommentFromCard(int $trackId, string $body): void
+    {
+        $authId = Auth::id();
+        if ($authId === null) {
+            // Guest submissions shouldn't
+            // happen because the form is
+            // hidden for guests in the
+            // view, but defend in depth
+            // against a hand-crafted call.
+            throw ValidationException::withMessages([
+                'body' => [__('You must be signed in to comment.')],
+            ]);
+        }
+
+        $track = Track::find($trackId);
+        if ($track === null) {
+            throw ValidationException::withMessages([
+                'body' => [__('Track not found.')],
+            ]);
+        }
+
+        (new PostCommentAction)->post($track, $body);
+
+        unset($this->tabContent);
     }
 
     /**

@@ -480,7 +480,131 @@
                 <svg class="h-3 w-3" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M12.32 7.58a.5.5 0 0 1 0 .85l-6.56 4.1A.5.5 0 0 1 5 12.1V3.9a.5.5 0 0 1 .77-.42l6.55 4.1Z"/></svg>
                 <span class="sr-only">{{ __('Plays') }}</span>
                 <span class="tabular-nums" data-test="track-card-soundcloud-plays">{{ $track->plays_count }}</span>
+                <span aria-hidden="true" class="text-zinc-300 dark:text-zinc-600">·</span>
+                <svg class="h-3 w-3" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2 3.5C2 2.67 2.67 2 3.5 2h9c.83 0 1.5.67 1.5 1.5v7c0 .83-.67 1.5-1.5 1.5H6.41l-2.7 2.7A.5.5 0 0 1 2.9 14V3.5z"/></svg>
+                <span class="sr-only">{{ __('Comments') }}</span>
+                <span class="tabular-nums" data-test="track-card-soundcloud-comments">{{ $track->comments_count }}</span>
             </div>
         </div>
+
+        {{-- sound__commentForm: inline single-line comment form
+             (SoundCloud-style). Sits at the bottom of every
+             card so the viewer can write a comment without
+             leaving the profile page.
+
+             State management is intentionally Alpine-local
+             (NOT `wire:model.live.debounce.150ms` like the
+             track-page composer) so:
+               1. Each card's input is independent -- a
+                  single Livewire `newCommentBody` property
+                  would be shared across all cards on the
+                  page (one per track) and the form would
+                  "remember" the last-typed value across
+                  navigations.
+               2. No network roundtrip on every keystroke.
+                  A profile page can render dozens of
+                  cards; binding each to Livewire would
+                  hammer the server.
+               3. The card's WaveSurfer instance is
+                  peaks-only (`interact: false`) and the
+                  global player is the audio source, so
+                  there's no Livewire-driven re-render of
+                  the card body that would clobber the
+                  textarea mid-typing.
+
+             On submit the local `body` is sent to
+             `postCommentFromCard` on the parent Livewire
+             component, which forwards to
+             `App\Livewire\Actions\PostComment::post()`.
+             That action throws `ValidationException` on
+             bad input; the form's `@submit.prevent` ensures
+             the browser doesn't navigate to a 419/422
+             page, and the `wire:loading.attr="disabled"`
+             on the submit button gives visual feedback
+             while the roundtrip is in flight. The
+             `:disabled="! body.trim()"` is the primary
+             guard (the action's `required` rule is
+             belt-and-braces).
+
+             The form is hidden for guests (`@auth`).
+             The action layer also throws if a guest
+             hand-crafts a call -- defence in depth.
+
+             `@js((int) $track->id)` is cast to int so
+             the value roundtrips as a JS number, not a
+             string, and matches the `(int) $track->id`
+             typehint on `postCommentFromCard(int $trackId, ...)`.
+             The local `$body` initial value is `''` so
+             the submit button starts in its disabled
+             state on first render (otherwise the
+             `x-model` wouldn't initialise and `:disabled`
+             would be `false` until the user typed
+             something). --}}
+        @auth
+            <form
+                x-data="{ body: '', submitting: false, error: '', async submit() { if (! this.body.trim()) return; this.submitting = true; this.error = ''; try { await $wire.postCommentFromCard({{ (int) $track->id }}, this.body); this.body = ''; } catch (e) { this.error = (e && e.message) ? e.message : 'Could not post comment.'; } finally { this.submitting = false; } } }"
+                @submit.prevent="submit()"
+                class="sound__commentForm mt-1 flex items-center gap-2"
+                data-test="track-card-soundcloud-comment-form"
+                data-track-id="{{ $track->id }}"
+            >
+                <div class="shrink-0" data-test="track-card-soundcloud-comment-avatar">
+                    @if (auth()->user()->avatar_path)
+                        <img
+                            src="{{ \App\Support\StorageUrl::public(auth()->user()->avatar_path) }}"
+                            alt="{{ auth()->user()->name }}"
+                            class="h-7 w-7 rounded-full object-cover"
+                        />
+                    @else
+                        <span
+                            class="flex h-7 w-7 items-center justify-center rounded-full bg-rose-500 text-[10px] font-semibold text-white"
+                            aria-hidden="true"
+                        >{{ collect(explode(' ', auth()->user()->name))->map(fn ($p) => mb_substr($p, 0, 1))->take(2)->implode('') }}</span>
+                    @endif
+                </div>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-1.5">
+                        <input
+                            type="text"
+                            x-model="body"
+                            @keydown.enter.prevent="submit()"
+                            maxlength="2000"
+                            autocomplete="off"
+                            placeholder="{{ __('Write a comment') }}"
+                            :disabled="submitting"
+                            :aria-invalid="error ? 'true' : 'false'"
+                            class="min-w-0 flex-1 rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-rose-500 focus:outline-none focus:ring-1 focus:ring-rose-500 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                            data-test="track-card-soundcloud-comment-input"
+                        />
+                        <button
+                            type="submit"
+                            :disabled="! body.trim() || submitting"
+                            wire:loading.attr="disabled"
+                            wire:target="postCommentFromCard"
+                            class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-zinc-500 transition hover:bg-zinc-100 hover:text-rose-500 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-zinc-500 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-rose-400"
+                            :title="body.trim() ? '{{ __('Post comment') }}' : '{{ __('Write a comment to post') }}'"
+                            data-test="track-card-soundcloud-comment-submit"
+                        >
+                            <span wire:loading.remove wire:target="postCommentFromCard({{ (int) $track->id }}, body)">
+                                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.0808 4.08454c.0817-.26553.0099-.55446-.1865-.7509-.1964-.19644-.4854-.2682-.7509-.1865L1.75863 8.80399c-.2994.09213-.51001.36063-.52817.67336-.01816.31273.15995.60385.44668.72995l8.57186 3.7716 3.7716 8.5719c.1262.2867.4173.4648.73.4467.3127-.0182.5812-.2288.6734-.5282l5.6568-18.38476ZM10.6505 12.5168 4.12458 9.64541 19.2305 4.99743l-4.648 15.10597-2.8714-6.526 3.3496-3.3495L14 9.16725l-3.3495 3.34955Z"/></svg>
+                            </span>
+                            <span wire:loading wire:target="postCommentFromCard({{ (int) $track->id }}, body)">
+                                <svg class="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z"></path>
+                                </svg>
+                            </span>
+                        </button>
+                    </div>
+                    <p
+                        x-show="error"
+                        x-cloak
+                        class="mt-1 text-[10px] text-rose-600 dark:text-rose-400"
+                        x-text="error"
+                        data-test="track-card-soundcloud-comment-error"
+                    ></p>
+                </div>
+            </form>
+        @endauth
     </div>
 </div>
