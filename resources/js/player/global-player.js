@@ -424,6 +424,37 @@ export function registerGlobalPlayer(Alpine) {
             // alongside the new trackId.
             this._publishCurrentTrack();
             this._publishPlayingState();
+            // Reset the shared store's
+            // `positionMs` to 0 on track
+            // swap. The card's Alpine.effect
+            // reads `store.positionMs` and
+            // syncs the local playhead to it
+            // whenever the card becomes
+            // ready; if we left the previous
+            // track's value in the store, the
+            // card for the new track would
+            // flash the OLD track's playhead
+            // position during the brief
+            // window between `load` and the
+            // new wavesurfer's `'ready'`
+            // event firing (the `setTime` +
+            // `_publishPosition` path that
+            // would otherwise correct the
+            // value is async -- it has to
+            // wait for the audio to load).
+            // The card's effect guard
+            // `store.positionMs > 0` short-
+            // circuits on 0, so a 0 reset is
+            // the right "I don't know yet,
+            // don't sync anything" signal.
+            if (window.Alpine
+                && window.Alpine.store
+            ) {
+                const store = window.Alpine.store('playerPosition');
+                if (store) {
+                    store.positionMs = 0;
+                }
+            }
             // Reset the queued-toggle counter so
             // any toggles the user fired against
             // the PREVIOUS track (which no-op'd

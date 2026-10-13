@@ -629,6 +629,91 @@ class JsModulesTest extends TestCase
         );
     }
 
+    public function test_load_resets_store_position_to_zero_so_card_does_not_show_previous_track_position(): void
+    {
+        // Repro: user plays track A
+        // (the store's positionMs ends
+        // up at some value, say 60000
+        // ms = 1:00, via the
+        // 'timeupdate' /
+        // _publishPosition path).
+        // Then the user clicks play on
+        // track B. The card for track
+        // B is a separate Alpine.data
+        // instance with its own
+        // wavesurfer; it mirrors the
+        // global player through an
+        // Alpine.effect on the shared
+        // `playerPosition` store. If
+        // `load()` doesn't reset
+        // `positionMs` to 0, the card
+        // for track B sees
+        // `store.positionMs = 60000`
+        // (track A's position) and
+        // syncs its playhead there --
+        // wrong track, wrong position.
+        //
+        // The 'ready' handler on the
+        // global player eventually
+        // publishes track B's actual
+        // position via
+        // `_publishPosition()`, but
+        // the wrong-position flash is
+        // visible in the meantime AND
+        // if the card's wavesurfer
+        // became ready AFTER the
+        // global player's
+        // `_publishPosition` (which is
+        // the common case -- the
+        // global player's audio takes
+        // a moment to fetch and
+        // decode, the card's peaks-
+        // only wavesurfer is ready
+        // essentially immediately),
+        // the effect's ordering means
+        // the card's first
+        // `_syncPlayhead` call wins,
+        // and it gets the stale 0 (or
+        // worse, the previous track's
+        // position).
+        //
+        // Fix: `load()` must reset
+        // `store.positionMs = 0`
+        // alongside the other
+        // publishes. The card's effect
+        // guard `store.positionMs > 0`
+        // short-circuits on 0, so a 0
+        // reset is the right "I don't
+        // know yet, don't sync
+        // anything" signal.
+        $module = file_get_contents(
+            base_path('resources/js/player/global-player.js'),
+        );
+        $this->assertNotFalse($module);
+
+        $load = $this->extractMethod(
+            $module,
+            'async load(track) {',
+        );
+        $this->assertNotEmpty(
+            $load,
+            'load() method must exist on the globalPlayer factory',
+        );
+
+        // The reset must be inside
+        // load() (not somewhere else
+        // like _publishCurrentTrack)
+        // so a future refactor that
+        // also calls _publishCurrentTrack
+        // from elsewhere doesn't
+        // accidentally lose the reset.
+        $this->assertStringContainsString(
+            'store.positionMs = 0',
+            $load,
+            'load() must reset store.positionMs = 0 on track swap so the card for the new track does not show the previous track\'s playhead position during the brief window between load() and the new wavesurfer\'s \'ready\' event firing',
+        );
+    }
+
     public function test_global_player_publishes_position_to_store_on_ready_pause_and_seek(): void
     {
         // The card's waveform uses a
