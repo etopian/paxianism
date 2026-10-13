@@ -271,6 +271,18 @@ export function registerGlobalPlayer(Alpine) {
                 if (! this.currentTrack || this.currentTrack.id !== trackId) return;
                 if (typeof positionMs !== 'number' || positionMs < 0) return;
                 this._seekToMs(positionMs);
+                // Publish the new position to
+                // the store so the card
+                // waveform (and comment
+                // composer's "Comment at
+                // X:XX" pill) reflect the
+                // seek immediately, not on
+                // the next 'timeupdate'
+                // ~100ms later. The card's
+                // Alpine.effect reads
+                // `positionMs` and seeks
+                // the local wavesurfer.
+                this._publishPosition();
             });
 
             // The SoundCloud track card's play button used to
@@ -665,6 +677,42 @@ export function registerGlobalPlayer(Alpine) {
             }
         },
 
+        // Write the current wavesurfer position
+        // (in milliseconds) into the shared Alpine
+        // store. Called from the 'timeupdate' event
+        // handler (the high-frequency path) and
+        // from the 'ready' and 'pause' handlers
+        // (the two "I just changed the position
+        // for a reason other than playback"
+        // paths). The 'ready' publish is what
+        // makes the card waveform show the
+        // loaded position: the global player
+        // seeks the wavesurfer to the stored
+        // resume position inside the 'ready'
+        // handler, and without this publish the
+        // store's `positionMs` would still be 0
+        // (or stale from the previous track),
+        // so the card's Alpine.effect would
+        // never see the new position and the
+        // local playhead would stay pinned to
+        // the start. The 'pause' publish covers
+        // the "user paused a track and then
+        // scrolled the card into view" case:
+        // 'timeupdate' stops firing on pause, so
+        // without this the card would see the
+        // last pre-pause position, not the exact
+        // pause point.
+        _publishPosition() {
+            if (! this.wavesurfer || ! this.currentTrack) return;
+            if (! window.Alpine || ! window.Alpine.store) return;
+            const store = window.Alpine.store('playerPosition');
+            if (! store) return;
+            store.trackId = this.currentTrack.id;
+            store.positionMs = Math.round(
+                this.wavesurfer.getCurrentTime() * 1000,
+            );
+        },
+
         _setupWaveSurfer(autoPlay) {
             if (! window.WaveSurfer) return;
             if (this.wavesurfer) {
@@ -762,6 +810,19 @@ export function registerGlobalPlayer(Alpine) {
                 if (stored > 0 && stored < this.duration) {
                     this.wavesurfer.setTime(stored);
                 }
+                // Publish the freshly-loaded
+                // position to the shared store
+                // so the card's waveform shows
+                // the resume point as soon as
+                // it scrolls into view (and so
+                // the comment composer's
+                // "Comment at X:XX" pill is
+                // accurate from the first frame
+                // after load, not from the first
+                // timeupdate ~100ms later). See
+                // _publishPosition for the
+                // full rationale.
+                this._publishPosition();
                 // Read the queued-toggle counter
                 // BEFORE deciding whether to autoPlay.
                 // An odd count means the user fired
@@ -815,6 +876,14 @@ export function registerGlobalPlayer(Alpine) {
             this.wavesurfer.on('pause', () => {
                 this.isPlaying = false;
                 this._publishPlayingState();
+                // Publish the exact pause point
+                // so the card's waveform shows
+                // the playhead at the right
+                // position (timeupdate stops
+                // firing on pause, so without
+                // this the card would only see
+                // the last pre-pause value).
+                this._publishPosition();
             });
             this.wavesurfer.on('finish', () => {
                 this.isPlaying = false;
@@ -855,21 +924,22 @@ export function registerGlobalPlayer(Alpine) {
                 // by evicting the least-recently-touched
                 // entries' position keys.
                 this._savePosition(t);
-                // Publish position into the shared Alpine store
-                // so other components (the comment composer on
-                // the track page) can read the current playback
-                // position in milliseconds. Stored as ms (not
-                // seconds) so the comment composer doesn't have
-                // to multiply up — and so the
-                // `Comment.timestamp_ms` column holds a single
-                // unit end-to-end.
-                if (this.currentTrack && window.Alpine && window.Alpine.store) {
-                    const store = window.Alpine.store('playerPosition');
-                    if (store) {
-                        store.trackId = this.currentTrack.id;
-                        store.positionMs = Math.round(t * 1000);
-                    }
-                }
+                // Publish position into the shared Alpine
+                // store so other components (the comment
+                // composer on the track page, the card
+                // waveform's local playhead) can read the
+                // current playback position in
+                // milliseconds. Stored as ms (not seconds)
+                // so the comment composer doesn't have to
+                // multiply up — and so the
+                // `Comment.timestamp_ms` column holds a
+                // single unit end-to-end. DRY: the
+                // 'ready' and 'pause' handlers also call
+                // this helper for their "I just changed
+                // the position for a reason other than
+                // playback" publishes (see
+                // _publishPosition).
+                this._publishPosition();
                 if (! this.playCounted && t >= 30) {
                     this.playCounted = true;
                     this.$wire.call('recordPlay', this.currentTrack.id);

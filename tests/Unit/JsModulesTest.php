@@ -629,6 +629,170 @@ class JsModulesTest extends TestCase
         );
     }
 
+    public function test_global_player_publishes_position_to_store_on_ready_pause_and_seek(): void
+    {
+        // The card's waveform uses a
+        // local (peaks-only) wavesurfer
+        // that mirrors the global
+        // player's position via an
+        // Alpine.effect on
+        // `Alpine.store('playerPosition').positionMs`.
+        // For the card's playhead to
+        // show the correct position the
+        // moment a track loads -- and
+        // not the 0 / stale-from-the-
+        // previous-track value -- the
+        // global player has to publish
+        // its wavesurfer's
+        // `getCurrentTime()` to the
+        // store every time the position
+        // changes for a reason OTHER
+        // than normal playback
+        // (timeupdate already does the
+        // per-frame publish, but that
+        // fires only during active
+        // playback):
+        //
+        //   1. The wavesurfer 'ready'
+        //      handler seeks to the
+        //      stored resume position
+        //      via `setTime(stored)`.
+        //      Without a publish here,
+        //      the card sees positionMs
+        //      = 0 (or stale) and the
+        //      playhead stays pinned to
+        //      the start even though the
+        //      audio is actually at 2:42.
+        //
+        //   2. The wavesurfer 'pause'
+        //      handler stops playback
+        //      (and therefore stops
+        //      'timeupdate'). The card's
+        //      last-seen position would
+        //      be the last 'timeupdate'
+        //      value -- a few hundred ms
+        //      BEFORE the actual pause
+        //      point, which is exactly
+        //      the wrong place for a
+        //      "now playing" indicator.
+        //
+        //   3. The 'seek-track' window
+        //      listener (used by the
+        //      comment-row timestamp
+        //      pill and by the card's
+        //      own waveform scrub
+        //      handler) jumps the
+        //      wavesurfer to a new
+        //      position. Without a
+        //      publish here, the card's
+        //      playhead would be off by
+        //      a few hundred ms until
+        //      the next 'timeupdate'.
+        //
+        // All three call sites should
+        // route through a single
+        // `_publishPosition()` helper
+        // that reads
+        // `this.wavesurfer.getCurrentTime()`
+        // (the source of truth) and
+        // writes `positionMs` in
+        // milliseconds (the store's
+        // unit) -- DRY: the
+        // 'timeupdate' handler also
+        // uses it.
+        $module = file_get_contents(
+            base_path('resources/js/player/global-player.js'),
+        );
+        $this->assertNotFalse($module);
+
+        // The helper exists and writes
+        // both fields the card's
+        // Alpine.effect reads. We
+        // assert on the helper body via
+        // a brace-walk rather than a
+        // module-level substring
+        // search so we don't get
+        // confused by the older
+        // inline-publish block in
+        // 'timeupdate' (which now
+        // delegates to this helper).
+        $publishMethod = $this->extractMethod(
+            $module,
+            '_publishPosition() {',
+        );
+        $this->assertStringContainsString(
+            'this.wavesurfer.getCurrentTime()',
+            $publishMethod,
+            '_publishPosition() must read from this.wavesurfer.getCurrentTime() -- the wavesurfer is the source of truth for the audio position, not a cached this.position field',
+        );
+        $this->assertStringContainsString(
+            'store.positionMs',
+            $publishMethod,
+            '_publishPosition() must write to store.positionMs (in milliseconds) so the card\'s Alpine.effect can pick it up',
+        );
+        $this->assertStringContainsString(
+            'store.trackId = this.currentTrack.id',
+            $publishMethod,
+            '_publishPosition() must also re-write store.trackId (the previous track\'s id may still be in the store during a swap) so the card\'s isCurrentTrack getter sees the right value',
+        );
+
+        // 'ready' handler calls it
+        // AFTER the setTime(stored)
+        // seek so the stored position
+        // is what gets published (not
+        // the pre-seek 0).
+        $readyHandler = $this->extractWavesurferEventHandler(
+            $module,
+            'ready',
+        );
+        $seekOffset = strpos($readyHandler, 'this.wavesurfer.setTime(stored)');
+        $publishOffset = strpos($readyHandler, '_publishPosition()');
+        $this->assertNotFalse(
+            $seekOffset,
+            'the wavesurfer \'ready\' handler must call this.wavesurfer.setTime(stored) to seek to the resume position',
+        );
+        $this->assertNotFalse(
+            $publishOffset,
+            'the wavesurfer \'ready\' handler must call _publishPosition() so the card\'s waveform shows the loaded position immediately (not on the first timeupdate ~100ms later)',
+        );
+        $this->assertGreaterThan(
+            $seekOffset,
+            $publishOffset,
+            'the _publishPosition() call must come AFTER setTime(stored) in the \'ready\' handler -- otherwise the publish captures the pre-seek 0 and the card\'s playhead stays at the start',
+        );
+
+        // 'pause' handler calls it
+        // (timeupdate stops firing on
+        // pause, so without this the
+        // card sees the last
+        // pre-pause value, not the
+        // exact pause point).
+        $pauseHandler = $this->extractWavesurferEventHandler(
+            $module,
+            'pause',
+        );
+        $this->assertStringContainsString(
+            '_publishPosition()',
+            $pauseHandler,
+            'the wavesurfer \'pause\' handler must call _publishPosition() -- timeupdate stops firing on pause, so without this the card\'s waveform would only see the last pre-pause value, not the exact pause point',
+        );
+
+        // The seek-track window listener
+        // (used by the comment-row
+        // timestamp pill) calls it so
+        // the card's waveform reflects
+        // the seek immediately.
+        $seekListener = $this->extractWindowListener(
+            $module,
+            'seek-track',
+        );
+        $this->assertStringContainsString(
+            '_publishPosition()',
+            $seekListener,
+            'the seek-track window listener must call _publishPosition() after _seekToMs() so the card\'s playhead tracks a comment-row timestamp seek immediately (not on the next timeupdate)',
+        );
+    }
+
     public function test_global_player_x_data_is_constant_so_livewire_re_render_does_not_recreate_alpine_instance(): void
     {
         // The actual root cause of the
@@ -1411,6 +1575,89 @@ class JsModulesTest extends TestCase
     private function extractMethod(string $module, string $signature): string
     {
         $start = strpos($module, $signature);
+        if ($start === false) {
+            return '';
+        }
+        $depth = 0;
+        $opened = false;
+        $length = strlen($module);
+        for ($i = $start; $i < $length; $i++) {
+            $char = $module[$i];
+            if ($char === '{') {
+                $depth++;
+                $opened = true;
+            } elseif ($char === '}') {
+                $depth--;
+                if ($opened && $depth === 0) {
+                    return substr($module, $start, $i - $start + 1);
+                }
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * Extract the body of a wavesurfer event
+     * handler (e.g. `this.wavesurfer.on('ready', () => { ... })`)
+     * by brace-walking from the `on('EVENT_NAME'`
+     * call site. Returns the full call
+     * expression including the closing `})`
+     * so callers can search inside the handler
+     * for statements. The brace-walker is
+     * text-anchored, not parser-based, so it
+     * survives formatting changes (the only
+     * thing that would break it is a different
+     * quoting style for the event name, e.g.
+     * `"ready"` instead of `'ready'`).
+     */
+    private function extractWavesurferEventHandler(string $module, string $eventName): string
+    {
+        $needle = "this.wavesurfer.on('".$eventName."'";
+        $start = strpos($module, $needle);
+        if ($start === false) {
+            return '';
+        }
+        // Walk to the matching `});` close. The
+        // handler is an arrow function with a
+        // body block, so the brace-walker works
+        // the same as `extractMethod` -- the
+        // first `{` opens the function body, the
+        // matching `}` closes it, and the
+        // trailing `);` is not part of our
+        // counted braces.
+        $depth = 0;
+        $opened = false;
+        $length = strlen($module);
+        for ($i = $start; $i < $length; $i++) {
+            $char = $module[$i];
+            if ($char === '{') {
+                $depth++;
+                $opened = true;
+            } elseif ($char === '}') {
+                $depth--;
+                if ($opened && $depth === 0) {
+                    return substr($module, $start, $i - $start + 1);
+                }
+            }
+        }
+
+        return '';
+    }
+
+    /**
+     * Extract the body of a `window.addEventListener('EVENT', ...)`
+     * call by brace-walking from the
+     * `addEventListener('EVENT_NAME'` call
+     * site. Same shape as `extractWavesurferEventHandler`
+     * but the anchor is the `window.addEventListener`
+     * call instead of the wavesurfer's
+     * `.on()`.
+     */
+    private function extractWindowListener(string $module, string $eventName): string
+    {
+        $needle = "addEventListener('".$eventName."'";
+        $start = strpos($module, $needle);
         if ($start === false) {
             return '';
         }
