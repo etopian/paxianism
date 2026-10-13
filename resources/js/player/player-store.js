@@ -41,14 +41,31 @@ export function registerPlayerStore(Alpine) {
         trackId: null,
         // Position in milliseconds.
         positionMs: 0,
+        // True while the global player's wavesurfer is
+        // playing. Set on the wavesurfer `play` event,
+        // cleared on `pause` / `finish`. Components that
+        // need to render a "pause" state (the play button
+        // on a SoundCloud track card, for example) read
+        // this so they can swap the icon reactively.
+        //
+        // Lives in the same store as `trackId` /
+        // `positionMs` so subscribers get one reactive
+        // source of truth for the global player's state
+        // and don't have to wire up a second bus.
+        isPlaying: false,
     });
 
-    // Document the seek contract on the `window` so other plugins
-    // (and human readers) can find it. Listener registration happens
-    // in each player factory because the listener body differs (the
-    // global player checks `currentTrack.id`; the inline player
-    // always matches its pinned track id).
+    // Document the seek / toggle contracts on the
+    // `window` so other plugins (and human readers) can
+    // find them. Listener registration happens in each
+    // player factory because the listener body differs.
     window.__SC_PLAYER_BUS__ = {
         SEEK_EVENT: 'seek-track',
+        // Fired by the SoundCloud track card's play
+        // button when the user clicks "pause" on a card
+        // whose track is the global player's current
+        // track. The global player listens for it and
+        // calls `togglePlay()`.
+        TOGGLE_EVENT: 'player-toggle-play',
     };
 }

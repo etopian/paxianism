@@ -761,39 +761,156 @@ class ProfileShowTest extends TestCase
             ->assertSeeHtml('peaksUrl: null');
     }
 
-    public function test_profile_waveform_x_data_encompasses_the_load_failed_sibling(): void
+    public function test_profile_track_card_play_button_dispatches_track_selected_event_not_livewire(): void
     {
         // Regression guard for the bug that
-        // crashed /u/hamza with
+        // crashed /u/hamza's play button
+        // after the SoundCloud card shipped.
+        // The play button had been copy-pasted
+        // from the Like button and was wired
+        // to `wire:click="toggleLike($id)"`.
+        // Clicking it (a) didn't play the
+        // track, and (b) triggered a Livewire
+        // server roundtrip that re-rendered
+        // the card, which destroyed the
+        // WaveSurfer instance in the
+        // waveform row and left the card
+        // briefly with no preview (until
+        // IntersectionObserver fired again
+        // for the new card).
+        //
+        // The play button must:
+        //   1. NOT have a `wire:click`
+        //      attribute (it's a pure
+        //      client-side event dispatch,
+        //      no server roundtrip).
+        //   2. Dispatch the `track-selected`
+        //      window event with the right
+        //      payload (id, slug, title,
+        //      artist, duration_ms) so the
+        //      global player picks it up.
+        $user = User::factory()->create();
+        $track = Track::factory()->for($user)->create([
+            'title' => 'Frontier is Closed',
+            'duration_ms' => 180_000,
+        ]);
+
+        $response = $this->actingAs(User::factory()->create())
+            ->get(route('profile.show', [$user, 'tracks']));
+        $html = (string) $response->getContent();
+
+        // The play button is identifiable by
+        // its data-test selector.
+        $this->assertStringContainsString(
+            'data-test="track-card-soundcloud-play"',
+            $html,
+            'The play button must be in the rendered HTML.',
+        );
+
+        // 1. The play button does NOT have a
+        //    wire:click attribute. The play
+        //    action is a pure client-side
+        //    window CustomEvent dispatch --
+        //    a server roundtrip would
+        //    re-render the card and destroy
+        //    the WaveSurfer instance.
+        $this->assertDoesNotMatchRegularExpression(
+            '/data-test="track-card-soundcloud-play"[^>]*wire:click/s',
+            $html,
+            'The play button must not have a wire:click attribute (it would destroy the WaveSurfer instance on every play).',
+        );
+
+        // 2. The play button delegates to
+        //    `onPlayClick(payload)` on the
+        //    Alpine factory (which lives on
+        //    the parent .sound__content
+        //    div). The factory is the right
+        //    place for the dispatch because
+        //    it needs to check the
+        //    `isCurrentTrack` flag from the
+        //    shared playerPosition store --
+        //    when this card's track is
+        //    already the global player's
+        //    current track, the factory
+        //    dispatches `player-toggle-play`
+        //    instead of `track-selected`.
+        //    The JS module test pins that
+        //    the factory's onPlayClick
+        //    dispatches the right event.
+        // Here we only assert the markup
+        // contract: the click handler is
+        // wired to the factory method, and
+        // the payload carries the fields
+        // the global player needs.
+        $this->assertMatchesRegularExpression(
+            '/<button[^>]*@click="onPlayClick\([^"]*"[^>]*data-test="track-card-soundcloud-play"/s',
+            $html,
+            'The play button must call onPlayClick(payload) on the Alpine factory',
+        );
+        $this->assertStringContainsString(
+            'id: 1,',
+            $html,
+            'The play button payload must include the track id',
+        );
+        $this->assertStringContainsString(
+            "slug: 'frontier-is-closed'",
+            $html,
+            'The play button payload must include the track slug (so the global player can build the audio URL without a Livewire roundtrip)',
+        );
+        $this->assertStringContainsString(
+            'track-card-soundcloud-play',
+            $html,
+        );
+        // The payload references the track's
+        // title so the global player can
+        // render the "now playing" UI.
+        $this->assertStringContainsString(
+            'Frontier is Closed',
+            $html,
+        );
+    }
+
+    public function test_profile_waveform_wrapper_is_in_the_alpine_scope_and_uses_wire_ignore(): void
+    {
+        // Regression guard for the structural
+        // bug that crashed /u/hamza with
         //   ReferenceError: loadFailed is
         //   not defined
-        // on the very first card after the
-        // waveform shipped. The card had:
+        // on the first card after the waveform
+        // shipped. The first version had:
         //
-        //   <div data-test=...>
-        //     <div x-data="cardWaveform(...)">
-        //     <div x-show="loadFailed">  <-- SIBLING
+        //   <div data-test=...>           (outer)
+        //     <div x-data="cardWaveform(...)">  <-- x-data on inner
+        //     <div x-show="loadFailed">  <-- SIBLING of x-data
         //
-        // The x-show div is a SIBLING of the
-        // x-data div, not a CHILD. Alpine
-        // walks UP the DOM looking for the
-        // nearest x-data scope; on a sibling
-        // it doesn't find one, so the eval
-        // throws ReferenceError. The fix is
-        // to put x-data on the OUTER wrapper
-        // and let the placeholder strip be a
-        // child of the same scope.
+        // Alpine walks UP the DOM looking for
+        // the nearest x-data scope; a sibling
+        // doesn't have one, so `x-show` eval
+        // threw ReferenceError. The fix is to
+        // put x-data on an ancestor that wraps
+        // both the waveform AND its placeholder
+        // sibling.
         //
-        // This test asserts the structural
-        // contract: the `x-data="cardWaveform(...)"`
-        // attribute appears on the SAME
-        // element as
-        // `data-test="track-card-soundcloud-waveform"`.
-        // A regex over the rendered HTML
-        // confirms the two attributes are on
-        // the same opening tag (any
-        // attribute order) rather than on
-        // nested divs.
+        // The current structure is:
+        //
+        //   <div data-test="track-card-soundcloud" ...>
+        //     <div class="sound__content" x-data="cardWaveform(...)">  <-- x-data on parent
+        //       ...
+        //       <div data-test="track-card-soundcloud-waveform" wire:ignore ...>  <-- waveform
+        //         <div x-ref="waveform"></div>
+        //         <div x-show="loadFailed">placeholder</div>  <-- CHILD of x-data scope
+        //
+        // This test asserts:
+        //   1. x-data is on the cardWaveform
+        //      scope (i.e., a parent of the
+        //      waveform wrapper, so the
+        //      x-show="loadFailed" child
+        //      resolves the variable).
+        //   2. wire:ignore is on the waveform
+        //      wrapper itself (so the
+        //      WaveSurfer instance survives
+        //      Livewire re-renders of the
+        //      surrounding card).
         $user = User::factory()->create();
         Track::factory()->for($user)->create([
             'waveform_path' => null,
@@ -803,10 +920,132 @@ class ProfileShowTest extends TestCase
             ->get(route('profile.show', [$user, 'tracks']));
         $html = (string) $response->getContent();
 
-        $this->assertMatchesRegularExpression(
-            '/<div[^>]*data-test="track-card-soundcloud-waveform"[^>]*x-data="cardWaveform\(/s',
+        // 1. The waveform wrapper is INSIDE the
+        //    cardWaveform Alpine scope. The
+        //    simplest assertion is "the
+        //    waveform wrapper appears in the
+        //    rendered HTML" (the data-test
+        //    selector is the marker) AND
+        //    "x-data=cardWaveform is also in
+        //    the rendered HTML". The two must
+        //    be nested -- the data-test wrapper
+        //    must appear after the x-data
+        //    opening tag and before its
+        //    matching closing tag. We use
+        //    strpos to confirm the order.
+        $this->assertStringContainsString(
+            'data-test="track-card-soundcloud-waveform"',
             $html,
-            'x-data must be on the same element as data-test="track-card-soundcloud-waveform" so the x-show="loadFailed" sibling is inside the same Alpine scope',
+            'waveform wrapper must render',
+        );
+        $this->assertStringContainsString(
+            'x-data="cardWaveform(',
+            $html,
+            'cardWaveform Alpine factory must be initialised on the page',
+        );
+        $xDataPos = strpos($html, 'x-data="cardWaveform(');
+        $waveformPos = strpos($html, 'data-test="track-card-soundcloud-waveform"');
+        $this->assertNotFalse($xDataPos);
+        $this->assertNotFalse($waveformPos);
+        $this->assertLessThan(
+            $waveformPos,
+            $xDataPos,
+            'x-data="cardWaveform(...)" must appear BEFORE the waveform wrapper in the rendered HTML (so the wrapper is a descendant of the Alpine scope)',
+        );
+
+        // 2. wire:ignore is on the waveform
+        //    wrapper. Without it, Livewire
+        //    would re-create the wrapper (and
+        //    destroy the WaveSurfer instance)
+        //    on every server roundtrip from a
+        //    sibling button (Like, Repost,
+        //    etc.).
+        $this->assertMatchesRegularExpression(
+            '/<div[^>]*data-test="track-card-soundcloud-waveform"[^>]*wire:ignore/s',
+            $html,
+            'wire:ignore must be on the waveform wrapper so the WaveSurfer instance survives Livewire re-renders',
+        );
+    }
+
+    public function test_profile_track_card_play_button_swaps_icon_when_current_track_is_playing(): void
+    {
+        // The play button shows the play icon
+        // by default. When this card's track
+        // becomes the global player's current
+        // track AND the global player is
+        // actively playing, the button must
+        // swap to the pause icon. The Blade
+        // template uses `x-show` on two SVGs
+        // driven by the `showPauseIcon` getter
+        // on the cardWaveform Alpine factory.
+        //
+        // We assert the markup contract: both
+        // icons are present in the rendered
+        // HTML, and the conditional is wired
+        // to `showPauseIcon`. At runtime
+        // Alpine will swap them based on the
+        // shared `playerPosition` store.
+        $user = User::factory()->create();
+        Track::factory()->for($user)->create();
+
+        $response = $this->actingAs(User::factory()->create())
+            ->get(route('profile.show', [$user, 'tracks']));
+        $html = (string) $response->getContent();
+
+        // The play icon is shown when
+        // `! showPauseIcon` (i.e. the
+        // default state).
+        $this->assertStringContainsString(
+            'x-show="! showPauseIcon"',
+            $html,
+            'play icon SVG must be gated on `! showPauseIcon`',
+        );
+        // The pause icon is shown when
+        // `showPauseIcon` is true.
+        $this->assertStringContainsString(
+            'x-show="showPauseIcon"',
+            $html,
+            'pause icon SVG must be gated on `showPauseIcon`',
+        );
+        // The pause icon is a two-bar shape
+        // (M6 4h4v16H6V4zm8 0h4v16h-4V4z),
+        // not the play triangle. This pins
+        // the icon swap contract.
+        $this->assertStringContainsString(
+            'M6 4h4v16H6V4zm8 0h4v16h-4V4z',
+            $html,
+            'pause icon path (two bars) must be in the rendered HTML',
+        );
+    }
+
+    public function test_profile_track_card_waveform_is_clickable_and_calls_on_waveform_click(): void
+    {
+        // The waveform wrapper has an Alpine
+        // `@click` handler that calls
+        // `onWaveformClick($event)`. The
+        // factory's `onWaveformClick` method
+        // computes the click x position
+        // relative to the wrapper and dispatches
+        // a `seek-track` window event for the
+        // global player. The local WaveSurfer
+        // is `interact: false` so it doesn't
+        // try to seek itself.
+        //
+        // We assert the markup contract: the
+        // waveform wrapper has `@click="onWaveformClick($event)"`
+        // so the click is translated to a
+        // global-player seek.
+        $user = User::factory()->create();
+        Track::factory()->for($user)->create();
+
+        $response = $this->actingAs(User::factory()->create())
+            ->get(route('profile.show', [$user, 'tracks']));
+        $html = (string) $response->getContent();
+
+        $this->assertMatchesRegularExpression(
+            '/<div[^>]*data-test="track-card-soundcloud-waveform"[^>]*@click="onWaveformClick/s',
+            $html,
+            'waveform wrapper must have @click="onWaveformClick" so clicks dispatch a seek-track event for the global player',
         );
     }
 }

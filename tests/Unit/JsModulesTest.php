@@ -427,6 +427,202 @@ class JsModulesTest extends TestCase
         );
     }
 
+    public function test_card_waveform_factory_exposes_now_playing_state_and_click_handlers(): void
+    {
+        // The card-waveform factory is the
+        // scope owner for the SoundCloud track
+        // card's play button and waveform
+        // wrapper. The play button needs to
+        // know whether its track is the
+        // global player's current track (so
+        // it can dispatch `player-toggle-play`
+        // vs `track-selected`) and the
+        // waveform needs a click handler that
+        // dispatches `seek-track` for the
+        // global player. Both are methods on
+        // the same factory.
+        //
+        // This test pins the contract so a
+        // future refactor that splits the
+        // factory (or moves the click handler
+        // out) fails CI.
+        $module = file_get_contents(
+            base_path('resources/js/player/card-waveform.js'),
+        );
+        $this->assertNotFalse($module);
+
+        // Reactive state: the factory reads
+        // the shared playerPosition store
+        // and exposes two booleans. The
+        // `showPauseIcon` getter combines
+        // them.
+        $this->assertStringContainsString(
+            'isCurrentTrack: false',
+            $module,
+            'cardWaveform must declare `isCurrentTrack: false` as a reactive flag',
+        );
+        $this->assertStringContainsString(
+            'isPlaying: false',
+            $module,
+            'cardWaveform must declare `isPlaying: false` as a reactive flag',
+        );
+        $this->assertStringContainsString(
+            'get showPauseIcon()',
+            $module,
+            'cardWaveform must expose a `showPauseIcon` getter for the Blade icon swap',
+        );
+        $this->assertStringContainsString(
+            'store.trackId === this.trackId',
+            $module,
+            'cardWaveform must compare store.trackId to its own trackId to determine isCurrentTrack',
+        );
+        $this->assertStringContainsString(
+            'store.isPlaying',
+            $module,
+            'cardWaveform must read store.isPlaying for its isPlaying flag',
+        );
+
+        // The factory must subscribe to the
+        // store via Alpine.effect (so the
+        // flags update reactively when the
+        // global player's state changes).
+        $this->assertStringContainsString(
+            'Alpine.effect(',
+            $module,
+            'cardWaveform must subscribe to the store via Alpine.effect for reactive updates',
+        );
+        $this->assertStringContainsString(
+            "Alpine.store('playerPosition')",
+            $module,
+            'cardWaveform must read the playerPosition store',
+        );
+
+        // Click handlers: onPlayClick
+        // dispatches one of two events
+        // depending on whether the track is
+        // current; onWaveformClick dispatches
+        // a seek-track event with the
+        // computed position.
+        $this->assertStringContainsString(
+            'onPlayClick(',
+            $module,
+            'cardWaveform must expose an onPlayClick method for the play button',
+        );
+        $this->assertStringContainsString(
+            "CustomEvent('player-toggle-play')",
+            $module,
+            'onPlayClick must dispatch player-toggle-play when the track is the current one',
+        );
+        $this->assertStringContainsString(
+            "CustomEvent('track-selected'",
+            $module,
+            'onPlayClick must dispatch track-selected when switching to this track',
+        );
+        $this->assertStringContainsString(
+            'onWaveformClick(',
+            $module,
+            'cardWaveform must expose an onWaveformClick method for the waveform wrapper',
+        );
+        $this->assertStringContainsString(
+            "CustomEvent('seek-track'",
+            $module,
+            'onWaveformClick must dispatch a seek-track event for the global player',
+        );
+        $this->assertStringContainsString(
+            'positionMs',
+            $module,
+            'onWaveformClick must convert the click x position to a positionMs value (matching the comment-row seek contract)',
+        );
+    }
+
+    public function test_global_player_publishes_is_playing_to_the_store(): void
+    {
+        // The global player is the source of
+        // truth for the playerPosition store's
+        // `isPlaying` field. Without this
+        // write, the SoundCloud track card's
+        // play button can't swap the icon
+        // when the user starts / stops
+        // playback.
+        $module = file_get_contents(
+            base_path('resources/js/player/global-player.js'),
+        );
+        $this->assertNotFalse($module);
+
+        $this->assertStringContainsString(
+            '_publishPlayingState(',
+            $module,
+            'globalPlayer must expose a _publishPlayingState() helper that writes isPlaying to the store',
+        );
+        // The wavesurfer play / pause / finish
+        // event handlers must call the
+        // publisher.
+        $this->assertStringContainsString(
+            "on('play',  () => {",
+            $module,
+            'globalPlayer must have a wavesurfer play event handler',
+        );
+        $this->assertStringContainsString(
+            "on('pause', () => {",
+            $module,
+            'globalPlayer must have a wavesurfer pause event handler',
+        );
+        $this->assertStringContainsString(
+            "on('finish', () => {",
+            $module,
+            'globalPlayer must have a wavesurfer finish event handler',
+        );
+        // The publisher reads this.isPlaying
+        // and writes store.isPlaying.
+        $this->assertStringContainsString(
+            'store.isPlaying = this.isPlaying',
+            $module,
+            '_publishPlayingState must write this.isPlaying into store.isPlaying',
+        );
+        // The publisher also writes the
+        // current track id on load (so a
+        // freshly selected track is visible
+        // to subscribers before the first
+        // timeupdate fires).
+        $this->assertStringContainsString(
+            '_publishCurrentTrack(',
+            $module,
+            'globalPlayer must expose a _publishCurrentTrack() helper that writes trackId to the store on load',
+        );
+        $this->assertStringContainsString(
+            'store.trackId = this.currentTrack.id',
+            $module,
+            '_publishCurrentTrack must write the current track id into store.trackId',
+        );
+    }
+
+    public function test_global_player_listens_for_player_toggle_play_event(): void
+    {
+        // The SoundCloud track card's play
+        // button dispatches `player-toggle-play`
+        // when the user clicks "pause" on a
+        // card whose track is already the
+        // global player's current track. The
+        // global player must listen for it
+        // and call togglePlay() so the audio
+        // actually pauses / resumes.
+        $module = file_get_contents(
+            base_path('resources/js/player/global-player.js'),
+        );
+        $this->assertNotFalse($module);
+
+        $this->assertStringContainsString(
+            "addEventListener('player-toggle-play'",
+            $module,
+            'globalPlayer must listen for the player-toggle-play window event',
+        );
+        $this->assertStringContainsString(
+            'this.togglePlay()',
+            $module,
+            'globalPlayer\'s player-toggle-play handler must call this.togglePlay()',
+        );
+    }
+
     public function test_card_waveform_reads_peaks_from_inner_array_not_whole_response(): void
     {
         // Regression guard for the bug that hid

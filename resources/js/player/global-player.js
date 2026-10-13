@@ -126,12 +126,30 @@ export function registerGlobalPlayer(Alpine) {
             // the comment rows are in milliseconds so we can pass
             // them straight to wavesurfer.setTime() after dividing by
             // 1000 (wavesurfer works in seconds).
+            //
+            // The SoundCloud track card's waveform also fires
+            // `seek-track` when the user clicks a point on the
+            // mini waveform to scrub. Same handler -- we
+            // don't need to distinguish who fired the event.
             window.addEventListener('seek-track', (e) => {
                 if (! e || ! e.detail) return;
                 const { trackId, positionMs } = e.detail;
                 if (! this.currentTrack || this.currentTrack.id !== trackId) return;
                 if (typeof positionMs !== 'number' || positionMs < 0) return;
                 this._seekToMs(positionMs);
+            });
+
+            // The SoundCloud track card's play button
+            // dispatches `player-toggle-play` when the user
+            // clicks the "pause" icon on a card whose track
+            // is already the global player's current track.
+            // We just call `togglePlay()` -- it already
+            // handles the play/pause switch and writes the
+            // new state to the store via the wavesurfer
+            // play/pause handlers above.
+            window.addEventListener('player-toggle-play', () => {
+                if (! this.currentTrack) return;
+                this.togglePlay();
             });
 
             // When this player pauses / stops, clear the store so
@@ -177,7 +195,36 @@ export function registerGlobalPlayer(Alpine) {
             this.position = 0;
             this.duration = 0;
             this._reconcileIndex();
+            // Publish the new current track to the
+            // shared Alpine store immediately, not on
+            // the first timeupdate. The SoundCloud
+            // track card on a profile sub-page needs
+            // to know the new current track BEFORE
+            // playback starts (so its play button can
+            // show the pause icon when the user
+            // clicks play on the same track again).
+            // timeupdate only fires during active
+            // playback -- if the user pauses and then
+            // clicks play on a different card, the
+            // old trackId would still be in the store
+            // until the new track starts playing and
+            // the first timeupdate fires. Writing it
+            // here closes that gap.
+            this._publishCurrentTrack();
             this.$nextTick(() => this._setupWaveSurfer(true));
+        },
+
+        // Write the current track id into the shared
+        // Alpine store. Called from `load()` so a freshly
+        // selected track is visible to subscribers
+        // (SoundCloud track cards, comment composer)
+        // even before the first timeupdate fires.
+        _publishCurrentTrack() {
+            if (! window.Alpine || ! window.Alpine.store) return;
+            const store = window.Alpine.store('playerPosition');
+            if (store && this.currentTrack) {
+                store.trackId = this.currentTrack.id;
+            }
         },
 
         // Realign this.currentIndex with the current track. The
@@ -233,6 +280,30 @@ export function registerGlobalPlayer(Alpine) {
                 this.isPlaying = ! this.wavesurfer.paused;
                 this.position = this.wavesurfer.getCurrentTime();
                 this.duration = this.wavesurfer.getDuration();
+                // Keep the store in lockstep -- if the
+                // user opened the page already playing a
+                // restored track, the store needs to know
+                // it's playing so the card on a profile
+                // sub-page shows the pause icon.
+                this._publishPlayingState();
+            }
+        },
+
+        // Write the current play/pause state into the
+        // shared Alpine store. Called from the
+        // wavesurfer 'play' / 'pause' / 'finish' event
+        // handlers, and from `resume()` so a restored
+        // track's state is reflected immediately. The
+        // store write triggers reactivity in any
+        // component that reads it (the SoundCloud
+        // track card's play button, in particular) so
+        // the icon swaps from play to pause (or back)
+        // in real time.
+        _publishPlayingState() {
+            if (! window.Alpine || ! window.Alpine.store) return;
+            const store = window.Alpine.store('playerPosition');
+            if (store) {
+                store.isPlaying = this.isPlaying;
             }
         },
 
@@ -306,6 +377,18 @@ export function registerGlobalPlayer(Alpine) {
 
                 this.wavesurfer.on('play',  () => {
                     this.isPlaying = true;
+                    // Publish the playing state into the
+                    // shared Alpine store so other
+                    // components (the SoundCloud track
+                    // cards' play button, in particular)
+                    // can swap the icon from "play" to
+                    // "pause" when this card's track is
+                    // the one currently playing. Without
+                    // this, the card's play button would
+                    // always show the play icon even when
+                    // its track is the one the user is
+                    // listening to.
+                    this._publishPlayingState();
                     // Tell the track-page player (if any) to
                     // pause so the user doesn't hear two streams
                     // at once.
@@ -313,9 +396,13 @@ export function registerGlobalPlayer(Alpine) {
                         detail: { track: this.currentTrack },
                     }));
                 });
-                this.wavesurfer.on('pause', () => { this.isPlaying = false; });
+                this.wavesurfer.on('pause', () => {
+                    this.isPlaying = false;
+                    this._publishPlayingState();
+                });
                 this.wavesurfer.on('finish', () => {
                     this.isPlaying = false;
+                    this._publishPlayingState();
                     this.progressPercent = 0;
                     // Auto-advance to the next item in the queue.
                     // If there's no next item (or the current

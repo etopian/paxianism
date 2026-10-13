@@ -11,10 +11,12 @@
 //     + `duration`) that does NOT fetch the audio file. The
 //     visual is identical, the bandwidth / CPU is a fraction.
 //
-//   - The card waveform is read-only (`interact: false`).
-//     Clicking the waveform does not start playback; the play
-//     button on the card does. The track page's full player
-//     is interactive; this one is a glanceable preview.
+//   - The card waveform is read-only at the WaveSurfer level
+//     (`interact: false`). Click-to-seek is handled at the
+//     wrapper level -- the factory translates the click x
+//     coordinate into a `seek-track` window event for the
+//     global player. The local WaveSurfer does not play
+//     audio, so an internal seek would do nothing useful.
 //
 // Laziness: each card's WaveSurfer is initialised the first
 // time the card scrolls into the viewport. This keeps the
@@ -25,18 +27,24 @@
 // alive (no teardown) so the user can scroll back up without
 // re-paying the cost.
 //
-// The factory is intentionally tiny -- no play state, no
-// coordination with the global player, no event listeners.
-// The play button on the card dispatches the same
-// `track-selected` window event the small track-card uses,
-// so the global player takes over on click and the card's
-// waveform is purely visual.
+// Reactive "now playing" sync: the factory reads the shared
+// `Alpine.store('playerPosition')` store to know whether
+// its track is the one the global player is currently
+// showing. When it is, the play button on the card swaps
+// from the play icon to the pause icon -- matching the
+// behaviour on the global player bar. The store is the
+// single source of truth, so navigating between a track
+// page and a profile page (where the global player bar
+// stays mounted via @persist('player')) doesn't desync the
+// card icon from the actual playing state.
 
 export function registerCardWaveform(Alpine) {
     Alpine.data('cardWaveform', (config) => ({
         // Three pieces of state from the Blade template:
-        // - trackId    used only for the data-test selector
-        //              and for debugging logs.
+        // - trackId    used for the data-test selector,
+        //              debugging logs, and to compare
+        //              against the global player's
+        //              current track id.
         // - peaksUrl   absolute URL to the cached
         //              tracks/{id}.peaks.json file on the
         //              public disk. Null when the track
@@ -61,8 +69,47 @@ export function registerCardWaveform(Alpine) {
         // unavailable" hint instead of an empty
         // container.
         loadFailed: false,
+        // True while this card's track is the one the
+        // global player is currently showing. Set from
+        // the shared Alpine store. Drives the play /
+        // pause icon swap on the card's play button.
+        isCurrentTrack: false,
+        // True while the global player is actively
+        // playing. Independent of `isCurrentTrack` --
+        // a card can be the current track but paused,
+        // in which case the play icon (not the pause
+        // icon) shows. Read from the same shared
+        // store.
+        isPlaying: false,
 
         init() {
+            // Subscribe to the shared playerPosition
+            // store. The store exposes
+            //   { trackId, positionMs, isPlaying }
+            // and is written by the global player
+            // (resources/js/player/global-player.js)
+            // on every relevant transition. Using
+            // Alpine.effect here means the card's
+            // `isCurrentTrack` / `isPlaying` flags
+            // update automatically as the global
+            // player's state changes -- no manual
+            // event wiring, no polling.
+            //
+            // Falls back to a one-shot read for
+            // environments where the store isn't
+            // registered (e.g. a future test that
+            // stubs resources/js/app.js without the
+            // store). The card still renders
+            // correctly; the icon just doesn't swap
+            // when the global player's state
+            // changes.
+            if (Alpine.store && Alpine.store('playerPosition')) {
+                Alpine.effect(() => {
+                    const store = Alpine.store('playerPosition');
+                    this.isCurrentTrack = store ? store.trackId === this.trackId : false;
+                    this.isPlaying = store ? !! store.isPlaying : false;
+                });
+            }
             if (! this.peaksUrl) {
                 // Track hasn't been processed yet -- the
                 // ProcessTrackAudio job either hasn't run
@@ -110,6 +157,103 @@ export function registerCardWaveform(Alpine) {
                 );
                 observer.observe(el);
             });
+        },
+
+        // Derived flag used by the Blade template's
+        // icon swap. True only when this card's
+        // track is the global player's current track
+        // AND the global player is actively playing.
+        // (A card can be the current track but paused,
+        // in which case we show the play icon so the
+        // user can resume.)
+        //
+        // Getters on Alpine data factories are
+        // reactive -- they re-evaluate whenever their
+        // dependencies (`isCurrentTrack` and
+        // `isPlaying`) change. The Blade template
+        // uses `x-show="showPauseIcon"` on the two
+        // SVG icons; Alpine swaps them automatically
+        // when the underlying store updates.
+        get showPauseIcon() {
+            return this.isCurrentTrack && this.isPlaying;
+        },
+
+        // Click handler for the card's play button.
+        // Two branches:
+        //
+        //   1. This card's track IS the global
+        //      player's current track. Dispatch
+        //      `player-toggle-play` so the global
+        //      player toggles its play/pause state.
+        //      (The wavesurfer play/pause event
+        //      handlers will write the new state
+        //      back to the shared store, which
+        //      flips this card's `isPlaying` flag
+        //      and swaps the icon back.)
+        //
+        //   2. This card's track is NOT the global
+        //      player's current track (or there's
+        //      no current track yet). Dispatch
+        //      `track-selected` with the full
+        //      track payload; the global player's
+        //      `@track-selected.window` handler
+        //      loads the track and starts
+        //      playback. This is the same path
+        //      the small track-card uses, so
+        //      the rest of the app stays in
+        //      sync.
+        //
+        // Never calls Livewire from this button --
+        // a server roundtrip would re-render the
+        // card and destroy the WaveSurfer instance
+        // in the waveform below.
+        onPlayClick() {
+            if (this.isCurrentTrack) {
+                window.dispatchEvent(new CustomEvent('player-toggle-play'));
+            } else {
+                window.dispatchEvent(new CustomEvent('track-selected', { detail: {
+                    id: this.trackId,
+                }}));
+            }
+        },
+
+        // Click handler on the waveform wrapper. The
+        // local WaveSurfer is `interact: false` (read-
+        // only), so we compute the click position
+        // ourselves and dispatch a `seek-track` window
+        // event for the global player. The global
+        // player already has a `seek-track` listener
+        // (used by the comment-row timestamp pill on
+        // the track page) and only acts if its
+        // current track id matches -- so clicking
+        // another card's waveform while the global
+        // player is playing a different track is a
+        // no-op (the seek goes to the global player,
+        // which is already on a different track, so
+        // the listener's id guard returns early).
+        //
+        // Coordinates:
+        //   - `event.currentTarget` is the wrapper
+        //     div we attached @click to.
+        //   - The wrapper width is the full clickable
+        //     area, so a click at x=0 maps to 0% and
+        //     a click at x=width maps to 100%.
+        //   - `this.duration` is in seconds; the
+        //     seek-track event payload is in
+        //     milliseconds to match the
+        //     `playerPosition.positionMs` field and
+        //     the comment-row timestamp contract.
+        onWaveformClick(event) {
+            if (! this.duration || this.duration <= 0) return;
+            const rect = event.currentTarget.getBoundingClientRect();
+            if (rect.width <= 0) return;
+            const x = event.clientX - rect.left;
+            const ratio = Math.max(0, Math.min(1, x / rect.width));
+            const positionMs = Math.round(ratio * this.duration * 1000);
+            window.dispatchEvent(new CustomEvent('seek-track', { detail: {
+                trackId: this.trackId,
+                positionMs: positionMs,
+            }}));
         },
 
         _setup() {
@@ -194,12 +338,17 @@ export function registerCardWaveform(Alpine) {
                         // channel.
                         peaks: [peaks],
                         duration: duration,
-                        // Read-only: clicks don't
-                        // seek or start playback.
-                        // The play button on the
-                        // card dispatches the
-                        // `track-selected` event
-                        // for the global player.
+                        // Read-only at the WaveSurfer
+                        // level: clicks don't seek
+                        // the local instance (which
+                        // is non-audio anyway) or
+                        // start playback. Click
+                        // handling is at the
+                        // wrapper level -- see
+                        // `onWaveformClick()` above,
+                        // which dispatches
+                        // `seek-track` for the
+                        // global player.
                         interact: false,
                         height: 40,
                         waveColor: '#a1a1aa',

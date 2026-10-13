@@ -95,8 +95,28 @@
          is load-bearing -- a long title or uploader
          name without it would refuse to shrink and
          would push the footer wider than the parent
-         flex container. --}}
-    <div class="sound__content sound min-w-0 flex-1">
+         flex container.
+
+         x-data is on this div (not on the waveform)
+         so the play button (in sound__header) and the
+         waveform (below) share the same Alpine scope.
+         That way the play button can call
+         `onPlayClick()` (which checks
+         `isCurrentTrack` from the shared
+         playerPosition store to decide whether to
+         play this track or pause the global player)
+         and the waveform's `@click` can call
+         `onWaveformClick()` (which dispatches
+         `seek-track` for the global player) -- both
+         methods live on the same Alpine factory. --}}
+    <div
+        class="sound__content sound min-w-0 flex-1"
+        x-data="cardWaveform({
+            trackId: @js($track->id),
+            peaksUrl: @js($track->waveform_path ? \App\Support\StorageUrl::public($track->waveform_path) : null),
+            duration: {{ (int) ($track->duration_ms ?? 0) / 1000 }},
+        })"
+    >
 
         {{-- sound__header: play button, uploader,
              title, upload time, tags. The play button
@@ -111,22 +131,84 @@
             data-test="track-card-soundcloud-header"
         >
             <div class="soundTitle flex min-w-0 items-start gap-3">
-                {{-- play button (round, zinc-900 background
+                {{-- play button (round, rose-500 background
                      so it reads as the primary CTA on the
                      card). Sits on the left of the title
                      block on desktop, above on mobile --
-                     a flex-col/flex-row swap on sm+. --}}
+                     a flex-col/flex-row swap on sm+.
+
+                     Click dispatches the same
+                     `track-selected` window event the
+                     small track-card uses; the global
+                     player picks it up and starts the
+                     track in its own audio element. We
+                     do NOT call any Livewire method from
+                     this button -- doing so would trigger
+                     a server roundtrip and re-render the
+                     card, which would destroy the
+                     WaveSurfer instance in the
+                     waveform below and briefly leave the
+                     card with no preview.
+
+                     The previous version had
+                     `wire:click="toggleLike(
+                     {{ $track->id }})"` on this button
+                     by accident (a copy-paste from the
+                     Like button), which toggled the like
+                     state on play. The current version
+                     delegates to `onPlayClick()` on the
+                     Alpine factory, which checks
+                     `isCurrentTrack` from the shared
+                     playerPosition store. When this
+                     card's track IS the global
+                     player's current track,
+                     `onPlayClick()` dispatches
+                     `player-toggle-play` (the global
+                     player pauses / resumes). When it
+                     is NOT, `onPlayClick()` dispatches
+                     `track-selected` with the full
+                     track payload.
+
+                     The icon swaps between play and
+                     pause based on the factory's
+                     `showPauseIcon` getter (true when
+                     this card's track is the global
+                     player's current track AND the
+                     global player is actively
+                     playing). --}}
                 <button
                     type="button"
-                    wire:click="toggleLike({{ $track->id }})"
-                    @click.stop
-                    @if (auth()->id() === null) disabled @endif
-                    class="soundTitle__playButton flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-rose-500 text-white shadow-md transition hover:bg-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:focus-visible:ring-offset-zinc-800"
+                    @click="onPlayClick({
+                        id: @js($track->id),
+                        slug: @js($track->slug),
+                        title: @js($track->title),
+                        artist: @js($track->user->name),
+                        duration_ms: @js($track->duration_ms),
+                    })"
+                    class="soundTitle__playButton flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-rose-500 text-white shadow-md transition hover:bg-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-800"
+                    :aria-label="showPauseIcon ? @js(__('Pause :title', ['title' => $track->title])) : @js(__('Play :title', ['title' => $track->title]))"
+                    :aria-pressed="showPauseIcon ? 'true' : 'false'"
                     aria-label="{{ __('Play :title', ['title' => $track->title]) }}"
                     data-test="track-card-soundcloud-play"
                 >
-                    <svg class="ml-0.5 h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <svg
+                        x-show="! showPauseIcon"
+                        class="ml-0.5 h-4 w-4"
+                        viewBox="0 0 24 24"
+                        fill="currentColor"
+                        aria-hidden="true"
+                    >
                         <path d="M8 5v14l11-7z"/>
+                    </svg>
+                    <svg
+                        x-show="showPauseIcon"
+                        x-cloak
+                        class="h-4 w-4"
+                        viewBox="0 0 24 24"
+                        fill="currentColor"
+                        aria-hidden="true"
+                    >
+                        <path d="M6 4h4v16H6V4zm8 0h4v16h-4V4z"/>
                     </svg>
                 </button>
 
@@ -203,28 +285,43 @@
              outer wrapper so the placeholder / failed
              states can be detected by tests.
 
-             `x-data` is on the OUTER wrapper (not a
-             sibling) so the sibling `x-show="loadFailed"`
-             div can resolve `loadFailed` from the same
-             Alpine scope. If we put `x-data` on the
-             inner div only, the sibling falls outside
-             the scope and Alpine throws
-             `ReferenceError: loadFailed is not defined`
-             during init -- the bug we hit on
-             /u/hamza after the first card-waveform
-             commit. --}}
+             `x-data` lives on the parent `.sound__content`
+             (not on this wrapper) so the play button and
+             this waveform share the same Alpine scope.
+             The play button's `onPlayClick()` and this
+             wrapper's `onWaveformClick()` are both methods
+             on the same factory.
+
+             `wire:ignore` is here (not on `.sound__content`)
+             so a Livewire roundtrip from a sibling button
+             (Like / Repost / Add to queue) re-renders the
+             card body normally but leaves the WaveSurfer
+             instance alone. Without `wire:ignore`, clicking
+             Like would diff the new card HTML, see that
+             the waveform div is at a slightly different
+             position, and replace it -- which destroys
+             the WaveSurfer canvas, briefly leaving the
+             card with no preview until the IntersectionObserver
+             re-initialises the new card. With
+             `wire:ignore`, the entire waveform subtree
+             (including the x-ref'd canvas) is preserved
+             as-is across re-renders. The wrapper is
+             clickable (cursor: pointer) -- clicks dispatch
+             a `seek-track` window event for the global
+             player, which only acts if its current track
+             id matches this card's. The local WaveSurfer
+             is `interact: false` so it doesn't try to
+             handle the click itself. --}}
         <div
             class="sound__waveform my-2 sm:my-3"
             data-test="track-card-soundcloud-waveform"
             data-track-id="{{ $track->id }}"
-            x-data="cardWaveform({
-                trackId: @js($track->id),
-                peaksUrl: @js($track->waveform_path ? \App\Support\StorageUrl::public($track->waveform_path) : null),
-                duration: {{ (int) ($track->duration_ms ?? 0) / 1000 }},
-            })"
+            wire:ignore
+            wire:key="track-card-sc-waveform-{{ $track->id }}"
+            @click="onWaveformClick($event)"
         >
             <div
-                class="h-10 w-full"
+                class="h-10 w-full cursor-pointer"
                 x-ref="waveform"
             ></div>
             {{-- Placeholder strip when the waveform
