@@ -427,6 +427,58 @@ class JsModulesTest extends TestCase
         );
     }
 
+    public function test_card_waveform_reads_peaks_from_inner_array_not_whole_response(): void
+    {
+        // Regression guard for the bug that hid
+        // the waveform on /u/hamza after the
+        // factory was first shipped. The peaks
+        // JSON written by
+        // App\Jobs\ProcessTrackAudio has the
+        // shape
+        //   { duration_ms: int,
+        //     bucket_count: int,
+        //     peaks: number[] }
+        // -- it is an OBJECT, not an array.
+        // The factory's first version read
+        // the parsed response directly as the
+        // peaks array; `Array.isArray(data)`
+        // was false, `loadFailed = true` was
+        // set, and every card's waveform
+        // collapsed to the placeholder strip.
+        //
+        // The factory must read `data.peaks`
+        // (the inner array) and pass THAT to
+        // WaveSurfer's `peaks` option. This
+        // test pins both the read site and the
+        // guard so a future "simplification"
+        // can't reintroduce the bug.
+        $module = file_get_contents(
+            base_path('resources/js/player/card-waveform.js'),
+        );
+        $this->assertNotFalse($module);
+
+        // The factory must reference the
+        // inner `peaks` field of the parsed
+        // JSON.
+        $this->assertStringContainsString(
+            'data.peaks',
+            $module,
+            'cardWaveform must read the inner `peaks` field of the parsed JSON (the file is an object, not an array)',
+        );
+        // The factory must guard the
+        // extraction with
+        // `Array.isArray(data.peaks)` so a
+        // malformed file (no `peaks` key, or
+        // a non-array value) collapses to
+        // `loadFailed = true` rather than
+        // throwing on the next line.
+        $this->assertStringContainsString(
+            'Array.isArray(data.peaks)',
+            $module,
+            'cardWaveform must guard `data.peaks` with Array.isArray so a malformed file collapses to loadFailed',
+        );
+    }
+
     public function test_blade_view_still_uses_global_player_data_factory(): void
     {
         $view = file_get_contents(

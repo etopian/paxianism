@@ -128,15 +128,60 @@ export function registerCardWaveform(Alpine) {
                     }
                     return response.json();
                 })
-                .then((peaks) => {
-                    if (! Array.isArray(peaks) || peaks.length === 0) {
-                        // peaks.json is "[]" or
-                        // malformed; treat as a load
-                        // failure so the placeholder
-                        // renders.
+                .then((data) => {
+                    // The peaks file is an OBJECT
+                    // written by
+                    // App\Jobs\ProcessTrackAudio
+                    // with the shape
+                    //   { duration_ms: int,
+                    //     bucket_count: int,
+                    //     peaks: number[] }
+                    // The peaks ARRAY we want is
+                    // the inner `peaks` field.
+                    // Reading the whole response
+                    // as the peaks array is the
+                    // bug that hid the waveform
+                    // for the first round of
+                    // cards rendered on /u/hamza
+                    // after the factory was
+                    // shipped -- the file parsed
+                    // as an object (not an
+                    // array), so the
+                    // `Array.isArray(peaks)`
+                    // guard short-circuited and
+                    // `loadFailed = true` was
+                    // set, collapsing the
+                    // waveform row to the
+                    // placeholder strip.
+                    //
+                    // `data.peaks` is the array
+                    // of 512 bucket amplitudes
+                    // WaveSurfer needs.
+                    const peaks = data && Array.isArray(data.peaks)
+                        ? data.peaks
+                        : null;
+                    if (peaks === null || peaks.length === 0) {
                         this.loadFailed = true;
                         return;
                     }
+                    // Prefer the file's own
+                    // duration_ms over the
+                    // config-passed duration
+                    // when the file is well-
+                    // formed: the config is
+                    // rounded to whole seconds
+                    // (the Blade template
+                    // divides duration_ms by
+                    // 1000), and the file has
+                    // the full millisecond
+                    // precision. WaveSurfer
+                    // uses `duration` to scale
+                    // the x-axis, so the file
+                    // value gives a slightly
+                    // more accurate render.
+                    const duration = (typeof data.duration_ms === 'number' && data.duration_ms > 0)
+                        ? data.duration_ms / 1000
+                        : this.duration;
                     if (! window.WaveSurfer) {
                         return;
                     }
@@ -148,7 +193,7 @@ export function registerCardWaveform(Alpine) {
                         // mono audio has a single
                         // channel.
                         peaks: [peaks],
-                        duration: this.duration,
+                        duration: duration,
                         // Read-only: clicks don't
                         // seek or start playback.
                         // The play button on the
