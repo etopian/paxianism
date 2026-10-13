@@ -596,6 +596,135 @@ class JsModulesTest extends TestCase
         );
     }
 
+    public function test_global_player_persists_resume_position_per_track_with_lru_eviction(): void
+    {
+        // Each card's play button should resume
+        // from the last position the user reached
+        // on that track, regardless of where they
+        // play it from (the card, the global
+        // player bar, the track page, the next /
+        // previous buttons, etc.). The position
+        // is stored under a per-track key derived
+        // from the track's id so multiple tracks
+        // can each have their own resume point
+        // simultaneously.
+        //
+        // To keep localStorage from growing
+        // without bound, the number of stored
+        // positions is capped at
+        // `maxStoredPositions` and the
+        // least-recently-touched entries are
+        // evicted (their position keys are
+        // removed) when the cap is exceeded. An
+        // MRU order is maintained in a separate
+        // key so we know which entries to evict.
+        $module = file_get_contents(
+            base_path('resources/js/player/global-player.js'),
+        );
+        $this->assertNotFalse($module);
+
+        // 1. The legacy single-key field
+        //    `positionKey` is gone. We don't
+        //    assert a literal string absence
+        //    (the prefix substring would match
+        //    many places) -- we assert the
+        //    structural replacements exist.
+        $this->assertStringContainsString(
+            "positionKeyPrefix: 'soundcloud.position.'",
+            $module,
+            'globalPlayer must declare `positionKeyPrefix` so each track gets its own resume-position key (soundcloud.position.<trackId>)',
+        );
+        $this->assertStringContainsString(
+            "positionOrderKey: 'soundcloud.positionOrder'",
+            $module,
+            'globalPlayer must declare `positionOrderKey` to maintain the MRU order used for LRU eviction',
+        );
+        $this->assertStringContainsString(
+            'maxStoredPositions: 50',
+            $module,
+            'globalPlayer must cap stored resume positions at 50 (a sensible upper bound for a casual listener without risking localStorage quota)',
+        );
+
+        // 2. The 'ready' handler must read the
+        //    per-track position via a helper
+        //    (not the legacy single key).
+        $setupMethod = $this->extractMethod($module, '_setupWaveSurfer(autoPlay)');
+        $this->assertStringContainsString(
+            'this._loadPosition()',
+            $setupMethod,
+            "the wavesurfer 'ready' handler must call this._loadPosition() so the freshly-loaded track seeks to the user's last position for THAT track (not the previous track's position)",
+        );
+
+        // 3. The 'timeupdate' handler must write
+        //    the per-track position via a helper.
+        $this->assertStringContainsString(
+            'this._savePosition(t)',
+            $setupMethod,
+            "the wavesurfer 'timeupdate' handler must call this._savePosition(t) so the resume point is keyed by the CURRENT track's id, not a shared global key",
+        );
+
+        // 4. The 'finish' handler must clear the
+        //    per-track position so a finished
+        //    track restarts from 0 next time.
+        $this->assertStringContainsString(
+            'this._clearPosition()',
+            $setupMethod,
+            "the wavesurfer 'finish' handler must call this._clearPosition() so a completed track starts from 0 next time (without this, the resume would be at the last fraction-of-a-second before 'finish' and 'ready' would seek there only for 'finish' to fire immediately)",
+        );
+
+        // 5. The LRU machinery: a
+        //    `_touchPositionOrder` helper that
+        //    moves the current track to the
+        //    front of the MRU order and trims
+        //    the tail past `maxStoredPositions`,
+        //    removing the evicted position keys.
+        $this->assertStringContainsString(
+            '_touchPositionOrder(',
+            $module,
+            'globalPlayer must expose a `_touchPositionOrder` helper that maintains the MRU order and evicts entries past the cap',
+        );
+        $this->assertStringContainsString(
+            'maxStoredPositions',
+            $module,
+            'globalPlayer must reference `maxStoredPositions` from the LRU eviction logic (so the cap is actually enforced)',
+        );
+        $this->assertMatchesRegularExpression(
+            '/splice\(\s*this\.maxStoredPositions\s*\)/',
+            $module,
+            'globalPlayer\'s _touchPositionOrder must splice the MRU order at `maxStoredPositions` to drop the least-recently-touched entries',
+        );
+        $this->assertStringContainsString(
+            'localStorage.removeItem(this._positionKey(id))',
+            $module,
+            'globalPlayer\'s _touchPositionOrder must removeItem on the evicted position keys so localStorage does not leak entries the order no longer references',
+        );
+
+        // 6. The load() method must NOT remove
+        //    a global position on track switch
+        //    -- positions are per-track now, so
+        //    removing them would defeat the
+        //    resume-from-card feature.
+        $loadMethod = $this->extractLoadMethod($module);
+        $this->assertStringNotContainsString(
+            'localStorage.removeItem(this.positionKey)',
+            $loadMethod,
+            'load() must NOT call `localStorage.removeItem(this.positionKey)` -- the legacy single-key field is gone, and per-track positions must survive a track switch so a card can resume where the user left off',
+        );
+
+        // 7. The legacy `positionKey: 'soundcloud.position'`
+        //    field declaration is gone. We
+        //    search the code (not comments) so
+        //    the assertion is robust against
+        //    documentation referencing the old
+        //    name.
+        $moduleCodeOnly = preg_replace('#//.*$#m', '', $module);
+        $this->assertStringNotContainsString(
+            "positionKey: 'soundcloud.position'",
+            $moduleCodeOnly,
+            'globalPlayer must not declare the legacy `positionKey: \'soundcloud.position\'` field -- it has been replaced by `positionKeyPrefix` (per-track) + `positionOrderKey` (MRU index)',
+        );
+    }
+
     public function test_global_player_load_resets_is_playing_so_new_card_does_not_show_pause_icon_prematurely(): void
     {
         // When the user switches from one

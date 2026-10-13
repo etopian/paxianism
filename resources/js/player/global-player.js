@@ -23,7 +23,40 @@
 export function registerGlobalPlayer(Alpine) {
     Alpine.data('globalPlayer', (initial = {}) => ({
         storageKey: 'soundcloud.currentTrack',
-        positionKey: 'soundcloud.position',
+        // Per-track resume positions are stored under
+        // `soundcloud.position.<trackId>` so each card's
+        // play button resumes from the last position the
+        // user reached on that track, regardless of
+        // where they play it from (the card, the
+        // global player bar, the track page, the next
+        // / previous buttons, etc.). The legacy single
+        // key `soundcloud.position` is no longer
+        // written; old values are simply ignored on
+        // next read.
+        positionKeyPrefix: 'soundcloud.position.',
+        // MRU (most-recently-used) ordering of track
+        // ids that have a stored position. We use it
+        // to evict the least-recently-touched entries
+        // when the store fills up, so the user's
+        // most-recent listens keep their resume
+        // positions even after a long session that
+        // touched many tracks. Stored as a JSON array
+        // of track ids, most-recent first.
+        positionOrderKey: 'soundcloud.positionOrder',
+        // Cap on how many distinct tracks we keep a
+        // resume position for. 50 is enough that a
+        // casual listener can leave and come back to
+        // dozens of tracks without losing their
+        // place, but small enough that localStorage
+        // (5-10 MB on most browsers) never fills up
+        // from per-track position writes alone --
+        // each entry is ~30 bytes ("soundcloud.position.12345"
+        // + a float under "1234.567"), so 50 entries
+        // is well under 5 KB. The cap is enforced on
+        // every save via `_touchPositionOrder()`,
+        // which trims the order array and removes
+        // the evicted track ids' position keys.
+        maxStoredPositions: 50,
 
         // Tracks in the user's "now playing" queue, ordered by
         // position. Sourced from the Livewire GlobalPlayer's
@@ -189,7 +222,16 @@ export function registerGlobalPlayer(Alpine) {
             if (! track) return;
             this.currentTrack = track;
             localStorage.setItem(this.storageKey, JSON.stringify(track.id));
-            localStorage.removeItem(this.positionKey);
+            // Position is now stored per-track under
+            // `soundcloud.position.<trackId>` (see the
+            // positionKeyPrefix field). We do NOT
+            // remove it here -- if the user played
+            // this track before, the saved position
+            // is exactly what the new card's play
+            // button should resume from. The
+            // 'ready' handler in _setupWaveSurfer
+            // reads the per-track key and seeks to
+            // it.
             this.playCounted = false;
             this.progressPercent = 0;
             this.position = 0;
@@ -276,6 +318,156 @@ export function registerGlobalPlayer(Alpine) {
         // not in the queue (e.g. it was removed), we leave
         // currentIndex at -1 and the next/prev buttons become
         // no-ops rather than wrap to a random track.
+
+        // Per-track resume position helpers.
+        //
+        // Each track's position is stored under
+        // `positionKeyPrefix + trackId` (e.g.
+        // "soundcloud.position.42") so the next
+        // time the user plays track 42 -- whether
+        // from a card on /u/<username>, the global
+        // player bar, the track page, or the next
+        // button -- it resumes from the same point.
+        //
+        // To keep localStorage from growing without
+        // bound, we cap the number of stored
+        // positions at `maxStoredPositions` (50 by
+        // default) and evict the least-recently-
+        // touched entries. The MRU order is
+        // maintained in `positionOrderKey` as a JSON
+        // array of track ids, most-recent first.
+        // Every `_savePosition()` call touches the
+        // order; if the array grows past the cap,
+        // the evicted ids' position keys are
+        // removed and the order is trimmed.
+        _positionKey(trackId) {
+            return this.positionKeyPrefix + trackId;
+        },
+
+        _loadPosition() {
+            if (! this.currentTrack) return 0;
+            const trackId = this.currentTrack.id;
+            const value = parseFloat(
+                localStorage.getItem(this._positionKey(trackId)) || '0',
+            );
+            return Number.isFinite(value) && value > 0 ? value : 0;
+        },
+
+        _savePosition(seconds) {
+            if (! this.currentTrack) return;
+            const trackId = this.currentTrack.id;
+            try {
+                localStorage.setItem(
+                    this._positionKey(trackId),
+                    String(seconds),
+                );
+            } catch (e) {
+                // QuotaExceededError or localStorage
+                // disabled (private browsing on some
+                // browsers). Resume positions are a
+                // nice-to-have, not a correctness
+                // requirement, so we swallow the
+                // error and keep playing.
+                return;
+            }
+            this._touchPositionOrder(trackId);
+        },
+
+        _clearPosition() {
+            if (! this.currentTrack) return;
+            const trackId = this.currentTrack.id;
+            try {
+                localStorage.removeItem(this._positionKey(trackId));
+            } catch (e) {
+                // Same rationale as _savePosition.
+            }
+            this._removeFromPositionOrder(trackId);
+        },
+
+        // Move `trackId` to the front of the MRU
+        // order and evict any entries past the cap.
+        // Returns nothing; the side effect is the
+        // updated localStorage keys (position data
+        // + order array).
+        _touchPositionOrder(trackId) {
+            let order;
+            try {
+                const raw = localStorage.getItem(this.positionOrderKey);
+                const parsed = raw ? JSON.parse(raw) : [];
+                order = Array.isArray(parsed) ? parsed : [];
+            } catch (e) {
+                // Corrupted order entry -- start
+                // fresh. The position keys
+                // themselves are unaffected, so the
+                // user keeps their existing resume
+                // points even if the index is
+                // rebuilt; they just won't be
+                // ordered by recency until each
+                // position is touched again.
+                order = [];
+            }
+            // De-dupe and move-to-front.
+            order = order.filter((id) => id !== trackId);
+            order.unshift(trackId);
+            // Enforce the cap. If we now have more
+            // than maxStoredPositions, the tail is
+            // the least-recently-touched entries
+            // -- drop their position keys from
+            // localStorage so we don't leak entries
+            // the order array no longer references.
+            if (order.length > this.maxStoredPositions) {
+                const evicted = order.splice(this.maxStoredPositions);
+                for (const id of evicted) {
+                    try {
+                        localStorage.removeItem(this._positionKey(id));
+                    } catch (e) {
+                        // Same rationale as _savePosition.
+                    }
+                }
+            }
+            try {
+                localStorage.setItem(
+                    this.positionOrderKey,
+                    JSON.stringify(order),
+                );
+            } catch (e) {
+                // Quota / disabled. The position
+                // data is saved (above); only the
+                // ordering index is lost. The user
+                // still has their resume point for
+                // the current track; eviction just
+                // becomes best-effort (we'll stop
+                // trimming once the next call also
+                // can't write the order).
+            }
+        },
+
+        _removeFromPositionOrder(trackId) {
+            let order;
+            try {
+                const raw = localStorage.getItem(this.positionOrderKey);
+                const parsed = raw ? JSON.parse(raw) : [];
+                order = Array.isArray(parsed) ? parsed : [];
+            } catch (e) {
+                return;
+            }
+            const next = order.filter((id) => id !== trackId);
+            if (next.length === order.length) {
+                // No change; skip the write to
+                // avoid a needless localStorage
+                // round-trip and a needless
+                // quota-exhaustion risk.
+                return;
+            }
+            try {
+                localStorage.setItem(
+                    this.positionOrderKey,
+                    JSON.stringify(next),
+                );
+            } catch (e) {
+                // Same rationale as elsewhere.
+            }
+        },
         _reconcileIndex() {
             if (! this.currentTrack) {
                 this.currentIndex = -1;
@@ -437,7 +629,14 @@ export function registerGlobalPlayer(Alpine) {
             this.wavesurfer.on('ready', () => {
                 this.duration = this.wavesurfer.getDuration();
                 this._updateProgressBar();
-                const stored = parseFloat(localStorage.getItem(this.positionKey) || '0');
+                // Read the per-track resume position
+                // from localStorage. If the user has
+                // never played this track, or if the
+                // position was evicted by the LRU
+                // policy in `_touchPositionOrder()`,
+                // `stored` is 0 and the track starts
+                // from the beginning.
+                const stored = this._loadPosition();
                 if (stored > 0 && stored < this.duration) {
                     this.wavesurfer.setTime(stored);
                 }
@@ -475,6 +674,21 @@ export function registerGlobalPlayer(Alpine) {
                 this.isPlaying = false;
                 this._publishPlayingState();
                 this.progressPercent = 0;
+                // A finished track should start from
+                // 0 next time the user plays it, not
+                // from the last fraction-of-a-second
+                // before 'finish' fired (the last
+                // 'timeupdate' is typically within
+                // 0.25s of the end, so without this
+                // clear the resume would be "start at
+                // 3:42 of a 3:45 track" and the
+                // 'ready' handler would seek there
+                // only for 'finish' to fire
+                // immediately). Clear the per-track
+                // position AND the MRU order entry
+                // so the slot is freed for the next
+                // track the user touches.
+                this._clearPosition();
                 // Auto-advance to the next item in the queue.
                 // If there's no next item (or the current
                 // track was removed from the queue), just
@@ -486,7 +700,15 @@ export function registerGlobalPlayer(Alpine) {
             this.wavesurfer.on('timeupdate', (t) => {
                 this.position = t;
                 this._updateProgressBar();
-                localStorage.setItem(this.positionKey, String(t));
+                // Save the position under a per-track
+                // key (soundcloud.position.<trackId>)
+                // and update the MRU order so the
+                // most-recently-played tracks keep
+                // their resume points. `_savePosition`
+                // also enforces `maxStoredPositions`
+                // by evicting the least-recently-touched
+                // entries' position keys.
+                this._savePosition(t);
                 // Publish position into the shared Alpine store
                 // so other components (the comment composer on
                 // the track page) can read the current playback
