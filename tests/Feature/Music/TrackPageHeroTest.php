@@ -628,4 +628,93 @@ class TrackPageHeroTest extends TestCase
         $this->assertStringContainsString('coverColors', $html);
         $this->assertStringContainsString('data-has-cover-tint', $html);
     }
+
+    public function test_track_page_uses_fixed_max_width_like_other_pages(): void
+    {
+        // The user asked: "make the
+        // page fixed width rather than
+        // fluid like the other pages"
+        // and then "fixed width should
+        // be larger than it is
+        // currently."
+        //
+        // Other Livewire pages in this
+        // app use a fixed max-width on
+        // their root element so the
+        // content stays at a readable
+        // width on wide viewports and
+        // is centered horizontally:
+        //   - profiles/show.blade.php:
+        //     `mx-auto max-w-5xl`
+        //     (1024 px)
+        //   - playlists/show.blade.php:
+        //     `mx-auto max-w-4xl`
+        //     (896 px)
+        //   - library/tracks.blade.php:
+        //     `mx-auto max-w-4xl`
+        //   - search/index.blade.php:
+        //     `mx-auto max-w-4xl`
+        //   - tags/show.blade.php:
+        //     `mx-auto max-w-4xl`
+        //   - tracks/upload.blade.php:
+        //     `mx-auto max-w-2xl`
+        //     (672 px)
+        //
+        // The track page used to be
+        // fluid (no max-width), which
+        // made the hero span the full
+        // viewport width on wide
+        // screens. The 4-col cover
+        // cell in the 8/4 grid then
+        // ballooned to 300+ px on a
+        // 1200 px viewport, which
+        // looked oversized for an
+        // album-cover-sized image.
+        //
+        // We chose `max-w-5xl` (1024
+        // px) — the same cap the
+        // profiles page uses — so the
+        // track page is wider than
+        // playlists / library / search
+        // (which use 896 px) but still
+        // fixed-width on wide
+        // viewports. The 4-col cover
+        // cell in the 8/4 grid is
+        // then ~256 px on a 1024 px
+        // viewport, which is a
+        // natural album-cover size
+        // (close to the original
+        // 192 px fixed size but
+        // responsive).
+        //
+        // This test pins the
+        // fixed-width contract: the
+        // root element MUST use
+        // `mx-auto max-w-5xl`, so a
+        // future refactor that drops
+        // the max-width (returning
+        // the page to fluid) or
+        // shrinks it (to 4xl/3xl)
+        // fails in CI.
+        $user = User::factory()->create();
+        $track = Track::factory()->for($user)->create([
+            'title' => 'Test Track',
+            'slug' => 'test-track',
+            'is_public' => true,
+        ]);
+
+        $html = Livewire::test(TracksShow::class, ['track' => $track])
+            ->html();
+
+        // The root element MUST use
+        // `mx-auto max-w-5xl` to
+        // center the content and cap
+        // the width at 1024 px (the
+        // same as the profiles page).
+        $this->assertStringContainsString(
+            'mx-auto max-w-5xl',
+            $html,
+            'Track page root element must use `mx-auto max-w-5xl` for a fixed 1024 px width (the same cap the profiles page uses, wider than the 896 px cap most other pages use so the 4-col cover cell stays at a natural ~256 px album-cover size on wide viewports)',
+        );
+    }
 }
