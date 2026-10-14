@@ -3598,4 +3598,121 @@ class JsModulesTest extends TestCase
             "sidebar breath ({$breath}rem) must be at least 0.5rem so the bottom nav does not sit flush against the bar",
         );
     }
+
+    public function test_edit_cover_file_input_is_not_inside_a_wire_ignore_parent(): void
+    {
+        // Bug: the edit modal's cover image
+        // upload silently failed to update
+        // the cover after the user picked
+        // a new file. Root cause: the
+        // `<flux:input type="file">`
+        // component renders its file
+        // input inside a wrapper
+        // `<div wire:ignore>`, and
+        // Livewire's `initTree()` bails
+        // out as soon as it walks into
+        // an element with the
+        // `_x_ignore` flag
+        // (`findClosest(el, (i) =>
+        // i._x_ignore) return;`). That
+        // means the `wire:model` on the
+        // nested `<input type="file">`
+        // was never bound -- the file
+        // was selected in the browser
+        // (so the user saw the chosen
+        // filename appear in the
+        // label), but Livewire never
+        // saw the change, the file was
+        // never uploaded to the temp
+        // store, and `editCover` stayed
+        // `null`. On save, the
+        // `elseif ($cover !== null)`
+        // branch in `UpdateTrack::update`
+        // was skipped and
+        // `cover_image_path` was
+        // unchanged.
+        //
+        // Fix: the edit form must use
+        // a plain `<input type="file"
+        // wire:model="editCover" />`
+        // (not `<flux:input type="file">`).
+        // The upload form already uses
+        // a plain input for the same
+        // reason (see
+        // `resources/views/livewire/tracks/upload.blade.php`).
+        //
+        // This test pins the contract:
+        // the rendered `wire:model`
+        // attribute on the cover file
+        // input must NOT be a descendant
+        // of any element with the
+        // `wire:ignore` attribute. We
+        // parse the Blade source (not
+        // the rendered HTML) so the
+        // assertion is a structural one
+        // about the template, not about
+        // any particular runtime HTML.
+        $view = file_get_contents(
+            base_path('resources/views/livewire/tracks/show.blade.php'),
+        );
+
+        $this->assertStringContainsString(
+            'wire:model="editCover"',
+            $view,
+            'Edit form must bind the cover upload via wire:model="editCover"',
+        );
+
+        // The fix: the cover file input
+        // must be a plain `<input
+        // type="file" wire:model="...">`,
+        // NOT a `<flux:input
+        // type="file" wire:model="...">`
+        // (which renders the input
+        // inside a `wire:ignore` div
+        // and silently breaks the
+        // binding).
+        $this->assertStringNotContainsString(
+            '<flux:input',
+            $this->extractEditCoverBlock($view),
+            'The edit cover file input must not use <flux:input> (its wrapper has wire:ignore, which breaks wire:model). Use a plain <input type="file" wire:model="editCover" /> instead.',
+        );
+
+        $this->assertStringContainsString(
+            '<input',
+            $this->extractEditCoverBlock($view),
+            'The edit cover file input must be a plain <input type="file"> element',
+        );
+        $this->assertStringContainsString(
+            'type="file"',
+            $this->extractEditCoverBlock($view),
+            'The edit cover file input must be type="file"',
+        );
+    }
+
+    /**
+     * Pull the snippet of the Blade
+     * template that contains the
+     * `wire:model="editCover"`
+     * binding and a small window
+     * around it. Used by
+     * `test_edit_cover_file_input_is_not_inside_a_wire_ignore_parent`
+     * to scope the
+     * `<flux:input>` /
+     * `<input>` assertions to the
+     * cover file input specifically,
+     * not to other inputs elsewhere
+     * in the file.
+     */
+    private function extractEditCoverBlock(string $view): string
+    {
+        $pos = strpos($view, 'wire:model="editCover"');
+        if ($pos === false) {
+            return '';
+        }
+
+        $start = max(0, $pos - 400);
+        $end = min(strlen($view), $pos + 400);
+
+        return substr($view, $start, $end - $start);
+    }
 }

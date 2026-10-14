@@ -1510,11 +1510,12 @@
                                 </label>
                             </div>
                         @endif
-                        <flux:input
+                        <input
                             type="file"
                             wire:model="editCover"
-                            accept="image/*"
+                            accept="image/jpeg,image/png"
                             data-test="edit-cover"
+                            class="block w-full text-sm text-zinc-900 file:mr-4 file:rounded-md file:border-0 file:bg-zinc-900 file:px-3 file:py-2 file:text-sm file:font-medium file:text-white hover:file:bg-zinc-800 dark:text-zinc-100 dark:file:bg-white dark:file:text-zinc-900 dark:hover:file:bg-zinc-200"
                         />
                         <flux:description>
                             {{ __('Optional. Replaces the current cover. Max size: :size.', ['size' => \App\Support\HumanFileSize::forHumans((int) config('media.cover.max_bytes'))]) }}
