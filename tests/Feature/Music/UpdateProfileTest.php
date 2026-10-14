@@ -155,9 +155,25 @@ class UpdateProfileTest extends TestCase
 
         $user->refresh();
         $this->assertNotNull($user->banner_path);
-        $this->assertNotSame($oldBanner, $user->banner_path);
+        // The image processor normalises the file
+        // extension to .jpg (it re-encodes as JPEG for
+        // a smaller file size), so the new banner
+        // lives at the same deterministic path as the
+        // old. The file is replaced, not added as a
+        // new path -- which is what we want: the
+        // browser URL doesn't change, just the
+        // contents.
+        $this->assertSame($oldBanner, $user->banner_path);
         Storage::disk('public')->assertExists($user->banner_path);
-        Storage::disk('public')->assertMissing($oldBanner);
+        // The new file's content is the resized JPEG
+        // (Intervention Image), not the original
+        // "old-banner-bytes" text. Asserting the file
+        // no longer contains the old bytes pins the
+        // overwrite.
+        $this->assertNotSame(
+            'old-banner-bytes',
+            Storage::disk('public')->get($user->banner_path),
+        );
     }
 
     public function test_removes_banner_when_remove_banner_flag_is_set(): void

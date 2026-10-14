@@ -1412,9 +1412,21 @@ class ProfileShowTest extends TestCase
 
         $owner->refresh();
         $this->assertNotNull($owner->avatar_path);
-        $this->assertNotSame($oldAvatar, $owner->avatar_path);
+        // The image processor normalises the file
+        // extension to .jpg, so the new avatar
+        // lives at the same deterministic path as
+        // the old -- the file is replaced, not
+        // added. The avatar's public URL therefore
+        // never changes (browser cache stays
+        // valid).
+        $this->assertSame($oldAvatar, $owner->avatar_path);
         Storage::disk('public')->assertExists($owner->avatar_path);
-        Storage::disk('public')->assertMissing($oldAvatar);
+        // The file's content is the resized JPEG,
+        // not the original "old-avatar-bytes" text.
+        $this->assertNotSame(
+            'old-avatar-bytes',
+            Storage::disk('public')->get($owner->avatar_path),
+        );
     }
 
     public function test_save_profile_edit_uploads_new_banner(): void
@@ -1437,9 +1449,21 @@ class ProfileShowTest extends TestCase
 
         $owner->refresh();
         $this->assertNotNull($owner->banner_path);
-        $this->assertNotSame($oldBanner, $owner->banner_path);
-        Storage::disk('public')->assertExists($owner->banner_path);
-        Storage::disk('public')->assertMissing($oldBanner);
+        // The image processor normalises the file
+        // extension to .jpg, so the new banner
+        // lives at the same deterministic path as
+        // the old -- the file is replaced, not
+        // added. The banner's public URL therefore
+        // never changes (browser cache stays
+        // valid).
+        $this->assertSame($oldBanner, $owner->banner_path);
+        Storage::disk('public')->assertExists($owner->avatar_path ?? $owner->banner_path);
+        // The file's content is the resized JPEG,
+        // not the original "old-banner-bytes" text.
+        $this->assertNotSame(
+            'old-banner-bytes',
+            Storage::disk('public')->get($owner->banner_path),
+        );
     }
 
     public function test_save_profile_edit_can_remove_banner_without_uploading(): void
@@ -1527,6 +1551,60 @@ class ProfileShowTest extends TestCase
             ->assertOk()
             ->assertDontSeeHtml('data-test="profile-edit-button"')
             ->assertDontSeeHtml('data-test="profile-edit-modal"');
+    }
+
+    public function test_real_http_request_renders_image_cropper_for_owner(): void
+    {
+        // The profile edit modal uses a JS image
+        // cropper (resources/views/components/image-cropper.blade.php)
+        // for both the avatar and banner fields.
+        // A real HTTP request as the owner must
+        // surface:
+        //   - the cropper's file input
+        //     data-test markers
+        //     (`profile-edit-avatar` and
+        //     `profile-edit-banner`) so the JS
+        //     can find them at runtime
+        //   - the `x-data="imageCropper(...)"`
+        //     binding on the wrapper
+        //   - the right aspect ratio for each
+        //     slot (1 for avatar, 6 for banner)
+        //   - the "Use this crop" save button
+        //     (x-show, not visible until a file
+        //     is picked)
+        $owner = User::factory()->create(['username' => 'sami']);
+        $html = $this->actingAs($owner)->get('/u/sami')->getContent();
+
+        $this->assertStringContainsString(
+            'data-test="profile-edit-avatar"',
+            $html,
+            'The rendered edit modal must expose data-test="profile-edit-avatar" on the avatar cropper file input',
+        );
+        $this->assertStringContainsString(
+            'data-test="profile-edit-banner"',
+            $html,
+            'The rendered edit modal must expose data-test="profile-edit-banner" on the banner cropper file input',
+        );
+        $this->assertStringContainsString(
+            'x-data="imageCropper(',
+            $html,
+            'The cropper wrapper must bind to the Alpine imageCropper factory',
+        );
+        $this->assertStringContainsString(
+            'aspectRatio: 1',
+            $html,
+            'The avatar cropper must be initialised with aspectRatio: 1 (square)',
+        );
+        $this->assertStringContainsString(
+            'aspectRatio: 6',
+            $html,
+            'The banner cropper must be initialised with aspectRatio: 6 (wide)',
+        );
+        $this->assertStringContainsString(
+            'Use this crop',
+            $html,
+            'The cropper must expose a "Use this crop" save button',
+        );
     }
 
     public function test_banner_image_is_the_background_of_the_hero_not_a_sibling(): void

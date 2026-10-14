@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Livewire\Actions;
 
 use App\Models\User;
+use App\Support\ImageProcessor;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
@@ -120,21 +121,27 @@ class UpdateProfile
 
     /**
      * Delete the previous avatar (if any) and store the new upload
-     * under `avatars/{user_id}.{ext}`. Uses the public disk so the
-     * existing `Storage::disk('public')->url()` pattern in views
-     * keeps working.
+     * under `avatars/{user_id}.{ext}`. The uploaded file is
+     * routed through `ImageProcessor` so the stored image is
+     * resized to the configured output dimensions and re-encoded
+     * as a high-quality JPEG (the user-supplied PNG with alpha
+     * becomes a flattened JPEG, since avatars don't have a
+     * transparent background requirement on this app).
+     *
+     * Uses the public disk so the existing
+     * `Storage::disk('public')->url()` pattern in views keeps
+     * working.
      */
     private function replaceAvatar(User $user, UploadedFile $file): void
     {
-        $extension = $file->getClientOriginalExtension() ?: 'jpg';
-        $path = sprintf('avatars/%d.%s', $user->id, $extension);
+        $processed = (new ImageProcessor)->process($file, 'avatar');
+        $path = sprintf('avatars/%d.%s', $user->id, $processed['extension']);
 
         $this->deleteFileIfExists($user->avatar_path);
 
-        Storage::disk('public')->putFileAs(
-            dirname($path),
-            $file,
-            basename($path),
+        Storage::disk('public')->put(
+            $path,
+            $processed['bytes'],
         );
 
         $user->forceFill(['avatar_path' => $path])->save();
@@ -145,19 +152,21 @@ class UpdateProfile
      * upload under `banners/{user_id}.{ext}`. Symmetric to
      * `replaceAvatar()` -- the deterministic path means the
      * browser cache for the banner URL stays valid (the file
-     * content changes, not the URL).
+     * content changes, not the URL). The uploaded file is
+     * routed through `ImageProcessor` so the stored image is
+     * resized to the configured output dimensions (2480x413
+     * for retina) and re-encoded as JPEG.
      */
     private function replaceBanner(User $user, UploadedFile $file): void
     {
-        $extension = $file->getClientOriginalExtension() ?: 'jpg';
-        $path = sprintf('banners/%d.%s', $user->id, $extension);
+        $processed = (new ImageProcessor)->process($file, 'banner');
+        $path = sprintf('banners/%d.%s', $user->id, $processed['extension']);
 
         $this->deleteFileIfExists($user->banner_path);
 
-        Storage::disk('public')->putFileAs(
-            dirname($path),
-            $file,
-            basename($path),
+        Storage::disk('public')->put(
+            $path,
+            $processed['bytes'],
         );
 
         $user->forceFill(['banner_path' => $path])->save();

@@ -546,15 +546,29 @@
                             <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('Replaces the current profile image.') }}</span>
                         </div>
                     @endif
-                    <input
-                        type="file"
-                        wire:model="editAvatar"
-                        accept="image/jpeg,image/png"
-                        data-test="profile-edit-avatar"
-                        class="block w-full text-sm text-zinc-900 file:mr-4 file:rounded-md file:border-0 file:bg-zinc-900 file:px-3 file:py-2 file:text-sm file:font-medium file:text-white hover:file:bg-zinc-800 dark:text-zinc-100 dark:file:bg-white dark:file:text-zinc-900 dark:hover:file:bg-zinc-200"
+                    {{-- Avatar cropper. The hidden
+                         file input is NOT bound to
+                         wire:model -- the cropper
+                         reads it manually and uploads
+                         the cropped Blob via
+                         $wire.upload. The matching
+                         `editAvatar` Livewire property
+                         receives the temp file path
+                         after the user clicks "Use
+                         this crop". --}}
+                    <x-image-cropper
+                        property="editAvatar"
+                        :aspectRatio="1"
+                        :outputWidth="(int) config('media.avatar.output_width')"
+                        :outputHeight="(int) config('media.avatar.output_height')"
+                        :label="__('Profile image')"
                     />
                     <flux:description>
-                        {{ __('Optional. JPEG or PNG, up to :size.', ['size' => \App\Support\HumanFileSize::forHumans((int) config('media.cover.max_bytes'))]) }}
+                        {{ __('Square crop. JPEG or PNG, up to :size. The image is centered and resized to :w×:h on upload.', [
+                            'size' => \App\Support\HumanFileSize::forHumans((int) config('media.avatar.max_bytes')),
+                            'w' => config('media.avatar.output_width'),
+                            'h' => config('media.avatar.output_height'),
+                        ]) }}
                     </flux:description>
                     <flux:error name="editAvatar" />
                 </flux:field>
@@ -579,15 +593,23 @@
                             </label>
                         </div>
                     @endif
-                    <input
-                        type="file"
-                        wire:model="editBanner"
-                        accept="image/jpeg,image/png"
-                        data-test="profile-edit-banner"
-                        class="block w-full text-sm text-zinc-900 file:mr-4 file:rounded-md file:border-0 file:bg-zinc-900 file:px-3 file:py-2 file:text-sm file:font-medium file:text-white hover:file:bg-zinc-800 dark:text-zinc-100 dark:file:bg-white dark:file:text-zinc-900 dark:hover:file:bg-zinc-200"
+                    {{-- Banner cropper. Same pattern
+                         as the avatar cropper but with
+                         a 6:1 aspect ratio to match
+                         the hero shape. --}}
+                    <x-image-cropper
+                        property="editBanner"
+                        :aspectRatio="6"
+                        :outputWidth="(int) config('media.banner.output_width')"
+                        :outputHeight="(int) config('media.banner.output_height')"
+                        :label="__('Banner image')"
                     />
                     <flux:description>
-                        {{ __('Optional. Replaces the current banner. JPEG or PNG, up to :size.', ['size' => \App\Support\HumanFileSize::forHumans((int) config('media.banner.max_bytes'))]) }}
+                        {{ __('6:1 crop. JPEG or PNG, up to :size. The image is centered and resized to :w×:h on upload.', [
+                            'size' => \App\Support\HumanFileSize::forHumans((int) config('media.banner.max_bytes')),
+                            'w' => config('media.banner.output_width'),
+                            'h' => config('media.banner.output_height'),
+                        ]) }}
                     </flux:description>
                     <flux:error name="editBanner" />
                 </flux:field>

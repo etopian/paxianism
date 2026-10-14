@@ -539,7 +539,7 @@ class Show extends Component
      */
     public function profileEditRules(): array
     {
-        $avatarMaxKb = (int) ceil(((int) config('media.cover.max_bytes')) / 1024);
+        $avatarMaxKb = (int) ceil(((int) config('media.avatar.max_bytes')) / 1024);
         $bannerMaxKb = (int) ceil(((int) config('media.banner.max_bytes')) / 1024);
 
         return [
