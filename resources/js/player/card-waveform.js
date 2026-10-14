@@ -76,23 +76,31 @@ export function registerCardWaveform(Alpine) {
         //              pre-computed peaks (without it the
         //              x-axis can't scale to the track's
         //              full length).
-        // - coverColors  OPTIONAL. Object with three
-        //              hex strings (`{ dominant, light,
-        //              dark }`) extracted server-side
+        // - coverColors  OPTIONAL. Object with two
+        //              hex strings (`{ color_one,
+        //              color_two }`) extracted server-side
         //              from the track's cover image at
         //              upload time
         //              (see `App\Support\CoverColorExtractor`).
-        //              The factory uses them to re-tint
-        //              the waveform's `waveColor` /
+        //              Both colors are real pixel
+        //              clusters from the image (the
+        //              most prominent and the second
+        //              most prominent) — not synthetic
+        //              variants derived from one
+        //              dominant color. The factory
+        //              uses them to re-tint the
+        //              waveform's `waveColor` /
         //              `progressColor` via
-        //              `setOptions()` once the instance
-        //              is ready. Null on the card grid
-        //              (the bars are too small at 40 px
-        //              to read the tint); the track-
-        //              page hero passes them so the
-        //              hero waveform "shades" to match
-        //              the cover. See `_applyExtractedColors`
-        //              for the race handling.
+        //              `setOptions()` once the
+        //              instance is ready. Null on the
+        //              card grid (the bars are too
+        //              small at 40 px to read the
+        //              tint); the track-page hero
+        //              passes them so the hero
+        //              waveform "shades" to match
+        //              the cover. See
+        //              `_applyExtractedColors` for the
+        //              race handling.
         trackId: config.trackId,
         peaksUrl: config.peaksUrl,
         duration: config.duration ?? 0,
@@ -124,19 +132,21 @@ export function registerCardWaveform(Alpine) {
         // and falls back to the default white /
         // zinc background in that case.
         //
-        // Shape: `{ dominant: '#rrggbb',
-        //           light: '#rrggbb',
-        //           dark: '#rrggbb' }`. The
-        // `light` variant (60% mixed toward
-        // white) is the one we use for the
-        // hero's background gradient — it gives
-        // a subtle, "tinted glass" feel that
-        // doesn't fight the foreground text.
+        // Shape: `{ color_one: '#rrggbb',
+        //           color_two: '#rrggbb' }`. Both
+        // are real pixel clusters from the
+        // image (the most prominent and the
+        // second most prominent) — the
+        // gradient and the waveform bars are
+        // tinted by these two real colors, not
+        // by synthetic light/dark variants of
+        // a single dominant.
         //
         // Previously these were extracted
         // client-side via the `colorthief` npm
         // package; they now come from the
-        // `$track->cover_*_color` DB columns
+        // `$track->cover_color_one` /
+        // `$track->cover_color_two` DB columns
         // (set by `Track::extractAndSaveCoverColors()`
         // at upload / update time). See the
         // factory header comment for the
@@ -1055,8 +1065,10 @@ export function registerCardWaveform(Alpine) {
         // published to Alpine reactive
         // state (via the initial config
         // value) so the hero's `:style`
-        // binding can read `coverColors.light`
-        // and build a top-to-bottom
+        // binding can read
+        // `coverColors.color_one` and
+        // `coverColors.color_two` and
+        // build a top-to-bottom
         // gradient. The colors are now
         // available IMMEDIATELY on first
         // paint (no 1-2 second wait for
@@ -1080,10 +1092,23 @@ export function registerCardWaveform(Alpine) {
             // No destroy + recreate (which
             // would re-fetch the peaks JSON
             // and briefly blank the canvas).
+            //
+            // `color_one` tints the unplayed
+            // bars (the "base" tint matching
+            // the top stop of the hero
+            // gradient). `color_two` tints
+            // the played bars (matching the
+            // middle stop of the gradient).
+            // Both are real pixel clusters
+            // from the cover — the played
+            // portion of the waveform
+            // visually "fills in" with the
+            // second image color as the
+            // track plays.
             try {
                 this.wavesurfer.setOptions({
-                    waveColor: this.coverColors.light,
-                    progressColor: this.coverColors.dark,
+                    waveColor: this.coverColors.color_one,
+                    progressColor: this.coverColors.color_two,
                 });
             } catch {
                 // setOptions throws on a

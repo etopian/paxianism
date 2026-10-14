@@ -61,9 +61,8 @@
             {{--
               Cover colors are now read
               directly from the model
-              columns (`cover_dominant_color`
-              / `cover_light_color` /
-              `cover_dark_color`), which
+              columns (`cover_color_one`
+              / `cover_color_two`), which
               are populated server-side at
               upload / update time by
               `Track::extractAndSaveCoverColors()`.
@@ -79,6 +78,15 @@
               once per upload, not once per
               page view.
 
+              Both colors are real pixel
+              clusters from the image (the
+              most prominent and the second
+              most prominent), not synthetic
+              variants. The hero gradient is
+              a true two-color tint between
+              two colors that actually appear
+              in the cover.
+
               The Alpine factory exposes
               `coverColors` as a property
               (initialised from the JS-side
@@ -86,9 +94,8 @@
               `:style` binding reads it.
             --}}
             coverColors: @js($track->hasCoverColors() ? [
-                'dominant' => $track->cover_dominant_color,
-                'light' => $track->cover_light_color,
-                'dark' => $track->cover_dark_color,
+                'color_one' => $track->cover_color_one,
+                'color_two' => $track->cover_color_two,
             ] : null),
             {{--
               The track-page hero passes:
@@ -233,7 +240,7 @@
               server-render-time handles
               for tests / debugging.
             --}}
-            :style="typeof coverColors !== 'undefined' && coverColors ? `background-image: linear-gradient(180deg, ${coverColors.light}26 0%, ${coverColors.dominant}14 35%, transparent 70%)` : ''"
+            :style="typeof coverColors !== 'undefined' && coverColors ? `background-image: linear-gradient(180deg, ${coverColors.color_one}1f 0%, ${coverColors.color_two}14 50%, transparent 100%)` : ''"
             :data-has-cover-tint="typeof coverColors !== 'undefined' && coverColors ? 'true' : 'false'"
             data-test="track-page-hero"
         >

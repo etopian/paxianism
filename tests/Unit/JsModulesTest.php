@@ -2343,18 +2343,24 @@ class JsModulesTest extends TestCase
             'cardWaveform must call setOptions on the WaveSurfer instance to apply the extracted colors (cheaper than destroy + recreate)',
         );
 
-        // The factory must read .light for
-        // waveColor and .dark for progressColor
-        // from the coverColors object.
+        // The factory must read .color_one
+        // for waveColor and .color_two for
+        // progressColor from the coverColors
+        // object. Both are real pixel
+        // clusters from the cover image
+        // (the two most prominent clusters
+        // returned by `getPalette($image,
+        // 2)`), not synthetic mix / darken
+        // variants of one dominant color.
         $this->assertStringContainsString(
-            'this.coverColors.light',
+            'this.coverColors.color_one',
             $module,
-            'cardWaveform must pass coverColors.light as the new waveColor (a lightened version of the dominant cover color)',
+            'cardWaveform must pass coverColors.color_one (the most prominent image color) as the new waveColor',
         );
         $this->assertStringContainsString(
-            'this.coverColors.dark',
+            'this.coverColors.color_two',
             $module,
-            'cardWaveform must pass coverColors.dark as the new progressColor (a darkened version of the dominant cover color)',
+            'cardWaveform must pass coverColors.color_two (the second most prominent image color) as the new progressColor',
         );
     }
 
@@ -2366,8 +2372,8 @@ class JsModulesTest extends TestCase
         //
         // The hero's background gradient
         // is bound via Alpine `:style` to
-        // `coverColors.light` and
-        // `coverColors.dominant`. For the
+        // `coverColors.color_one` and
+        // `coverColors.color_two`. For the
         // gradient to update reactively as
         // the user navigates between tracks
         // (each with their own extracted
@@ -2526,12 +2532,15 @@ class JsModulesTest extends TestCase
         // color-shaded by the cover.
         //
         // The colors come from the
-        // `$track->cover_dominant_color` /
-        // `cover_light_color` /
-        // `cover_dark_color` columns on the
-        // Track model, populated at upload /
-        // update time by
-        // `App\Support\CoverColorExtractor`.
+        // `$track->cover_color_one` /
+        // `$track->cover_color_two` columns
+        // on the Track model, populated at
+        // upload / update time by
+        // `App\Support\CoverColorExtractor`
+        // (which calls
+        // `ColorThief::getPalette($image, 2)`
+        // to pull the two most prominent
+        // pixel clusters from the image).
         // The view serialises them into the
         // Alpine factory's config via
         // `@js($track->hasCoverColors() ? [...])`.
@@ -2544,13 +2553,20 @@ class JsModulesTest extends TestCase
         // moved server-side so the gradient
         // renders immediately on first paint
         // and the cost is paid once per
-        // upload.)
+        // upload. Previously the extractor
+        // also pulled a single dominant
+        // color and derived a light / dark
+        // variant from it via mix / darken
+        // math; the user asked for two
+        // colors "found in the image"
+        // instead, so we now use a real
+        // 2-color palette.)
         $view = file_get_contents(
             base_path('resources/views/livewire/tracks/show.blade.php'),
         );
 
         // The view must pass the `coverColors`
-        // config (object with three hex
+        // config (object with two hex
         // strings) to the factory. The
         // @js() helper serialises the PHP
         // array as a JS object literal so
@@ -2561,19 +2577,14 @@ class JsModulesTest extends TestCase
             'track page must serialise the cover colors via @js() into the cardWaveform factory config',
         );
         $this->assertStringContainsString(
-            'cover_dominant_color',
+            'cover_color_one',
             $view,
-            'track page must read the dominant color from $track->cover_dominant_color',
+            'track page must read the most-prominent image color from $track->cover_color_one',
         );
         $this->assertStringContainsString(
-            'cover_light_color',
+            'cover_color_two',
             $view,
-            'track page must read the light color from $track->cover_light_color',
-        );
-        $this->assertStringContainsString(
-            'cover_dark_color',
-            $view,
-            'track page must read the dark color from $track->cover_dark_color',
+            'track page must read the second-most-prominent image color from $track->cover_color_two',
         );
         $this->assertStringContainsString(
             'hasCoverColors()',
@@ -2627,23 +2638,36 @@ class JsModulesTest extends TestCase
     {
         // The user asked: "tint the hero
         // with a gradient using the color
-        // thief extracted color."
+        // thief extracted color", and
+        // then "the gradient on the track
+        // should be between two colors
+        // found in the image, both should
+        // be storeed."
         //
         // The hero's background gradient
         // is applied via an Alpine
         // `:style` binding that reads
-        // `coverColors.light` (top stop,
-        // 15% alpha) and
-        // `coverColors.dominant` (middle
-        // stop, 8% alpha), fading to
+        // `coverColors.color_one` (top
+        // stop, 12% alpha -- 0x1f = 31,
+        // 31/255 \u2248 0.12) and
+        // `coverColors.color_two` (middle
+        // stop, 8% alpha -- 0x14 = 20,
+        // 20/255 \u2248 0.08), fading to
         // transparent at the bottom
-        // (70% down). The `data-has-cover-tint`
+        // (100% down). Both colors are
+        // real pixel clusters from the
+        // cover image (the two most
+        // prominent clusters returned by
+        // `ColorThief::getPalette($image,
+        // 2)`), not synthetic mix /
+        // darken variants.
+        //
+        // The `data-has-cover-tint`
         // attribute is a stable
         // server-render-time handle for
         // tests / debugging -- it starts
         // as "false" and flips to "true"
-        // once colorthief resolves
-        // client-side.
+        // once the colors are loaded.
         $view = file_get_contents(
             base_path('resources/views/livewire/tracks/show.blade.php'),
         );
@@ -2671,31 +2695,44 @@ class JsModulesTest extends TestCase
             'Hero gradient must be a top-to-bottom linear-gradient(180deg, ...) so the tint fades from top to bottom',
         );
 
-        // The top stop must use the
-        // light variant (15% alpha --
-        // 0x26 = 38, 38/255 \u2248 0.15).
-        // The middle stop must use the
-        // dominant color (8% alpha --
-        // 0x14 = 20, 20/255 \u2248 0.08).
+        // The top stop must use
+        // `coverColors.color_one` (the
+        // most prominent color in the
+        // image) at 12% alpha (0x1f =
+        // 31, 31/255 \u2248 0.12). The
+        // middle stop must use
+        // `coverColors.color_two` (the
+        // second most prominent) at 8%
+        // alpha (0x14 = 20, 20/255 \u2248
+        // 0.08).
         $this->assertStringContainsString(
-            'coverColors.light}26',
+            'coverColors.color_one}1f',
             $view,
-            'Hero gradient top stop must use the light variant at 15% alpha (0x26 suffix)',
+            'Hero gradient top stop must use the most-prominent image color (color_one) at 12% alpha (0x1f suffix)',
         );
         $this->assertStringContainsString(
-            'coverColors.dominant}14',
+            'coverColors.color_two}14',
             $view,
-            'Hero gradient middle stop must use the dominant color at 8% alpha (0x14 suffix)',
+            'Hero gradient middle stop must use the second-most-prominent image color (color_two) at 8% alpha (0x14 suffix)',
         );
 
         // The bottom stop must be
         // transparent so the gradient
         // fades out rather than ending
-        // abruptly.
+        // abruptly. We extend the
+        // transparent stop to 100% (not
+        // 70% like the previous single-
+        // dominant version) because we
+        // no longer have the dominant
+        // color anchoring the middle --
+        // the gradient runs from
+        // color_one through color_two
+        // and out to fully transparent
+        // over the full hero height.
         $this->assertStringContainsString(
-            'transparent 70%',
+            'transparent 100%',
             $view,
-            'Hero gradient must fade to transparent at 70% (so the bottom of the hero uses the default white / zinc background)',
+            'Hero gradient must fade to transparent at 100% (so the bottom of the hero uses the default white / zinc background)',
         );
 
         // The `data-has-cover-tint`

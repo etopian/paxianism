@@ -26,9 +26,8 @@ use Illuminate\Support\Carbon;
  * @property int|null $duration_ms
  * @property string|null $waveform_path
  * @property string|null $cover_image_path
- * @property string|null $cover_dominant_color
- * @property string|null $cover_light_color
- * @property string|null $cover_dark_color
+ * @property string|null $cover_color_one
+ * @property string|null $cover_color_two
  * @property bool $is_public
  * @property int $plays_count
  * @property int $likes_count
@@ -53,9 +52,8 @@ use Illuminate\Support\Carbon;
     'duration_ms',
     'waveform_path',
     'cover_image_path',
-    'cover_dominant_color',
-    'cover_light_color',
-    'cover_dark_color',
+    'cover_color_one',
+    'cover_color_two',
     'is_public',
     'tags',
 ])]
@@ -200,25 +198,26 @@ class Track extends Model
     }
 
     /**
-     * True when the cover has been processed and the
-     * three cover-color columns are populated. The
-     * Blade view's `:style` binding reads these
-     * columns to build the hero gradient -- if
-     * they're null, the gradient falls through to
-     * the empty string and the hero uses its
+     * True when the cover has been processed and
+     * the two cover-color columns are populated.
+     * The Blade view's `:style` binding reads
+     * these columns to build the hero gradient --
+     * if they're null, the gradient falls through
+     * to the empty string and the hero uses its
      * default background.
      */
     public function hasCoverColors(): bool
     {
-        return $this->cover_dominant_color !== null
-            && $this->cover_light_color !== null
-            && $this->cover_dark_color !== null;
+        return $this->cover_color_one !== null
+            && $this->cover_color_two !== null;
     }
 
     /**
-     * Extract the dominant color from the cover
-     * image and save the dominant / light / dark
-     * variants to the DB.
+     * Extract the two cover colors from the image
+     * and save them to the DB. Both colors are
+     * real pixel clusters from the image (the
+     * most prominent and the second most
+     * prominent), not synthetic variants.
      *
      * Called from:
      *   - `Tracks\Upload::save()` -- right after the
@@ -227,7 +226,7 @@ class Track extends Model
      *   - `UpdateTrack::update()` -- right after a
      *     new cover is uploaded OR the existing
      *     cover is explicitly removed (in which
-     *     case the three columns are nulled out).
+     *     case both color columns are nulled out).
      *
      * The extraction is synchronous and
      * best-effort. If the file is missing /
@@ -238,12 +237,13 @@ class Track extends Model
      * degraded (the `:style` binding falls
      * through to its default background).
      *
-     * The three saved columns are what the
+     * The two saved columns are what the
      * `cardWaveform` Alpine factory's
-     * `coverColors` state was, but server-side
+     * `coverColors` state is, but server-side
      * (computed once at upload, not on every page
      * load). The Blade view reads them directly
-     * via `$track->cover_*_color`; the JS factory
+     * via `$track->cover_color_one` /
+     * `$track->cover_color_two`; the JS factory
      * no longer does any extraction.
      */
     public function extractAndSaveCoverColors(): void
@@ -253,9 +253,8 @@ class Track extends Model
             // columns and bail. This is the path
             // hit when the user explicitly removes
             // the cover via the edit form.
-            $this->cover_dominant_color = null;
-            $this->cover_light_color = null;
-            $this->cover_dark_color = null;
+            $this->cover_color_one = null;
+            $this->cover_color_two = null;
             $this->save();
 
             return;
@@ -278,13 +277,12 @@ class Track extends Model
             // the column values. Returning early
             // here means we don't trigger an
             // additional DB write just to set
-            // three null columns.
+            // two null columns.
             return;
         }
 
-        $this->cover_dominant_color = $colors['dominant'];
-        $this->cover_light_color = $colors['light'];
-        $this->cover_dark_color = $colors['dark'];
+        $this->cover_color_one = $colors['color_one'];
+        $this->cover_color_two = $colors['color_two'];
         $this->save();
     }
 }

@@ -9,19 +9,57 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * Extract the dominant color from a cover image and
- * derive a light / dark variant for the track-page
- * hero gradient and the WaveSurfer waveform bars.
+ * Extract TWO colors from a cover image -- both
+ * actual pixels from the image, not synthetic
+ * variants -- for the track-page hero gradient
+ * and the WaveSurfer waveform bars.
  *
  * Previously this work was done client-side via the
- * `colorthief` npm package. It was moved server-side
- * because:
+ * `colorthief` npm package, and the server-side
+ * version (the prior iteration of this class)
+ * extracted ONE dominant color and then DERIVED a
+ * light variant (mixed 60% toward white) and a
+ * dark variant (darkened 20%) from it. The derived
+ * colors were not in the image -- they were math
+ * operations on the dominant.
  *
- *   1. The colors are now extracted ONCE (at upload
- *      / update time) and saved to the DB, not on
- *      every page load. A track with 10,000 listens
- *      used to recompute the dominant color 10,000
- *      times in the browser; now it computes once.
+ * The user asked: "the gradient on the track
+ * should be between two colors found in the image,
+ * both should be storeed." So the extractor now
+ * pulls a 2-color palette via
+ * `ColorThief::getPalette($image, 2)`, which asks
+ * the MMCQ quantizer to cluster the image's pixels
+ * into 2 representative colors and returns them
+ * sorted by population (most prominent first). The
+ * two returned colors are real clusters of pixels
+ * from the image -- no derivation, no math, no
+ * mix / darken helpers.
+ *
+ * The hero gradient is then:
+ *
+ *   linear-gradient(180deg,
+ *     color_one XX 0%,
+ *     color_two XX 50%,
+ *     transparent 100%)
+ *
+ * A real "two-color tint" between two real colors.
+ *
+ * The WaveSurfer waveform bars use the same two
+ * colors: `waveColor = color_one` (unplayed bars)
+ * and `progressColor = color_two` (played bars).
+ * This keeps the played portion of the waveform
+ * visually consistent with the second gradient
+ * stop.
+ *
+ * Why move from client-side (colorthief npm) to
+ * server-side (this class)?
+ *
+ *   1. The colors are extracted ONCE (at upload
+ *      / update time) and saved to the DB, not
+ *      on every page load. A track with 10,000
+ *      listens used to recompute its palette
+ *      10,000 times in the browser; now it
+ *      computes once.
  *
  *   2. The hero gradient renders immediately on
  *      first paint because the colors are
@@ -41,38 +79,15 @@ use Illuminate\Support\Facades\Storage;
  *      the public disk, no CORS.
  *
  *   4. No client-side JS dependency. The
- *      `colorthief` npm package added ~6 KB to the
- *      `app.js` bundle. Removing it trims the
+ *      `colorthief` npm package added ~6 KB to
+ *      the `app.js` bundle. Removing it trims the
  *      bundle back to the WaveSurfer-only size.
  *
- * The three returned colors are:
- *   - `dominant` -- the raw dominant color
- *     extracted from the cover (hex, e.g.
- *     `#3b82f6`).
- *   - `light` -- dominant mixed 60% toward white.
- *     Used in the hero gradient's top stop (15%
- *     alpha) and as the WaveSurfer `waveColor`
- *     for the unplayed bars. Light enough to read
- *     on the page's white / zinc background.
- *   - `dark` -- dominant darkened by 20%. Used as
- *     the WaveSurfer `progressColor` for the
- *     played bars. Dark enough to stand out from
- *     the unplayed `light` bars but not so dark
- *     that it fails contrast against the page's
- *     text.
- *
- * The mix / darken factors match the previous
- * client-side implementation exactly, so the
- * gradient and waveform colors are visually
- * identical to what users saw before. (Pinning
- * this is important -- a future "let's tweak the
- * mix to 70%" change should be intentional, not
- * accidental.)
- *
  * Returns `null` on failure (missing file,
- * unsupported format, GD not loaded, etc). The
- * caller is expected to leave the track's
- * `cover_*_color` columns as NULL in that case
+ * unsupported format, GD not loaded, image too
+ * small to sample, etc). The caller is expected
+ * to leave the track's `cover_color_one` /
+ * `cover_color_two` columns as NULL in that case
  * so the Blade view's `:style` binding falls
  * through to the empty string and the hero uses
  * its default background.
@@ -80,16 +95,17 @@ use Illuminate\Support\Facades\Storage;
 final class CoverColorExtractor
 {
     /**
-     * Extract the dominant color from a cover image
-     * stored on the public disk and derive the light
-     * / dark variants.
+     * Extract a 2-color palette from a cover image
+     * stored on the public disk. Both colors are
+     * actual clusters of pixels from the image, in
+     * order of population (most prominent first).
      *
      * @param  string  $coverPath  The path on the
      *                             public disk (e.g. `covers/abc.jpg`), as
      *                             stored in `Track.cover_image_path`. NOT a
      *                             URL -- we read the file directly from
      *                             `Storage::disk('public')`.
-     * @return array{dominant: string, light: string, dark: string}|null
+     * @return array{color_one: string, color_two: string}|null
      */
     public static function extract(string $coverPath): ?array
     {
@@ -105,14 +121,20 @@ final class CoverColorExtractor
 
         try {
             $colorThief = new ColorThief;
-            $dominant = $colorThief->getColor($absolutePath);
+            // Request exactly 2 colors. The
+            // library sorts by population, so
+            // [0] is the most prominent cluster
+            // and [1] is the second most
+            // prominent. Both are real pixel
+            // clusters from the image.
+            $palette = $colorThief->getPalette($absolutePath, 2);
         } catch (\Throwable $e) {
             // Catch every exception the
             // ksubileau/color-thief-php package
             // can throw -- its `NotSupportedException`
             // (no image adapter available),
             // `InvalidArgumentException` (corrupt
-            // image), `NotReadableException`
+            // image, bad colorCount), `NotReadableException`
             // (unreadable file), and
             // `RuntimeException` (adapter-specific
             // failure) all extend `\RuntimeException`
@@ -140,56 +162,23 @@ final class CoverColorExtractor
             return null;
         }
 
-        if ($dominant === null) {
+        if ($palette->count() < 2) {
             // The image is too small, all-transparent,
             // or otherwise un-sampleable (e.g. a 1x1
-            // transparent PNG).
+            // transparent PNG, or a near-monochrome
+            // image that quantizes to a single
+            // cluster). We need BOTH colors to build
+            // the gradient; a single-color "palette"
+            // is useless.
             return null;
         }
 
-        $dominantRgb = [$dominant->red(), $dominant->green(), $dominant->blue()];
+        $colorOne = $palette[0];
+        $colorTwo = $palette[1];
 
         return [
-            'dominant' => self::rgbToHex($dominantRgb),
-            'light' => self::rgbToHex(self::mixWithWhite($dominantRgb, 0.6)),
-            'dark' => self::rgbToHex(self::darken($dominantRgb, 0.2)),
-        ];
-    }
-
-    /**
-     * Mix an [r, g, b] color toward white by `amount`
-     * (0..1). `amount=0` returns the original color;
-     * `amount=1` returns pure white. Used for the
-     * hero gradient's top stop and the WaveSurfer
-     * `waveColor` (unplayed bars).
-     *
-     * @param  array{int, int, int}  $rgb
-     * @return array{int, int, int}
-     */
-    private static function mixWithWhite(array $rgb, float $amount): array
-    {
-        return [
-            (int) round($rgb[0] + (255 - $rgb[0]) * $amount),
-            (int) round($rgb[1] + (255 - $rgb[1]) * $amount),
-            (int) round($rgb[2] + (255 - $rgb[2]) * $amount),
-        ];
-    }
-
-    /**
-     * Darken an [r, g, b] color by `amount` (0..1).
-     * `amount=0` returns the original color;
-     * `amount=1` returns pure black. Used for the
-     * WaveSurfer `progressColor` (played bars).
-     *
-     * @param  array{int, int, int}  $rgb
-     * @return array{int, int, int}
-     */
-    private static function darken(array $rgb, float $amount): array
-    {
-        return [
-            (int) round($rgb[0] * (1 - $amount)),
-            (int) round($rgb[1] * (1 - $amount)),
-            (int) round($rgb[2] * (1 - $amount)),
+            'color_one' => self::rgbToHex([$colorOne->red(), $colorOne->green(), $colorOne->blue()]),
+            'color_two' => self::rgbToHex([$colorTwo->red(), $colorTwo->green(), $colorTwo->blue()]),
         ];
     }
 

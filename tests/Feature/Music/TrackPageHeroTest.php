@@ -19,17 +19,18 @@ class TrackPageHeroTest extends TestCase
     {
         // The track-page hero waveform accepts
         // a `coverColors` config (object with
-        // `dominant` / `light` / `dark` hex
+        // `color_one` / `color_two` hex
         // strings) so the `cardWaveform`
         // factory can re-tint the bars to
         // match the cover. The colors are
         // extracted SERVER-SIDE at upload time
         // by `Track::extractAndSaveCoverColors()`
         // (using the ksubileau/color-thief-php
-        // package) and saved to the
-        // `cover_dominant_color` /
-        // `cover_light_color` /
-        // `cover_dark_color` columns. The
+        // package's `getPalette($image, 2)`
+        // to pull the two most prominent
+        // pixel clusters from the cover) and
+        // saved to the `cover_color_one` /
+        // `cover_color_two` columns. The
         // Blade view serialises those columns
         // into the Alpine factory's config.
         //
@@ -39,29 +40,33 @@ class TrackPageHeroTest extends TestCase
         // gradient renders immediately on first
         // paint and the extraction cost is paid
         // once per upload, not once per page
-        // view.)
+        // view. Previously the extractor also
+        // pulled a single dominant color and
+        // derived a light / dark variant from
+        // it via mix / darken math -- the user
+        // asked for two colors "found in the
+        // image" instead, so we now use a real
+        // 2-color palette.)
         $user = User::factory()->create();
         $track = Track::factory()->for($user)->create([
             'title' => 'Test Track',
             'slug' => 'test-track',
             'is_public' => true,
             'cover_image_path' => 'covers/test.jpg',
-            'cover_dominant_color' => '#3366ff',
-            'cover_light_color' => '#9aabff',
-            'cover_dark_color' => '#1f3fb2',
+            'cover_color_one' => '#3366ff',
+            'cover_color_two' => '#1f3fb2',
         ]);
 
         $html = Livewire::test(TracksShow::class, ['track' => $track])
             ->html();
 
         // The factory must receive the
-        // three hex strings (serialised via
+        // two hex strings (serialised via
         // @js() so the object literal is in
         // the HTML).
         $this->assertStringContainsString('coverColors', $html);
-        $this->assertStringContainsString('#3366ff', $html, 'dominant color must be passed to the factory');
-        $this->assertStringContainsString('#9aabff', $html, 'light color must be passed to the factory');
-        $this->assertStringContainsString('#1f3fb2', $html, 'dark color must be passed to the factory');
+        $this->assertStringContainsString('#3366ff', $html, 'color_one (most prominent in the image) must be passed to the factory');
+        $this->assertStringContainsString('#1f3fb2', $html, 'color_two (second most prominent) must be passed to the factory');
     }
 
     public function test_track_page_passes_null_cover_colors_when_no_colors(): void
@@ -79,9 +84,8 @@ class TrackPageHeroTest extends TestCase
             'slug' => 'test-track',
             'is_public' => true,
             'cover_image_path' => null,
-            'cover_dominant_color' => null,
-            'cover_light_color' => null,
-            'cover_dark_color' => null,
+            'cover_color_one' => null,
+            'cover_color_two' => null,
         ]);
 
         $html = Livewire::test(TracksShow::class, ['track' => $track])
@@ -519,20 +523,30 @@ class TrackPageHeroTest extends TestCase
     {
         // The user asked: "tint the hero
         // with a gradient using the color
-        // thief extracted color."
+        // thief extracted color", and
+        // then "the gradient on the track
+        // should be between two colors
+        // found in the image, both should
+        // be storeed."
         //
         // The hero's background gradient
-        // is bound to the colors extracted
-        // by `colorthief` from the track's
-        // cover image. The gradient is
-        // applied via an Alpine `:style`
-        // binding that reads
-        // `coverColors.light` and
-        // `coverColors.dominant` (the
-        // light variant is the one mixed
-        // 60% toward white; the dominant
-        // is the raw color from
-        // `getColorSync`).
+        // is bound to the two colors
+        // extracted by colorthief from
+        // the track's cover image. The
+        // gradient is applied via an
+        // Alpine `:style` binding that
+        // reads `coverColors.color_one`
+        // (the most prominent pixel
+        // cluster in the image) and
+        // `coverColors.color_two` (the
+        // second most prominent). Both
+        // colors are real pixels from
+        // the image -- the user wanted
+        // the gradient to be between two
+        // colors "found in the image",
+        // not synthetic mix / darken
+        // variants of a single dominant
+        // color.
         //
         // The contract:
         //   - When `coverColors` is null
@@ -592,8 +606,8 @@ class TrackPageHeroTest extends TestCase
         // browser.
         $this->assertStringContainsString(':style="typeof coverColors', $html, 'Hero must have an Alpine :style binding that reads coverColors');
         $this->assertStringContainsString('linear-gradient(180deg', $html, 'The gradient must be a top-to-bottom linear gradient');
-        $this->assertStringContainsString('coverColors.light', $html, 'The gradient must use the light variant at the top');
-        $this->assertStringContainsString('coverColors.dominant', $html, 'The gradient must use the dominant color in the middle stop');
+        $this->assertStringContainsString('coverColors.color_one', $html, 'The gradient must use color_one (the most prominent color in the image) at the top');
+        $this->assertStringContainsString('coverColors.color_two', $html, 'The gradient must use color_two (the second most prominent color in the image) in the middle stop');
 
         // The binding MUST be wrapped in
         // a `typeof coverColors !== 'undefined'`
