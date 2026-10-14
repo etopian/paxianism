@@ -649,7 +649,7 @@
         <flux:modal
             wire:model="showEditProfileModal"
             focusable
-            class="max-w-lg"
+            class="max-w-2xl"
             data-test="profile-edit-modal"
         >
             <form wire:submit.prevent="saveProfileEdit" class="space-y-4">
