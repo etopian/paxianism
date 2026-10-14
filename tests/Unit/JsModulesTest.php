@@ -2343,24 +2343,124 @@ class JsModulesTest extends TestCase
             'cardWaveform must call setOptions on the WaveSurfer instance to apply the extracted colors (cheaper than destroy + recreate)',
         );
 
-        // The factory must read .color_one
-        // for waveColor and .color_two for
-        // progressColor from the coverColors
-        // object. Both are real pixel
-        // clusters from the cover image
-        // (the two most prominent clusters
-        // returned by `getPalette($image,
-        // 2)`), not synthetic mix / darken
-        // variants of one dominant color.
+        // The user asked: "do not use two
+        // colors for the waves, just one
+        // color is enough. it's caused a
+        // double wave on upload so reduce
+        // to a single color as it was
+        // before."
+        //
+        // The factory must use a SINGLE
+        // color (`color_one`, the most
+        // prominent pixel cluster in the
+        // image) for BOTH `waveColor` and
+        // `progressColor`. Two different
+        // colors here caused a "double
+        // wave" on the initial render (the
+        // unplayed / played split painted
+        // two overlapping wave shapes
+        // during the cover-tint
+        // transition). The hero gradient
+        // still uses BOTH colors (the page
+        // is tinted by both clusters of
+        // the cover), but the bars go back
+        // to a single uniform color. The
+        // playhead is conveyed by the 1 px
+        // cursor (`showCursor: true` on
+        // the hero), not by a contrast
+        // between two bar colors.
         $this->assertStringContainsString(
             'this.coverColors.color_one',
             $module,
-            'cardWaveform must pass coverColors.color_one (the most prominent image color) as the new waveColor',
+            'cardWaveform must reference coverColors.color_one (the most prominent image color) when tinting the bars',
         );
-        $this->assertStringContainsString(
+        // The factory must NOT use
+        // `color_two` on the bars. The
+        // second image color is reserved
+        // for the hero gradient (the
+        // middle stop); using it on the
+        // WaveSurfer bars brings back the
+        // "double wave" the user reported.
+        $this->assertStringNotContainsString(
             'this.coverColors.color_two',
             $module,
-            'cardWaveform must pass coverColors.color_two (the second most prominent image color) as the new progressColor',
+            'cardWaveform must NOT use coverColors.color_two on the bars -- one color is enough, and two caused a "double wave" on upload (per user feedback)',
+        );
+    }
+
+    public function test_card_waveform_uses_one_color_for_both_wave_and_progress(): void
+    {
+        // Regression test for the user's
+        // "double wave on upload"
+        // feedback. The
+        // `_applyExtractedColors()` method
+        // calls
+        // `this.wavesurfer.setOptions({ waveColor, progressColor })`
+        // to re-tint the bars to match the
+        // cover image. Both values must
+        // resolve to the SAME `color_one`
+        // hex string -- a single uniform
+        // bar color -- so the played /
+        // unplayed split does not paint
+        // two overlapping wave shapes on
+        // the initial render.
+        //
+        // We assert on the actual call
+        // shape:
+        //
+        //   - the `setOptions` call
+        //     exists with a literal object
+        //     argument
+        //   - inside the object, BOTH
+        //     `waveColor:` and
+        //     `progressColor:` reference
+        //     `this.coverColors.color_one`
+        //   - there is no
+        //     `this.coverColors.color_two`
+        //     inside the `setOptions`
+        //     call (the second image color
+        //     is for the hero gradient
+        //     only)
+        $module = file_get_contents(
+            base_path('resources/js/player/card-waveform.js'),
+        );
+        $this->assertNotFalse($module);
+
+        // Match the `setOptions({...})`
+        // call inside
+        // `_applyExtractedColors`. The
+        // non-greedy `\{[^{}]*\}` matches
+        // the innermost object literal
+        // (the `setOptions` argument --
+        // it's a flat object with two
+        // keys, no nested objects).
+        $matched = preg_match(
+            '/setOptions\(\s*\{\s*([^{}]*?)\s*\}\s*\)/s',
+            $module,
+            $options,
+        );
+        $this->assertSame(
+            1,
+            $matched,
+            'cardWaveform must call this.wavesurfer.setOptions({ waveColor, progressColor }) with a single object literal -- the regression test cannot find that call',
+        );
+
+        $body = $options[1];
+
+        $this->assertStringContainsString(
+            'waveColor: this.coverColors.color_one',
+            $body,
+            'setOptions() waveColor must use this.coverColors.color_one (the most prominent image color) -- a single uniform color on the bars',
+        );
+        $this->assertStringContainsString(
+            'progressColor: this.coverColors.color_one',
+            $body,
+            'setOptions() progressColor MUST also use this.coverColors.color_one -- the played and unplayed bars must be the same color, otherwise we get the "double wave on upload" the user reported',
+        );
+        $this->assertStringNotContainsString(
+            'this.coverColors.color_two',
+            $body,
+            'setOptions() must NOT reference this.coverColors.color_two -- color_two is reserved for the hero gradient\'s middle stop; using it on the bars brings back the double-wave rendering',
         );
     }
 

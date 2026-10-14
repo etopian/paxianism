@@ -88,19 +88,35 @@ export function registerCardWaveform(Alpine) {
         //              most prominent) — not synthetic
         //              variants derived from one
         //              dominant color. The factory
-        //              uses them to re-tint the
-        //              waveform's `waveColor` /
-        //              `progressColor` via
-        //              `setOptions()` once the
-        //              instance is ready. Null on the
-        //              card grid (the bars are too
-        //              small at 40 px to read the
-        //              tint); the track-page hero
-        //              passes them so the hero
-        //              waveform "shades" to match
-        //              the cover. See
-        //              `_applyExtractedColors` for the
-        //              race handling.
+        //              uses `color_one` as a SINGLE
+        //              tint for both `waveColor`
+        //              and `progressColor` (the
+        //              user explicitly asked for
+        //              one color on the bars, not
+        //              two -- a two-color split
+        //              caused a "double wave" on
+        //              the initial render). The
+        //              hero gradient still uses
+        //              both colors
+        //              (color_one at the top,
+        //              color_two in the middle) so
+        //              the page itself is tinted
+        //              by both clusters of the
+        //              cover. The waveform
+        //              progress is conveyed by the
+        //              1 px cursor
+        //              (`showCursor: true` on the
+        //              hero), not by a contrast
+        //              between the two bars.
+        //              Null on the card grid (the
+        //              bars are too small at 40
+        //              px to read the tint); the
+        //              track-page hero passes them
+        //              so the hero waveform
+        //              "shades" to match the
+        //              cover. See
+        //              `_applyExtractedColors` for
+        //              the race handling.
         trackId: config.trackId,
         peaksUrl: config.peaksUrl,
         duration: config.duration ?? 0,
@@ -136,11 +152,21 @@ export function registerCardWaveform(Alpine) {
         //           color_two: '#rrggbb' }`. Both
         // are real pixel clusters from the
         // image (the most prominent and the
-        // second most prominent) — the
-        // gradient and the waveform bars are
-        // tinted by these two real colors, not
-        // by synthetic light/dark variants of
-        // a single dominant.
+        // second most prominent). The hero
+        // gradient is tinted by BOTH (a real
+        // two-color gradient between two real
+        // colors from the image, as the user
+        // asked for). The WaveSurfer bars use
+        // only `color_one` for both
+        // `waveColor` and `progressColor` --
+        // a single color on the bars -- because
+        // the user reported a "double wave" on
+        // the initial render when the played
+        // and unplayed bars were tinted with
+        // two distinct colors. The 1 px
+        // playhead cursor
+        // (`showCursor: true` on the hero)
+        // conveys the play position.
         //
         // Previously these were extracted
         // client-side via the `colorthief` npm
@@ -1093,22 +1119,41 @@ export function registerCardWaveform(Alpine) {
             // would re-fetch the peaks JSON
             // and briefly blank the canvas).
             //
-            // `color_one` tints the unplayed
-            // bars (the "base" tint matching
-            // the top stop of the hero
-            // gradient). `color_two` tints
-            // the played bars (matching the
-            // middle stop of the gradient).
-            // Both are real pixel clusters
-            // from the cover — the played
-            // portion of the waveform
-            // visually "fills in" with the
-            // second image color as the
-            // track plays.
+            // The user asked: "do not use
+            // two colors for the waves,
+            // just one color is enough.
+            // it's caused a double wave
+            // on upload so reduce to a
+            // single color as it was
+            // before." The hero gradient
+            // still uses two real colors
+            // (color_one at the top,
+            // color_two in the middle) so
+            // the page is tinted by both
+            // clusters of the cover image.
+            // The waveform bars, however,
+            // use a SINGLE color
+            // (`color_one`) for both
+            // `waveColor` and
+            // `progressColor`. Two
+            // different colors here caused
+            // a "double wave" on the
+            // initial render (the
+            // unplayed/played split painted
+            // two overlapping wave shapes
+            // during the cover-tint
+            // transition), and visually
+            // competing with the gradient
+            // behind it. One uniform color
+            // lets the gradient do the
+            // tinting and leaves the
+            // playhead to the 1 px cursor
+            // (`showCursor: true` on the
+            // hero).
             try {
                 this.wavesurfer.setOptions({
                     waveColor: this.coverColors.color_one,
-                    progressColor: this.coverColors.color_two,
+                    progressColor: this.coverColors.color_one,
                 });
             } catch {
                 // setOptions throws on a
