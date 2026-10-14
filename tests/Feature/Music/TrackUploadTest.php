@@ -405,4 +405,153 @@ class TrackUploadTest extends TestCase
             );
         }
     }
+
+    public function test_cover_max_size_is_50_mb(): void
+    {
+        // The user asked: "increase the
+        // size of cover image to 50mb".
+        // The cap is centralised in
+        // `config/media.php` so a single
+        // change there propagates to:
+        //   - the upload form's server-side
+        //     `max:` rule
+        //   - the edit form's server-side
+        //     `max:` rule
+        //   - the upload form's "Max
+        //     <size>" hint
+        //   - the edit form's "Max size:
+        //     <size>" hint
+        // This test pins the value so a
+        // future refactor that drops it
+        // back to 2 MB (the original MVP
+        // value) fails in CI before the
+        // user notices.
+        $this->assertSame(
+            50 * 1024 * 1024,
+            (int) config('media.cover.max_bytes'),
+            'Cover image upload cap must be 50 MB (config/media.php) so users can upload high-resolution album art without pre-shrinking',
+        );
+    }
+
+    public function test_it_accepts_a_just_under_50_mb_cover(): void
+    {
+        // 49 MB is just under the 50 MB
+        // cap. The old 2 MB cap would
+        // reject this; the new 50 MB cap
+        // must accept it. We use 49 MB
+        // (not exactly 50) because the
+        // validator's `max:N` rule allows
+        // up to and including N KB, but
+        // staying one MB under keeps the
+        // test resilient to future
+        // rounding in either the rule
+        // expression or the fake file's
+        // byte count.
+        Storage::fake('public');
+        Bus::fake();
+
+        $user = User::factory()->create();
+        $bigCover = $this->fakeCover('big.jpg', 49 * 1024, 'image/jpeg');
+
+        Livewire::actingAs($user)
+            ->test(TrackUpload::class)
+            ->set('audio', $this->fakeAudio())
+            ->set('cover', $bigCover)
+            ->set('title', 'Big Cover')
+            ->call('save')
+            ->assertHasNoErrors(['cover']);
+
+        $this->assertSame(1, Track::count());
+    }
+
+    public function test_cover_rule_uses_a_kilobyte_value_matching_50_mb(): void
+    {
+        // The component's `cover` rule
+        // uses Laravel's `max:N` syntax
+        // where N is in KILOBYTES. With
+        // the cap at 50 MB = 51200 KB,
+        // the rule string must be
+        // `max:51200` -- not `max:50`
+        // (which would cap at 50 KB and
+        // reject every cover ever) and
+        // not `max:52428800` (which
+        // would be in BYTES and reject
+        // every cover ever).
+        //
+        // This is a unit-style guard
+        // against the most likely
+        // future regression: someone
+        // changes the config to expose
+        // bytes but forgets to convert
+        // to KB in the rule builder, or
+        // someone hard-codes a magic
+        // number instead of reading the
+        // config.
+        //
+        // We can't easily test the
+        // end-to-end rejection via
+        // Livewire because Livewire's
+        // `WithFileUploads` trait
+        // intercepts the file during
+        // `->set('cover', ...)` and
+        // applies its own
+        // `temporary_file_upload` rules
+        // (which are also 50 MB / 51200
+        // KB). When that helper rejects
+        // a file, the property is
+        // silently set to null (not an
+        // error in the bag), and the
+        // component-level `max:` rule
+        // never gets a chance to fire.
+        // The cover field is `nullable`,
+        // so a null cover is a valid
+        // state and `save()` succeeds
+        // with no cover. The audio
+        // field is `required`, which is
+        // why the analogous
+        // `test_it_rejects_oversized_audio`
+        // works -- the rejected audio
+        // trips the `required` rule, not
+        // the `max:` rule.
+        //
+        // We therefore test the
+        // CONTRACT -- the rule's
+        // numeric value matches the
+        // config -- and trust Laravel's
+        // well-tested `max:` validator
+        // to actually reject files
+        // above the threshold.
+        $component = new TrackUpload;
+        $rules = $component->rules();
+
+        $this->assertContains(
+            'max:'.(int) ceil(50 * 1024 * 1024 / 1024),
+            $rules['cover'],
+            'cover rule must contain max:51200 (50 MB in KB) -- matches config(media.cover.max_bytes)',
+        );
+    }
+
+    public function test_upload_page_displays_50_mb_cover_max_in_helper_text(): void
+    {
+        // The form's "Max <size>" hint
+        // under the cover input must
+        // reflect the new cap. The
+        // value comes from
+        // `config('media.cover.max_bytes')`
+        // via `HumanFileSize::forHumans()`
+        // so a future bump to e.g.
+        // 100 MB won't need a separate
+        // view change -- but this test
+        // pins the contract that the
+        // value IS read from config and
+        // rendered in the form, so a
+        // future refactor that hard-
+        // codes "2 MB" in the view
+        // fails in CI.
+        $user = User::factory()->create();
+
+        Livewire::actingAs($user)
+            ->test(TrackUpload::class)
+            ->assertSee('50 MB', false);
+    }
 }

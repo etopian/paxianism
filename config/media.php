@@ -43,8 +43,29 @@ return [
             'image/png',
         ],
 
-        // 2 MB
-        'max_bytes' => 2 * 1024 * 1024,
+        // 50 MB
+        //
+        // Matches the audio cap so users who
+        // upload a high-resolution cover (e.g.
+        // a 5000x5000px album-art image
+        // straight out of Photoshop) aren't
+        // rejected. The image is downscaled
+        // client-side / sized down by the
+        // browser before it's stored, so the
+        // large original rarely lands in the
+        // DB -- but the user shouldn't have
+        // to pre-shrink their cover to fit
+        // a 2 MB cap. Note that PHP's default
+        // `upload_max_filesize` (2M) and
+        // `post_max_size` (8M) still apply at
+        // the SAPI layer; bump them in php.ini
+        // (or via `php -d upload_max_filesize=50M
+        // -d post_max_size=60M artisan serve`
+        // during local dev) the same way you
+        // would for the audio file. See
+        // `.env.example` for the recommended
+        // values.
+        'max_bytes' => 50 * 1024 * 1024,
     ],
 
     /*
