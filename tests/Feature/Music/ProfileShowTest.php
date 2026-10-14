@@ -11,8 +11,10 @@ use App\Models\Repost;
 use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -1298,5 +1300,232 @@ class ProfileShowTest extends TestCase
             $html,
             'global player pause icon must NOT use x-show (it would leave a second SVG in the DOM as display: none)',
         );
+    }
+
+    public function test_owner_sees_edit_profile_button_on_their_own_profile(): void
+    {
+        $owner = User::factory()->create(['username' => 'sami']);
+        Livewire::actingAs($owner)
+            ->test(ProfileShow::class, ['user' => $owner])
+            ->assertSeeHtml('data-test="profile-edit-button"')
+            ->assertSee('Edit profile');
+    }
+
+    public function test_other_user_does_not_see_edit_profile_button(): void
+    {
+        $owner = User::factory()->create(['username' => 'sami']);
+        $other = User::factory()->create(['username' => 'other']);
+        Livewire::actingAs($other)
+            ->test(ProfileShow::class, ['user' => $owner])
+            ->assertDontSeeHtml('data-test="profile-edit-button"');
+    }
+
+    public function test_guest_does_not_see_edit_profile_button(): void
+    {
+        $owner = User::factory()->create(['username' => 'sami']);
+        Livewire::test(ProfileShow::class, ['user' => $owner])
+            ->assertDontSeeHtml('data-test="profile-edit-button"');
+    }
+
+    public function test_open_edit_profile_modal_populates_form_with_current_values(): void
+    {
+        $owner = User::factory()->create([
+            'username' => 'sami',
+            'name' => 'Sami S.',
+            'location' => 'Brooklyn, NY',
+        ]);
+        Livewire::actingAs($owner)
+            ->test(ProfileShow::class, ['user' => $owner])
+            ->assertSet('showEditProfileModal', false)
+            ->call('openEditProfileModal')
+            ->assertSet('showEditProfileModal', true)
+            ->assertSet('editName', 'Sami S.')
+            ->assertSet('editLocation', 'Brooklyn, NY')
+            ->assertSeeHtml('data-test="profile-edit-modal"');
+    }
+
+    public function test_non_owner_cannot_open_edit_profile_modal(): void
+    {
+        $owner = User::factory()->create(['username' => 'sami']);
+        $other = User::factory()->create(['username' => 'other']);
+        Livewire::actingAs($other)
+            ->test(ProfileShow::class, ['user' => $owner])
+            ->call('openEditProfileModal')
+            ->assertSet('showEditProfileModal', false);
+    }
+
+    public function test_save_profile_edit_updates_name_and_location(): void
+    {
+        $owner = User::factory()->create([
+            'username' => 'sami',
+            'name' => 'Old Name',
+            'location' => 'Old City',
+        ]);
+        Livewire::actingAs($owner)
+            ->test(ProfileShow::class, ['user' => $owner])
+            ->call('openEditProfileModal')
+            ->set('editName', 'New Name')
+            ->set('editLocation', 'New City')
+            ->call('saveProfileEdit')
+            ->assertHasNoErrors()
+            ->assertSet('showEditProfileModal', false);
+
+        $owner->refresh();
+        $this->assertSame('New Name', $owner->name);
+        $this->assertSame('New City', $owner->location);
+    }
+
+    public function test_save_profile_edit_can_clear_location_with_empty_string(): void
+    {
+        $owner = User::factory()->create([
+            'username' => 'sami',
+            'location' => 'Brooklyn, NY',
+        ]);
+        Livewire::actingAs($owner)
+            ->test(ProfileShow::class, ['user' => $owner])
+            ->call('openEditProfileModal')
+            ->set('editLocation', '')
+            ->call('saveProfileEdit')
+            ->assertHasNoErrors();
+
+        $owner->refresh();
+        $this->assertNull($owner->location);
+    }
+
+    public function test_save_profile_edit_uploads_new_avatar(): void
+    {
+        Storage::fake('public');
+        $owner = User::factory()->create(['username' => 'sami']);
+        $oldAvatar = 'avatars/'.$owner->id.'.jpg';
+        Storage::disk('public')->put($oldAvatar, 'old-avatar-bytes');
+        $owner->avatar_path = $oldAvatar;
+        $owner->save();
+
+        $upload = UploadedFile::fake()->image('new-avatar.png', 200, 200);
+
+        Livewire::actingAs($owner)
+            ->test(ProfileShow::class, ['user' => $owner])
+            ->call('openEditProfileModal')
+            ->set('editAvatar', $upload)
+            ->call('saveProfileEdit')
+            ->assertHasNoErrors();
+
+        $owner->refresh();
+        $this->assertNotNull($owner->avatar_path);
+        $this->assertNotSame($oldAvatar, $owner->avatar_path);
+        Storage::disk('public')->assertExists($owner->avatar_path);
+        Storage::disk('public')->assertMissing($oldAvatar);
+    }
+
+    public function test_save_profile_edit_uploads_new_banner(): void
+    {
+        Storage::fake('public');
+        $owner = User::factory()->create(['username' => 'sami']);
+        $oldBanner = 'banners/'.$owner->id.'.jpg';
+        Storage::disk('public')->put($oldBanner, 'old-banner-bytes');
+        $owner->banner_path = $oldBanner;
+        $owner->save();
+
+        $upload = UploadedFile::fake()->image('new-banner.png', 1240, 200);
+
+        Livewire::actingAs($owner)
+            ->test(ProfileShow::class, ['user' => $owner])
+            ->call('openEditProfileModal')
+            ->set('editBanner', $upload)
+            ->call('saveProfileEdit')
+            ->assertHasNoErrors();
+
+        $owner->refresh();
+        $this->assertNotNull($owner->banner_path);
+        $this->assertNotSame($oldBanner, $owner->banner_path);
+        Storage::disk('public')->assertExists($owner->banner_path);
+        Storage::disk('public')->assertMissing($oldBanner);
+    }
+
+    public function test_save_profile_edit_can_remove_banner_without_uploading(): void
+    {
+        Storage::fake('public');
+        $owner = User::factory()->create(['username' => 'sami']);
+        $oldBanner = 'banners/'.$owner->id.'.jpg';
+        Storage::disk('public')->put($oldBanner, 'old-banner-bytes');
+        $owner->banner_path = $oldBanner;
+        $owner->save();
+
+        Livewire::actingAs($owner)
+            ->test(ProfileShow::class, ['user' => $owner])
+            ->call('openEditProfileModal')
+            ->set('removeBanner', true)
+            ->call('saveProfileEdit')
+            ->assertHasNoErrors();
+
+        $owner->refresh();
+        $this->assertNull($owner->banner_path);
+        Storage::disk('public')->assertMissing($oldBanner);
+    }
+
+    public function test_save_profile_edit_is_no_op_for_non_owner(): void
+    {
+        $owner = User::factory()->create([
+            'username' => 'sami',
+            'name' => 'Owner Name',
+        ]);
+        $other = User::factory()->create(['username' => 'other']);
+        Livewire::actingAs($other)
+            ->test(ProfileShow::class, ['user' => $owner])
+            ->call('openEditProfileModal')
+            ->set('editName', 'Hijacked')
+            ->call('saveProfileEdit');
+
+        $owner->refresh();
+        $this->assertSame('Owner Name', $owner->name);
+    }
+
+    public function test_save_profile_edit_validates_required_name(): void
+    {
+        $owner = User::factory()->create(['username' => 'sami']);
+        Livewire::actingAs($owner)
+            ->test(ProfileShow::class, ['user' => $owner])
+            ->call('openEditProfileModal')
+            ->set('editName', '')
+            ->call('saveProfileEdit')
+            ->assertHasErrors(['editName' => 'required']);
+    }
+
+    public function test_real_http_request_renders_edit_button_for_owner(): void
+    {
+        // The Livewire test harness bypasses the
+        // middleware stack and the layout, so it
+        // doesn't catch a missing owner check in
+        // a *real* HTTP response. This pins the
+        // behavior at the route level -- the edit
+        // button must be in the rendered HTML for
+        // an authed owner.
+        $owner = User::factory()->create([
+            'username' => 'sami',
+            'name' => 'Sami S.',
+        ]);
+        $this->actingAs($owner)
+            ->get('/u/sami')
+            ->assertOk()
+            ->assertSeeHtml('data-test="profile-edit-button"')
+            ->assertSee('Edit profile')
+            ->assertSeeHtml('data-test="profile-edit-modal"');
+    }
+
+    public function test_real_http_request_hides_edit_button_for_guest(): void
+    {
+        // `actingAs()` in Laravel feature tests
+        // persists across the whole test method, so
+        // a guest assertion must live in its own
+        // test to avoid the previous request's auth
+        // state bleeding through.
+        $owner = User::factory()->create([
+            'username' => 'sami',
+            'name' => 'Sami S.',
+        ]);
+        $this->get('/u/sami')
+            ->assertOk()
+            ->assertDontSeeHtml('data-test="profile-edit-button"')
+            ->assertDontSeeHtml('data-test="profile-edit-modal"');
     }
 }

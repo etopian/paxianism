@@ -8,11 +8,13 @@ use App\Livewire\Actions\PostComment as PostCommentAction;
 use App\Livewire\Actions\ToggleFollow;
 use App\Livewire\Actions\ToggleRepost as ToggleRepostAction;
 use App\Livewire\Actions\ToggleTrackLike as ToggleTrackLikeAction;
+use App\Livewire\Actions\UpdateProfile;
 use App\Models\Like;
 use App\Models\Playlist;
 use App\Models\Repost;
 use App\Models\Track;
 use App\Models\User;
+use App\Rules\SupportedImageMime;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -23,6 +25,7 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 
 /**
  * Public user profile. Both authed and guest visitors see the same
@@ -69,6 +72,8 @@ use Livewire\Component;
 #[Title('Profile')]
 class Show extends Component
 {
+    use WithFileUploads;
+
     public User $user;
 
     /**
@@ -454,6 +459,130 @@ class Show extends Component
         (new PostCommentAction)->post($track, $body);
 
         unset($this->tabContent);
+    }
+
+    // -----------------------------------------------------------------
+    // Edit profile modal (owner only)
+    // -----------------------------------------------------------------
+    //
+    // The owner of the profile can open a Flux modal
+    // that mirrors the settings-page profile form:
+    // display name, location, profile image (avatar),
+    // and banner image. The same `UpdateProfile` action
+    // is used as the settings page so the validation
+    // shape and side-effects (file storage, deletion of
+    // the old file, etc.) stay in one place.
+    //
+    // The `?edit=1` query-string deep-link from the
+    // settings page (or a future "Edit profile" entry
+    // point) is handled in `mount()` -- it just calls
+    // `openEditProfileModal()` for an owner who arrived
+    // with the flag set.
+    //
+    // State mirrors the input shape: name + location
+    // are strings (location is optional), avatar +
+    // banner are nullable `WithFileUploads` slots
+    // (null when the user hasn't picked a new file),
+    // and `removeBanner` is the boolean flag for the
+    // "Remove current banner" checkbox.
+
+    public bool $showEditProfileModal = false;
+
+    public string $editName = '';
+
+    public ?string $editLocation = null;
+
+    public mixed $editAvatar = null;
+
+    public mixed $editBanner = null;
+
+    public bool $removeBanner = false;
+
+    /**
+     * Open the edit profile modal and pre-fill the
+     * form with the user's current values. Owner-only:
+     * a non-owner hitting this method (e.g. via a
+     * hand-crafted Livewire call) is a no-op.
+     */
+    public function openEditProfileModal(): void
+    {
+        if (Auth::id() === null || Auth::id() !== $this->user->id) {
+            return;
+        }
+
+        $this->editName = $this->user->name;
+        $this->editLocation = $this->user->location;
+        $this->editAvatar = null;
+        $this->editBanner = null;
+        $this->removeBanner = false;
+        $this->resetErrorBag();
+        $this->showEditProfileModal = true;
+    }
+
+    /**
+     * Close the modal and clear the form state. Called
+     * on cancel and after a successful save.
+     */
+    public function closeEditProfileModal(): void
+    {
+        $this->showEditProfileModal = false;
+        $this->editName = '';
+        $this->editLocation = null;
+        $this->editAvatar = null;
+        $this->editBanner = null;
+        $this->removeBanner = false;
+        $this->resetErrorBag();
+    }
+
+    /**
+     * @return array<string, array<int, mixed>>
+     */
+    public function profileEditRules(): array
+    {
+        $avatarMaxKb = (int) ceil(((int) config('media.cover.max_bytes')) / 1024);
+        $bannerMaxKb = (int) ceil(((int) config('media.banner.max_bytes')) / 1024);
+
+        return [
+            'editName' => ['required', 'string', 'min:1', 'max:255'],
+            'editLocation' => ['nullable', 'string', 'max:120'],
+            'editAvatar' => ['nullable', 'file', 'max:'.$avatarMaxKb, new SupportedImageMime],
+            'editBanner' => ['nullable', 'file', 'max:'.$bannerMaxKb, new SupportedImageMime],
+            'removeBanner' => ['boolean'],
+        ];
+    }
+
+    /**
+     * Persist the edit form. Validates, dispatches to
+     * `UpdateProfile`, refreshes the in-memory model
+     * (so the header re-renders with the new name /
+     * location / avatar / banner), and closes the
+     * modal. Owner-only -- the action also enforces
+     * this via the User policy, but a defence-in-depth
+     * check at the entry point keeps the response
+     * snappy for hand-crafted Livewire calls.
+     */
+    public function saveProfileEdit(): void
+    {
+        if (Auth::id() === null || Auth::id() !== $this->user->id) {
+            return;
+        }
+
+        $validated = $this->validate($this->profileEditRules());
+
+        (new UpdateProfile)->update($this->user, [
+            'name' => $validated['editName'],
+            'location' => $validated['editLocation'] ?? null,
+            'avatar' => $validated['editAvatar'] ?? null,
+            'banner' => $validated['editBanner'] ?? null,
+            'removeBanner' => (bool) ($validated['removeBanner'] ?? false),
+        ]);
+
+        // Refresh so the page's header (name, location,
+        // avatar, banner) reflects the new values
+        // without a full page reload.
+        $this->user->refresh();
+
+        $this->closeEditProfileModal();
     }
 
     /**

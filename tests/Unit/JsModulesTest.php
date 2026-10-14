@@ -3921,4 +3921,104 @@ class JsModulesTest extends TestCase
             'The track card comment form must use wire:target="postCommentFromCard" (no arguments) so the spinner / arrow swap fires on submit',
         );
     }
+
+    public function test_profile_edit_banner_file_input_is_a_plain_input_not_flux(): void
+    {
+        // The track edit modal hit a bug where
+        // <flux:input type="file"> rendered inside a
+        // <div wire:ignore>, so Livewire's initTree()
+        // bailed before wire:model was registered.
+        // Pin the profile edit modal to the same fix
+        // (plain <input type="file" wire:model="editBanner">)
+        // so a future copy-paste from the settings page
+        // doesn't reintroduce the bug.
+        $view = file_get_contents(base_path('resources/views/livewire/profiles/show.blade.php'));
+
+        $marker = 'wire:model="editBanner"';
+        $this->assertStringContainsString(
+            $marker,
+            $view,
+            'Profile edit modal must bind the banner file input via wire:model="editBanner"',
+        );
+
+        $idx = strpos($view, $marker);
+        $this->assertNotFalse($idx);
+        $block = substr($view, max(0, $idx - 400), 800);
+
+        $this->assertStringContainsString(
+            '<input',
+            $block,
+            'The block around wire:model="editBanner" must contain a plain <input tag',
+        );
+        $this->assertStringContainsString(
+            'type="file"',
+            $block,
+            'The block around wire:model="editBanner" must contain type="file"',
+        );
+        $this->assertStringNotContainsString(
+            '<flux:input',
+            $block,
+            'The block around wire:model="editBanner" must NOT contain <flux:input (its wrapper renders a <div wire:ignore> that breaks wire:model binding)',
+        );
+    }
+
+    public function test_profile_edit_avatar_file_input_is_a_plain_input_not_flux(): void
+    {
+        // Same fix as the banner file input (above).
+        // The avatar input also lives in the same
+        // modal so a copy-paste that flips it to
+        // <flux:input> would re-introduce the
+        // wire:ignore regression.
+        $view = file_get_contents(base_path('resources/views/livewire/profiles/show.blade.php'));
+
+        $marker = 'wire:model="editAvatar"';
+        $this->assertStringContainsString(
+            $marker,
+            $view,
+            'Profile edit modal must bind the avatar file input via wire:model="editAvatar"',
+        );
+
+        $idx = strpos($view, $marker);
+        $this->assertNotFalse($idx);
+        $block = substr($view, max(0, $idx - 400), 800);
+
+        $this->assertStringContainsString(
+            '<input',
+            $block,
+            'The block around wire:model="editAvatar" must contain a plain <input tag',
+        );
+        $this->assertStringContainsString(
+            'type="file"',
+            $block,
+            'The block around wire:model="editAvatar" must contain type="file"',
+        );
+        $this->assertStringNotContainsString(
+            '<flux:input',
+            $block,
+            'The block around wire:model="editAvatar" must NOT contain <flux:input',
+        );
+    }
+
+    public function test_profile_edit_button_uses_wire_click_open_edit_profile_modal(): void
+    {
+        // Pin the wiring between the owner-only
+        // edit button and the modal-opener
+        // Livewire method. If a future refactor
+        // rewires the button to a different
+        // method name, the test fails so the
+        // Livewire test suite can be updated in
+        // lock-step.
+        $view = file_get_contents(base_path('resources/views/livewire/profiles/show.blade.php'));
+
+        $this->assertStringContainsString(
+            'wire:click="openEditProfileModal"',
+            $view,
+            'The owner-only Edit profile button must call openEditProfileModal',
+        );
+        $this->assertStringContainsString(
+            'data-test="profile-edit-button"',
+            $view,
+            'The owner-only Edit profile button must expose data-test="profile-edit-button" for end-to-end tests',
+        );
+    }
 }

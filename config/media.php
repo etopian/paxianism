@@ -70,6 +70,32 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Profile banner image (used on the public profile page hero)
+    |--------------------------------------------------------------------------
+    |
+    | Same format whitelist as the cover (JPEG / PNG). The cap is
+    | higher than the avatar's 2 MB because banners render at
+    | ~1240x200 in the hero and can benefit from a bit more
+    | resolution / compression headroom, but the cap is still
+    | well under the SAPI defaults so a banner upload doesn't
+    | require bumping `php.ini` for a local `artisan serve`.
+    |
+    */
+    'banner' => [
+        'mimes' => [
+            'image/jpeg',
+            'image/png',
+        ],
+
+        // 5 MB -- enough for a 1240-wide hero without
+        // pushing the file into "this is a photo album"
+        // territory. The component rule's `max:` is
+        // derived from this in KB (5120).
+        'max_bytes' => 5 * 1024 * 1024,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | ffmpeg / ffprobe
     |--------------------------------------------------------------------------
     |

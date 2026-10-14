@@ -7,25 +7,58 @@ namespace App\Livewire\Actions;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\ValidationException;
 
 /**
- * Updates the authenticated user's public profile (display name, bio,
- * and avatar). Email / password updates are handled separately by
- * Fortify.
+ * Updates the authenticated user's public profile.
  *
- * The action is deliberately tiny: the settings page owns the input
+ * Editable fields:
+ *   - name        display name (settings page, profile edit modal)
+ *   - bio         free-form bio text (settings page, profile edit modal)
+ *   - location    free-form location string (profile edit modal;
+ *                 the settings page doesn't expose it today)
+ *   - email       email address (settings page only; a change
+ *                 resets `email_verified_at` so Fortify re-sends
+ *                 the verification link)
+ *   - avatar      optional replacement profile image; the old
+ *                 file is deleted from the public disk
+ *   - banner      optional replacement profile banner; the old
+ *                 file is deleted from the public disk
+ *   - removeBanner true to clear the current banner without
+ *                 uploading a new one (mirrors the
+ *                 `removeCover` flow on `UpdateTrack`)
+ *
+ * NOT editable here (would require re-processing):
+ *   - username, password (handled by Fortify / settings)
+ *
+ * The action is deliberately tiny: the calling component (the
+ * settings Volt page OR the profile edit modal) owns the input
  * shape and validation; this class owns the side-effects (file
- * storage, avatar replacement, the verified-email reset on email
- * change). Tests call it directly with a pre-validated array so we
- * don't depend on the Volt page in feature tests.
+ * storage, image replacement, the verified-email reset on email
+ * change). Tests call it directly with a pre-validated array so
+ * we don't depend on the calling component in feature tests.
+ *
+ * The avatar + banner are stored at deterministic paths
+ * (`avatars/{user_id}.{ext}` and `banners/{user_id}.{ext}`) so
+ * the file always matches the row's `avatar_path` /
+ * `banner_path` after a save -- no orphan files, no stale
+ * references. A user can only have ONE avatar and ONE banner at
+ * a time, and the public URL never changes for a given user (the
+ * only thing that changes is the file's contents), so browser
+ * cache invalidation is a `Storage::disk('public')->delete()`
+ * plus a `putFileAs()` away.
  */
 class UpdateProfile
 {
     /**
-     * @param  array{name?: string, bio?: string|null, email?: string, avatar?: UploadedFile|null}  $data
-     *
-     * @throws ValidationException
+     * @param  array{
+     *     name?: string,
+     *     bio?: string|null,
+     *     email?: string,
+     *     location?: string|null,
+     *     avatar?: UploadedFile|null,
+     *     banner?: UploadedFile|null,
+     *     removeBanner?: bool,
+     * }  $data
      */
     public function update(User $user, array $data): User
     {
@@ -47,6 +80,17 @@ class UpdateProfile
             }
         }
 
+        if (array_key_exists('location', $data)) {
+            $location = $data['location'] !== null ? trim((string) $data['location']) : null;
+            if ($location === '') {
+                $location = null;
+            }
+            if ($location !== $user->location) {
+                $user->location = $location;
+                $touched[] = 'location';
+            }
+        }
+
         if (array_key_exists('email', $data) && $data['email'] !== $user->email) {
             $user->email = $data['email'];
             $user->email_verified_at = null;
@@ -54,13 +98,21 @@ class UpdateProfile
         }
 
         $avatarUploaded = ($data['avatar'] ?? null) instanceof UploadedFile;
+        $bannerUploaded = ($data['banner'] ?? null) instanceof UploadedFile;
+        $removeBanner = (bool) ($data['removeBanner'] ?? false);
 
-        if (! empty($touched) || $avatarUploaded) {
+        if (! empty($touched) || $avatarUploaded || $bannerUploaded || $removeBanner) {
             $user->save();
         }
 
         if ($avatarUploaded) {
             $this->replaceAvatar($user, $data['avatar']);
+        }
+
+        if ($bannerUploaded) {
+            $this->replaceBanner($user, $data['banner']);
+        } elseif ($removeBanner) {
+            $this->removeBanner($user);
         }
 
         return $user->refresh();
@@ -77,9 +129,7 @@ class UpdateProfile
         $extension = $file->getClientOriginalExtension() ?: 'jpg';
         $path = sprintf('avatars/%d.%s', $user->id, $extension);
 
-        if ($user->avatar_path !== null && Storage::disk('public')->exists($user->avatar_path)) {
-            Storage::disk('public')->delete($user->avatar_path);
-        }
+        $this->deleteFileIfExists($user->avatar_path);
 
         Storage::disk('public')->putFileAs(
             dirname($path),
@@ -88,5 +138,60 @@ class UpdateProfile
         );
 
         $user->forceFill(['avatar_path' => $path])->save();
+    }
+
+    /**
+     * Delete the previous banner (if any) and store the new
+     * upload under `banners/{user_id}.{ext}`. Symmetric to
+     * `replaceAvatar()` -- the deterministic path means the
+     * browser cache for the banner URL stays valid (the file
+     * content changes, not the URL).
+     */
+    private function replaceBanner(User $user, UploadedFile $file): void
+    {
+        $extension = $file->getClientOriginalExtension() ?: 'jpg';
+        $path = sprintf('banners/%d.%s', $user->id, $extension);
+
+        $this->deleteFileIfExists($user->banner_path);
+
+        Storage::disk('public')->putFileAs(
+            dirname($path),
+            $file,
+            basename($path),
+        );
+
+        $user->forceFill(['banner_path' => $path])->save();
+    }
+
+    /**
+     * Clear the current banner: delete the file (if any) and
+     * set the column to NULL. Mirrors the `removeCover` flow
+     * on `UpdateTrack` -- the checkbox is owner-initiated, so
+     * the file deletion is safe (the user explicitly asked to
+     * throw the banner away).
+     */
+    private function removeBanner(User $user): void
+    {
+        $this->deleteFileIfExists($user->banner_path);
+        $user->forceFill(['banner_path' => null])->save();
+    }
+
+    /**
+     * Defensive file delete: only attempt if the path is
+     * non-empty and the file actually exists on the public
+     * disk. A stale `banner_path` pointing at a file the
+     * dev manually wiped shouldn't surface a
+     * `FileNotFoundException` from the delete call -- the
+     * `exists()` check is the standard idempotency guard.
+     */
+    private function deleteFileIfExists(?string $path): void
+    {
+        if ($path === null || $path === '') {
+            return;
+        }
+        $disk = Storage::disk('public');
+        if ($disk->exists($path)) {
+            $disk->delete($path);
+        }
     }
 }

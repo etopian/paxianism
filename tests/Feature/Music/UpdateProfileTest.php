@@ -118,4 +118,79 @@ class UpdateProfileTest extends TestCase
             $user->fresh()->updated_at->toDateTimeString(),
         );
     }
+
+    public function test_updates_location(): void
+    {
+        $user = User::factory()->create(['location' => null]);
+        (new UpdateProfile)->update($user, ['location' => 'Brooklyn, NY']);
+        $this->assertSame('Brooklyn, NY', $user->fresh()->location);
+    }
+
+    public function test_clears_location_when_empty_string_is_passed(): void
+    {
+        $user = User::factory()->create(['location' => 'Old City']);
+        (new UpdateProfile)->update($user, ['location' => '']);
+        $this->assertNull($user->fresh()->location);
+    }
+
+    public function test_clears_location_when_whitespace_is_passed(): void
+    {
+        $user = User::factory()->create(['location' => 'Old City']);
+        (new UpdateProfile)->update($user, ['location' => '   ']);
+        $this->assertNull($user->fresh()->location);
+    }
+
+    public function test_replaces_banner_when_new_upload_is_provided(): void
+    {
+        Storage::fake('public');
+        $user = User::factory()->create();
+        $oldBanner = sprintf('banners/%d.jpg', $user->id);
+        Storage::disk('public')->put($oldBanner, 'old-banner-bytes');
+        $user->banner_path = $oldBanner;
+        $user->save();
+
+        $upload = UploadedFile::fake()->image('new-banner.png', 1240, 200);
+
+        (new UpdateProfile)->update($user, ['banner' => $upload]);
+
+        $user->refresh();
+        $this->assertNotNull($user->banner_path);
+        $this->assertNotSame($oldBanner, $user->banner_path);
+        Storage::disk('public')->assertExists($user->banner_path);
+        Storage::disk('public')->assertMissing($oldBanner);
+    }
+
+    public function test_removes_banner_when_remove_banner_flag_is_set(): void
+    {
+        Storage::fake('public');
+        $user = User::factory()->create();
+        $oldBanner = sprintf('banners/%d.jpg', $user->id);
+        Storage::disk('public')->put($oldBanner, 'old-banner-bytes');
+        $user->banner_path = $oldBanner;
+        $user->save();
+
+        (new UpdateProfile)->update($user, ['removeBanner' => true]);
+
+        $user->refresh();
+        $this->assertNull($user->banner_path);
+        Storage::disk('public')->assertMissing($oldBanner);
+    }
+
+    public function test_no_op_does_not_bump_updated_at_for_banner_clear_without_flag(): void
+    {
+        Storage::fake('public');
+        $user = User::factory()->create(['banner_path' => null]);
+        $updatedAt = $user->updated_at;
+
+        (new UpdateProfile)->update($user, [
+            'name' => $user->name,
+            'banner' => null,
+            'removeBanner' => false,
+        ]);
+
+        $this->assertSame(
+            $updatedAt->toDateTimeString(),
+            $user->fresh()->updated_at->toDateTimeString(),
+        );
+    }
 }

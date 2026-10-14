@@ -130,7 +130,32 @@
                      test continues to work. --}}
                 <div class="flex shrink-0 flex-wrap items-center justify-center gap-2 sm:justify-end">
                     @auth
-                        @if (! $isOwner)
+                        @if ($isOwner)
+                            {{-- Owner-only: open the edit
+                                 profile modal. The modal lets
+                                 the owner update their name,
+                                 location, avatar, and banner
+                                 (the four fields the
+                                 SoundCloud-style profile page
+                                 surfaces). Mirrors the
+                                 settings page form but lives
+                                 on the public profile so the
+                                 owner can iterate on the
+                                 look without bouncing to
+                                 `/settings/profile`. --}}
+                            <button
+                                type="button"
+                                wire:click="openEditProfileModal"
+                                class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-4 py-1.5 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                                data-test="profile-edit-button"
+                            >
+                                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M12 20h9" />
+                                    <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                                </svg>
+                                <span>{{ __('Edit profile') }}</span>
+                            </button>
+                        @else
                             <button
                                 type="button"
                                 wire:click="toggleFollow"
@@ -364,4 +389,137 @@
             @endif
         @endif
     </section>
+
+    {{-- Edit profile modal. Owner-only -- the
+         `@if ($isOwner)` guard means the modal
+         doesn't even mount for non-owners, so the
+         Flux modal markup doesn't leak into the
+         public profile view. The form is the same
+         shape as the settings-page profile form
+         (display name + location + avatar + banner)
+         and is dispatched to the same `UpdateProfile`
+         action. `wire:submit.prevent="saveProfileEdit"`
+         runs the validation rules declared on the
+         component (`profileEditRules()`) and either
+         flashes a success state (the modal closes,
+         the header re-renders with the new values)
+         or surfaces a validation error in the
+         per-field `<flux:error>` slots. --}}
+    @if ($isOwner)
+        <flux:modal
+            wire:model="showEditProfileModal"
+            focusable
+            class="max-w-lg"
+            data-test="profile-edit-modal"
+        >
+            <form wire:submit.prevent="saveProfileEdit" class="space-y-4">
+                <div>
+                    <flux:heading size="lg">{{ __('Edit profile') }}</flux:heading>
+                    <flux:subheading>{{ __('Update your name, location, profile image, and banner.') }}</flux:subheading>
+                </div>
+
+                <flux:field>
+                    <flux:label>{{ __('Display name') }}</flux:label>
+                    <flux:input
+                        wire:model="editName"
+                        required
+                        maxlength="255"
+                        data-test="profile-edit-name"
+                    />
+                    <flux:error name="editName" />
+                </flux:field>
+
+                <flux:field>
+                    <flux:label>{{ __('Location') }}</flux:label>
+                    <flux:input
+                        wire:model="editLocation"
+                        maxlength="120"
+                        :placeholder="__('e.g. Brooklyn, NY')"
+                        data-test="profile-edit-location"
+                    />
+                    <flux:description>{{ __('Optional. Up to 120 characters.') }}</flux:description>
+                    <flux:error name="editLocation" />
+                </flux:field>
+
+                <flux:field>
+                    <flux:label>{{ __('Profile image') }}</flux:label>
+                    @if ($user->avatar_path)
+                        <div class="mb-2 flex items-center gap-3" data-test="profile-edit-current-avatar">
+                            <img
+                                src="{{ \App\Support\StorageUrl::public($user->avatar_path) }}"
+                                alt="{{ $user->name }}"
+                                class="h-16 w-16 shrink-0 rounded-full object-cover"
+                            />
+                            <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('Replaces the current profile image.') }}</span>
+                        </div>
+                    @endif
+                    <input
+                        type="file"
+                        wire:model="editAvatar"
+                        accept="image/jpeg,image/png"
+                        data-test="profile-edit-avatar"
+                        class="block w-full text-sm text-zinc-900 file:mr-4 file:rounded-md file:border-0 file:bg-zinc-900 file:px-3 file:py-2 file:text-sm file:font-medium file:text-white hover:file:bg-zinc-800 dark:text-zinc-100 dark:file:bg-white dark:file:text-zinc-900 dark:hover:file:bg-zinc-200"
+                    />
+                    <flux:description>
+                        {{ __('Optional. JPEG or PNG, up to :size.', ['size' => \App\Support\HumanFileSize::forHumans((int) config('media.cover.max_bytes'))]) }}
+                    </flux:description>
+                    <flux:error name="editAvatar" />
+                </flux:field>
+
+                <flux:field>
+                    <flux:label>{{ __('Banner image') }}</flux:label>
+                    @if ($user->banner_path)
+                        <div class="mb-2 flex items-center gap-3" data-test="profile-edit-current-banner">
+                            <img
+                                src="{{ \App\Support\StorageUrl::public($user->banner_path) }}"
+                                alt="{{ $user->name }}'s banner"
+                                class="h-12 w-full max-w-xs shrink-0 rounded object-cover"
+                            />
+                            <label class="inline-flex items-center gap-2 text-sm">
+                                <input
+                                    type="checkbox"
+                                    wire:model="removeBanner"
+                                    class="rounded"
+                                    data-test="profile-edit-remove-banner"
+                                />
+                                <span>{{ __('Remove current banner') }}</span>
+                            </label>
+                        </div>
+                    @endif
+                    <input
+                        type="file"
+                        wire:model="editBanner"
+                        accept="image/jpeg,image/png"
+                        data-test="profile-edit-banner"
+                        class="block w-full text-sm text-zinc-900 file:mr-4 file:rounded-md file:border-0 file:bg-zinc-900 file:px-3 file:py-2 file:text-sm file:font-medium file:text-white hover:file:bg-zinc-800 dark:text-zinc-100 dark:file:bg-white dark:file:text-zinc-900 dark:hover:file:bg-zinc-200"
+                    />
+                    <flux:description>
+                        {{ __('Optional. Replaces the current banner. JPEG or PNG, up to :size.', ['size' => \App\Support\HumanFileSize::forHumans((int) config('media.banner.max_bytes'))]) }}
+                    </flux:description>
+                    <flux:error name="editBanner" />
+                </flux:field>
+
+                <div class="flex justify-end gap-2">
+                    <flux:button
+                        variant="filled"
+                        type="button"
+                        wire:click="closeEditProfileModal"
+                        data-test="profile-edit-cancel"
+                    >
+                        {{ __('Cancel') }}
+                    </flux:button>
+                    <flux:button
+                        variant="primary"
+                        type="submit"
+                        data-test="profile-edit-save"
+                        wire:loading.attr="disabled"
+                        wire:target="saveProfileEdit"
+                    >
+                        <span wire:loading.remove wire:target="saveProfileEdit">{{ __('Save changes') }}</span>
+                        <span wire:loading wire:target="saveProfileEdit">{{ __('Saving…') }}</span>
+                    </flux:button>
+                </div>
+            </form>
+        </flux:modal>
+    @endif
 </div>
