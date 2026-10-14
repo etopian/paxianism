@@ -53,7 +53,7 @@
             data-test="profile-banner-hero"
         >
             <img
-                src="{{ \App\Support\StorageUrl::public($user->banner_path) }}"
+                src="{{ \App\Support\StorageUrl::public($user->banner_path, $user->bannerVersion()) }}"
                 alt=""
                 aria-hidden="true"
                 class="absolute inset-0 h-full w-full object-cover"
@@ -73,7 +73,7 @@
                 >
                     @if ($user->avatar_path)
                         <img
-                            src="{{ \App\Support\StorageUrl::public($user->avatar_path) }}"
+                            src="{{ \App\Support\StorageUrl::public($user->avatar_path, $user->avatarVersion()) }}"
                             alt="{{ $user->name }}'s avatar"
                             class="h-20 w-20 rounded-full object-cover shadow-lg ring-2 ring-white sm:h-32 sm:w-32"
                         />
@@ -193,7 +193,7 @@
             >
                 @if ($user->avatar_path)
                     <img
-                        src="{{ \App\Support\StorageUrl::public($user->avatar_path) }}"
+                        src="{{ \App\Support\StorageUrl::public($user->avatar_path, $user->avatarVersion()) }}"
                         alt="{{ $user->name }}'s avatar"
                         class="h-24 w-24 rounded-full object-cover shadow sm:h-48 sm:w-48"
                     />
@@ -539,7 +539,7 @@
                     @if ($user->avatar_path)
                         <div class="mb-2 flex items-center gap-3" data-test="profile-edit-current-avatar">
                             <img
-                                src="{{ \App\Support\StorageUrl::public($user->avatar_path) }}"
+                                src="{{ \App\Support\StorageUrl::public($user->avatar_path, $user->avatarVersion()) }}"
                                 alt="{{ $user->name }}"
                                 class="h-16 w-16 shrink-0 rounded-full object-cover"
                             />
@@ -581,7 +581,7 @@
                     @if ($user->banner_path)
                         <div class="mb-2 flex items-center gap-3" data-test="profile-edit-current-banner">
                             <img
-                                src="{{ \App\Support\StorageUrl::public($user->banner_path) }}"
+                                src="{{ \App\Support\StorageUrl::public($user->banner_path, $user->bannerVersion()) }}"
                                 alt="{{ $user->name }}'s banner"
                                 class="h-12 w-full max-w-xs shrink-0 rounded object-cover"
                             />

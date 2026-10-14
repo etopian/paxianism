@@ -221,6 +221,41 @@ class ProfileShowTest extends TestCase
             ->assertDontSeeHtml('data-test="profile-banner"');
     }
 
+    public function test_avatar_and_banner_urls_have_cache_busting_version(): void
+    {
+        // After the user uploads a new avatar / banner, the
+        // file is written to the same deterministic path on
+        // disk (`avatars/{id}.jpg`, `banners/{id}.jpg`). The
+        // browser would happily serve the old image from its
+        // HTTP cache because the URL is identical. To force a
+        // refetch on the re-render that follows the save, we
+        // append a `?v=<last-modified-time>` query string.
+        // Pin both renderings (banner-overlay hero and the
+        // edit modal previews) so a future "cleanup" that
+        // removes the query string fails CI.
+        Storage::fake('public');
+        Storage::disk('public')->put('avatars/5.jpg', 'avatar-bytes');
+        Storage::disk('public')->put('banners/5.jpg', 'banner-bytes');
+
+        $user = User::factory()->create([
+            'avatar_path' => 'avatars/5.jpg',
+            'banner_path' => 'banners/5.jpg',
+        ]);
+
+        $avatarVersion = Storage::disk('public')->lastModified('avatars/5.jpg');
+        $bannerVersion = Storage::disk('public')->lastModified('banners/5.jpg');
+
+        Livewire::actingAs($user)
+            ->test(ProfileShow::class, ['user' => $user])
+            ->call('openEditProfileModal')
+            // The hero overlay's <img> tag.
+            ->assertSeeHtml('src="/storage/avatars/5.jpg?v='.$avatarVersion.'"')
+            ->assertSeeHtml('src="/storage/banners/5.jpg?v='.$bannerVersion.'"')
+            // The edit modal's "current" previews.
+            ->assertSeeHtml('profile-edit-current-avatar')
+            ->assertSeeHtml('profile-edit-current-banner');
+    }
+
     public function test_profile_active_tab_follows_url_segment(): void
     {
         // Each tab segment in the URL must drive which

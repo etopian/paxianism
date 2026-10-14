@@ -31,8 +31,19 @@ final class StorageUrl
 {
     /**
      * Build a path-relative URL for a file stored on the public disk.
+     *
+     * Pass a non-empty `$version` (e.g. the file's last-modified
+     * timestamp, the model's `updated_at`, or a unix timestamp) to
+     * append it as a `?v=...` query string. The browser treats a
+     * different query string as a different URL and bypasses the
+     * HTTP cache, which is the fix for "I uploaded a new avatar /
+     * banner but the old image still shows up after the page
+     * re-renders -- I have to hit refresh to see the new one".
+     * The file lives at the same path on disk (we always overwrite
+     * `avatars/{id}.jpg` / `banners/{id}.jpg`), so without the
+     * version the browser happily reuses the cached payload.
      */
-    public static function public(string $path): string
+    public static function public(string $path, int|string|null $version = null): string
     {
         if ($path === '') {
             return '';
@@ -45,6 +56,18 @@ final class StorageUrl
         // browser resolves against the current page's origin.
         $relative = parse_url($absolute, PHP_URL_PATH);
 
-        return is_string($relative) && $relative !== '' ? $relative : '';
+        if (! is_string($relative) || $relative === '') {
+            return '';
+        }
+
+        if ($version === null || $version === '' || $version === 0) {
+            return $relative;
+        }
+
+        // Use `v` as the query key: short, descriptive, and
+        // unlikely to collide with any real filename. URL-encode
+        // the version value defensively in case a future caller
+        // passes something non-numeric (a uuid, a hash, etc.).
+        return $relative.'?v='.rawurlencode((string) $version);
     }
 }

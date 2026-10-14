@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
@@ -95,6 +96,64 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return Str::length($initials) > 1
             ? Str::substr($initials, 0, 1).Str::substr($initials, -1)
             : $initials;
+    }
+
+    /**
+     * Cache-busting version for the avatar image, suitable for
+     * passing as the second argument to `StorageUrl::public()`.
+     *
+     * The avatar is always stored at the SAME deterministic
+     * path (`avatars/{id}.{ext}`) so a fresh upload overwrites
+     * the previous file in place. The browser then happily
+     * serves the old version from its HTTP cache because the
+     * URL is identical. Bumping the query string on every
+     * upload forces a refetch.
+     *
+     * We use the file's last-modified timestamp when available
+     * (most accurate -- it changes even if the model wasn't
+     * `updated()` for any other reason), and fall back to the
+     * model's `updated_at` if the file is missing (e.g. between
+     * the moment the user picks a new file and the moment the
+     * image processor writes it to disk).
+     */
+    public function avatarVersion(): ?int
+    {
+        if (! $this->avatar_path) {
+            return null;
+        }
+
+        $disk = Storage::disk('public');
+        if ($disk->exists($this->avatar_path)) {
+            $mtime = $disk->lastModified($this->avatar_path);
+            if ($mtime) {
+                return (int) $mtime;
+            }
+        }
+
+        return $this->updated_at?->getTimestamp();
+    }
+
+    /**
+     * Cache-busting version for the banner image. Mirrors
+     * `avatarVersion()` -- file's last-modified time, falling
+     * back to `updated_at`. See that method for the full
+     * rationale.
+     */
+    public function bannerVersion(): ?int
+    {
+        if (! $this->banner_path) {
+            return null;
+        }
+
+        $disk = Storage::disk('public');
+        if ($disk->exists($this->banner_path)) {
+            $mtime = $disk->lastModified($this->banner_path);
+            if ($mtime) {
+                return (int) $mtime;
+            }
+        }
+
+        return $this->updated_at?->getTimestamp();
     }
 
     /**

@@ -436,7 +436,7 @@
                                 >
                                     @if ($track->user->avatar_path)
                                         <img
-                                            src="{{ \App\Support\StorageUrl::public($track->user->avatar_path) }}"
+                                            src="{{ \App\Support\StorageUrl::public($track->user->avatar_path, $track->user->avatarVersion()) }}"
                                             alt="{{ $track->user->name }}"
                                             class="h-8 w-8 rounded-full object-cover"
                                             data-test="track-artist-avatar-image"
@@ -1248,7 +1248,7 @@
                         >
                             @if ($comment->user->avatar_path)
                                 <img
-                                    src="{{ \App\Support\StorageUrl::public($comment->user->avatar_path) }}"
+                                    src="{{ \App\Support\StorageUrl::public($comment->user->avatar_path, $comment->user->avatarVersion()) }}"
                                     alt="{{ $comment->user->name }}"
                                     class="h-10 w-10 rounded-full object-cover"
                                     data-test="comment-avatar-image"
@@ -1365,7 +1365,7 @@
                                             >
                                                 @if ($reply->user->avatar_path)
                                                     <img
-                                                        src="{{ \App\Support\StorageUrl::public($reply->user->avatar_path) }}"
+                                                        src="{{ \App\Support\StorageUrl::public($reply->user->avatar_path, $reply->user->avatarVersion()) }}"
                                                         alt="{{ $reply->user->name }}"
                                                         class="h-8 w-8 rounded-full object-cover"
                                                         data-test="comment-avatar-image"

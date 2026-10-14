@@ -95,6 +95,73 @@ class UpdateProfileTest extends TestCase
         $this->assertNotNull($user->fresh()->email_verified_at);
     }
 
+    public function test_avatar_version_returns_file_last_modified_time(): void
+    {
+        Storage::fake('public');
+
+        $user = User::factory()->create();
+        Storage::disk('public')->put('avatars/5.jpg', 'avatar-bytes');
+
+        // The fake disk's `lastModified` is whatever the test
+        // runner stamps on the file; just assert it's a
+        // unix-timestamp-sized integer (>1e9) and that it
+        // matches what the disk reports.
+        $expected = Storage::disk('public')->lastModified('avatars/5.jpg');
+        $user->avatar_path = 'avatars/5.jpg';
+
+        $this->assertSame($expected, $user->avatarVersion());
+        $this->assertIsInt($user->avatarVersion());
+    }
+
+    public function test_avatar_version_is_null_when_no_avatar_is_set(): void
+    {
+        $user = User::factory()->create(['avatar_path' => null]);
+
+        $this->assertNull($user->avatarVersion());
+    }
+
+    public function test_avatar_version_falls_back_to_updated_at_when_file_missing(): void
+    {
+        // The file might be missing on disk for a brief moment
+        // between the user picking a new image and the image
+        // processor writing it. We don't want the version to
+        // collapse to null in that window -- fall back to the
+        // model's updated_at so the browser still gets a
+        // query string to bust the cache.
+        Storage::fake('public');
+        $user = User::factory()->create([
+            'avatar_path' => 'avatars/5.jpg',
+            'updated_at' => now(),
+        ]);
+
+        // The file does NOT exist on disk -- we're simulating
+        // the brief window between the user picking an image
+        // and the image processor writing it.
+        $this->assertFalse(Storage::disk('public')->exists('avatars/5.jpg'));
+
+        $this->assertSame($user->updated_at->timestamp, $user->avatarVersion());
+    }
+
+    public function test_banner_version_returns_file_last_modified_time(): void
+    {
+        Storage::fake('public');
+
+        $user = User::factory()->create();
+        Storage::disk('public')->put('banners/5.jpg', 'banner-bytes');
+
+        $expected = Storage::disk('public')->lastModified('banners/5.jpg');
+        $user->banner_path = 'banners/5.jpg';
+
+        $this->assertSame($expected, $user->bannerVersion());
+    }
+
+    public function test_banner_version_is_null_when_no_banner_is_set(): void
+    {
+        $user = User::factory()->create(['banner_path' => null]);
+
+        $this->assertNull($user->bannerVersion());
+    }
+
     public function test_no_changes_does_not_write(): void
     {
         $user = User::factory()->create([

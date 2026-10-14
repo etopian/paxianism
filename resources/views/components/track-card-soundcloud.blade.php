@@ -611,7 +611,7 @@
                 <div class="shrink-0" data-test="track-card-soundcloud-comment-avatar">
                     @if (auth()->user()->avatar_path)
                         <img
-                            src="{{ \App\Support\StorageUrl::public(auth()->user()->avatar_path) }}"
+                            src="{{ \App\Support\StorageUrl::public(auth()->user()->avatar_path, auth()->user()->avatarVersion()) }}"
                             alt="{{ auth()->user()->name }}"
                             class="h-7 w-7 rounded-full object-cover"
                         />
