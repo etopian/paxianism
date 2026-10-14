@@ -142,15 +142,23 @@
          (boundary / viewport / image
          wrap / overlay) into this div on
          `bind()`. The `style` pins the
-         mount's on-screen width to the
-         viewport width so the boundary
-         sizes correctly before bind()
-         runs (the user picks a file and
-         the mount becomes visible at the
-         same time, but the Cropt CSS
-         sizes the container from the
-         `.cr-boundary` element which we
-         set inline as a safe default). --}}
+         mount's on-screen dimensions to
+         the BOUNDARY size (not the viewport
+         size) -- the boundary is the
+         "stage" that contains the viewport
+         and gives the user room to pan.
+         If the mount were only as large
+         as the viewport, the boundary
+         (which is wider/taller) would
+         overflow the mount div and its
+         `cr-overlay` (positioned with
+         `inset: 0` inside the boundary)
+         would visually cover the Cancel
+         / "Use this crop" buttons below.
+         `overflow-hidden` on the mount
+         is a belt-and-braces guard in
+         case a future Cropt CSS change
+         repositions the boundary. --}}
     <div
         x-show="state === 'editing' || state === 'uploading'"
         x-cloak
@@ -159,8 +167,8 @@
     >
         <div
             x-ref="cropt"
-            class="mx-auto"
-            style="width: {{ (int) $viewportWidth }}px; height: {{ (int) $viewportHeight }}px;"
+            class="mx-auto overflow-hidden"
+            style="width: {{ (int) $boundaryWidth }}px; height: {{ (int) $boundaryHeight }}px;"
         ></div>
 
         <div

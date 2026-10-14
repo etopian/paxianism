@@ -58,28 +58,39 @@
 // object, not individual keys). The only way to
 // hand Cropt a Proxy-free reference is to keep
 // the instance OUTSIDE the component data
-// entirely. We use a WeakMap keyed by the
-// component (`this`) so each Alpine instance
-// still gets its own Cropt instance and the
-// instances are garbage-collected when the
-// component is destroyed.
+// entirely.
+//
+// We use a `Map` keyed by the `property` name
+// (e.g. `editAvatar`, `editBanner`) rather than
+// the component (`this`) because Alpine creates
+// a *new Proxy* for the data object on every
+// call site -- `this` in `mountCropt()` (called
+// from `onFileChange()`) is a different Proxy
+// than `this` in `save()` (called from a Flux
+// `<flux:button @click="save">`). Object-identity
+// WeakMap lookups fail across those boundaries.
+// The property name is a stable string that's
+// unique per cropper on the page, and the Map
+// is keyed by it instead. The cropper lifetime
+// is tied to the modal lifetime, so we tear
+// down the entry on `reset()` to avoid leaking
+// instances when the user closes the modal
+// and re-opens it.
 
 import { Cropt } from 'cropt';
-const _croptStorage = new WeakMap();
+const _croptStorage = new Map();
 
-function _getCropt(self) {
-    return _croptStorage.get(self);
+function _getCropt(property) {
+    return _croptStorage.get(property);
 }
 
-function _setCropt(self, instance) {
+function _setCropt(property, instance) {
     if (instance) {
-        _croptStorage.set(self, instance);
+        _croptStorage.set(property, instance);
     } else {
-        _croptStorage.delete(self);
+        _croptStorage.delete(property);
     }
 }
-
-
 export function registerImageCropper(Alpine) {
     Alpine.data('imageCropper', (config) => ({
         // The Livewire property name to upload the
@@ -196,9 +207,15 @@ export function registerImageCropper(Alpine) {
             // the case where the user picks a file,
             // cancels, picks a new file: the old
             // instance would otherwise be orphaned.
-            if (_getCropt(this)) {
-                _getCropt(this).destroy();
-                _setCropt(this, null);
+            if (_getCropt(this.property)) {
+                try {
+                    _getCropt(this.property).destroy();
+                } catch (_) {
+                    // The DOM was already cleaned
+                    // up by a Livewire re-render;
+                    // nothing to do.
+                }
+                _setCropt(this.property, null);
             }
 
             // Build the Cropt instance. The
@@ -243,7 +260,7 @@ export function registerImageCropper(Alpine) {
                 enableRotate: false,
                 mouseWheelZoom: 'on',
             });
-            _setCropt(this, __cropt);
+            _setCropt(this.property, __cropt);
 
             // Cropt's CSS hardcodes the boundary
             // (the image stage) and the zoom
@@ -269,9 +286,9 @@ export function registerImageCropper(Alpine) {
             // width and gives 24px of vertical
             // panning room above the 72px
             // viewport).
-            _getCropt(this).elements.boundary.style.width = this.boundaryWidth + 'px';
-            _getCropt(this).elements.boundary.style.height = this.boundaryHeight + 'px';
-            _getCropt(this).elements.zoomerWrap.style.width = this.boundaryWidth + 'px';
+            _getCropt(this.property).elements.boundary.style.width = this.boundaryWidth + 'px';
+            _getCropt(this.property).elements.boundary.style.height = this.boundaryHeight + 'px';
+            _getCropt(this.property).elements.zoomerWrap.style.width = this.boundaryWidth + 'px';
 
             try {
                 // `bind()` is async -- it loads
@@ -285,7 +302,7 @@ export function registerImageCropper(Alpine) {
                 // so we revoke it on
                 // success to free the
                 // browser's blob memory.
-                await _getCropt(this).bind(this.sourceUrl);
+                await _getCropt(this.property).bind(this.sourceUrl);
             } catch (e) {
                 this.errorMessage = e && e.message ? e.message : 'Could not load image.';
                 this.state = 'idle';
@@ -293,9 +310,15 @@ export function registerImageCropper(Alpine) {
                     URL.revokeObjectURL(this.sourceUrl);
                     this.sourceUrl = null;
                 }
-                if (_getCropt(this)) {
-                    _getCropt(this).destroy();
-                    _setCropt(this, null);
+                if (_getCropt(this.property)) {
+                    try {
+                        _getCropt(this.property).destroy();
+                    } catch (_) {
+                        // The DOM was already cleaned
+                        // up by a Livewire re-render;
+                        // nothing to do.
+                    }
+                    _setCropt(this.property, null);
                 }
             }
         },
@@ -308,7 +331,7 @@ export function registerImageCropper(Alpine) {
         // so Livewire's WithFileUploads picks it
         // up and writes it to the temp disk.
         async save() {
-            if (!_getCropt(this)) {
+            if (!_getCropt(this.property)) {
                 return;
             }
             if (this.state === 'uploading') {
@@ -336,7 +359,7 @@ export function registerImageCropper(Alpine) {
                 // 2480x413 banner; 0.92
                 // matches the size the server
                 // would produce at quality 85.
-                blob = await _getCropt(this).toBlob(
+                blob = await _getCropt(this.property).toBlob(
                     this.outputSize,
                     'image/jpeg',
                     this.outputQuality,
@@ -402,9 +425,36 @@ export function registerImageCropper(Alpine) {
         // clears the file input so the
         // user can re-pick the same file.
         reset() {
-            if (_getCropt(this)) {
-                _getCropt(this).destroy();
-                _setCropt(this, null);
+            if (_getCropt(this.property)) {
+                // Cropt's `destroy()` removes the
+                // boundary / viewport / overlay
+                // nodes it injected into the mount
+                // div. Livewire re-renders can
+                // happen between the upload and
+                // this reset() (e.g. if the parent
+                // component is re-rendering in
+                // response to the upload), and
+                // those re-renders can detach the
+                // Cropt nodes from the DOM. When
+                // that happens, destroy()'s
+                // `Node.removeChild` throws
+                // `NotFoundError: ... is not a
+                // child of this node`. The
+                // instances have already been
+                // torn down visually; we just
+                // need to forget the reference.
+                // Swallow the error and continue
+                // so the rest of reset() (source
+                // URL revoke, state transition)
+                // still runs.
+                try {
+                    _getCropt(this.property).destroy();
+                } catch (_) {
+                    // The DOM was already cleaned
+                    // up by a Livewire re-render;
+                    // nothing to do.
+                }
+                _setCropt(this.property, null);
             }
             if (this.sourceUrl) {
                 URL.revokeObjectURL(this.sourceUrl);

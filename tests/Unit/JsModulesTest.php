@@ -4210,21 +4210,36 @@ class JsModulesTest extends TestCase
         // bounding rect on init; a div
         // with `width: 0` would log
         // warnings about zero
-        // dimensions.) The two
-        // dimensions live in the same
-        // `style="..."` attribute,
-        // so a single substring check
-        // for the Blade-evaluated
-        // expression is enough.
+        // dimensions.)
+        //
+        // IMPORTANT: the dimensions are
+        // the BOUNDARY size, not the
+        // viewport size. The Cropt
+        // CSS hardcodes the boundary to
+        // 320x320 (square), which is
+        // fine for the avatar (250x250
+        // viewport, 320x320 boundary)
+        // but too small for the banner
+        // (432x72 viewport, 480x96
+        // boundary). The Alpine factory
+        // overrides the boundary with
+        // inline styles after `new Cropt(..)`,
+        // so the mount div MUST be sized
+        // to the boundary -- otherwise
+        // the boundary overflows the
+        // mount and the `cr-overlay`
+        // (positioned with `inset: 0`
+        // inside the boundary) covers
+        // the buttons below.
         $this->assertStringContainsString(
-            'width: {{ (int) $viewportWidth }}px',
+            'width: {{ (int) $boundaryWidth }}px',
             $component,
-            'The Cropt mount div must have an explicit `width: {viewportWidth}px` style so the container has a known size before bind() resolves',
+            'The Cropt mount div must have an explicit `width: {boundaryWidth}px` style so the Cropt boundary (which is wider than the viewport) fits inside the mount and the cr-overlay doesn\'t cover the buttons below',
         );
         $this->assertStringContainsString(
-            'height: {{ (int) $viewportHeight }}px',
+            'height: {{ (int) $boundaryHeight }}px',
             $component,
-            'The Cropt mount div must have an explicit `height: {viewportHeight}px` style so the container has a known size before bind() resolves',
+            'The Cropt mount div must have an explicit `height: {boundaryHeight}px` style so the Cropt boundary (which is taller than the viewport) fits inside the mount',
         );
     }
 
@@ -4292,15 +4307,34 @@ class JsModulesTest extends TestCase
         // "can't access private field or method:
         // object is not the right class". The fix
         // is to keep the Cropt instance OUTSIDE
-        // the component data, in a module-level
-        // WeakMap keyed by `this`. Pin:
-        //   1. There's a WeakMap at module scope.
+        // the component data.
+        //
+        // We previously used a WeakMap keyed by
+        // `this`, but Alpine creates a *new Proxy*
+        // for the data object at every call site
+        // -- `this` in `mountCropt()` (called from
+        // `onFileChange()`) is a different Proxy
+        // than `this` in `save()` (called from a
+        // Flux `<flux:button @click="save">`). An
+        // object-identity lookup in a WeakMap fails
+        // across those boundaries, so the save
+        // handler finds no instance and silently
+        // returns. The fix is to key the storage
+        // by the stable `property` name (e.g.
+        // `editAvatar`, `editBanner`) instead, which
+        // is unique per cropper on the page.
+        //
+        // Pin:
+        //   1. There's a module-level Map (or
+        //      WeakMap) to hold Cropt instances
+        //      outside the component data.
         //   2. The Cropt instance is NOT stored
-        //      on the component data (no `this.cropt =`
-        //      assignment in mountCropt).
-        //   3. The factory uses `_getCropt(this)`
-        //      / `_setCropt(this, ...)` to read /
-        //      write the instance.
+        //      on the component data (no
+        //      `this.cropt =` assignment in
+        //      mountCropt).
+        //   3. The factory uses `_getCropt(this.property)`
+        //      / `_setCropt(this.property, ...)` to
+        //      read / write the instance.
         // A future "simplification" that moves
         // the instance back onto `this` would
         // silently re-break Firefox in production
@@ -4311,30 +4345,35 @@ class JsModulesTest extends TestCase
         $factory = file_get_contents(base_path('resources/js/player/image-cropper.js'));
 
         $this->assertStringContainsString(
-            'new WeakMap()',
+            'new Map()',
             $factory,
-            'The image-cropper module must define a module-level WeakMap to hold Cropt instances outside Alpine data',
+            'The image-cropper module must define a module-level Map to hold Cropt instances outside Alpine data',
         );
         $this->assertStringContainsString(
-            '_getCropt(this)',
+            '_getCropt(this.property)',
             $factory,
-            'The image-cropper factory must read the Cropt instance through a `_getCropt(this)` helper (NOT `this.cropt`) so Alpine\'s Proxy never wraps the instance',
+            'The image-cropper factory must read the Cropt instance through a `_getCropt(this.property)` helper (NOT `this.cropt`) so Alpine\'s Proxy never wraps the instance AND the lookup works across Alpine\'s per-call-site Proxies',
         );
         $this->assertStringContainsString(
-            '_setCropt(this,',
+            '_setCropt(this.property,',
             $factory,
-            'The image-cropper factory must write the Cropt instance through a `_setCropt(this, ...)` helper (NOT `this.cropt = ...`) so Alpine\'s Proxy never wraps the instance',
+            'The image-cropper factory must write the Cropt instance through a `_setCropt(this.property, ...)` helper (NOT `this.cropt = ...`) so Alpine\'s Proxy never wraps the instance AND the lookup works across Alpine\'s per-call-site Proxies',
         );
 
         // The mount path must NOT assign
         // `this.cropt = ...` (the old pattern
         // that broke Firefox). We allow the
         // `__cropt` local variable and the
-        // `_setCropt(this, __cropt)` call.
+        // `_setCropt(this.property, __cropt)` call.
         $this->assertStringNotContainsString(
             'this.cropt = new',
             $factory,
             'The image-cropper factory must NOT store the Cropt instance on `this.cropt` -- Alpine\'s Proxy would break private field access in Firefox',
+        );
+        $this->assertStringNotContainsString(
+            '_getCropt(this)',
+            $factory,
+            'The image-cropper factory must NOT key storage by `this` -- Alpine creates a new Proxy per call site so the WeakMap/Map lookup would miss',
         );
     }
 
