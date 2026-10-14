@@ -61,10 +61,16 @@
             {{--
               Cover colors are now read
               directly from the model
-              columns (`cover_color_one`
-              / `cover_color_two`), which
-              are populated server-side at
-              upload / update time by
+              columns
+              (a single `cover_colors`
+              JSON column holding
+              `{ color_one_light,
+              color_one_dark,
+              color_two_light,
+              color_two_dark }`),
+              which are populated
+              server-side at upload /
+              update time by
               `Track::extractAndSaveCoverColors()`.
               Previously these were
               extracted client-side via the
@@ -78,14 +84,31 @@
               once per upload, not once per
               page view.
 
-              Both colors are real pixel
-              clusters from the image (the
-              most prominent and the second
-              most prominent), not synthetic
-              variants. The hero gradient is
-              a true two-color tint between
-              two colors that actually appear
-              in the cover.
+              The user asked: "now switch
+              to 4 colors. 2 light colors
+              for the dark mode. 2 dark
+              versions of colors for light
+              mode. also add a dark and
+              light mode." We store FOUR
+              hex strings (a light and dark
+              derivative of each of the two
+              real pixel clusters) and the
+              hero gradient picks the right
+              PAIR at render time based on
+              the user's current appearance
+              (`$flux.dark`). The light
+              pair is mixed 60% toward
+              white and reads against the
+              dark page background; the
+              dark pair is darkened 20%
+              toward black and reads
+              against the white page
+              background. This way the
+              gradient has enough contrast
+              in BOTH modes -- the previous
+              single-pair design was washed
+              out in light mode (a light
+              tint on a white background).
 
               The Alpine factory exposes
               `coverColors` as a property
@@ -93,10 +116,7 @@
               data below) and the hero's
               `:style` binding reads it.
             --}}
-            coverColors: @js($track->hasCoverColors() ? [
-                'color_one' => $track->cover_color_one,
-                'color_two' => $track->cover_color_two,
-            ] : null),
+            coverColors: @js($track->hasCoverColors() ? $track->cover_colors : null),
             {{--
               The track-page hero passes:
                 - `showCursor: true` so the 1 px
@@ -240,7 +260,7 @@
               server-render-time handles
               for tests / debugging.
             --}}
-            :style="typeof coverColors !== 'undefined' && coverColors ? `background-image: linear-gradient(180deg, ${coverColors.color_one}1f 0%, ${coverColors.color_two}14 50%, transparent 100%)` : ''"
+            :style="typeof coverColors !== 'undefined' && coverColors ? `background-image: linear-gradient(180deg, ${($flux.dark ? coverColors.color_one_light : coverColors.color_one_dark)}1f 0%, ${($flux.dark ? coverColors.color_two_light : coverColors.color_two_dark)}14 50%, transparent 100%)` : ''"
             :data-has-cover-tint="typeof coverColors !== 'undefined' && coverColors ? 'true' : 'false'"
             data-test="track-page-hero"
         >

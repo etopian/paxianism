@@ -76,38 +76,77 @@ export function registerCardWaveform(Alpine) {
         //              pre-computed peaks (without it the
         //              x-axis can't scale to the track's
         //              full length).
-        // - coverColors  OPTIONAL. Object with two
-        //              hex strings (`{ color_one,
-        //              color_two }`) extracted server-side
-        //              from the track's cover image at
-        //              upload time
-        //              (see `App\Support\CoverColorExtractor`).
-        //              Both colors are real pixel
-        //              clusters from the image (the
-        //              most prominent and the second
-        //              most prominent) — not synthetic
-        //              variants derived from one
-        //              dominant color. The factory
-        //              uses `color_one` as a SINGLE
-        //              tint for both `waveColor`
-        //              and `progressColor` (the
-        //              user explicitly asked for
-        //              one color on the bars, not
-        //              two -- a two-color split
-        //              caused a "double wave" on
-        //              the initial render). The
-        //              hero gradient still uses
-        //              both colors
-        //              (color_one at the top,
-        //              color_two in the middle) so
-        //              the page itself is tinted
-        //              by both clusters of the
-        //              cover. The waveform
-        //              progress is conveyed by the
-        //              1 px cursor
-        //              (`showCursor: true` on the
-        //              hero), not by a contrast
-        //              between the two bars.
+        // - coverColors  OPTIONAL. Object with FOUR
+        //              hex strings (`{ color_one_light,
+        //              color_one_dark, color_two_light,
+        //              color_two_dark }`) extracted
+        //              server-side from the track's
+        //              cover image at upload time
+        //              (see
+        //              `App\Support\CoverColorExtractor`).
+        //              The two BASE colors (the most
+        //              prominent and second most
+        //              prominent pixel clusters in
+        //              the image) are real. The four
+        //              stored hex strings are a
+        //              LIGHT derivative of each
+        //              (mixed 60% toward white) and
+        //              a DARK derivative of each
+        //              (darkened 20% toward black).
+        //              The user asked: "now switch
+        //              to 4 colors. 2 light colors
+        //              for the dark mode. 2 dark
+        //              versions of colors for light
+        //              mode. also add a dark and
+        //              light mode." So we store all
+        //              four and let the consumers
+        //              pick the right pair at
+        //              render time:
+        //
+        //                - The hero gradient reads
+        //                  BOTH pairs and picks via
+        //                  `$flux.dark` (the light
+        //                  pair when the page is
+        //                  in dark mode, the dark
+        //                  pair when the page is
+        //                  in light mode). The
+        //                  gradient must have
+        //                  enough contrast against
+        //                  the page background in
+        //                  BOTH modes -- a light
+        //                  tint on a white
+        //                  background is invisible.
+        //
+        //                - The WaveSurfer bars use
+        //                  only `color_one` (per
+        //                  the previous "one color
+        //                  is enough" feedback --
+        //                  two distinct bar colors
+        //                  caused a "double wave"
+        //                  on the initial render).
+        //                  The bar color also
+        //                  switches with the mode:
+        //                  `color_one_light` in
+        //                  dark mode, `color_one_dark`
+        //                  in light mode. Detected
+        //                  once at WaveSurfer init
+        //                  via
+        //                  `document.documentElement
+        //                  .classList.contains('dark')`
+        //                  (matching the class
+        //                  Flux toggles).
+        //
+        //              The bar color is picked
+        //              ONCE when the bars are
+        //              first created; a mid-play
+        //              appearance toggle updates
+        //              the gradient (which is
+        //              reactive via `$flux.dark`)
+        //              but NOT the bars. This is
+        //              intentional -- the bars are
+        //              re-tinted only when the
+        //              track changes, not when
+        //              the user toggles dark mode.
         //              Null on the card grid (the
         //              bars are too small at 40
         //              px to read the tint); the
@@ -148,31 +187,30 @@ export function registerCardWaveform(Alpine) {
         // and falls back to the default white /
         // zinc background in that case.
         //
-        // Shape: `{ color_one: '#rrggbb',
-        //           color_two: '#rrggbb' }`. Both
-        // are real pixel clusters from the
-        // image (the most prominent and the
-        // second most prominent). The hero
-        // gradient is tinted by BOTH (a real
-        // two-color gradient between two real
-        // colors from the image, as the user
-        // asked for). The WaveSurfer bars use
-        // only `color_one` for both
-        // `waveColor` and `progressColor` --
-        // a single color on the bars -- because
-        // the user reported a "double wave" on
-        // the initial render when the played
-        // and unplayed bars were tinted with
-        // two distinct colors. The 1 px
-        // playhead cursor
-        // (`showCursor: true` on the hero)
-        // conveys the play position.
+        // Shape: `{ color_one_light, color_one_dark,
+        //           color_two_light, color_two_dark }`
+        // (all `'#rrggbb'`). The two BASE colors
+        // (most prominent + second most prominent
+        // pixel clusters from the image) are
+        // stored as their light + dark derivatives
+        // so the gradient can pick the right pair
+        // for the current mode. The hero gradient
+        // reads BOTH pairs via `$flux.dark` (light
+        // pair in dark mode, dark pair in light
+        // mode). The WaveSurfer bars use a SINGLE
+        // color from the pair appropriate to the
+        // current mode (`color_one_light` in dark
+        // mode, `color_one_dark` in light mode) --
+        // one color on the bars because two caused
+        // a "double wave" on the initial render.
+        // The 1 px playhead cursor
+        // (`showCursor: true` on the hero) conveys
+        // the play position.
         //
         // Previously these were extracted
         // client-side via the `colorthief` npm
-        // package; they now come from the
-        // `$track->cover_color_one` /
-        // `$track->cover_color_two` DB columns
+        // package; they now come from the four
+        // `$track->cover_color_*_*` DB columns
         // (set by `Track::extractAndSaveCoverColors()`
         // at upload / update time). See the
         // factory header comment for the
@@ -1125,35 +1163,54 @@ export function registerCardWaveform(Alpine) {
             // it's caused a double wave
             // on upload so reduce to a
             // single color as it was
-            // before." The hero gradient
-            // still uses two real colors
-            // (color_one at the top,
-            // color_two in the middle) so
-            // the page is tinted by both
-            // clusters of the cover image.
-            // The waveform bars, however,
-            // use a SINGLE color
-            // (`color_one`) for both
-            // `waveColor` and
-            // `progressColor`. Two
-            // different colors here caused
-            // a "double wave" on the
-            // initial render (the
-            // unplayed/played split painted
-            // two overlapping wave shapes
-            // during the cover-tint
-            // transition), and visually
-            // competing with the gradient
-            // behind it. One uniform color
-            // lets the gradient do the
-            // tinting and leaves the
-            // playhead to the 1 px cursor
-            // (`showCursor: true` on the
-            // hero).
+            // before." So we use ONE color
+            // for both `waveColor` and
+            // `progressColor` -- a single
+            // uniform tint on the bars, not
+            // a played / unplayed split.
+            //
+            // The single bar color is picked
+            // from the cover color pair that
+            // matches the current page mode:
+            //
+            //   - DARK mode page (background
+            //     `#191919`): use
+            //     `color_one_light` -- the
+            //     light derivative of the
+            //     most prominent image
+            //     color. Light reads on
+            //     dark.
+            //
+            //   - LIGHT mode page (background
+            //     white): use
+            //     `color_one_dark` -- the
+            //     dark derivative. Dark
+            //     reads on white.
+            //
+            // We detect the mode once at
+            // WaveSurfer init via the
+            // `<html>` `dark` class that
+            // Flux toggles. If the user
+            // toggles appearance mid-play,
+            // the bars keep their original
+            // color for the rest of the
+            // track (a re-tint would
+            // require a destroy + recreate
+            // which would re-fetch the
+            // peaks JSON and briefly blank
+            // the canvas). The hero gradient
+            // behind them DOES update
+            // reactively because its
+            // `:style` binding re-evaluates
+            // on every `$flux.dark` change.
+            const isDarkMode = document.documentElement.classList.contains('dark');
+            const barColor = isDarkMode
+                ? this.coverColors.color_one_light
+                : this.coverColors.color_one_dark;
             try {
                 this.wavesurfer.setOptions({
-                    waveColor: this.coverColors.color_one,
-                    progressColor: this.coverColors.color_one,
+                    waveColor: barColor,
+                    progressColor: barColor,
                 });
             } catch {
                 // setOptions throws on a

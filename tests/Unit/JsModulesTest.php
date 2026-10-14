@@ -2448,19 +2448,29 @@ class JsModulesTest extends TestCase
         $body = $options[1];
 
         $this->assertStringContainsString(
-            'waveColor: this.coverColors.color_one',
+            'waveColor: barColor',
             $body,
-            'setOptions() waveColor must use this.coverColors.color_one (the most prominent image color) -- a single uniform color on the bars',
+            'setOptions() waveColor must use the local `barColor` variable (which holds the picked color_one_* variant) -- a single uniform color on the bars',
         );
         $this->assertStringContainsString(
-            'progressColor: this.coverColors.color_one',
+            'progressColor: barColor',
             $body,
-            'setOptions() progressColor MUST also use this.coverColors.color_one -- the played and unplayed bars must be the same color, otherwise we get the "double wave on upload" the user reported',
+            'setOptions() progressColor MUST also use the SAME `barColor` variable -- the played and unplayed bars must be the same color, otherwise we get the "double wave on upload" the user reported',
         );
         $this->assertStringNotContainsString(
             'this.coverColors.color_two',
             $body,
             'setOptions() must NOT reference this.coverColors.color_two -- color_two is reserved for the hero gradient\'s middle stop; using it on the bars brings back the double-wave rendering',
+        );
+        $this->assertStringNotContainsString(
+            'color_two_light',
+            $body,
+            'setOptions() must NOT reference color_two_light -- that\'s the second color, only for the hero gradient\'s middle stop in dark mode',
+        );
+        $this->assertStringNotContainsString(
+            'color_two_dark',
+            $body,
+            'setOptions() must NOT reference color_two_dark -- that\'s the second color, only for the hero gradient\'s middle stop in light mode',
         );
     }
 
@@ -2631,60 +2641,62 @@ class JsModulesTest extends TestCase
         // so the hero waveform can be
         // color-shaded by the cover.
         //
-        // The colors come from the
-        // `$track->cover_color_one` /
-        // `$track->cover_color_two` columns
-        // on the Track model, populated at
-        // upload / update time by
+        // The user asked: "use a single
+        // json string field to store the
+        // colors." The colors come from
+        // the `$track->cover_colors` JSON
+        // column on the Track model
+        // (cast to an array via the
+        // Eloquent `array` cast), populated
+        // at upload / update time by
         // `App\Support\CoverColorExtractor`
         // (which calls
         // `ColorThief::getPalette($image, 2)`
         // to pull the two most prominent
-        // pixel clusters from the image).
-        // The view serialises them into the
+        // pixel clusters from the image,
+        // then derives a light + dark
+        // variant of each so the gradient
+        // can pick the right pair for the
+        // current page mode). The view
+        // serialises the array into the
         // Alpine factory's config via
-        // `@js($track->hasCoverColors() ? [...])`.
+        // `@js($track->hasCoverColors() ? $track->cover_colors : null)`.
         //
-        // (Previously the view passed a
-        // `coverImageUrl` config so the
-        // factory could do client-side color
-        // extraction via the `colorthief`
-        // npm package. The extraction was
-        // moved server-side so the gradient
-        // renders immediately on first paint
-        // and the cost is paid once per
-        // upload. Previously the extractor
-        // also pulled a single dominant
-        // color and derived a light / dark
-        // variant from it via mix / darken
-        // math; the user asked for two
-        // colors "found in the image"
-        // instead, so we now use a real
-        // 2-color palette.)
+        // (Previously the colors were
+        // stored as four separate
+        // `cover_color_*_*` columns, then
+        // earlier as two `cover_color_*`
+        // columns, then earlier as three
+        // `cover_color_*` columns. Each
+        // step was a step toward a simpler
+        // schema. The current single JSON
+        // column is the simplest -- one
+        // cast, one column, one read /
+        // write point. The user explicitly
+        // asked for a single field to hold
+        // the colors, and the JSON column
+        // gives us that without losing
+        // the structured-key shape that
+        // the consumers expect.)
         $view = file_get_contents(
             base_path('resources/views/livewire/tracks/show.blade.php'),
         );
 
         // The view must pass the `coverColors`
-        // config (object with two hex
-        // strings) to the factory. The
-        // @js() helper serialises the PHP
-        // array as a JS object literal so
-        // the factory can read it directly.
+        // config (the 4-color object) to the
+        // factory. The @js() helper
+        // serialises the PHP array as a JS
+        // object literal so the factory can
+        // read it directly.
         $this->assertStringContainsString(
             'coverColors: @js(',
             $view,
             'track page must serialise the cover colors via @js() into the cardWaveform factory config',
         );
         $this->assertStringContainsString(
-            'cover_color_one',
+            '$track->cover_colors',
             $view,
-            'track page must read the most-prominent image color from $track->cover_color_one',
-        );
-        $this->assertStringContainsString(
-            'cover_color_two',
-            $view,
-            'track page must read the second-most-prominent image color from $track->cover_color_two',
+            'track page must read the 4-color object from $track->cover_colors (the single JSON column the user asked for, cast to an array)',
         );
         $this->assertStringContainsString(
             'hasCoverColors()',
@@ -2742,25 +2754,53 @@ class JsModulesTest extends TestCase
         // then "the gradient on the track
         // should be between two colors
         // found in the image, both should
-        // be storeed."
+        // be storeed", and then "now
+        // switch to 4 colors. 2 light
+        // colors for the dark mode. 2 dark
+        // versions of colors for light
+        // mode. also add a dark and light
+        // mode", and finally "use a single
+        // json string field to store the
+        // colors."
         //
         // The hero's background gradient
         // is applied via an Alpine
-        // `:style` binding that reads
-        // `coverColors.color_one` (top
-        // stop, 12% alpha -- 0x1f = 31,
-        // 31/255 \u2248 0.12) and
-        // `coverColors.color_two` (middle
-        // stop, 8% alpha -- 0x14 = 20,
-        // 20/255 \u2248 0.08), fading to
-        // transparent at the bottom
-        // (100% down). Both colors are
-        // real pixel clusters from the
-        // cover image (the two most
-        // prominent clusters returned by
-        // `ColorThief::getPalette($image,
-        // 2)`), not synthetic mix /
-        // darken variants.
+        // `:style` binding that picks
+        // between the LIGHT pair and the
+        // DARK pair of stored cover
+        // colors using `$flux.dark`
+        // (Flux's reactive dark-mode
+        // boolean). The two colors are
+        // stored in a single
+        // `$track->cover_colors` JSON
+        // column as 4 hex strings --
+        // `color_one_light`,
+        // `color_one_dark`,
+        // `color_two_light`,
+        // `color_two_dark`. The gradient
+        // reads the right pair for the
+        // current page mode:
+        //
+        //   - DARK mode: `color_one_light`
+        //     (top, 12% alpha = 0x1f) and
+        //     `color_two_light` (middle,
+        //     8% alpha = 0x14)
+        //   - LIGHT mode: `color_one_dark`
+        //     (top, 12% alpha = 0x1f) and
+        //     `color_two_dark` (middle,
+        //     8% alpha = 0x14)
+        //
+        // The bottom stop is always
+        // transparent (100%) so the
+        // gradient fades out over the
+        // full hero height. This
+        // arrangement gives the gradient
+        // enough contrast against BOTH
+        // the dark and light page
+        // backgrounds (the previous
+        // single-pair design was washed
+        // out in light mode -- a light
+        // tint on a white background).
         //
         // The `data-has-cover-tint`
         // attribute is a stable
@@ -2795,25 +2835,79 @@ class JsModulesTest extends TestCase
             'Hero gradient must be a top-to-bottom linear-gradient(180deg, ...) so the tint fades from top to bottom',
         );
 
-        // The top stop must use
-        // `coverColors.color_one` (the
-        // most prominent color in the
-        // image) at 12% alpha (0x1f =
-        // 31, 31/255 \u2248 0.12). The
-        // middle stop must use
-        // `coverColors.color_two` (the
-        // second most prominent) at 8%
-        // alpha (0x14 = 20, 20/255 \u2248
-        // 0.08).
+        // The binding must read all
+        // FOUR stored color keys. The
+        // light pair
+        // (`color_one_light`,
+        // `color_two_light`) is used
+        // when the page is in dark mode
+        // (so the gradient reads on a
+        // dark background). The dark
+        // pair (`color_one_dark`,
+        // `color_two_dark`) is used when
+        // the page is in light mode (so
+        // the gradient reads on a white
+        // background). The picker is
+        // `$flux.dark` (Flux's reactive
+        // dark-mode boolean).
         $this->assertStringContainsString(
-            'coverColors.color_one}1f',
+            'coverColors.color_one_light',
             $view,
-            'Hero gradient top stop must use the most-prominent image color (color_one) at 12% alpha (0x1f suffix)',
+            'Hero gradient must reference coverColors.color_one_light (used in dark mode)',
         );
         $this->assertStringContainsString(
-            'coverColors.color_two}14',
+            'coverColors.color_one_dark',
             $view,
-            'Hero gradient middle stop must use the second-most-prominent image color (color_two) at 8% alpha (0x14 suffix)',
+            'Hero gradient must reference coverColors.color_one_dark (used in light mode)',
+        );
+        $this->assertStringContainsString(
+            'coverColors.color_two_light',
+            $view,
+            'Hero gradient must reference coverColors.color_two_light (used in dark mode)',
+        );
+        $this->assertStringContainsString(
+            'coverColors.color_two_dark',
+            $view,
+            'Hero gradient must reference coverColors.color_two_dark (used in light mode)',
+        );
+        $this->assertStringContainsString(
+            '$flux.dark',
+            $view,
+            'Hero gradient binding must use $flux.dark to pick the right pair for the current page mode (re-evaluates when the user toggles appearance)',
+        );
+
+        // The top stop must use the
+        // `color_one_*` family at 12%
+        // alpha (0x1f = 31, 31/255
+        // \u2248 0.12), the middle stop
+        // must use the `color_two_*`
+        // family at 8% alpha (0x14 = 20,
+        // 20/255 \u2248 0.08). The
+        // alpha values are the same in
+        // BOTH light and dark modes --
+        // what switches is the base
+        // color, not the alpha.
+        //
+        // The view uses a JS ternary
+        // expression (`$flux.dark ?
+        // color_one_light : color_one_dark`)
+        // to pick the right pair for the
+        // current mode, so the literal
+        // text in the file is the full
+        // ternary string, not just one
+        // side. The tests assert on
+        // those literal ternary strings
+        // (which contain BOTH the light
+        // and dark variants).
+        $this->assertStringContainsString(
+            'coverColors.color_one_light : coverColors.color_one_dark)}1f',
+            $view,
+            'Hero gradient top stop must use the color_one family (light in dark mode, dark in light mode) at 12% alpha (0x1f suffix) -- the literal Blade text uses a JS ternary that picks between the two at render time',
+        );
+        $this->assertStringContainsString(
+            'coverColors.color_two_light : coverColors.color_two_dark)}14',
+            $view,
+            'Hero gradient middle stop must use the color_two family (light in dark mode, dark in light mode) at 8% alpha (0x14 suffix) -- the literal Blade text uses a JS ternary that picks between the two at render time',
         );
 
         // The bottom stop must be

@@ -1905,20 +1905,27 @@ class TracksShowTest extends TestCase
         // The track page hero gradient
         // and the WaveSurfer waveform
         // tinting both read the
-        // `cover_color_one` /
-        // `cover_color_two` columns
+        // `cover_colors` JSON column
         // (server-rendered, computed
         // once at upload / update time
         // by
         // `App\Support\CoverColorExtractor`).
+        // The column holds a single
+        // 4-color object
+        // (`{ color_one_light,
+        //   color_one_dark,
+        //   color_two_light,
+        //   color_two_dark }`).
+        //
         // When the user replaces the
-        // cover via the edit form, those
-        // columns MUST be re-populated
-        // from the new image -- otherwise
-        // the gradient would still match
-        // the OLD cover, not the new one
-        // the user just selected. This
-        // test pins that contract.
+        // cover via the edit form, the
+        // column MUST be re-populated
+        // from the new image --
+        // otherwise the gradient would
+        // still match the OLD cover,
+        // not the new one the user just
+        // selected. This test pins that
+        // contract.
         //
         // We seed the track with
         // placeholder colors (clearly
@@ -1960,8 +1967,12 @@ class TracksShowTest extends TestCase
         );
         $track = Track::factory()->for($owner)->create([
             'cover_image_path' => $oldCoverPath,
-            'cover_color_one' => '#aaaaaa',
-            'cover_color_two' => '#bbbbbb',
+            'cover_colors' => [
+                'color_one_light' => '#aaaaaa',
+                'color_one_dark' => '#aaaaaa',
+                'color_two_light' => '#bbbbbb',
+                'color_two_dark' => '#bbbbbb',
+            ],
         ]);
 
         // New cover: green + yellow.
@@ -1979,29 +1990,28 @@ class TracksShowTest extends TestCase
             ->assertHasNoErrors();
 
         $track->refresh();
-        $this->assertNotNull($track->cover_color_one, 'cover_color_one must be re-extracted when the cover is replaced');
-        $this->assertNotNull($track->cover_color_two, 'cover_color_two must be re-extracted when the cover is replaced');
+        $this->assertIsArray(
+            $track->cover_colors,
+            'cover_colors must be a 4-color object after re-extraction (not null, not a string, not a partial array)',
+        );
         $this->assertNotSame(
             '#aaaaaa',
-            $track->cover_color_one,
-            'cover_color_one must be the new image\'s most-prominent color, not the old placeholder (#aaaaaa)',
+            $track->cover_colors['color_one_light'],
+            'cover_colors.color_one_light must be the new image\'s light variant of the most-prominent color, not the old placeholder (#aaaaaa)',
         );
         $this->assertNotSame(
             '#bbbbbb',
-            $track->cover_color_two,
-            'cover_color_two must be the new image\'s second-most-prominent color, not the old placeholder (#bbbbbb)',
+            $track->cover_colors['color_two_light'],
+            'cover_colors.color_two_light must be the new image\'s light variant of the second-most-prominent color, not the old placeholder (#bbbbbb)',
         );
 
-        $this->assertMatchesRegularExpression(
-            '/^#[0-9a-f]{6}$/',
-            $track->cover_color_one,
-            'cover_color_one must be a 7-char lowercase hex string after re-extraction',
-        );
-        $this->assertMatchesRegularExpression(
-            '/^#[0-9a-f]{6}$/',
-            $track->cover_color_two,
-            'cover_color_two must be a 7-char lowercase hex string after re-extraction',
-        );
+        foreach (['color_one_light', 'color_one_dark', 'color_two_light', 'color_two_dark'] as $key) {
+            $this->assertMatchesRegularExpression(
+                '/^#[0-9a-f]{6}$/',
+                $track->cover_colors[$key],
+                "cover_colors.{$key} must be a 7-char lowercase hex string after re-extraction",
+            );
+        }
 
         // Sanity check: the new image
         // is GREEN + YELLOW, so the
@@ -2018,17 +2028,17 @@ class TracksShowTest extends TestCase
         // at least one of the colors
         // would have G < B and the
         // assertion would fail.
-        [$r1, $g1, $b1] = sscanf($track->cover_color_one, '#%02x%02x%02x');
-        [$r2, $g2, $b2] = sscanf($track->cover_color_two, '#%02x%02x%02x');
+        [$r1, $g1, $b1] = sscanf($track->cover_colors['color_one_light'], '#%02x%02x%02x');
+        [$r2, $g2, $b2] = sscanf($track->cover_colors['color_two_light'], '#%02x%02x%02x');
         $this->assertGreaterThan(
             $b1,
             $g1,
-            "cover_color_one ({$track->cover_color_one}) must have G > B -- the new image is green/yellow, the old one was red/blue; this proves the extractor sampled the new image",
+            "cover_colors.color_one_light ({$track->cover_colors['color_one_light']}) must have G > B -- the new image is green/yellow, the old one was red/blue; this proves the extractor sampled the new image",
         );
         $this->assertGreaterThan(
             $b2,
             $g2,
-            "cover_color_two ({$track->cover_color_two}) must have G > B -- the new image is green/yellow, the old one was red/blue; this proves the extractor sampled the new image",
+            "cover_colors.color_two_light ({$track->cover_colors['color_two_light']}) must have G > B -- the new image is green/yellow, the old one was red/blue; this proves the extractor sampled the new image",
         );
     }
 
@@ -2045,10 +2055,10 @@ class TracksShowTest extends TestCase
         // WaveSurfer waveform tinting
         // both check `coverColors`
         // before applying any color --
-        // a non-null `cover_color_one`
-        // for a track with no cover
-        // would have the view rendering
-        // a gradient with no image
+        // a non-null `cover_colors` for
+        // a track with no cover would
+        // have the view rendering a
+        // gradient with no image
         // behind it, which is wrong.
         Storage::fake('public');
 
@@ -2060,8 +2070,12 @@ class TracksShowTest extends TestCase
         );
         $track = Track::factory()->for($owner)->create([
             'cover_image_path' => $oldCoverPath,
-            'cover_color_one' => '#dc1414',
-            'cover_color_two' => '#141414',
+            'cover_colors' => [
+                'color_one_light' => '#dc1414',
+                'color_one_dark' => '#dc1414',
+                'color_two_light' => '#141414',
+                'color_two_dark' => '#141414',
+            ],
         ]);
 
         Livewire::actingAs($owner)
@@ -2074,12 +2088,8 @@ class TracksShowTest extends TestCase
         $track->refresh();
         $this->assertNull($track->cover_image_path);
         $this->assertNull(
-            $track->cover_color_one,
-            'cover_color_one must be cleared when the cover is removed (otherwise the hero would render a gradient with no image behind it)',
-        );
-        $this->assertNull(
-            $track->cover_color_two,
-            'cover_color_two must be cleared when the cover is removed',
+            $track->cover_colors,
+            'cover_colors must be cleared when the cover is removed (otherwise the hero would render a gradient with no image behind it)',
         );
     }
 
@@ -2123,8 +2133,12 @@ class TracksShowTest extends TestCase
         );
         $track = Track::factory()->for($owner)->create([
             'cover_image_path' => $existingCoverPath,
-            'cover_color_one' => '#dc1414',
-            'cover_color_two' => '#1414dc',
+            'cover_colors' => [
+                'color_one_light' => '#dc1414',
+                'color_one_dark' => '#dc1414',
+                'color_two_light' => '#1414dc',
+                'color_two_dark' => '#1414dc',
+            ],
         ]);
 
         Livewire::actingAs($owner)
@@ -2146,14 +2160,14 @@ class TracksShowTest extends TestCase
             'cover_image_path must be unchanged when the edit form didn\'t touch the cover',
         );
         $this->assertSame(
-            '#dc1414',
-            $track->cover_color_one,
-            'cover_color_one must be preserved when the cover is unchanged -- a no-op edit should not re-extract',
-        );
-        $this->assertSame(
-            '#1414dc',
-            $track->cover_color_two,
-            'cover_color_two must be preserved when the cover is unchanged -- a no-op edit should not re-extract',
+            [
+                'color_one_light' => '#dc1414',
+                'color_one_dark' => '#dc1414',
+                'color_two_light' => '#1414dc',
+                'color_two_dark' => '#1414dc',
+            ],
+            $track->cover_colors,
+            'cover_colors must be preserved when the cover is unchanged -- a no-op edit should not re-extract',
         );
     }
 

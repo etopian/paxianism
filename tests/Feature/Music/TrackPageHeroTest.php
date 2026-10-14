@@ -19,54 +19,79 @@ class TrackPageHeroTest extends TestCase
     {
         // The track-page hero waveform accepts
         // a `coverColors` config (object with
-        // `color_one` / `color_two` hex
-        // strings) so the `cardWaveform`
-        // factory can re-tint the bars to
-        // match the cover. The colors are
-        // extracted SERVER-SIDE at upload time
-        // by `Track::extractAndSaveCoverColors()`
+        // FOUR hex strings) so the
+        // `cardWaveform` factory can re-tint
+        // the bars to match the cover AND
+        // the Blade view can tint the hero
+        // gradient. The colors are extracted
+        // SERVER-SIDE at upload time by
+        // `Track::extractAndSaveCoverColors()`
         // (using the ksubileau/color-thief-php
         // package's `getPalette($image, 2)`
         // to pull the two most prominent
         // pixel clusters from the cover) and
-        // saved to the `cover_color_one` /
-        // `cover_color_two` columns. The
-        // Blade view serialises those columns
-        // into the Alpine factory's config.
+        // saved to the four
+        // `cover_color_one_light` /
+        // `cover_color_one_dark` /
+        // `cover_color_two_light` /
+        // `cover_color_two_dark` columns.
+        // Each BASE color is stored as both
+        // a LIGHT derivative (mixed 60%
+        // toward white) and a DARK
+        // derivative (darkened 20% toward
+        // black), and the consumers pick
+        // the right pair at render time
+        // based on the current page mode.
+        // The Blade view serialises those
+        // four columns into the Alpine
+        // factory's config.
         //
-        // (Previously this was done client-side
-        // via the `colorthief` npm package --
-        // the user moved it server-side so the
-        // gradient renders immediately on first
-        // paint and the extraction cost is paid
-        // once per upload, not once per page
-        // view. Previously the extractor also
-        // pulled a single dominant color and
-        // derived a light / dark variant from
-        // it via mix / darken math -- the user
-        // asked for two colors "found in the
-        // image" instead, so we now use a real
-        // 2-color palette.)
+        // (Previously this was a 2-color
+        // shape: `color_one` / `color_two`.
+        // The user asked: "now switch to
+        // 4 colors. 2 light colors for the
+        // dark mode. 2 dark versions of
+        // colors for light mode. also add
+        // a dark and light mode." The
+        // gradient now has enough contrast
+        // against BOTH white and dark
+        // backgrounds because it picks the
+        // appropriate pair for the current
+        // mode.)
         $user = User::factory()->create();
         $track = Track::factory()->for($user)->create([
             'title' => 'Test Track',
             'slug' => 'test-track',
             'is_public' => true,
             'cover_image_path' => 'covers/test.jpg',
-            'cover_color_one' => '#3366ff',
-            'cover_color_two' => '#1f3fb2',
+            'cover_colors' => [
+                'color_one_light' => '#3366ff',
+                'color_one_dark' => '#1f3fb2',
+                'color_two_light' => '#88ddff',
+                'color_two_dark' => '#3f5e88',
+            ],
         ]);
 
         $html = Livewire::test(TracksShow::class, ['track' => $track])
             ->html();
 
         // The factory must receive the
-        // two hex strings (serialised via
+        // four hex strings (serialised via
         // @js() so the object literal is in
-        // the HTML).
+        // the HTML). All four are real
+        // pixels from the cover image --
+        // the gradient is between two
+        // colors "found in the image" (the
+        // most prominent + second most
+        // prominent), and the light / dark
+        // derivatives exist for both modes
+        // so the gradient has contrast on
+        // either background.
         $this->assertStringContainsString('coverColors', $html);
-        $this->assertStringContainsString('#3366ff', $html, 'color_one (most prominent in the image) must be passed to the factory');
-        $this->assertStringContainsString('#1f3fb2', $html, 'color_two (second most prominent) must be passed to the factory');
+        $this->assertStringContainsString('#3366ff', $html, 'color_one_light (most prominent in the image, light variant for dark mode) must be passed to the factory');
+        $this->assertStringContainsString('#1f3fb2', $html, 'color_one_dark (most prominent in the image, dark variant for light mode) must be passed to the factory');
+        $this->assertStringContainsString('#88ddff', $html, 'color_two_light (second most prominent, light variant) must be passed to the factory');
+        $this->assertStringContainsString('#3f5e88', $html, 'color_two_dark (second most prominent, dark variant) must be passed to the factory');
     }
 
     public function test_track_page_passes_null_cover_colors_when_no_colors(): void
@@ -84,8 +109,7 @@ class TrackPageHeroTest extends TestCase
             'slug' => 'test-track',
             'is_public' => true,
             'cover_image_path' => null,
-            'cover_color_one' => null,
-            'cover_color_two' => null,
+            'cover_colors' => null,
         ]);
 
         $html = Livewire::test(TracksShow::class, ['track' => $track])
@@ -527,26 +551,35 @@ class TrackPageHeroTest extends TestCase
         // then "the gradient on the track
         // should be between two colors
         // found in the image, both should
-        // be storeed."
+        // be storeed", and finally "now
+        // switch to 4 colors. 2 light
+        // colors for the dark mode. 2 dark
+        // versions of colors for light
+        // mode. also add a dark and light
+        // mode."
         //
         // The hero's background gradient
-        // is bound to the two colors
+        // is bound to the FOUR colors
         // extracted by colorthief from
-        // the track's cover image. The
+        // the track's cover image (the
+        // two most prominent pixel
+        // clusters, each stored as a
+        // light + dark derivative). The
         // gradient is applied via an
         // Alpine `:style` binding that
-        // reads `coverColors.color_one`
-        // (the most prominent pixel
-        // cluster in the image) and
-        // `coverColors.color_two` (the
-        // second most prominent). Both
-        // colors are real pixels from
-        // the image -- the user wanted
-        // the gradient to be between two
-        // colors "found in the image",
-        // not synthetic mix / darken
-        // variants of a single dominant
-        // color.
+        // reads `coverColors.color_one_*`
+        // and `coverColors.color_two_*`
+        // and selects the right pair via
+        // `$flux.dark` (Flux's reactive
+        // boolean -- true when the page
+        // is in dark mode, false
+        // otherwise). The light pair is
+        // used on dark backgrounds (so
+        // the gradient has contrast
+        // against the dark page) and
+        // the dark pair is used on light
+        // backgrounds (so the gradient
+        // has contrast against white).
         //
         // The contract:
         //   - When `coverColors` is null
@@ -561,7 +594,9 @@ class TrackPageHeroTest extends TestCase
         //     (extraction succeeded), the
         //     `:style` binding sets
         //     `background-image: linear-gradient(...)`
-        //     using the extracted colors.
+        //     using the extracted colors
+        //     appropriate to the current
+        //     mode.
         //   - The `data-has-cover-tint`
         //     attribute reflects the
         //     current state ("true" /
@@ -571,8 +606,9 @@ class TrackPageHeroTest extends TestCase
         //
         // We assert the BINDING is in
         // place (the Alpine expression
-        // that reads `coverColors`) and
-        // that the static `data-test` is
+        // that reads `coverColors` and
+        // picks the right pair) and that
+        // the static `data-test` is
         // there. The actual gradient only
         // appears client-side after
         // colorthief runs, so the
@@ -606,8 +642,26 @@ class TrackPageHeroTest extends TestCase
         // browser.
         $this->assertStringContainsString(':style="typeof coverColors', $html, 'Hero must have an Alpine :style binding that reads coverColors');
         $this->assertStringContainsString('linear-gradient(180deg', $html, 'The gradient must be a top-to-bottom linear gradient');
-        $this->assertStringContainsString('coverColors.color_one', $html, 'The gradient must use color_one (the most prominent color in the image) at the top');
-        $this->assertStringContainsString('coverColors.color_two', $html, 'The gradient must use color_two (the second most prominent color in the image) in the middle stop');
+
+        // The binding must read ALL FOUR
+        // stored colors. The light pair
+        // (`color_one_light`,
+        // `color_two_light`) is used when
+        // the page is in dark mode (so
+        // the gradient reads on a dark
+        // background). The dark pair
+        // (`color_one_dark`,
+        // `color_two_dark`) is used when
+        // the page is in light mode (so
+        // the gradient reads on a white
+        // background). The picker is
+        // `$flux.dark` (Flux's reactive
+        // dark-mode boolean).
+        $this->assertStringContainsString('coverColors.color_one_light', $html, 'The gradient must reference color_one_light (used in dark mode)');
+        $this->assertStringContainsString('coverColors.color_one_dark', $html, 'The gradient must reference color_one_dark (used in light mode)');
+        $this->assertStringContainsString('coverColors.color_two_light', $html, 'The gradient must reference color_two_light (used in dark mode)');
+        $this->assertStringContainsString('coverColors.color_two_dark', $html, 'The gradient must reference color_two_dark (used in light mode)');
+        $this->assertStringContainsString('$flux.dark', $html, 'The gradient binding must use $flux.dark to pick the right pair for the current page mode (re-evaluates when the user toggles appearance)');
 
         // The binding MUST be wrapped in
         // a `typeof coverColors !== 'undefined'`

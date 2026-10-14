@@ -73,43 +73,61 @@ class CoverColorExtractorTest extends TestCase
         $this->assertNull(CoverColorExtractor::extract('covers/does-not-exist.jpg'));
     }
 
-    public function test_extract_returns_two_distinct_hex_strings_for_a_bi_tonal_image(): void
+    public function test_extract_returns_four_distinct_hex_strings_for_a_bi_tonal_image(): void
     {
-        // The contract the user asked for:
-        // "the gradient on the track should
-        // be between two colors found in the
-        // image, both should be storeed."
+        // The user asked: "now switch to 4
+        // colors. 2 light colors for the
+        // dark mode. 2 dark versions of
+        // colors for light mode. also add
+        // a dark and light mode."
         //
         // We build a 100x100 PNG that is
         // EXACTLY two solid colors: red on
         // the left half, blue on the right
         // half. After quantization, the
-        // library must return two
-        // DISTINCT colors (not one color
-        // twice, not a mix / darken
-        // variant of one color).
+        // library must return four
+        // DISTINCT colors:
+        //
+        //   - color_one_light: the most
+        //     prominent base color mixed
+        //     60% toward white
+        //   - color_one_dark:  the most
+        //     prominent base color
+        //     darkened 20% toward black
+        //   - color_two_light: the second
+        //     most prominent base color
+        //     mixed 60% toward white
+        //   - color_two_dark:  the second
+        //     most prominent base color
+        //     darkened 20% toward black
         //
         // We assert that:
         //
         //   - the return value is NOT null
-        //     (extraction succeeded)
         //   - the shape is exactly
-        //     `{ color_one, color_two }`
-        //     (not the previous
-        //     `{ dominant, light, dark }`)
-        //   - both values are valid 7-char
-        //     lowercase hex strings
-        //   - the two values are DIFFERENT
+        //     `{ color_one_light,
+        //       color_one_dark,
+        //       color_two_light,
+        //       color_two_dark }`
+        //   - all four values are valid
+        //     7-char lowercase hex strings
+        //   - the two BASE colors are
+        //     different from each other
         //     (we painted two distinct
         //     colors; the extractor must
         //     surface both)
-        //   - both values fall inside the
-        //     red/blue color spaces (rounds
-        //     out the "found in the image"
-        //     contract: the returned
-        //     colors are clearly derived
-        //     from the source pixels, not
-        //     from a synthetic palette).
+        //   - for each base, the LIGHT
+        //     variant is LIGHTER than the
+        //     DARK variant (proves the
+        //     derivation actually moved
+        //     the color toward white /
+        //     black respectively)
+        //   - the two base colors fall on
+        //     opposite sides of the warm /
+        //     cool axis (proves the
+        //     extractor pulled from our
+        //     painted pixels, not a
+        //     generic palette)
         $image = imagecreatetruecolor(100, 100);
         $red = imagecolorallocate($image, 255, 0, 0);
         $blue = imagecolorallocate($image, 0, 0, 255);
@@ -123,62 +141,77 @@ class CoverColorExtractorTest extends TestCase
 
         $this->assertNotNull($result, 'Extractor must return a result for a valid 2-color image');
         $this->assertSame(
-            ['color_one', 'color_two'],
+            ['color_one_light', 'color_one_dark', 'color_two_light', 'color_two_dark'],
             array_keys($result),
-            'Extractor must return a { color_one, color_two } shape (not the old { dominant, light, dark })',
+            'Extractor must return a { color_one_light, color_one_dark, color_two_light, color_two_dark } shape (4 derivatives of 2 base colors)',
         );
-        $this->assertMatchesRegularExpression(
-            '/^#[0-9a-f]{6}$/',
-            $result['color_one'],
-            'color_one must be a 7-char lowercase hex string',
-        );
-        $this->assertMatchesRegularExpression(
-            '/^#[0-9a-f]{6}$/',
-            $result['color_two'],
-            'color_two must be a 7-char lowercase hex string',
-        );
+
+        foreach (['color_one_light', 'color_one_dark', 'color_two_light', 'color_two_dark'] as $key) {
+            $this->assertMatchesRegularExpression(
+                '/^#[0-9a-f]{6}$/',
+                $result[$key],
+                "{$key} must be a 7-char lowercase hex string",
+            );
+        }
+
+        // The two base colors (recovered
+        // from their light variants) must
+        // be different -- both red and
+        // blue halves of the image must
+        // show up in the result.
+        [$rBase1, , $bBase1] = sscanf($result['color_one_light'], '#%02x%02x%02x');
+        [$rBase2, , $bBase2] = sscanf($result['color_two_light'], '#%02x%02x%02x');
         $this->assertNotSame(
-            $result['color_one'],
-            $result['color_two'],
-            'color_one and color_two must be different for a bi-tonal image (both are real pixel clusters in the image, not synthetic variants)',
+            $rBase1 === $rBase2 && $bBase1 === $bBase2,
+            true,
+            'color_one_light and color_two_light must derive from different base colors (the test image is red + blue -- the two returned colors must reflect that)',
         );
 
-        // Both returned colors must be
-        // recognisably red-ish OR
-        // blue-ish. We allow a generous
-        // tolerance for MMCQ's
-        // quantisation (the library
-        // clusters the image into 2
-        // representative colors but may
-        // pick slightly off-center values
-        // for the cluster centroids). The
-        // red must be in the warm half of
-        // the color wheel (R > B) and the
-        // blue must be in the cool half
-        // (B > R) -- that proves the
-        // colors were actually pulled from
-        // the image we painted, not from
-        // a generic palette.
-        [$r1, $g1, $b1] = sscanf($result['color_one'], '#%02x%02x%02x');
-        [$r2, $g2, $b2] = sscanf($result['color_two'], '#%02x%02x%02x');
+        // For each base, the LIGHT
+        // variant must be lighter than
+        // the DARK variant. The
+        // derivation is `mixWithWhite`
+        // (60% toward #fff) for the light
+        // variant and `darken` (20%
+        // toward #000) for the dark
+        // variant, so the lightness (R+G+B
+        // as a rough proxy) of the light
+        // variant must be > the lightness
+        // of the dark variant.
+        foreach (['color_one' => 'one', 'color_two' => 'two'] as $prefix => $label) {
+            [$rL, $gL, $bL] = sscanf($result[$prefix.'_light'], '#%02x%02x%02x');
+            [$rD, $gD, $bD] = sscanf($result[$prefix.'_dark'], '#%02x%02x%02x');
+            $lightSum = $rL + $gL + $bL;
+            $darkSum = $rD + $gD + $bD;
+            $this->assertGreaterThan(
+                $darkSum,
+                $lightSum,
+                "{$prefix}_light ({$result[$prefix.'_light']}) must be lighter than {$prefix}_dark ({$result[$prefix.'_dark']}) -- the derivation is mixWithWhite for light, darken for dark, and the relative ordering must hold",
+            );
+        }
 
-        $colorOneIsWarm = $r1 > $b1;
-        $colorOneIsCool = $b1 > $r1;
-        $colorTwoIsWarm = $r2 > $b2;
-        $colorTwoIsCool = $b2 > $r2;
-
-        $this->assertTrue(
-            $colorOneIsWarm xor $colorOneIsCool,
-            "color_one ({$result['color_one']}) must be either warm (R > B) or cool (B > R) — not neutral",
+        // The two base colors must be on
+        // opposite sides of the warm / cool
+        // axis (R > B for the red half, B
+        // > R for the blue half). We check
+        // the LIGHT variants (which are
+        // derived from the base colors via
+        // the same mix) -- the ordering
+        // holds because the mix is
+        // component-wise.
+        $r1 = $rBase1;
+        $b1 = $bBase1;
+        $r2 = $rBase2;
+        $b2 = $bBase2;
+        $this->assertGreaterThan(
+            $b1,
+            $r1,
+            "color_one ({$result['color_one_light']}) must be warm (R > B) -- the test image's left half is solid red",
         );
-        $this->assertTrue(
-            $colorTwoIsWarm xor $colorTwoIsCool,
-            "color_two ({$result['color_two']}) must be either warm (R > B) or cool (B > R) — not neutral",
-        );
-        $this->assertNotSame(
-            $colorOneIsWarm,
-            $colorTwoIsWarm,
-            'color_one and color_two must be on opposite sides of the warm/cool axis (the test image is red on one half and blue on the other — the two returned colors must reflect that)',
+        $this->assertGreaterThan(
+            $r2,
+            $b2,
+            "color_two ({$result['color_two_light']}) must be cool (B > R) -- the test image's right half is solid blue",
         );
     }
 

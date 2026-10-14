@@ -26,8 +26,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $duration_ms
  * @property string|null $waveform_path
  * @property string|null $cover_image_path
- * @property string|null $cover_color_one
- * @property string|null $cover_color_two
+ * @property array<string, string>|null $cover_colors
  * @property bool $is_public
  * @property int $plays_count
  * @property int $likes_count
@@ -52,8 +51,7 @@ use Illuminate\Support\Carbon;
     'duration_ms',
     'waveform_path',
     'cover_image_path',
-    'cover_color_one',
-    'cover_color_two',
+    'cover_colors',
     'is_public',
     'tags',
 ])]
@@ -96,6 +94,7 @@ class Track extends Model
         return [
             'is_public' => 'boolean',
             'tags' => 'array',
+            'cover_colors' => 'array',
             'size_bytes' => 'integer',
             'duration_ms' => 'integer',
             'plays_count' => 'integer',
@@ -199,34 +198,90 @@ class Track extends Model
 
     /**
      * True when the cover has been processed and
-     * the two cover-color columns are populated.
+     * the four cover-color columns are populated.
      * The Blade view's `:style` binding reads
-     * these columns to build the hero gradient --
-     * if they're null, the gradient falls through
-     * to the empty string and the hero uses its
-     * default background.
+     * these columns to build the hero gradient
+     * (picking the LIGHT or DARK pair based on
+     * `$flux.dark`) -- if they're null, the
+     * gradient falls through to the empty
+     * string and the hero uses its default
+     * background.
      */
     public function hasCoverColors(): bool
     {
-        return $this->cover_color_one !== null
-            && $this->cover_color_two !== null;
+        // The user asked: "use a single
+        // json string field to store
+        // the colors." The four color
+        // strings live in a single
+        // JSON column cast to an
+        // array via the Eloquent
+        // `array` cast. `hasCoverColors()`
+        // returns true when all four
+        // keys are present and
+        // non-empty -- a partial
+        // extract (or an old migration
+        // that left the column in a
+        // broken state) returns false
+        // so consumers fall back to
+        // the default background
+        // gradient.
+        $colors = $this->cover_colors;
+
+        if (! is_array($colors)) {
+            return false;
+        }
+
+        // PHPStan can't see that a JSON
+        // column might be missing keys
+        // (e.g. a partial extract, an
+        // old migration that left the
+        // column in a broken state, or
+        // a hand-crafted UPDATE), so we
+        // use `array_key_exists` instead
+        // of `isset` and check the value
+        // is a non-empty string. This
+        // is the runtime validation
+        // check; the PHPDoc only
+        // describes the "happy path"
+        // shape.
+        foreach (['color_one_light', 'color_one_dark', 'color_two_light', 'color_two_dark'] as $key) {
+            if (! array_key_exists($key, $colors)) {
+                return false;
+            }
+            $value = $colors[$key];
+            if ($value === '') {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
-     * Extract the two cover colors from the image
-     * and save them to the DB. Both colors are
-     * real pixel clusters from the image (the
-     * most prominent and the second most
-     * prominent), not synthetic variants.
+     * Extract the two base cover colors from the
+     * image, derive a LIGHT and a DARK variant of
+     * each, and save the resulting 4-color object
+     * to the `cover_colors` JSON column.
+     *
+     * Both base colors are real pixel clusters
+     * from the image (the most prominent and the
+     * second most prominent, returned by
+     * `ColorThief::getPalette($image, 2)`), not
+     * synthetic variants. The light variant is
+     * the base color mixed 60% toward white
+     * (used as the gradient's top / middle stop
+     * in DARK mode). The dark variant is the
+     * base color darkened 20% toward black
+     * (used in LIGHT mode).
      *
      * Called from:
-     *   - `Tracks\Upload::save()` -- right after the
-     *     cover is stored to disk and the Track
-     *     row is created.
-     *   - `UpdateTrack::update()` -- right after a
-     *     new cover is uploaded OR the existing
+     *   - `Tracks\Upload::save()` -- right after
+     *     the cover is stored to disk and the
+     *     Track row is created.
+     *   - `UpdateTrack::update()` -- right after
+     *     a new cover is uploaded OR the existing
      *     cover is explicitly removed (in which
-     *     case both color columns are nulled out).
+     *     case `cover_colors` is nulled out).
      *
      * The extraction is synchronous and
      * best-effort. If the file is missing /
@@ -237,24 +292,35 @@ class Track extends Model
      * degraded (the `:style` binding falls
      * through to its default background).
      *
-     * The two saved columns are what the
+     * The single `cover_colors` JSON column
+     * holds the same 4-color object that the
      * `cardWaveform` Alpine factory's
-     * `coverColors` state is, but server-side
-     * (computed once at upload, not on every page
-     * load). The Blade view reads them directly
-     * via `$track->cover_color_one` /
-     * `$track->cover_color_two`; the JS factory
-     * no longer does any extraction.
+     * `coverColors` state expects -- but
+     * server-side (computed once at upload,
+     * not on every page load). The Blade view
+     * reads it via `$track->cover_colors`;
+     * the JS factory no longer does any
+     * extraction.
+     *
+     * Previously the four colors were stored
+     * as four separate `cover_color_*_*`
+     * columns. The user asked: "use a
+     * single json string field to store
+     * the colors" -- so we collapsed them
+     * into one JSON column for a much
+     * simpler schema (one cast, one
+     * `hasCoverColors()` check, one place
+     * to read / write the colors).
      */
     public function extractAndSaveCoverColors(): void
     {
         if ($this->cover_image_path === null || $this->cover_image_path === '') {
-            // No cover -- clear any stale color
-            // columns and bail. This is the path
-            // hit when the user explicitly removes
-            // the cover via the edit form.
-            $this->cover_color_one = null;
-            $this->cover_color_two = null;
+            // No cover -- clear any stale
+            // colors and bail. This is the
+            // path hit when the user
+            // explicitly removes the cover
+            // via the edit form.
+            $this->cover_colors = null;
             $this->save();
 
             return;
@@ -264,25 +330,27 @@ class Track extends Model
 
         if ($colors === null) {
             // Extraction failed. Leave the
-            // columns as their current values
-            // (which may already be null for a
-            // new upload) -- the next save() in
-            // the upload / update flow is a no-op
-            // for these columns and the gradient
-            // will degrade gracefully.
+            // column as its current value
+            // (which may already be null
+            // for a new upload) -- the next
+            // save() in the upload / update
+            // flow is a no-op for this
+            // column and the gradient will
+            // degrade gracefully.
             //
-            // The caller (Upload::save / UpdateTrack)
-            // is responsible for the surrounding
-            // save() call; this method just sets
-            // the column values. Returning early
-            // here means we don't trigger an
-            // additional DB write just to set
-            // two null columns.
+            // The caller (Upload::save /
+            // UpdateTrack) is responsible
+            // for the surrounding save()
+            // call; this method just sets
+            // the column value. Returning
+            // early here means we don't
+            // trigger an additional DB
+            // write just to set a null
+            // column.
             return;
         }
 
-        $this->cover_color_one = $colors['color_one'];
-        $this->cover_color_two = $colors['color_two'];
+        $this->cover_colors = $colors;
         $this->save();
     }
 }
