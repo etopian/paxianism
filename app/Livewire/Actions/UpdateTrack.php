@@ -103,18 +103,51 @@ class UpdateTrack
 
         // Re-extract the cover colors if the cover
         // image changed (new upload, or explicit
-        // removal). The three cover_*_color columns
-        // are what the track page hero gradient and
-        // the WaveSurfer waveform tinting read on
-        // first paint -- they need to be in sync
-        // with the current cover image.
+        // removal). The user asked:
+        // "updating the image should
+        // generate a new gradient and save
+        // it." The two `cover_color_*`
+        // columns are what the track page
+        // hero gradient and the WaveSurfer
+        // waveform tinting read on first
+        // paint -- they need to be in sync
+        // with the current cover image,
+        // otherwise the gradient would still
+        // match the OLD cover, not the new
+        // one the user just selected.
         //
-        // The extraction is sync (~50-200 ms for a
-        // typical cover), best-effort (failure is
-        // logged and the columns are left as null,
-        // which the Blade view handles by falling
-        // through to the empty string for the hero
-        // gradient).
+        // The guard is `$oldCoverPath !==
+        // $track->cover_image_path`: a
+        // no-op edit (title / description /
+        // tags / visibility only) does NOT
+        // re-extract, because the existing
+        // colors are already correct.
+        // Re-extracting on every metadata
+        // edit would (a) cost ~50-200 ms
+        // per save for no reason and (b)
+        // risk a race against the cover
+        // file if it were ever swapped on
+        // disk independently.
+        //
+        // When the user explicitly removes
+        // the cover (the "Remove current
+        // cover" checkbox), the path is
+        // now null and
+        // `extractAndSaveCoverColors()`
+        // clears the two color columns
+        // (otherwise the hero would render
+        // a gradient with no image behind
+        // it). The two paths are unified
+        // through the one guard so both
+        // "replaced" and "removed" share
+        // the same code.
+        //
+        // The extraction is best-effort:
+        // failure is logged and the columns
+        // are left as null, which the Blade
+        // view handles by falling through
+        // to the empty string for the hero
+        // gradient.
         if ($oldCoverPath !== $track->cover_image_path) {
             $track->extractAndSaveCoverColors();
         }

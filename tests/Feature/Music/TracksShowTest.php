@@ -44,6 +44,91 @@ class TracksShowTest extends TestCase
         return $track;
     }
 
+    /**
+     * Paint a 100x100 PNG that's exactly two
+     * solid colours -- left half one colour,
+     * right half the other -- and write it to
+     * the public disk at the given path. Returns
+     * the storage path (relative to the disk).
+     *
+     * Used by the cover-color re-extraction
+     * tests to build a real cover image with
+     * KNOWN, distinguishable colours. The
+     * ksubileau/color-thief-php library's
+     * `getPalette($image, 2)` will deterministically
+     * return one colour from the left half and
+     * one from the right half (with a tiny bit of
+     * quantisation tolerance).
+     *
+     * The parameter names are `$leftR/G/B` and
+     * `$rightR/G/B` rather than `$red/$green/$blue`
+     * + suffix because PHP's named-argument
+     * syntax doesn't allow two parameters with
+     * the same base name (`red` and `red2` are
+     * distinct identifiers but reading
+     * `writeBistonalPng(red: 1, red2: 2)` at the
+     * call site is confusing). The half-based
+     * names match the test data: the new cover
+     * is "red on the left, blue on the right" /
+     * "green on the left, yellow on the right".
+     */
+    private function writeBistonalPng(
+        string $path,
+        int $leftR,
+        int $leftG,
+        int $leftB,
+        int $rightR,
+        int $rightG,
+        int $rightB,
+    ): string {
+        $image = imagecreatetruecolor(100, 100);
+        $left = imagecolorallocate($image, $leftR, $leftG, $leftB);
+        $right = imagecolorallocate($image, $rightR, $rightG, $rightB);
+        imagefilledrectangle($image, 0, 0, 49, 99, $left);
+        imagefilledrectangle($image, 50, 0, 99, 99, $right);
+
+        $absolute = Storage::disk('public')->path($path);
+        Storage::disk('public')->makeDirectory(dirname($path));
+        imagepng($image, $absolute);
+        imagedestroy($image);
+
+        return $path;
+    }
+
+    /**
+     * Build an `UploadedFile` whose contents are
+     * a real bi-tonal PNG painted by
+     * `writeBistonalPng` (in memory, not on
+     * disk). Used to simulate the user picking a
+     * new cover in the edit form -- the
+     * `WithFileUploads` Livewire test harness
+     * accepts an `UploadedFile` and runs the
+     * same storage / verification pipeline as a
+     * real upload.
+     */
+    private function fakeBistonalUpload(
+        string $name,
+        int $leftR,
+        int $leftG,
+        int $leftB,
+        int $rightR,
+        int $rightG,
+        int $rightB,
+    ): UploadedFile {
+        $image = imagecreatetruecolor(100, 100);
+        $left = imagecolorallocate($image, $leftR, $leftG, $leftB);
+        $right = imagecolorallocate($image, $rightR, $rightG, $rightB);
+        imagefilledrectangle($image, 0, 0, 49, 99, $left);
+        imagefilledrectangle($image, 50, 0, 99, 99, $right);
+
+        ob_start();
+        imagepng($image);
+        $bytes = ob_get_clean();
+        imagedestroy($image);
+
+        return UploadedFile::fake()->createWithContent($name, $bytes);
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -1809,6 +1894,267 @@ class TracksShowTest extends TestCase
         $track->refresh();
         $this->assertSame($existingCover, $track->cover_image_path);
         Storage::disk('public')->assertExists($existingCover);
+    }
+
+    public function test_save_edit_re_extracts_cover_colors_when_cover_is_replaced(): void
+    {
+        // The user asked: "updating the
+        // image should generate a new
+        // gradient and save it."
+        //
+        // The track page hero gradient
+        // and the WaveSurfer waveform
+        // tinting both read the
+        // `cover_color_one` /
+        // `cover_color_two` columns
+        // (server-rendered, computed
+        // once at upload / update time
+        // by
+        // `App\Support\CoverColorExtractor`).
+        // When the user replaces the
+        // cover via the edit form, those
+        // columns MUST be re-populated
+        // from the new image -- otherwise
+        // the gradient would still match
+        // the OLD cover, not the new one
+        // the user just selected. This
+        // test pins that contract.
+        //
+        // We seed the track with
+        // placeholder colors (clearly
+        // not from any real image) and a
+        // real RED + BLUE bi-tonal cover
+        // on disk. After replacing the
+        // cover with a GREEN + YELLOW
+        // bi-tonal image, the colors
+        // must:
+        //
+        //   1. no longer be the
+        //      placeholders (proves
+        //      `extractAndSaveCoverColors()`
+        //      was called)
+        //   2. be valid 7-char lowercase
+        //      hex strings (proves the
+        //      new shape contract)
+        //   3. sit in the green / yellow
+        //      colour space, not the
+        //      red / blue colour space
+        //      (proves the extractor
+        //      actually sampled the NEW
+        //      image, not the old one)
+        Storage::fake('public');
+
+        $owner = User::factory()->create();
+
+        // Old cover: red + blue.
+        // Pre-populate the DB with
+        // placeholder colors so we can
+        // detect a no-op (placeholder
+        // values unchanged after the
+        // edit would mean the extractor
+        // didn't fire).
+        $oldCoverPath = $this->writeBistonalPng(
+            'covers/old-red-blue.png',
+            leftR: 220, leftG: 20, leftB: 20,
+            rightR: 20, rightG: 20, rightB: 220,
+        );
+        $track = Track::factory()->for($owner)->create([
+            'cover_image_path' => $oldCoverPath,
+            'cover_color_one' => '#aaaaaa',
+            'cover_color_two' => '#bbbbbb',
+        ]);
+
+        // New cover: green + yellow.
+        $newCoverUpload = $this->fakeBistonalUpload(
+            'new-green-yellow.png',
+            leftR: 20, leftG: 200, leftB: 20,
+            rightR: 230, rightG: 230, rightB: 30,
+        );
+
+        Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['track' => $track])
+            ->set('editTitle', $track->title)
+            ->set('editCover', $newCoverUpload)
+            ->call('saveEdit')
+            ->assertHasNoErrors();
+
+        $track->refresh();
+        $this->assertNotNull($track->cover_color_one, 'cover_color_one must be re-extracted when the cover is replaced');
+        $this->assertNotNull($track->cover_color_two, 'cover_color_two must be re-extracted when the cover is replaced');
+        $this->assertNotSame(
+            '#aaaaaa',
+            $track->cover_color_one,
+            'cover_color_one must be the new image\'s most-prominent color, not the old placeholder (#aaaaaa)',
+        );
+        $this->assertNotSame(
+            '#bbbbbb',
+            $track->cover_color_two,
+            'cover_color_two must be the new image\'s second-most-prominent color, not the old placeholder (#bbbbbb)',
+        );
+
+        $this->assertMatchesRegularExpression(
+            '/^#[0-9a-f]{6}$/',
+            $track->cover_color_one,
+            'cover_color_one must be a 7-char lowercase hex string after re-extraction',
+        );
+        $this->assertMatchesRegularExpression(
+            '/^#[0-9a-f]{6}$/',
+            $track->cover_color_two,
+            'cover_color_two must be a 7-char lowercase hex string after re-extraction',
+        );
+
+        // Sanity check: the new image
+        // is GREEN + YELLOW, so the
+        // extracted colors must be on
+        // the green / yellow half of
+        // the colour wheel (G > B
+        // for both). The old image was
+        // RED + BLUE, which has G < B.
+        // If the gradient still showed
+        // the old colors (e.g.
+        // `extractAndSaveCoverColors`
+        // was never called, or was
+        // called against the old path),
+        // at least one of the colors
+        // would have G < B and the
+        // assertion would fail.
+        [$r1, $g1, $b1] = sscanf($track->cover_color_one, '#%02x%02x%02x');
+        [$r2, $g2, $b2] = sscanf($track->cover_color_two, '#%02x%02x%02x');
+        $this->assertGreaterThan(
+            $b1,
+            $g1,
+            "cover_color_one ({$track->cover_color_one}) must have G > B -- the new image is green/yellow, the old one was red/blue; this proves the extractor sampled the new image",
+        );
+        $this->assertGreaterThan(
+            $b2,
+            $g2,
+            "cover_color_two ({$track->cover_color_two}) must have G > B -- the new image is green/yellow, the old one was red/blue; this proves the extractor sampled the new image",
+        );
+    }
+
+    public function test_save_edit_clears_cover_colors_when_cover_is_removed(): void
+    {
+        // The symmetric contract to
+        // "re-extract on replace": when
+        // the user explicitly removes
+        // the cover via the edit form
+        // (the "Remove current cover"
+        // checkbox), the stored colors
+        // must also be cleared. The
+        // hero gradient and the
+        // WaveSurfer waveform tinting
+        // both check `coverColors`
+        // before applying any color --
+        // a non-null `cover_color_one`
+        // for a track with no cover
+        // would have the view rendering
+        // a gradient with no image
+        // behind it, which is wrong.
+        Storage::fake('public');
+
+        $owner = User::factory()->create();
+        $oldCoverPath = $this->writeBistonalPng(
+            'covers/red.png',
+            leftR: 220, leftG: 20, leftB: 20,
+            rightR: 20, rightG: 20, rightB: 20,
+        );
+        $track = Track::factory()->for($owner)->create([
+            'cover_image_path' => $oldCoverPath,
+            'cover_color_one' => '#dc1414',
+            'cover_color_two' => '#141414',
+        ]);
+
+        Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['track' => $track])
+            ->set('editTitle', $track->title)
+            ->set('editRemoveCover', true)
+            ->call('saveEdit')
+            ->assertHasNoErrors();
+
+        $track->refresh();
+        $this->assertNull($track->cover_image_path);
+        $this->assertNull(
+            $track->cover_color_one,
+            'cover_color_one must be cleared when the cover is removed (otherwise the hero would render a gradient with no image behind it)',
+        );
+        $this->assertNull(
+            $track->cover_color_two,
+            'cover_color_two must be cleared when the cover is removed',
+        );
+    }
+
+    public function test_save_edit_keeps_existing_cover_colors_when_cover_does_not_change(): void
+    {
+        // When the user edits the
+        // title / description / tags /
+        // visibility but does NOT touch
+        // the cover, the stored colors
+        // must NOT be re-extracted.
+        //
+        // The colors are already
+        // correct (they matched the
+        // cover at upload time); a
+        // needless re-extraction would:
+        //
+        //   1. cost CPU on every
+        //      metadata-only edit
+        //   2. (theoretically) race
+        //      against the cover file
+        //      if it were ever swapped
+        //      on disk independently
+        //
+        // We assert that the existing
+        // colors are preserved exactly
+        // after a title-only edit. (The
+        // `extractAndSaveCoverColors`
+        // method is still the one
+        // that gets called on cover
+        // changes -- this test pins
+        // the "no change -> no
+        // re-extraction" branch of
+        // `UpdateTrack::update`.)
+        Storage::fake('public');
+
+        $owner = User::factory()->create();
+        $existingCoverPath = $this->writeBistonalPng(
+            'covers/existing.png',
+            leftR: 220, leftG: 20, leftB: 20,
+            rightR: 20, rightG: 20, rightB: 220,
+        );
+        $track = Track::factory()->for($owner)->create([
+            'cover_image_path' => $existingCoverPath,
+            'cover_color_one' => '#dc1414',
+            'cover_color_two' => '#1414dc',
+        ]);
+
+        Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['track' => $track])
+            ->set('editTitle', 'New Title')
+            ->set('editDescription', 'New description')
+            ->call('saveEdit')
+            ->assertHasNoErrors();
+
+        $track->refresh();
+        $this->assertSame(
+            'New Title',
+            $track->title,
+            'sanity check: title was actually updated',
+        );
+        $this->assertSame(
+            $existingCoverPath,
+            $track->cover_image_path,
+            'cover_image_path must be unchanged when the edit form didn\'t touch the cover',
+        );
+        $this->assertSame(
+            '#dc1414',
+            $track->cover_color_one,
+            'cover_color_one must be preserved when the cover is unchanged -- a no-op edit should not re-extract',
+        );
+        $this->assertSame(
+            '#1414dc',
+            $track->cover_color_two,
+            'cover_color_two must be preserved when the cover is unchanged -- a no-op edit should not re-extract',
+        );
     }
 
     public function test_close_edit_modal_clears_form_state(): void
