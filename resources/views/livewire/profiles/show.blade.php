@@ -95,8 +95,24 @@
                     if (isOpen) {
                         return;
                     }
+                    // Modal closed -- clear both previews
+                    // and tell any cropper instances on
+                    // the page to reset themselves. The
+                    // croppers listen for this event so
+                    // they can tear down their Cropt
+                    // instance, revoke their object URL,
+                    // and transition back to idle. The
+                    // main Cancel button (and the X
+                    // button and the backdrop click) all
+                    // close the modal via
+                    // closeEditProfileModal, which sets
+                    // showEditProfileModal to false -- but
+                    // none of them go through the
+                    // cropper own cancel method, so we
+                    // have to broadcast the close here.
                     this.previewAvatarUrl = null;
                     this.previewBannerUrl = null;
+                    window.dispatchEvent(new CustomEvent('profile-modal-closed'));
                 });
             }
         },

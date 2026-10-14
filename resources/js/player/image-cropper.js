@@ -173,6 +173,36 @@ export function registerImageCropper(Alpine) {
         // without dev-tools.
         errorMessage: '',
 
+        // Alpine lifecycle hook. Sets up a
+        // window-event listener so the parent
+        // page can tear us down when the modal
+        // closes -- even if the user used the
+        // modal's main Cancel button (or the X,
+        // or clicked outside), neither of which
+        // go through this component's `cancel()`
+        // method. Without this listener, the
+        // Alpine `state` would stay at
+        // 'editing' / 'uploading' across a
+        // close+reopen cycle, the cropper UI
+        // (the boundary, viewport, "Use this
+        // crop" button) would still be visible
+        // on the next open -- but with no
+        // Cropt instance actually mounted (the
+        // DOM was detached by the Livewire
+        // re-render that came with the modal
+        // close), so the user would see an
+        // empty black rectangle where the image
+        // should be.
+        init() {
+            window.addEventListener(
+                'profile-modal-closed',
+                () => {
+                    this.reset();
+                    this.clearPreview();
+                },
+            );
+        },
+
         // Called by `@change="onFileChange"` on
         // the <input type="file">. Sets up the
         // Cropt instance on the mount div using

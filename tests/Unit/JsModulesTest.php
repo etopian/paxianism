@@ -4557,4 +4557,60 @@ REGEX;
             'profile page must $watch the Livewire showEditProfileModal property',
         );
     }
+
+    public function test_profile_page_dispatches_profile_modal_closed_event(): void
+    {
+        // When the edit profile modal closes (via
+        // the main Cancel button, the X button,
+        // or the backdrop click), the wrapper
+        // x-data must broadcast a
+        // `profile-modal-closed` window event so
+        // the cropper instances can tear
+        // themselves down. Without this, the
+        // Alpine `state` would stay at 'editing'
+        // / 'uploading' across a close+reopen
+        // cycle, the cropper UI (the boundary,
+        // viewport, "Use this crop" button) would
+        // still be visible on the next open --
+        // but with no Cropt instance actually
+        // mounted (the DOM was detached by the
+        // Livewire re-render that came with the
+        // modal close), so the user would see an
+        // empty area where the image should be.
+        $view = file_get_contents(base_path('resources/views/livewire/profiles/show.blade.php'));
+
+        $this->assertStringContainsString(
+            "new CustomEvent('profile-modal-closed')",
+            $view,
+            'profile page must dispatch a profile-modal-closed window event when the modal closes',
+        );
+    }
+
+    public function test_image_cropper_resets_on_profile_modal_closed(): void
+    {
+        // The cropper's init() must listen for
+        // the `profile-modal-closed` window
+        // event and call reset() + clearPreview()
+        // so the next modal open shows a clean
+        // initial state (no orphaned Cropt
+        // instance, no stale blob URL, state =
+        // 'idle' so the cropper UI is hidden).
+        $src = file_get_contents(base_path('resources/js/player/image-cropper.js'));
+
+        $this->assertStringContainsString(
+            "addEventListener(\n                'profile-modal-closed'",
+            $src,
+            'image-cropper init() must listen for the profile-modal-closed event',
+        );
+        $this->assertStringContainsString(
+            'this.reset();',
+            $src,
+            'image-cropper must call reset() to tear down the Cropt instance',
+        );
+        $this->assertStringContainsString(
+            'this.clearPreview();',
+            $src,
+            'image-cropper must call clearPreview() to release the preview URL',
+        );
+    }
 }
