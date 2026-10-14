@@ -1,16 +1,26 @@
 // Alpine data factory for the image cropper used on the
 // profile edit modal. Two slots share this factory:
 // `avatar` (1:1, square) and `banner` (6:1, wide).
-// The user picks a file from the file input, the
-// cropper shows the image inside a viewport with the
-// target aspect ratio, the user drags / zooms to set
-// the focus, and on Save the cropped Blob is sent
-// back to the Livewire component via `$wire.upload()`.
 //
-// Cropper.js v1.x is the JS library behind this. The
-// library is bundled by Vite (see package.json) and
-// imported into the main `resources/js/app.js` so we
-// don't pay the cost of a separate Vite entry.
+// The user picks a file from the file input, Cropt
+// (the cropper library) shows the image inside a viewport
+// locked to the target aspect ratio, the user drags /
+// zooms to set the focus, and on Save the cropped Blob
+// is sent back to the Livewire component via
+// `$wire.upload()`. Cropt's `toBlob(size, type, quality)`
+// gives us the resized image directly -- the server-side
+// `App\Support\ImageProcessor` re-validates the size as a
+// defense in depth against hand-crafted requests, but
+// for the happy path the file is already in the target
+// dimensions and format.
+//
+// The "expected size" is explicit in the Blade props:
+//   - `viewportWidth` / `viewportHeight`: the on-screen
+//     crop box dimensions in pixels (the ratio of these
+//     is the aspect ratio the user is locked to)
+//   - `outputSize`: the longest side of the OUTPUT
+//     file in pixels (passed to Cropt's `toBlob`)
+//   - `outputQuality`: the JPEG quality (0..1)
 //
 // State machine:
 //
@@ -24,11 +34,6 @@
 //               store. The cropper stays visible
 //               but the Save button is disabled
 //               and a spinner shows.
-//   done     -- upload finished; the component
-//               state resets to idle, the file
-//               input is cleared (so re-picking
-//               the same file triggers another
-//               `change` event)
 //
 // Re-picking the same file: after a successful
 // upload, the file input is reset to empty so the
@@ -37,7 +42,7 @@
 // event would not fire on a second selection of the
 // same file.
 
-import Cropper from 'cropperjs';
+import { Cropt } from 'cropt';
 
 export function registerImageCropper(Alpine) {
     Alpine.data('imageCropper', (config) => ({
@@ -51,36 +56,39 @@ export function registerImageCropper(Alpine) {
         // the action picks it up from there.
         property: config.property,
 
-        // Aspect ratio for the crop viewport.
-        // `1` for avatars (square), `6` for the
-        // 6:1 banner. Cropper.js locks the
-        // viewport to this ratio and the user
-        // can only drag/zoom within it.
-        aspectRatio: config.aspectRatio,
+        // The on-screen crop box dimensions in
+        // pixels. The ratio (width / height) is the
+        // aspect ratio the user is locked to. For
+        // avatar: 250x250 (1:1). For banner: 432x72
+        // (6:1).
+        viewportWidth: config.viewportWidth,
+        viewportHeight: config.viewportHeight,
 
-        // Max output width / height (informational;
-        // the server is the source of truth on
-        // resize, but we surface the same cap
-        // client-side so the user knows the final
-        // resolution they'll get).
-        outputWidth: config.outputWidth,
-        outputHeight: config.outputHeight,
+        // The longest side of the OUTPUT file in
+        // pixels. Passed to `cropt.toBlob(size, type,
+        // quality)` -- Cropt preserves the viewport's
+        // aspect ratio and scales the cropped image
+        // so its longest side equals this value.
+        // For avatar: 1024 (1:1 -> 1024x1024). For
+        // banner: 2480 (6:1 -> 2480x413).
+        outputSize: config.outputSize,
 
-        // Cropper state. `cropper` is the
-        // Cropper.js instance, set after the
-        // first file is picked and the canvas
-        // is mounted. `state` is the UI state
-        // machine (see header comment).
-        cropper: null,
+        // JPEG quality for the output Blob (0..1).
+        // Mirrors the server's `output_quality` (85)
+        // so the server-side re-encode is a small
+        // re-compress, not a big downsize.
+        outputQuality: config.outputQuality ?? 0.92,
+
+        // Cropt state. `cropt` is the Cropt
+        // instance, set after the first file is
+        // picked. `state` is the UI state machine
+        // (see header comment).
+        cropt: null,
         state: 'idle',
 
-        // The currently-selected source file.
-        // Held as a reference so the user can
-        // cancel a crop and re-pick the same
-        // file (the input's `change` event
-        // won't re-fire for the same file
-        // without a manual reset).
-        sourceFile: null,
+        // The currently-selected source file URL
+        // (an `URL.createObjectURL` reference). Held
+        // so we can `revokeObjectURL` on reset.
         sourceUrl: null,
 
         // Whether the upload failed. Surfaced
@@ -89,32 +97,12 @@ export function registerImageCropper(Alpine) {
         // without dev-tools.
         errorMessage: '',
 
-        // Alpine x-refs we need. `fileInput` is
-        // the hidden <input type="file"> the
-        // user picks from. `canvas` is the
-        // <img> the Cropper.js instance mounts
-        // onto. `trigger` is the visible
-        // "Choose file" button (a <label>
-        // wrapping the file input).
-        fileInputEl: null,
-        canvasEl: null,
-
-        init() {
-            // Cache the x-refs the Alpine init
-            // already resolved. We don't call
-            // `$refs` here because init runs
-            // before x-refs are attached; we
-            // hook into the `mounted` lifecycle
-            // for that, or just read $refs
-            // lazily on each method.
-        },
-
         // Called by `@change="onFileChange"` on
         // the <input type="file">. Sets up the
-        // Cropper.js instance on the canvas
-        // <img> using an object URL created
-        // from the picked file.
-        onFileChange(event) {
+        // Cropt instance on the mount div using
+        // an object URL created from the picked
+        // file.
+        async onFileChange(event) {
             const input = event.target;
             const file = input.files && input.files[0];
             if (!file) {
@@ -122,95 +110,102 @@ export function registerImageCropper(Alpine) {
             }
 
             this.errorMessage = '';
-            this.sourceFile = file;
+
+            // Cropt is dependent on its container
+            // being visible when bind() is called.
+            // The mount div is inside an `x-show`
+            // that's reactive on `state === 'editing'
+            // || state === 'uploading'`, so we
+            // transition to 'editing' FIRST (which
+            // makes the div visible) and then call
+            // bind() on the next tick. Calling
+            // bind() on a still-hidden element
+            // makes Cropt log warnings about
+            // missing container dimensions.
+            this.state = 'editing';
+
             this.sourceUrl = URL.createObjectURL(file);
 
-            // Wait for the canvas <img> to
-            // pick up the new src before
-            // mounting Cropper.js on it. The
-            // x-show is reactive, so the img
-            // might not be in the DOM yet on
-            // the same tick the user picks the
-            // file. `nextTick` flushes the
-            // x-show so the img is mounted.
-            this.$nextTick(() => {
-                this.mountCropper();
-            });
+            await this.$nextTick();
+            await this.mountCropt();
         },
 
-        mountCropper() {
-            this.canvasEl = this.$refs.canvas;
-            if (!this.canvasEl) {
-                this.errorMessage = 'Could not mount cropper canvas.';
+        async mountCropt() {
+            const mountEl = this.$refs.cropt;
+            if (!mountEl) {
+                this.errorMessage = 'Could not find cropper mount element.';
+                this.state = 'idle';
                 return;
             }
 
-            // Set the image src to the
-            // object URL. The img is in the
-            // DOM (x-show revealed it via the
-            // state === 'editing' branch);
-            // Cropper.js will read its
-            // naturalWidth / naturalHeight to
-            // build the crop box.
-            this.canvasEl.src = this.sourceUrl;
-
-            // Build the Cropper.js instance.
-            // `aspectRatio` is the W/H of
-            // the viewport; Cropper.js
-            // constrains the crop box to this
-            // ratio. `viewMode: 1` limits the
-            // crop box to the image bounds
-            // (the user can't drag the image
-            // out of frame). `autoCropArea: 1`
-            // makes the crop box fill the
-            // canvas on first render so the
-            // user starts with the whole
-            // image visible and can zoom
-            // in / drag to focus.
-            if (this.cropper) {
-                this.cropper.destroy();
-                this.cropper = null;
+            // Tear down any previous Cropt instance
+            // before creating a new one. This handles
+            // the case where the user picks a file,
+            // cancels, picks a new file: the old
+            // instance would otherwise be orphaned.
+            if (this.cropt) {
+                this.cropt.destroy();
+                this.cropt = null;
             }
 
-            this.cropper = new Cropper(this.canvasEl, {
-                aspectRatio: this.aspectRatio,
-                viewMode: 1,
-                autoCropArea: 1,
-                responsive: true,
-                restore: false,
-                modal: true,
-                guides: true,
-                center: true,
-                highlight: false,
-                background: false,
-                movable: true,
-                rotatable: false,
-                scalable: false,
-                zoomable: true,
-                zoomOnTouch: true,
-                zoomOnWheel: true,
-                wheelZoomRatio: 0.1,
-                minContainerWidth: 320,
-                minContainerHeight: 240,
+            // Build the Cropt instance. The
+            // `viewport.width` and `viewport.height`
+            // are the on-screen crop box dimensions
+            // in pixels; their ratio is the aspect
+            // ratio the user is locked to. We
+            // disable the rotation / resize handles
+            // because the user is just picking a
+            // focus point -- rotation is rare for
+            // avatars / banners, and resizing the
+            // viewport would just re-derive the same
+            // aspect ratio.
+            this.cropt = new Cropt(mountEl, {
+                viewport: {
+                    width: this.viewportWidth,
+                    height: this.viewportHeight,
+                    borderRadius: '4px',
+                },
+                enableResize: false,
+                enableRotate: false,
+                mouseWheelZoom: 'on',
             });
 
-            this.state = 'editing';
+            try {
+                // `bind()` is async -- it loads
+                // the image, calculates the
+                // initial crop state, and
+                // resolves when the user can
+                // interact with the cropper.
+                // The object URL is owned by
+                // Cropt after this resolves
+                // (the image is in the DOM),
+                // so we revoke it on
+                // success to free the
+                // browser's blob memory.
+                await this.cropt.bind(this.sourceUrl);
+            } catch (e) {
+                this.errorMessage = e && e.message ? e.message : 'Could not load image.';
+                this.state = 'idle';
+                if (this.sourceUrl) {
+                    URL.revokeObjectURL(this.sourceUrl);
+                    this.sourceUrl = null;
+                }
+                if (this.cropt) {
+                    this.cropt.destroy();
+                    this.cropt = null;
+                }
+            }
         },
 
         // Called by the visible "Save" button.
-        // Extracts the cropper's current canvas
-        // (the cropped + zoomed region) as a
-        // Blob, converts to a File, and calls
-        // `$wire.upload(property, file, ...)`
-        // so Livewire's WithFileUploads picks
-        // it up and writes it to the temp
-        // disk. After the upload finishes,
-        // the modal's `Save changes` button
-        // (which submits the form) will send
-        // the file path to `UpdateProfile`,
-        // which moves it to the public disk.
+        // Extracts the cropped image as a Blob
+        // (using `toBlob` with the expected size
+        // and quality), wraps it as a File, and
+        // calls `$wire.upload(property, file, ...)`
+        // so Livewire's WithFileUploads picks it
+        // up and writes it to the temp disk.
         async save() {
-            if (!this.cropper) {
+            if (!this.cropt) {
                 return;
             }
             if (this.state === 'uploading') {
@@ -220,46 +215,34 @@ export function registerImageCropper(Alpine) {
             this.state = 'uploading';
             this.errorMessage = '';
 
-            // The cropper's `getCroppedCanvas`
-            // method returns an HTML canvas
-            // element with the cropped region
-            // drawn at the original image's
-            // resolution. We pin the output
-            // size to the server's
-            // outputWidth / outputHeight so
-            // we don't ship a 5 MB cropped
-            // blob to Livewire's temp store.
-            const cropWidth = this.outputWidth;
-            const cropHeight = this.outputHeight;
-
-            const canvas = this.cropper.getCroppedCanvas({
-                width: cropWidth,
-                height: cropHeight,
-                minWidth: cropWidth,
-                minHeight: cropHeight,
-                maxWidth: cropWidth,
-                maxHeight: cropHeight,
-                fillColor: '#ffffff',
-                imageSmoothingEnabled: true,
-                imageSmoothingQuality: 'high',
-            });
-
-            if (!canvas) {
+            let blob;
+            try {
+                // `toBlob(size, type, quality)`
+                // returns a Promise. `size` is
+                // the longest side of the output
+                // in pixels; Cropt preserves
+                // the viewport's aspect ratio.
+                // The default `type` is
+                // 'image/webp', but we want
+                // JPEG so the server-side
+                // re-encode is a small
+                // re-compress, not a format
+                // conversion. The default
+                // `quality` is 1 (lossless),
+                // which is way too big for a
+                // 2480x413 banner; 0.92
+                // matches the size the server
+                // would produce at quality 85.
+                blob = await this.cropt.toBlob(
+                    this.outputSize,
+                    'image/jpeg',
+                    this.outputQuality,
+                );
+            } catch (e) {
                 this.state = 'editing';
-                this.errorMessage = 'Could not extract cropped image.';
+                this.errorMessage = e && e.message ? e.message : 'Could not extract cropped image.';
                 return;
             }
-
-            // canvas.toBlob returns a Blob
-            // with the cropped image at
-            // JPEG quality 0.92 -- close to
-            // the server's 85% so the
-            // server-side re-encode is a
-            // small re-compress, not a big
-            // downsize.
-            const blob = await new Promise((resolve) => {
-                canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.92);
-            });
 
             if (!blob) {
                 this.state = 'editing';
@@ -316,15 +299,14 @@ export function registerImageCropper(Alpine) {
         // clears the file input so the
         // user can re-pick the same file.
         reset() {
-            if (this.cropper) {
-                this.cropper.destroy();
-                this.cropper = null;
+            if (this.cropt) {
+                this.cropt.destroy();
+                this.cropt = null;
             }
             if (this.sourceUrl) {
                 URL.revokeObjectURL(this.sourceUrl);
                 this.sourceUrl = null;
             }
-            this.sourceFile = null;
             this.errorMessage = '';
             this.state = 'idle';
 
@@ -337,18 +319,6 @@ export function registerImageCropper(Alpine) {
             if (input) {
                 input.value = '';
             }
-        },
-
-        // Computed: the aspect ratio as a
-        // string like `1 / 1` (CSS aspect
-        // ratio syntax). Used as the
-        // `style="aspect-ratio: ..."` on
-        // the cropper viewport so the
-        // container matches the crop box
-        // ratio even before the image
-        // loads.
-        get aspectRatioCss() {
-            return `${this.aspectRatio} / 1`;
         },
     }));
 }

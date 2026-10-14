@@ -558,9 +558,10 @@
                          this crop". --}}
                     <x-image-cropper
                         property="editAvatar"
-                        :aspectRatio="1"
-                        :outputWidth="(int) config('media.avatar.output_width')"
-                        :outputHeight="(int) config('media.avatar.output_height')"
+                        :viewportWidth="(int) config('media.avatar.viewport_width')"
+                        :viewportHeight="(int) config('media.avatar.viewport_height')"
+                        :outputSize="(int) config('media.avatar.output_size')"
+                        :outputQuality="(float) config('media.avatar.output_quality') / 100"
                         :label="__('Profile image')"
                     />
                     <flux:description>
@@ -599,9 +600,10 @@
                          the hero shape. --}}
                     <x-image-cropper
                         property="editBanner"
-                        :aspectRatio="6"
-                        :outputWidth="(int) config('media.banner.output_width')"
-                        :outputHeight="(int) config('media.banner.output_height')"
+                        :viewportWidth="(int) config('media.banner.viewport_width')"
+                        :viewportHeight="(int) config('media.banner.viewport_height')"
+                        :outputSize="(int) config('media.banner.output_size')"
+                        :outputQuality="(float) config('media.banner.output_quality') / 100"
                         :label="__('Banner image')"
                     />
                     <flux:description>

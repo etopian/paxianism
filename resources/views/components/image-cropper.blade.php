@@ -5,19 +5,25 @@
     // matching public property.
     'property',
 
-    // Aspect ratio for the crop viewport
-    // (1 for square avatars, 6 for the
-    // wide banner).
-    'aspectRatio' => 1,
+    // On-screen crop box dimensions in pixels.
+    // The aspect ratio the user is locked to is
+    // `viewportWidth / viewportHeight`. For a
+    // 1:1 avatar use 250x250; for a 6:1 banner
+    // use 432x72.
+    'viewportWidth' => 250,
+    'viewportHeight' => 250,
 
-    // Max output width / height -- the
-    // size the cropped image is resized to
-    // before being uploaded. The server
-    // is the source of truth on the final
-    // size, but surfacing the same number
-    // client-side keeps the user honest.
-    'outputWidth' => 1024,
-    'outputHeight' => 1024,
+    // Longest side of the OUTPUT file in pixels.
+    // Cropt's `toBlob(size, ...)` scales the
+    // cropped image so its longest side matches
+    // this value, preserving the viewport's
+    // aspect ratio.
+    'outputSize' => 1024,
+
+    // JPEG quality for the output Blob (0..1).
+    // 0.92 matches the server's JPEG 85%
+    // re-encode closely.
+    'outputQuality' => 0.92,
 
     // Slot name for the current image
     // (e.g. "Current banner" -- a small
@@ -49,16 +55,30 @@
 {{-- The cropper is mounted on the
      profile edit modal. The Alpine
      factory lives in
-     resources/js/player/image-cropper.js.
+     resources/js/player/image-cropper.js
+     and instantiates `Cropt` (from the
+     `cropt` npm package) on the
+     `x-ref="cropt"` div below.
+
+     The Cropt instance owns its own
+     container / boundary / viewport
+     markup and injects them into the
+     mount div on `bind()`. The crop
+     box's on-screen size is the
+     `viewportWidth` / `viewportHeight`
+     (in pixels); the output Blob's
+     longest side is `outputSize`
+     (preserves the viewport ratio).
 
      State machine:
        - idle (no file selected): the
          visible button shows "Choose
-         file"; the canvas is hidden
+         file"; the cropper mount is
+         hidden
        - editing (file selected, the
          user is dragging / zooming):
-         the canvas is visible, the
-         save / cancel buttons are
+         the cropper mount is visible,
+         the save / cancel buttons are
          visible
        - uploading: the Save button
          is disabled and a spinner
@@ -69,9 +89,10 @@
 <div
     x-data="imageCropper({
         property: @js($property),
-        aspectRatio: {{ (float) $aspectRatio }},
-        outputWidth: {{ (int) $outputWidth }},
-        outputHeight: {{ (int) $outputHeight }},
+        viewportWidth: {{ (int) $viewportWidth }},
+        viewportHeight: {{ (int) $viewportHeight }},
+        outputSize: {{ (int) $outputSize }},
+        outputQuality: {{ (float) $outputQuality }},
     })"
     class="space-y-3"
     data-test="{{ $dataTest }}-cropper-wrapper"
@@ -95,13 +116,22 @@
         class="block w-full text-sm text-zinc-900 file:mr-4 file:rounded-md file:border-0 file:bg-zinc-900 file:px-3 file:py-2 file:text-sm file:font-medium file:text-white hover:file:bg-zinc-800 dark:text-zinc-100 dark:file:bg-white dark:file:text-zinc-900 dark:hover:file:bg-zinc-200"
     />
 
-    {{-- Cropper canvas. Hidden by
-         default; x-show reveals it
-         once the user has picked a
-         file. The img inside is the
-         one Cropper.js mounts onto
-         (its src is set programmatically
-         via `mountCropper()`). --}}
+    {{-- Cropt mount. Hidden by default;
+         x-show reveals it once the user
+         has picked a file. Cropt injects
+         its own .cropt-container markup
+         (boundary / viewport / image
+         wrap / overlay) into this div on
+         `bind()`. The `style` pins the
+         mount's on-screen width to the
+         viewport width so the boundary
+         sizes correctly before bind()
+         runs (the user picks a file and
+         the mount becomes visible at the
+         same time, but the Cropt CSS
+         sizes the container from the
+         `.cr-boundary` element which we
+         set inline as a safe default). --}}
     <div
         x-show="state === 'editing' || state === 'uploading'"
         x-cloak
@@ -109,16 +139,10 @@
         data-test="{{ $cropperTest }}"
     >
         <div
-            class="relative w-full overflow-hidden rounded-md border border-zinc-200 bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800"
-            style="aspect-ratio: {{ (float) $aspectRatio }} / 1;"
-        >
-            <img
-                x-ref="canvas"
-                class="block max-h-[480px] w-full"
-                :src="sourceUrl"
-                alt=""
-            />
-        </div>
+            x-ref="cropt"
+            class="mx-auto"
+            style="width: {{ (int) $viewportWidth }}px; height: {{ (int) $viewportHeight }}px;"
+        ></div>
 
         <div
             x-show="errorMessage"

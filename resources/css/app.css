@@ -1,6 +1,9 @@
 @import 'tailwindcss';
 @import '../../vendor/livewire/flux/dist/flux.css';
-@import './image-cropper.css';
+/* The Cropt.js stylesheet is imported
+   from resources/js/app.js, so it gets
+   bundled into the main app.css via Vite
+   -- no separate @import needed here. */
 
 @source '../views';
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';

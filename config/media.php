@@ -73,12 +73,23 @@ return [
     | Profile avatar image (used on the public profile page header)
     |--------------------------------------------------------------------------
     |
-    | Same format whitelist as the cover (JPEG / PNG). Avatars
-    | are SQUARE (1:1) so the JS cropper locks the aspect
-    | ratio and the server-side resize downsizes to the
-    | `output_width` below (longest side; the image keeps
-    | its aspect ratio and the file is stored as JPEG with
-    | the quality below).
+    | Same format whitelist as the cover (JPEG / PNG). The avatar is
+    | SQUARE (1:1) and matches SoundCloud's circular avatar shape.
+    |
+    | The "expected size" of the stored file is defined as:
+    |
+    |   - `output_size` (1024) is the longest side in pixels
+    |   - `output_width` and `output_height` are the explicit
+    |     pixel dimensions of the stored file (1024x1024, the
+    |     1:1 square that `output_size` describes)
+    |   - `output_quality` is the JPEG quality (85)
+    |
+    | The Cropt.js cropper exports the cropped image at exactly
+    | `output_size` (longest side) with the aspect ratio derived
+    | from `viewport_width` / `viewport_height`. The server-side
+    | `App\Support\ImageProcessor` re-validates the same
+    | dimensions so a hand-crafted request can't bypass the
+    | cropper.
     |
     */
     'avatar' => [
@@ -99,9 +110,29 @@ return [
         // avatar.
         'aspect_ratio' => 1.0,
 
-        // Resized to 1024x1024 on upload. Large enough
-        // for retina; small enough to keep the file
-        // under ~150 KB after JPEG compression.
+        // On-screen crop box size (in pixels). The
+        // viewport's `width / height` ratio is the
+        // aspect ratio the user is locked to. 250x250
+        // fits comfortably inside the 480px-wide modal
+        // content area.
+        'viewport_width' => 250,
+        'viewport_height' => 250,
+
+        // Longest side of the OUTPUT file in pixels.
+        // Cropt.js uses this as the `size` argument to
+        // `toBlob(size, type, quality)` -- the
+        // resulting Blob is `(size, size/aspect_ratio)`
+        // (or `(size*aspect_ratio, size)` if the
+        // viewport is taller than wide). For 1:1, both
+        // sides end up at 1024.
+        'output_size' => 1024,
+
+        // Explicit output dimensions of the stored
+        // file. These MUST match what Cropt's toBlob
+        // produces for the configured `output_size`
+        // and `aspect_ratio`:
+        //
+        //   - 1:1 -> 1024x1024 (output_size, output_size)
         'output_width' => 1024,
         'output_height' => 1024,
         'output_quality' => 85,
@@ -113,12 +144,24 @@ return [
     |--------------------------------------------------------------------------
     |
     | Same format whitelist as the cover (JPEG / PNG). The
-    | aspect ratio (6:1) matches the profile hero's rendered
-    | shape -- the JS cropper locks this ratio so the user
-    | drags the focus point of the original image inside a
-    | 6:1 viewport. The server-side resize downsizes to
-    | `output_width` (longest side, keeping the aspect
-    | ratio) and stores as JPEG.
+    | banner is WIDE (6:1) and matches the profile hero's
+    | rendered shape on desktop.
+    |
+    | The "expected size" of the stored file is defined as:
+    |
+    |   - `output_size` (2480) is the longest side in pixels
+    |   - `output_width` and `output_height` are the explicit
+    |     pixel dimensions of the stored file (2480x413, the
+    |     6.006:1 rectangle that `output_size` and the
+    |     6:1 viewport produce -- 2480 / 6 = 413.33,
+    |     canvas rounds down to 413)
+    |   - `output_quality` is the JPEG quality (85)
+    |
+    | 2480 is the standard 2x retina width for a 1240-wide
+    | hero (the page is capped at 1240px max-width). The
+    | Cropt.js cropper exports the cropped image at exactly
+    | `output_size` (longest side) with the aspect ratio
+    | derived from `viewport_width` / `viewport_height`.
     |
     | The cap is 50 MB so the user can drag-crop a high-
     | resolution original (e.g. a 5000x3000 landscape
@@ -152,9 +195,29 @@ return [
         // rendered shape of the hero on desktop.
         'aspect_ratio' => 6.0,
 
-        // Resized to 2480x413 on upload. 2480 is the
-        // standard 2x retina width for a 1240-wide hero
-        // (the page is capped at 1240px max-width).
+        // On-screen crop box size (in pixels). The
+        // viewport's `width / height` ratio is the
+        // aspect ratio the user is locked to. 432x72
+        // fills almost all of the 480px-wide modal
+        // content area at 6:1.
+        'viewport_width' => 432,
+        'viewport_height' => 72,
+
+        // Longest side of the OUTPUT file in pixels.
+        // Cropt.js uses this as the `size` argument to
+        // `toBlob(size, type, quality)` -- the
+        // resulting Blob is `(size, size/aspect_ratio)`
+        // for a wider-than-tall viewport. For 6:1,
+        // that's `(2480, 413)` (the canvas rounds
+        // 413.33 down to 413).
+        'output_size' => 2480,
+
+        // Explicit output dimensions of the stored
+        // file. These MUST match what Cropt's toBlob
+        // produces for the configured `output_size`
+        // and `aspect_ratio`:
+        //
+        //   - 6:1 -> 2480x413 (output_size, round(output_size / 6))
         'output_width' => 2480,
         'output_height' => 413,
         'output_quality' => 85,

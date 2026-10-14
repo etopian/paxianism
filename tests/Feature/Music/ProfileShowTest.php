@@ -1567,8 +1567,12 @@ class ProfileShowTest extends TestCase
         //     can find them at runtime
         //   - the `x-data="imageCropper(...)"`
         //     binding on the wrapper
-        //   - the right aspect ratio for each
-        //     slot (1 for avatar, 6 for banner)
+        //   - the right viewport dimensions
+        //     (250x250 for avatar, 432x72 for
+        //     banner -- the 6:1 ratio is
+        //     derived from these in Cropt)
+        //   - the right output size (longest
+        //     side of the stored file)
         //   - the "Use this crop" save button
         //     (x-show, not visible until a file
         //     is picked)
@@ -1591,14 +1595,24 @@ class ProfileShowTest extends TestCase
             'The cropper wrapper must bind to the Alpine imageCropper factory',
         );
         $this->assertStringContainsString(
-            'aspectRatio: 1',
+            'viewportWidth: 250',
             $html,
-            'The avatar cropper must be initialised with aspectRatio: 1 (square)',
+            'The avatar cropper must be initialised with viewportWidth: 250 (1:1 square viewport)',
         );
         $this->assertStringContainsString(
-            'aspectRatio: 6',
+            'viewportWidth: 432',
             $html,
-            'The banner cropper must be initialised with aspectRatio: 6 (wide)',
+            'The banner cropper must be initialised with viewportWidth: 432 (6:1 wide viewport)',
+        );
+        $this->assertStringContainsString(
+            'outputSize: 1024',
+            $html,
+            'The avatar cropper must be initialised with outputSize: 1024 (longest side of the saved file)',
+        );
+        $this->assertStringContainsString(
+            'outputSize: 2480',
+            $html,
+            'The banner cropper must be initialised with outputSize: 2480 (longest side of the saved file)',
         );
         $this->assertStringContainsString(
             'Use this crop',

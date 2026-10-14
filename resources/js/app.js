@@ -5,6 +5,17 @@ import { registerCommentComposer } from './player/comment-composer.js';
 import { registerCardWaveform } from './player/card-waveform.js';
 import { registerImageCropper } from './player/image-cropper.js';
 
+// Cropt is the image cropper used by the
+// profile edit modal. The library ships its
+// own stylesheet at `cropt/src/cropt.css` --
+// Vite picks up the CSS import and bundles it
+// into the main app.css so the cropper
+// styles load with the rest of the page
+// (no FOUC). Importing it here means the
+// resource is a single asset, not a separate
+// <link> in the layout.
+import 'cropt/src/cropt.css';
+
 // Expose WaveSurfer globally so the Alpine data components in
 // resources/views/livewire/player/global-player.blade.php and
 // resources/views/livewire/tracks/show.blade.php can use it without
