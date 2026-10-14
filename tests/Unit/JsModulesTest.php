@@ -3807,4 +3807,118 @@ class JsModulesTest extends TestCase
             'card-waveform.js must have a _stashInstance(containerEl, instance) helper that writes both the instance and the config to the container',
         );
     }
+
+    public function test_track_card_soundcloud_wire_target_does_not_reference_alpine_local_body(): void
+    {
+        // Bug: the user saw this Alpine
+        // Expression Error in the browser
+        // console on the /stream page
+        // (and anywhere the track card
+        // renders with a comment form
+        // open):
+        //
+        //   livewire.js:1476 Alpine
+        //     Expression Error: body is
+        //     not defined
+        //   Expression: "argumentsToArray(
+        //     13, body)"
+        //
+        // Root cause: the comment-form
+        // submit button inside the
+        // track card had TWO `<span
+        // wire:loading.remove>` / `<span
+        // wire:loading>` swap elements,
+        // and BOTH used
+        // `wire:target="postCommentFromCard({{ (int) $track->id }}, body)"`
+        // -- a method CALL with the
+        // track id AND a reference to
+        // the local `body` Alpine
+        // variable as the second
+        // argument. `wire:target` is
+        // supposed to be a comma-
+        // separated list of method
+        // NAMES, not method calls.
+        // When Livewire / Alpine tries
+        // to evaluate the expression
+        // to figure out which method
+        // to watch, `body` is not in
+        // the parent scope (it's
+        // local to the `<form x-data="
+        // { body: ... }">` further up
+        // the tree) and Alpine throws
+        // "body is not defined" on
+        // every render.
+        //
+        // Note the parent `<button
+        // ... wire:target="postCommentFromCard">`
+        // just above had it RIGHT --
+        // the same method name, no
+        // arguments. Only the two
+        // nested `<span>`s were
+        // wrong. (Likely a copy-paste
+        // of the call site, which
+        // also explains the
+        // `(int) $track->id` literal
+        // that just got glued onto
+        // the front.)
+        //
+        // Fix: strip the arguments
+        // from both `wire:target`
+        // expressions; they should
+        // be plain method names.
+        // `wire:target` doesn't take
+        // arguments -- the Livewire
+        // server fires the loading
+        // state whenever ANY of the
+        // named methods is called
+        // with ANY arguments.
+        $view = file_get_contents(
+            base_path('resources/views/components/track-card-soundcloud.blade.php'),
+        );
+
+        // No `wire:target` on a comment-
+        // form element should include
+        // parentheses (a method call).
+        // The pattern catches any
+        // `wire:target="...name(...)"`
+        // so a future copy-paste of
+        // the same bug fails the test.
+        $matches = [];
+        $violations = [];
+        preg_match_all(
+            '/wire:target="([^"]+)"/',
+            $view,
+            $matches,
+        );
+        foreach ($matches[1] as $target) {
+            if (str_contains($target, '(') || str_contains($target, ')')) {
+                $violations[] = $target;
+            }
+        }
+        $this->assertSame(
+            [],
+            $violations,
+            'wire:target must be a comma-separated list of method NAMES, not method calls. The following wire:target values include parentheses (a method call expression), which Alpine tries to evaluate in the parent scope and fails when the arguments reference local variables (e.g. `body` in a comment form). Use the bare method name: wire:target="postCommentFromCard". Offenders: '
+            .implode(', ', array_map(
+                static fn (string $v): string => '"'.$v.'"',
+                $violations,
+            )),
+        );
+
+        // The comment form specifically
+        // must have at least one
+        // `wire:target="postCommentFromCard"`
+        // (without arguments) so the
+        // spinner swap actually
+        // triggers when the user
+        // posts a comment. Belt-
+        // and-braces: pin the
+        // correct form too, not just
+        // the absence of the bad one.
+        $this->assertStringContainsString(
+            'wire:target="postCommentFromCard"',
+            $view,
+            'The track card comment form must use wire:target="postCommentFromCard" (no arguments) so the spinner / arrow swap fires on submit',
+        );
+    }
 }
