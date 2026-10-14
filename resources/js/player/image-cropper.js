@@ -41,8 +41,44 @@
 // re-crop it. Without this, the browser's `change`
 // event would not fire on a second selection of the
 // same file.
+//
+// Why `_croptStorage` (a module-level WeakMap):
+// Alpine wraps the entire component data in a
+// reactive Proxy. When you store a Cropt instance
+// as a property of the component data, every
+// access (`this.cropt`, `this.cropt.bind(...)`,
+// etc.) goes through that Proxy. Firefox enforces
+// a per-class "brand" on private fields, and the
+// Proxy doesn't carry the brand of the original
+// Cropt class -- so `this.#stopRotateAnim()`
+// inside `bind()` throws "can't access private
+// field or method: object is not the right
+// class". A leading-underscore property name
+// doesn't help (Alpine's Proxy wraps the whole
+// object, not individual keys). The only way to
+// hand Cropt a Proxy-free reference is to keep
+// the instance OUTSIDE the component data
+// entirely. We use a WeakMap keyed by the
+// component (`this`) so each Alpine instance
+// still gets its own Cropt instance and the
+// instances are garbage-collected when the
+// component is destroyed.
 
 import { Cropt } from 'cropt';
+const _croptStorage = new WeakMap();
+
+function _getCropt(self) {
+    return _croptStorage.get(self);
+}
+
+function _setCropt(self, instance) {
+    if (instance) {
+        _croptStorage.set(self, instance);
+    } else {
+        _croptStorage.delete(self);
+    }
+}
+
 
 export function registerImageCropper(Alpine) {
     Alpine.data('imageCropper', (config) => ({
@@ -64,6 +100,20 @@ export function registerImageCropper(Alpine) {
         viewportWidth: config.viewportWidth,
         viewportHeight: config.viewportHeight,
 
+        // The "stage" the image is shown inside
+        // (the Cropt `boundary`). MUST be at
+        // least as big as the viewport in both
+        // dimensions -- otherwise the crop box
+        // can't be panned over the image. For
+        // avatar: 320x320 (the Cropt default,
+        // also 70px wider/taller than the
+        // 250x250 viewport). For banner: 480x96
+        // (fills the 480px modal content width
+        // and gives 24px of vertical panning
+        // room above the 72px viewport).
+        boundaryWidth: config.boundaryWidth,
+        boundaryHeight: config.boundaryHeight,
+
         // The longest side of the OUTPUT file in
         // pixels. Passed to `cropt.toBlob(size, type,
         // quality)` -- Cropt preserves the viewport's
@@ -79,11 +129,14 @@ export function registerImageCropper(Alpine) {
         // re-compress, not a big downsize.
         outputQuality: config.outputQuality ?? 0.92,
 
-        // Cropt state. `cropt` is the Cropt
-        // instance, set after the first file is
-        // picked. `state` is the UI state machine
-        // (see header comment).
-        cropt: null,
+        // The UI state machine (see header comment).
+        // The Cropt instance itself is NOT stored
+        // here -- it's kept in the module-level
+        // `_croptStorage` WeakMap, keyed by `this`,
+        // so Alpine's reactive Proxy doesn't wrap
+        // it (the Proxy would break Cropt's private
+        // field access in Firefox -- see the header
+        // comment for the full explanation).
         state: 'idle',
 
         // The currently-selected source file URL
@@ -143,9 +196,9 @@ export function registerImageCropper(Alpine) {
             // the case where the user picks a file,
             // cancels, picks a new file: the old
             // instance would otherwise be orphaned.
-            if (this.cropt) {
-                this.cropt.destroy();
-                this.cropt = null;
+            if (_getCropt(this)) {
+                _getCropt(this).destroy();
+                _setCropt(this, null);
             }
 
             // Build the Cropt instance. The
@@ -159,7 +212,28 @@ export function registerImageCropper(Alpine) {
             // avatars / banners, and resizing the
             // viewport would just re-derive the same
             // aspect ratio.
-            this.cropt = new Cropt(mountEl, {
+            //
+            // We store the instance in a module-level
+            // WeakMap (`_croptStorage`) instead of as
+            // a property on `this`. Alpine wraps the
+            // entire component data in a reactive
+            // Proxy so it can track reads / writes
+            // for reactivity, and that Proxy doesn't
+            // carry the private-field "brand" of the
+            // original Cropt class. In Firefox, that
+            // means `this.#stopRotateAnim()` inside
+            // `bind()` throws "can't access private
+            // field or method: object is not the
+            // right class" -- the Proxy isn't the
+            // class the private fields were declared
+            // on. Keeping the instance out of the
+            // component data and out of the Proxy
+            // fixes it. A WeakMap keyed by `this`
+            // means each Alpine instance still gets
+            // its own Cropt instance, and the
+            // entries are garbage-collected when
+            // the component is destroyed.
+            const __cropt = new Cropt(mountEl, {
                 viewport: {
                     width: this.viewportWidth,
                     height: this.viewportHeight,
@@ -169,6 +243,35 @@ export function registerImageCropper(Alpine) {
                 enableRotate: false,
                 mouseWheelZoom: 'on',
             });
+            _setCropt(this, __cropt);
+
+            // Cropt's CSS hardcodes the boundary
+            // (the image stage) and the zoom
+            // slider to 320x320. That's fine
+            // for a square avatar but wrong for
+            // a 6:1 banner -- the boundary would
+            // be smaller than the viewport in
+            // width, and the user couldn't pan
+            // the image left/right to position
+            // the crop box. Override the inline
+            // styles to size the boundary +
+            // slider to the configured dimensions
+            // (with a small "stage" buffer so
+            // the crop box can be panned around
+            // the image).
+            //
+            // For the avatar: boundary = 320x320
+            // (the Cropt default, also 70px wider
+            // and 70px taller than the 250x250
+            // viewport, so the user can pan).
+            // For the banner: boundary = 480x96
+            // (fills the 480px modal content
+            // width and gives 24px of vertical
+            // panning room above the 72px
+            // viewport).
+            _getCropt(this).elements.boundary.style.width = this.boundaryWidth + 'px';
+            _getCropt(this).elements.boundary.style.height = this.boundaryHeight + 'px';
+            _getCropt(this).elements.zoomerWrap.style.width = this.boundaryWidth + 'px';
 
             try {
                 // `bind()` is async -- it loads
@@ -182,7 +285,7 @@ export function registerImageCropper(Alpine) {
                 // so we revoke it on
                 // success to free the
                 // browser's blob memory.
-                await this.cropt.bind(this.sourceUrl);
+                await _getCropt(this).bind(this.sourceUrl);
             } catch (e) {
                 this.errorMessage = e && e.message ? e.message : 'Could not load image.';
                 this.state = 'idle';
@@ -190,9 +293,9 @@ export function registerImageCropper(Alpine) {
                     URL.revokeObjectURL(this.sourceUrl);
                     this.sourceUrl = null;
                 }
-                if (this.cropt) {
-                    this.cropt.destroy();
-                    this.cropt = null;
+                if (_getCropt(this)) {
+                    _getCropt(this).destroy();
+                    _setCropt(this, null);
                 }
             }
         },
@@ -205,7 +308,7 @@ export function registerImageCropper(Alpine) {
         // so Livewire's WithFileUploads picks it
         // up and writes it to the temp disk.
         async save() {
-            if (!this.cropt) {
+            if (!_getCropt(this)) {
                 return;
             }
             if (this.state === 'uploading') {
@@ -233,7 +336,7 @@ export function registerImageCropper(Alpine) {
                 // 2480x413 banner; 0.92
                 // matches the size the server
                 // would produce at quality 85.
-                blob = await this.cropt.toBlob(
+                blob = await _getCropt(this).toBlob(
                     this.outputSize,
                     'image/jpeg',
                     this.outputQuality,
@@ -299,9 +402,9 @@ export function registerImageCropper(Alpine) {
         // clears the file input so the
         // user can re-pick the same file.
         reset() {
-            if (this.cropt) {
-                this.cropt.destroy();
-                this.cropt = null;
+            if (_getCropt(this)) {
+                _getCropt(this).destroy();
+                _setCropt(this, null);
             }
             if (this.sourceUrl) {
                 URL.revokeObjectURL(this.sourceUrl);

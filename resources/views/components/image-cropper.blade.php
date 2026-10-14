@@ -13,6 +13,23 @@
     'viewportWidth' => 250,
     'viewportHeight' => 250,
 
+    // The "stage" the image is shown inside
+    // (the Cropt `boundary`). MUST be at
+    // least as big as the viewport in both
+    // dimensions -- otherwise the crop box
+    // can't be panned over the image. The
+    // Cropt CSS hardcodes the boundary to
+    // 320x320, which is fine for the avatar
+    // (250x250 viewport) but too narrow for
+    // the banner (432x72 viewport). Pass
+    // `boundaryWidth` / `boundaryHeight` to
+    // override the CSS defaults. The Alpine
+    // factory applies these as inline styles
+    // on the boundary element right after
+    // `new Cropt(...)`.
+    'boundaryWidth' => 320,
+    'boundaryHeight' => 320,
+
     // Longest side of the OUTPUT file in pixels.
     // Cropt's `toBlob(size, ...)` scales the
     // cropped image so its longest side matches
@@ -91,6 +108,8 @@
         property: @js($property),
         viewportWidth: {{ (int) $viewportWidth }},
         viewportHeight: {{ (int) $viewportHeight }},
+        boundaryWidth: {{ (int) $boundaryWidth }},
+        boundaryHeight: {{ (int) $boundaryHeight }},
         outputSize: {{ (int) $outputSize }},
         outputQuality: {{ (float) $outputQuality }},
     })"

@@ -4281,6 +4281,63 @@ class JsModulesTest extends TestCase
         );
     }
 
+    public function test_image_cropper_stores_cropt_instance_outside_alpine_data(): void
+    {
+        // Alpine wraps the entire component data
+        // in a reactive Proxy. Firefox enforces a
+        // per-class "brand" on private fields, and
+        // the Proxy doesn't carry the brand of the
+        // original Cropt class -- so `this.#field`
+        // access inside Cropt's methods throws
+        // "can't access private field or method:
+        // object is not the right class". The fix
+        // is to keep the Cropt instance OUTSIDE
+        // the component data, in a module-level
+        // WeakMap keyed by `this`. Pin:
+        //   1. There's a WeakMap at module scope.
+        //   2. The Cropt instance is NOT stored
+        //      on the component data (no `this.cropt =`
+        //      assignment in mountCropt).
+        //   3. The factory uses `_getCropt(this)`
+        //      / `_setCropt(this, ...)` to read /
+        //      write the instance.
+        // A future "simplification" that moves
+        // the instance back onto `this` would
+        // silently re-break Firefox in production
+        // and the test would fail to catch it
+        // because the bundled code still parses --
+        // so this regression test is the safety
+        // net.
+        $factory = file_get_contents(base_path('resources/js/player/image-cropper.js'));
+
+        $this->assertStringContainsString(
+            'new WeakMap()',
+            $factory,
+            'The image-cropper module must define a module-level WeakMap to hold Cropt instances outside Alpine data',
+        );
+        $this->assertStringContainsString(
+            '_getCropt(this)',
+            $factory,
+            'The image-cropper factory must read the Cropt instance through a `_getCropt(this)` helper (NOT `this.cropt`) so Alpine\'s Proxy never wraps the instance',
+        );
+        $this->assertStringContainsString(
+            '_setCropt(this,',
+            $factory,
+            'The image-cropper factory must write the Cropt instance through a `_setCropt(this, ...)` helper (NOT `this.cropt = ...`) so Alpine\'s Proxy never wraps the instance',
+        );
+
+        // The mount path must NOT assign
+        // `this.cropt = ...` (the old pattern
+        // that broke Firefox). We allow the
+        // `__cropt` local variable and the
+        // `_setCropt(this, __cropt)` call.
+        $this->assertStringNotContainsString(
+            'this.cropt = new',
+            $factory,
+            'The image-cropper factory must NOT store the Cropt instance on `this.cropt` -- Alpine\'s Proxy would break private field access in Firefox',
+        );
+    }
+
     public function test_profile_edit_button_uses_wire_click_open_edit_profile_modal(): void
     {
         // Pin the wiring between the owner-only

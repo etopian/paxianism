@@ -118,6 +118,17 @@ return [
         'viewport_width' => 250,
         'viewport_height' => 250,
 
+        // The Cropt "stage" the image is shown
+        // inside (the `boundary`). MUST be at
+        // least as big as the viewport in both
+        // dimensions -- otherwise the crop box
+        // can't be panned over the image. 320x320
+        // is the Cropt CSS default and gives
+        // 70px of panning room around the 250x250
+        // viewport.
+        'boundary_width' => 320,
+        'boundary_height' => 320,
+
         // Longest side of the OUTPUT file in pixels.
         // Cropt.js uses this as the `size` argument to
         // `toBlob(size, type, quality)` -- the
@@ -202,6 +213,20 @@ return [
         // content area at 6:1.
         'viewport_width' => 432,
         'viewport_height' => 72,
+
+        // The Cropt "stage" the image is shown
+        // inside (the `boundary`). MUST be at
+        // least as big as the viewport in both
+        // dimensions -- otherwise the crop box
+        // can't be panned over the image. The
+        // Cropt CSS hardcodes the boundary to
+        // 320x320 (square), which is too narrow
+        // for a 6:1 banner. We override it to
+        // 480x96: fills the 480px modal content
+        // width AND gives 24px of vertical
+        // panning room above the 72px viewport.
+        'boundary_width' => 480,
+        'boundary_height' => 96,
 
         // Longest side of the OUTPUT file in pixels.
         // Cropt.js uses this as the `size` argument to
