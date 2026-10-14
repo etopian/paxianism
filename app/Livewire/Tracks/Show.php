@@ -92,6 +92,27 @@ class Show extends Component
         }
 
         $this->track = $track;
+
+        // Auto-open the edit modal when the user
+        // arrived via the `?edit=1` deep-link from
+        // the edit button on a track card (see
+        // `resources/views/components/track-card-soundcloud.blade.php`).
+        // The card can't host the modal itself --
+        // the Flux modal lives on the track page
+        // because that's where the track's full
+        // state is -- so the card navigates to the
+        // page with a query param and the page
+        // pre-opens the modal. `openEditModal()`
+        // is owner-gated; a non-owner following
+        // the same URL is silently ignored so
+        // they don't see a confusing "edit" modal
+        // for a track they don't own. The
+        // `request()->boolean(...)` read is cheap
+        // and only fires once per mount; we don't
+        // need to wire it as a property.
+        if (request()->boolean('edit') && Auth::id() !== null && Auth::id() === $track->user_id) {
+            $this->openEditModal();
+        }
     }
 
     /**

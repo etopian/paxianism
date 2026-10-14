@@ -448,6 +448,66 @@
                     <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 10H3v2h11v-2zm0-4H3v2h11V6zm4 8v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4z"/></svg>
                 </button>
 
+                {{-- Edit. Owner-only management
+                     action that lives on the card so
+                     a track's owner can jump straight
+                     from any listing (stream, library,
+                     profile) into the edit modal
+                     without first clicking through to
+                     the track page.
+
+                     The link targets the track page
+                     with `?edit=1`; the
+                     `Tracks\Show::mount()` method
+                     detects the query string and
+                     auto-opens the edit modal
+                     (which is owned by the track page
+                     -- duplicating it on every listing
+                     page would be wasteful and would
+                     require a separate Livewire
+                     component per page just to host
+                     it). A regular `<a>` (not a
+                     `wire:click` Livewire call) keeps
+                     the click handler cheap: it
+                     navigates via `wire:navigate` so
+                     the user gets a SPA-style
+                     transition, and the destination
+                     page does the rest.
+
+                     A non-owner visiting the URL with
+                     `?edit=1` is silently ignored --
+                     `mount()` only opens the modal
+                     for the owner. This means a
+                     crafted URL shared with a
+                     non-owner doesn't surface the
+                     modal (which would be
+                     confusing -- "why is this edit
+                     modal showing? I don't own this
+                     track").
+
+                     `@click.stop` is NOT needed
+                     here because the link is a
+                     sibling of the waveform
+                     container (which has `@click`
+                     for the seek-track handler),
+                     not a child. The waveform click
+                     only fires when the user clicks
+                     the waveform area; clicking the
+                     edit button just navigates. --}}
+                @if (auth()->id() === $track->user_id)
+                    <a
+                        href="{{ route('tracks.show', ['track' => $track->slug]) }}?edit=1"
+                        wire:navigate
+                        @click.stop
+                        class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
+                        aria-label="{{ __('Edit :title', ['title' => $track->title]) }}"
+                        data-test="track-card-soundcloud-edit"
+                    >
+                        <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M11.013 1.427a1.75 1.75 0 0 1 2.474 0l1.086 1.086a1.75 1.75 0 0 1 0 2.474l-8.61 8.61c-.21.21-.47.364-.756.445l-3.251.93a.75.75 0 0 1-.927-.928l.929-3.25c.081-.286.235-.547.445-.758l8.61-8.611Zm.176 4.236L2.677 14.17l-.92.331.331-.92 8.51-8.51-.41-.408Z"/></svg>
+                        <span>{{ __('Edit') }}</span>
+                    </a>
+                @endif
+
                 {{-- Share + More. Both are no-ops for
                      now -- SoundCloud has full dropdown
                      menus behind them. Pinning them as
