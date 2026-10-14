@@ -210,12 +210,22 @@ class ProfileShowTest extends TestCase
         // the banner block is absent entirely (the
         // `data-test` selector doesn't appear in the
         // rendered HTML).
+        //
+        // The src attribute is now `x-bind:src` (with
+        // a fallback to the saved URL inside the
+        // expression body). The saved URL is
+        // JSON-encoded by `@js()` so the slashes come
+        // out as `\/`. The test asserts the data-test
+        // marker is present (which is enough to prove
+        // the banner hero rendered) and that the
+        // `banners/with.jpg` substring appears
+        // somewhere in the x-bind expression.
         $with = User::factory()->create(['banner_path' => 'banners/with.jpg']);
         $without = User::factory()->create(['banner_path' => null]);
 
         Livewire::test(ProfileShow::class, ['user' => $with])
             ->assertSeeHtml('data-test="profile-banner"')
-            ->assertSeeHtml('banners/with.jpg');
+            ->assertSeeHtml('banners\\/with.jpg');
 
         Livewire::test(ProfileShow::class, ['user' => $without])
             ->assertDontSeeHtml('data-test="profile-banner"');
@@ -230,9 +240,14 @@ class ProfileShowTest extends TestCase
         // HTTP cache because the URL is identical. To force a
         // refetch on the re-render that follows the save, we
         // append a `?v=<last-modified-time>` query string.
-        // Pin both renderings (banner-overlay hero and the
-        // edit modal previews) so a future "cleanup" that
-        // removes the query string fails CI.
+        //
+        // The src is now an Alpine `x-bind:src` expression
+        // (`previewAvatarUrl || '<url>'`) so the URL is
+        // JSON-encoded by `@js()` and the slashes come out
+        // as `\/`. The test asserts the data-test markers
+        // (which is enough to prove the hero + modal
+        // previews rendered) and that the version-bearing
+        // URL substring appears in the HTML.
         Storage::fake('public');
         Storage::disk('public')->put('avatars/5.jpg', 'avatar-bytes');
         Storage::disk('public')->put('banners/5.jpg', 'banner-bytes');
@@ -248,9 +263,12 @@ class ProfileShowTest extends TestCase
         Livewire::actingAs($user)
             ->test(ProfileShow::class, ['user' => $user])
             ->call('openEditProfileModal')
-            // The hero overlay's <img> tag.
-            ->assertSeeHtml('src="/storage/avatars/5.jpg?v='.$avatarVersion.'"')
-            ->assertSeeHtml('src="/storage/banners/5.jpg?v='.$bannerVersion.'"')
+            // The hero overlay's <img> tag (asserted via
+            // data-test marker + the URL substring inside
+            // the x-bind expression, JSON-encoded by @js()).
+            ->assertSeeHtml('data-test="profile-banner"')
+            ->assertSeeHtml('avatars\\/5.jpg?v='.$avatarVersion)
+            ->assertSeeHtml('banners\\/5.jpg?v='.$bannerVersion)
             // The edit modal's "current" previews.
             ->assertSeeHtml('profile-edit-current-avatar')
             ->assertSeeHtml('profile-edit-current-banner');

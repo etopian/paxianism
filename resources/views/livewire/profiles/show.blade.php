@@ -24,7 +24,99 @@
      is a solid white pill so it stays readable on
      any banner colour. --}}
 
-<div class="mx-auto w-full max-w-[1240px] space-y-6">
+<div
+    class="mx-auto w-full max-w-[1240px] space-y-6"
+    {{-- Live preview state for the avatar /
+         banner cropper. The image-cropper
+         Alpine component dispatches a
+         `cropper:editAvatar:preview-ready` /
+         `cropper:editBanner:preview-ready`
+         window event the moment the user
+         clicks "Use this crop" (and a
+         `*-preview-cleared` event when they
+         pick a new file or cancel). We mirror
+         the latest preview URL into Alpine
+         state here so the hero / no-banner
+         header / edit-modal previews can
+         switch to the freshly-cropped image
+         in real time -- before the user has
+         committed to "Save changes" and the
+         file has landed on the public disk.
+         Falling back to the saved
+         `StorageUrl::public(...)` happens
+         automatically when the property is
+         empty (the `previewAvatarUrl` /
+         `previewBannerUrl` defaults to `null`,
+         and the `@if`-equivalent ternary in
+         each `src` picks the right one). --}}
+    x-data="{
+        previewAvatarUrl: null,
+        previewBannerUrl: null,
+        init() {
+            window.addEventListener('cropper:editAvatar:preview-ready', (e) => {
+                this.previewAvatarUrl = e.detail.previewUrl;
+            });
+            window.addEventListener('cropper:editAvatar:preview-cleared', () => {
+                this.previewAvatarUrl = null;
+            });
+            window.addEventListener('cropper:editBanner:preview-ready', (e) => {
+                this.previewBannerUrl = e.detail.previewUrl;
+            });
+            window.addEventListener('cropper:editBanner:preview-cleared', () => {
+                this.previewBannerUrl = null;
+            });
+            // When the edit modal closes (either via
+            // the user clicking Cancel or Save
+            // changes, both of which flip
+            // showEditProfileModal to false in the
+            // Livewire component), the Livewire action
+            // has either persisted or discarded the
+            // pending avatar / banner. Either way, the
+            // blob-URL preview is no longer relevant
+            // -- the saved image on disk (or the
+            // re-rendered no-banner state) is the new
+            // ground truth. Clear the preview so the
+            // hero reverts to the saved URL and the
+            // in-memory blob URL can be released.
+            //
+            // We use a plain $watch on the Livewire
+            // property rather than a custom event
+            // because the modal is closed by two
+            // different code paths (Cancel and Save
+            // changes) and both go through
+            // showEditProfileModal = false -- one
+            // watch point covers both.
+            //
+            // $wire is set up by Livewire on the same
+            // root element, so it is available here
+            // (Livewire's Alpine plugin injects it).
+            if (this.$wire && typeof this.$wire.$watch === 'function') {
+                this.$wire.$watch('showEditProfileModal', (isOpen) => {
+                    if (isOpen) {
+                        return;
+                    }
+                    this.previewAvatarUrl = null;
+                    this.previewBannerUrl = null;
+                });
+            }
+        },
+    }"
+>
+    {{-- Show the banner-overlay hero when
+         there's a saved banner OR a fresh
+         crop preview. The "no-banner" stacked
+         header is the fallback when neither
+         is true. `x-show` is the right tool
+         here (not `@if`) because the preview
+         URL is set by Alpine at runtime --
+         after the user has clicked "Use this
+         crop" but before they've committed
+         to "Save changes" and the file has
+         landed on the public disk. --}}
+    <div
+        x-show="@js((bool) $user->banner_path) || previewBannerUrl"
+        x-cloak
+    >
     @if ($user->banner_path)
         {{-- 1a. Banner-overlay hero. The container is
               a single `relative` block. The banner
@@ -53,7 +145,15 @@
             data-test="profile-banner-hero"
         >
             <img
-                src="{{ \App\Support\StorageUrl::public($user->banner_path, $user->bannerVersion()) }}"
+                {{-- Show the freshly-cropped
+                     preview URL (set by Alpine
+                     when the user clicks "Use
+                     this crop") in preference
+                     to the saved image. Falls
+                     back to the cache-busted
+                     saved URL when no preview
+                     is active. --}}
+                x-bind:src="previewBannerUrl || @js(\App\Support\StorageUrl::public($user->banner_path, $user->bannerVersion()))"
                 alt=""
                 aria-hidden="true"
                 class="absolute inset-0 h-full w-full object-cover"
@@ -73,12 +173,35 @@
                 >
                     @if ($user->avatar_path)
                         <img
-                            src="{{ \App\Support\StorageUrl::public($user->avatar_path, $user->avatarVersion()) }}"
+                            {{-- x-bind:src picks the
+                                 live preview when
+                                 the user has clicked
+                                 "Use this crop"
+                                 but hasn't saved
+                                 yet, otherwise the
+                                 cache-busted saved
+                                 URL. --}}
+                            x-bind:src="previewAvatarUrl || @js(\App\Support\StorageUrl::public($user->avatar_path, $user->avatarVersion()))"
                             alt="{{ $user->name }}'s avatar"
                             class="h-20 w-20 rounded-full object-cover shadow-lg ring-2 ring-white sm:h-32 sm:w-32"
                         />
                     @else
-                        <div class="flex h-20 w-20 items-center justify-center rounded-full bg-rose-500 text-xl font-semibold text-white shadow-lg ring-2 ring-white sm:h-32 sm:w-32 sm:text-3xl">
+                        {{-- No saved avatar but
+                             the user might be
+                             previewing a fresh
+                             crop. Show the preview
+                             if available. --}}
+                        <img
+                            x-show="previewAvatarUrl"
+                            x-cloak
+                            x-bind:src="previewAvatarUrl"
+                            alt="{{ $user->name }}'s avatar"
+                            class="h-20 w-20 rounded-full object-cover shadow-lg ring-2 ring-white sm:h-32 sm:w-32"
+                        />
+                        <div
+                            x-show="!previewAvatarUrl"
+                            class="flex h-20 w-20 items-center justify-center rounded-full bg-rose-500 text-xl font-semibold text-white shadow-lg ring-2 ring-white sm:h-32 sm:w-32 sm:text-3xl"
+                        >
                             {{ $user->initials() }}
                         </div>
                     @endif
@@ -182,8 +305,15 @@
               stacked on mobile. The action button
               goes next to the name (not the avatar)
               so the layout mirrors the banner case
-              as closely as possible. --}}
+              as closely as possible.
+
+              Wrapped in x-show so it stays
+              hidden when the user is previewing
+              a fresh crop -- the banner-overlay
+              hero takes over in that case. --}}
         <header
+            x-show="!@js((bool) $user->banner_path) && !previewBannerUrl"
+            x-cloak
             class="flex flex-col items-center gap-4 sm:flex-row sm:items-start sm:gap-6"
             data-test="profile-header"
         >
@@ -193,12 +323,28 @@
             >
                 @if ($user->avatar_path)
                     <img
-                        src="{{ \App\Support\StorageUrl::public($user->avatar_path, $user->avatarVersion()) }}"
+                        x-bind:src="previewAvatarUrl || @js(\App\Support\StorageUrl::public($user->avatar_path, $user->avatarVersion()))"
                         alt="{{ $user->name }}'s avatar"
                         class="h-24 w-24 rounded-full object-cover shadow sm:h-48 sm:w-48"
                     />
                 @else
-                    <div class="flex h-24 w-24 items-center justify-center rounded-full bg-rose-500 text-2xl font-semibold text-white shadow sm:h-48 sm:w-48 sm:text-4xl">
+                    {{-- No saved avatar, but the
+                         user might be previewing
+                         a fresh crop. Show the
+                         preview if available,
+                         otherwise fall back to
+                         the initials placeholder. --}}
+                    <img
+                        x-show="previewAvatarUrl"
+                        x-cloak
+                        x-bind:src="previewAvatarUrl"
+                        alt="{{ $user->name }}'s avatar"
+                        class="h-24 w-24 rounded-full object-cover shadow sm:h-48 sm:w-48"
+                    />
+                    <div
+                        x-show="!previewAvatarUrl"
+                        class="flex h-24 w-24 items-center justify-center rounded-full bg-rose-500 text-2xl font-semibold text-white shadow sm:h-48 sm:w-48 sm:text-4xl"
+                    >
                         {{ $user->initials() }}
                     </div>
                 @endif
@@ -287,6 +433,7 @@
             </div>
         </header>
     @endif
+    </div>
 
     {{-- Bio (only when present). Pulled out of the
          hero so a long bio doesn't push the banner
@@ -539,11 +686,14 @@
                     @if ($user->avatar_path)
                         <div class="mb-2 flex items-center gap-3" data-test="profile-edit-current-avatar">
                             <img
-                                src="{{ \App\Support\StorageUrl::public($user->avatar_path, $user->avatarVersion()) }}"
+                                x-bind:src="previewAvatarUrl || @js(\App\Support\StorageUrl::public($user->avatar_path, $user->avatarVersion()))"
                                 alt="{{ $user->name }}"
                                 class="h-16 w-16 shrink-0 rounded-full object-cover"
                             />
-                            <span class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('Replaces the current profile image.') }}</span>
+                            <span class="text-xs text-zinc-500 dark:text-zinc-400">
+                                <span x-show="!previewAvatarUrl">{{ __('Replaces the current profile image.') }}</span>
+                                <span x-show="previewAvatarUrl" x-cloak class="font-medium text-rose-600 dark:text-rose-400">{{ __('This is what your new profile image will look like. Click "Save changes" to apply.') }}</span>
+                            </span>
                         </div>
                     @endif
                     {{-- Avatar cropper. The hidden
@@ -581,7 +731,7 @@
                     @if ($user->banner_path)
                         <div class="mb-2 flex items-center gap-3" data-test="profile-edit-current-banner">
                             <img
-                                src="{{ \App\Support\StorageUrl::public($user->banner_path, $user->bannerVersion()) }}"
+                                x-bind:src="previewBannerUrl || @js(\App\Support\StorageUrl::public($user->banner_path, $user->bannerVersion()))"
                                 alt="{{ $user->name }}'s banner"
                                 class="h-12 w-full max-w-xs shrink-0 rounded object-cover"
                             />

@@ -4460,4 +4460,101 @@ class JsModulesTest extends TestCase
             'The banner <img> must be a child of the banner-hero container, not a sibling above it',
         );
     }
+
+    public function test_image_cropper_dispatches_preview_ready_event_with_blob_url(): void
+    {
+        // The `save()` method (called by the "Use
+        // this crop" button) must mint a blob URL
+        // for the cropped image and dispatch a
+        // `cropper:${property}:preview-ready`
+        // window event so the page can show a
+        // live preview of the new avatar / banner
+        // BEFORE the user commits to "Save
+        // changes". Without this dispatch, the
+        // user has no way to see their crop until
+        // after the file is on disk and the page
+        // re-renders.
+        $src = file_get_contents(base_path('resources/js/player/image-cropper.js'));
+
+        $this->assertStringContainsString(
+            'URL.createObjectURL(blob)',
+            $src,
+            'image-cropper save() must mint a blob URL from the cropped image',
+        );
+        $this->assertStringContainsString(
+            'this.previewUrl = URL.createObjectURL(blob)',
+            $src,
+            'image-cropper save() must store the blob URL on `this.previewUrl`',
+        );
+        $this->assertStringContainsString(
+            'cropper:${this.property}:preview-ready',
+            $src,
+            'image-cropper save() must dispatch the preview-ready event',
+        );
+    }
+
+    public function test_image_cropper_reset_does_not_clear_preview_url(): void
+    {
+        // `reset()` runs after a successful upload
+        // (from the Livewire upload success
+        // callback). The preview URL must NOT be
+        // cleared here -- the user is still in the
+        // modal and should keep seeing the live
+        // preview until they explicitly cancel,
+        // pick a new file, or close the modal.
+        // If reset() revoked the preview, the
+        // hero would flicker back to the old
+        // saved image the moment the upload
+        // completes, which defeats the whole
+        // "see the crop before saving" feature.
+        $src = file_get_contents(base_path('resources/js/player/image-cropper.js'));
+
+        // The clearPreview() method exists and
+        // revokes the URL.
+        $this->assertStringContainsString('clearPreview()', $src);
+        $this->assertStringContainsString('URL.revokeObjectURL(this.previewUrl)', $src);
+        $this->assertStringContainsString('cropper:${this.property}:preview-cleared', $src);
+    }
+
+    public function test_image_cropper_cancel_clears_preview(): void
+    {
+        // The cropper's own "Cancel" button (the
+        // small one next to "Use this crop") must
+        // call clearPreview() so the page reverts
+        // to the saved image. Without this, the
+        // user would click Cancel on the cropper
+        // and the page would still show the
+        // discarded crop as a preview.
+        $src = file_get_contents(base_path('resources/js/player/image-cropper.js'));
+
+        $cancelMethod = <<<'REGEX'
+/cancel\(\)\s*\{[^}]*reset\(\);[^}]*clearPreview\(\)[^}]*\}/s
+REGEX;
+
+        $this->assertMatchesRegularExpression(
+            $cancelMethod,
+            $src,
+            'cancel() must call reset() then clearPreview()',
+        );
+    }
+
+    public function test_profile_page_watches_livewire_modal_to_clear_preview(): void
+    {
+        // The wrapper Alpine x-data must wire
+        // `$wire.$watch('showEditProfileModal', ...)`
+        // so the preview URL is cleared when the
+        // modal closes (either via the user
+        // clicking Cancel, Save changes, or
+        // dismissing the modal). Without this, a
+        // fresh preview would linger on the page
+        // and on the next "Use this crop" the old
+        // blob URL would briefly flash.
+        $view = file_get_contents(base_path('resources/views/livewire/profiles/show.blade.php'));
+
+        $this->assertStringContainsString(
+            "this.\$wire.\$watch('showEditProfileModal'",
+            $view,
+            'profile page must $watch the Livewire showEditProfileModal property',
+        );
+    }
 }

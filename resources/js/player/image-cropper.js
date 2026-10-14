@@ -155,6 +155,18 @@ export function registerImageCropper(Alpine) {
         // so we can `revokeObjectURL` on reset.
         sourceUrl: null,
 
+        // The cropped-and-resized Blob URL, set
+        // when the user clicks "Use this crop".
+        // Surfaced to the page so the modal can
+        // show the new avatar / banner immediately,
+        // before the user clicks "Save changes"
+        // and the file lands on the public disk.
+        // Without this preview, the user has to
+        // commit to the save to see what their
+        // crop actually looks like in the final
+        // aspect ratio.
+        previewUrl: null,
+
         // Whether the upload failed. Surfaced
         // as an error message under the cropper
         // so the user can see what went wrong
@@ -174,6 +186,15 @@ export function registerImageCropper(Alpine) {
             }
 
             this.errorMessage = '';
+
+            // The user is picking a new file --
+            // any preview from a previous
+            // "Use this crop" is no longer
+            // relevant. Use clearPreview() so
+            // the page reverts to the saved
+            // image until the user confirms
+            // the new crop.
+            this.clearPreview();
 
             // Cropt is dependent on its container
             // being visible when bind() is called.
@@ -376,6 +397,38 @@ export function registerImageCropper(Alpine) {
                 return;
             }
 
+            // Build a preview URL from the
+            // freshly-cropped Blob BEFORE handing
+            // it to Livewire. The page can use
+            // this to show the new avatar / banner
+            // in real time as soon as the user
+            // clicks "Use this crop" -- they no
+            // longer have to commit to the save to
+            // see what their crop looks like in
+            // the final aspect ratio. Revoke the
+            // previous preview URL first so we
+            // don't leak object URLs.
+            if (this.previewUrl) {
+                URL.revokeObjectURL(this.previewUrl);
+            }
+            this.previewUrl = URL.createObjectURL(blob);
+
+            // Broadcast a window event so the
+            // profile page (and anything else
+            // listening) can swap its hero
+            // image / avatar / banner preview
+            // to the freshly-cropped Blob URL
+            // in real time. We use `property`
+            // (e.g. `editAvatar` / `editBanner`)
+            // as the event-name suffix so the
+            // two previews don't collide and
+            // the page can listen to the one
+            // it cares about.
+            window.dispatchEvent(new CustomEvent(
+                `cropper:${this.property}:preview-ready`,
+                { detail: { property: this.property, previewUrl: this.previewUrl } },
+            ));
+
             // Wrap the Blob as a File so
             // Livewire's upload handler
             // accepts it. The filename
@@ -418,12 +471,32 @@ export function registerImageCropper(Alpine) {
         // (or close the modal entirely).
         cancel() {
             this.reset();
+            // The user explicitly bailed on
+            // this crop -- any preview is now
+            // stale. Revoke it so the page
+            // reverts to the saved image.
+            this.clearPreview();
         },
 
         // Internal reset: tears down the
-        // cropper, revokes the object URL,
-        // clears the file input so the
+        // cropper, revokes the source object
+        // URL, clears the file input so the
         // user can re-pick the same file.
+        //
+        // IMPORTANT: this does NOT revoke
+        // `previewUrl`. The preview is the
+        // user's "what the new avatar /
+        // banner will look like" anchor --
+        // we keep it visible until they
+        // explicitly start over (cancel)
+        // or pick a different file
+        // (onFileChange). Without this,
+        // the live preview the user just
+        // saw at "Use this crop" would
+        // disappear the moment the upload
+        // completes, defeating the whole
+        // "see the result before saving"
+        // feature.
         reset() {
             if (_getCropt(this.property)) {
                 // Cropt's `destroy()` removes the
@@ -471,6 +544,25 @@ export function registerImageCropper(Alpine) {
             const input = this.$refs.fileInput;
             if (input) {
                 input.value = '';
+            }
+        },
+
+        // Explicit "start over" entry point.
+        // Called when the user wants to
+        // discard the preview (e.g. picks a
+        // new file after seeing the old
+        // crop, or closes the modal). Distinct
+        // from reset() so the post-upload
+        // reset() can keep `previewUrl`
+        // around for visual confirmation.
+        clearPreview() {
+            if (this.previewUrl) {
+                URL.revokeObjectURL(this.previewUrl);
+                this.previewUrl = null;
+                window.dispatchEvent(new CustomEvent(
+                    `cropper:${this.property}:preview-cleared`,
+                    { detail: { property: this.property } },
+                ));
             }
         },
     }));
