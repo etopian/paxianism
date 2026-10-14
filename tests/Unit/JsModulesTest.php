@@ -4021,4 +4021,65 @@ class JsModulesTest extends TestCase
             'The owner-only Edit profile button must expose data-test="profile-edit-button" for end-to-end tests',
         );
     }
+
+    public function test_profile_blade_renders_banner_as_hero_background_not_sibling(): void
+    {
+        // Pin the new SoundCloud-style banner
+        // overlay: the banner image is positioned
+        // absolutely inside the hero (filling it
+        // as a background), NOT a sibling block
+        // above the header. The avatar + name +
+        // stats sit on top of the image. A
+        // regression to "banner above header"
+        // would silently break the SoundCloud
+        // visual contract.
+        $view = file_get_contents(base_path('resources/views/livewire/profiles/show.blade.php'));
+
+        $this->assertStringContainsString(
+            'data-test="profile-banner-hero"',
+            $view,
+            'The banner hero container (data-test="profile-banner-hero") must be present so a banner overlays the header',
+        );
+        $this->assertStringContainsString(
+            'class="absolute inset-0 h-full w-full object-cover"',
+            $view,
+            'The banner <img> must use absolute inset-0 h-full w-full object-cover so it fills the hero as a background',
+        );
+        $this->assertStringContainsString(
+            'bg-gradient-to-t from-black',
+            $view,
+            'The banner hero must have a dark vertical gradient so white text is readable on any banner colour',
+        );
+    }
+
+    public function test_profile_banner_image_sits_inside_the_banner_hero_not_above_it(): void
+    {
+        // Layout-pinning test: the banner <img>
+        // must be a child of the banner-hero
+        // container, not a sibling block above the
+        // hero. We assert this by finding the
+        // `data-test="profile-banner-hero"` opening
+        // and the `data-test="profile-banner"`
+        // marker and checking the banner marker
+        // appears within the hero block.
+        $view = file_get_contents(base_path('resources/views/livewire/profiles/show.blade.php'));
+
+        $heroStart = strpos($view, 'data-test="profile-banner-hero"');
+        $this->assertNotFalse($heroStart);
+
+        // The hero block ends at the closing
+        // </header>. Find the next </div> that
+        // closes the hero (the first one after
+        // the @endif). Simplest robust check:
+        // the banner <img> must come AFTER the
+        // hero open marker.
+        $bannerImgPos = strpos($view, 'data-test="profile-banner"');
+        $this->assertNotFalse($bannerImgPos);
+
+        $this->assertGreaterThan(
+            $heroStart,
+            $bannerImgPos,
+            'The banner <img> must be a child of the banner-hero container, not a sibling above it',
+        );
+    }
 }

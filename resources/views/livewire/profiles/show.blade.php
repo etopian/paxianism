@@ -1,152 +1,157 @@
 {{-- SoundCloud-style profile page.
      Three regions stacked vertically:
-       1. Optional banner image (profileHeaderBackground in the
-          SoundCloud class names; 200 px tall on desktop, 120 px
-          on mobile so it doesn't eat the viewport on phones).
-       2. Hero header (profileHeaderInfo) -- large circular
-          avatar on the left, name / username / bio / location
-          + stats on the right. Stacks on mobile, side-by-side
-          on desktop.
-       3. Tab bar (userInfoBar) -- All / Popular tracks / Tracks
+       1. Hero -- either a banner-overlay hero (when
+          the user has uploaded a banner image) or
+          the original stacked header. In the banner
+          case, the banner is the background, the
+          avatar sits at the bottom-left, the name /
+          location / stats are next to the avatar,
+          and the action button is at the top-right.
+          A dark gradient at the bottom keeps the
+          white text readable on any banner colour.
+       2. Tab bar (userInfoBar) -- All / Popular tracks / Tracks
           / Albums / Playlists / Reposts. Horizontally
           scrollable on mobile so the six tabs don't squish,
           wrapping on desktop. The active tab gets a bottom
           border + rose-500 colour.
-       4. Tab content -- the per-tab data layer
+       3. Tab content -- the per-tab data layer
           (ownTracks / popularTracks / repostedTracks /
-          ownedPlaylists). --}}
+          ownedPlaylists).
+
+     Bio lives BELOW the hero (above the tabs) in a
+     small standalone block, so it doesn't crowd the
+     banner overlay. The action button on the banner
+     is a solid white pill so it stays readable on
+     any banner colour. --}}
 
 <div class="mx-auto w-full max-w-[1240px] space-y-6">
-    {{-- 1. Banner (optional). Renders only when the user
-         has uploaded one; otherwise the header sits
-         directly under the page chrome. The image is
-         stored on the public disk like `avatar_path`, so
-         the existing `StorageUrl::public()` helper works
-         the same way. The container has a fixed aspect
-         ratio on mobile so a slow-loading image doesn't
-         push the header down (CLS protection). --}}
     @if ($user->banner_path)
+        {{-- 1a. Banner-overlay hero. The container is
+              a single `relative` block. The banner
+              image is absolutely positioned to fill
+              the whole container, and the header
+              content sits on top of it with `relative
+              z-10`. A `bg-gradient-to-t` at the
+              bottom of the container anchors the
+              text to the bottom and gives the white
+              text enough contrast on a bright
+              banner.
+
+              On mobile the hero is h-32 (still tall
+              enough to feel like a banner) and the
+              avatar shrinks to h-20. On `sm:` and up
+              it grows to h-48 with a h-32 avatar --
+              closer to SoundCloud's 198x198 default.
+
+              The action button (Edit / Follow) is
+              pushed to the top-right of the hero so
+              it doesn't crowd the avatar on mobile.
+              A solid white background keeps the
+              dark text readable on any banner. --}}
         <div
-            class="-mx-4 sm:mx-0 sm:overflow-hidden sm:rounded-lg"
-            data-test="profile-banner"
+            class="relative -mx-4 overflow-hidden sm:mx-0 sm:rounded-lg"
+            data-test="profile-banner-hero"
         >
             <img
                 src="{{ \App\Support\StorageUrl::public($user->banner_path) }}"
                 alt=""
                 aria-hidden="true"
-                class="h-32 w-full object-cover sm:h-48"
+                class="absolute inset-0 h-full w-full object-cover"
+                data-test="profile-banner"
             />
-        </div>
-    @endif
-
-    {{-- 2. Hero header. The SoundCloud example uses a
-         198 px square avatar; we mirror that on desktop
-         (h-40 w-40 = 160 px, h-48 w-48 = 192 px on
-         `sm:`) and shrink to h-24 w-24 on mobile so the
-         header fits in a phone-width viewport without
-         forcing the user to scroll past a giant avatar
-         before seeing anything. --}}
-    <header
-        class="flex flex-col items-center gap-4 sm:flex-row sm:items-start sm:gap-6"
-        data-test="profile-header"
-    >
-        {{-- Avatar. The two render branches match the
-             existing `track-header` pattern: real image
-             if a path is on file, otherwise a rose-500
-             initials pill so the header never collapses
-             to a hole. The tabIndex is on the wrapper
-             div so screen readers can focus the avatar
-             (the image itself is decorative). --}}
-        <div
-            class="shrink-0"
-            data-test="profile-avatar"
-        >
-            @if ($user->avatar_path)
-                <img
-                    src="{{ \App\Support\StorageUrl::public($user->avatar_path) }}"
-                    alt="{{ $user->name }}'s avatar"
-                    class="h-24 w-24 rounded-full object-cover shadow sm:h-48 sm:w-48"
-                />
-            @else
-                <div class="flex h-24 w-24 items-center justify-center rounded-full bg-rose-500 text-2xl font-semibold text-white shadow sm:h-48 sm:w-48 sm:text-4xl">
-                    {{ $user->initials() }}
+            <div
+                class="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent"
+                aria-hidden="true"
+            ></div>
+            <header
+                class="relative flex h-32 items-end gap-4 p-4 text-white sm:h-48 sm:gap-6 sm:p-6"
+                data-test="profile-header"
+            >
+                <div
+                    class="shrink-0"
+                    data-test="profile-avatar"
+                >
+                    @if ($user->avatar_path)
+                        <img
+                            src="{{ \App\Support\StorageUrl::public($user->avatar_path) }}"
+                            alt="{{ $user->name }}'s avatar"
+                            class="h-20 w-20 rounded-full object-cover shadow-lg ring-2 ring-white sm:h-32 sm:w-32"
+                        />
+                    @else
+                        <div class="flex h-20 w-20 items-center justify-center rounded-full bg-rose-500 text-xl font-semibold text-white shadow-lg ring-2 ring-white sm:h-32 sm:w-32 sm:text-3xl">
+                            {{ $user->initials() }}
+                        </div>
+                    @endif
                 </div>
-            @endif
-        </div>
 
-        {{-- Name + bio + location + stats. `min-w-0` is
-             the load-bearing class here: a long username
-             or bio without it would refuse to shrink and
-             would push the header wider than the parent
-             flex container, breaking the layout on
-             mobile. --}}
-        <div class="min-w-0 flex-1 text-center sm:text-left">
-            <div class="flex flex-col items-center gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div class="min-w-0 flex-1">
+                <div class="min-w-0 flex-1 pb-1">
                     <h1
-                        class="truncate text-2xl font-semibold text-zinc-900 sm:text-3xl dark:text-zinc-100"
+                        class="truncate text-xl font-semibold drop-shadow sm:text-3xl"
                         data-test="profile-name"
                     >
                         {{ $user->name }}
                     </h1>
                     <p
-                        class="mt-0.5 text-sm text-zinc-500 sm:text-base dark:text-zinc-400"
+                        class="mt-0.5 truncate text-sm opacity-90 sm:text-base"
                         data-test="profile-username"
                     >
                         &#64;{{ $user->username }}
                     </p>
-
                     @if ($user->location)
                         <p
-                            class="mt-2 text-sm text-zinc-600 dark:text-zinc-300"
+                            class="mt-1 truncate text-sm opacity-90 sm:mt-2"
                             data-test="profile-location"
                         >
                             {{ $user->location }}
                         </p>
                     @endif
 
-                    @if ($user->bio)
-                        <p
-                            class="mt-2 max-w-2xl whitespace-pre-line text-sm text-zinc-700 dark:text-zinc-200"
-                            data-test="profile-bio"
-                        >{{ $user->bio }}</p>
-                    @endif
+                    {{-- Stats overlay the banner too --
+                         a single row of three counters
+                         next to the avatar. Same data
+                         shape as the no-banner layout
+                         so the existing tests for the
+                         count values still find them. --}}
+                    <dl
+                        class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm sm:mt-3 sm:gap-x-6"
+                        data-test="profile-stats"
+                    >
+                        <div class="flex items-baseline gap-1.5">
+                            <dt class="opacity-80">{{ __('Tracks') }}</dt>
+                            <dd
+                                class="font-semibold tabular-nums"
+                                data-test="profile-tracks-count"
+                            >{{ $user->tracks_count }}</dd>
+                        </div>
+                        <div class="flex items-baseline gap-1.5">
+                            <dt class="opacity-80">{{ __('Followers') }}</dt>
+                            <dd
+                                class="font-semibold tabular-nums"
+                                data-test="profile-followers-count"
+                            >{{ $user->followers_count }}</dd>
+                        </div>
+                        <div class="flex items-baseline gap-1.5">
+                            <dt class="opacity-80">{{ __('Following') }}</dt>
+                            <dd
+                                class="font-semibold tabular-nums"
+                                data-test="profile-following-count"
+                            >{{ $user->following_count }}</dd>
+                        </div>
+                    </dl>
                 </div>
 
-                {{-- Action buttons. The follow button is
-                     the only stateful one -- the others
-                     are non-functional placeholders for
-                     the SoundCloud concept set
-                     (Station / Share / Message / More)
-                     that doesn't exist in the MVP yet.
-                     Keeping them visible but disabled
-                     would be a UX trap, so they're
-                     hidden when there's no behaviour
-                     behind them. The follow button keeps
-                     its existing
-                     `data-test="profile-follow-button"`
-                     selector so the existing
-                     test_other_user_sees_follow_button_and_can_toggle
-                     test continues to work. --}}
-                <div class="flex shrink-0 flex-wrap items-center justify-center gap-2 sm:justify-end">
+                {{-- Action button (owner: Edit,
+                     non-owner: Follow) sits at the
+                     top-right of the hero so it
+                     doesn't crowd the avatar. Solid
+                     white background for contrast. --}}
+                <div class="absolute right-4 top-4 sm:right-6 sm:top-6">
                     @auth
                         @if ($isOwner)
-                            {{-- Owner-only: open the edit
-                                 profile modal. The modal lets
-                                 the owner update their name,
-                                 location, avatar, and banner
-                                 (the four fields the
-                                 SoundCloud-style profile page
-                                 surfaces). Mirrors the
-                                 settings page form but lives
-                                 on the public profile so the
-                                 owner can iterate on the
-                                 look without bouncing to
-                                 `/settings/profile`. --}}
                             <button
                                 type="button"
                                 wire:click="openEditProfileModal"
-                                class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-4 py-1.5 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                                class="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-sm font-medium text-zinc-900 shadow hover:bg-zinc-100"
                                 data-test="profile-edit-button"
                             >
                                 <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -159,7 +164,7 @@
                             <button
                                 type="button"
                                 wire:click="toggleFollow"
-                                class="inline-flex items-center gap-1.5 rounded-md px-4 py-1.5 text-sm font-medium {{ $this->isFollowing ? 'border border-zinc-200 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800' : 'bg-rose-500 text-white hover:bg-rose-600' }}"
+                                class="inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium shadow {{ $this->isFollowing ? 'bg-white/20 text-white ring-1 ring-white/40 hover:bg-white/30' : 'bg-rose-500 text-white hover:bg-rose-600' }}"
                                 data-test="profile-follow-button"
                             >
                                 <span>{{ $this->isFollowing ? __('Following') : __('Follow') }}</span>
@@ -167,44 +172,132 @@
                         @endif
                     @endauth
                 </div>
+            </header>
+        </div>
+    @else
+        {{-- 1b. No-banner hero. The original stacked
+              layout: avatar on the left, name /
+              username / location / bio / stats on
+              the right, side by side on desktop and
+              stacked on mobile. The action button
+              goes next to the name (not the avatar)
+              so the layout mirrors the banner case
+              as closely as possible. --}}
+        <header
+            class="flex flex-col items-center gap-4 sm:flex-row sm:items-start sm:gap-6"
+            data-test="profile-header"
+        >
+            <div
+                class="shrink-0"
+                data-test="profile-avatar"
+            >
+                @if ($user->avatar_path)
+                    <img
+                        src="{{ \App\Support\StorageUrl::public($user->avatar_path) }}"
+                        alt="{{ $user->name }}'s avatar"
+                        class="h-24 w-24 rounded-full object-cover shadow sm:h-48 sm:w-48"
+                    />
+                @else
+                    <div class="flex h-24 w-24 items-center justify-center rounded-full bg-rose-500 text-2xl font-semibold text-white shadow sm:h-48 sm:w-48 sm:text-4xl">
+                        {{ $user->initials() }}
+                    </div>
+                @endif
             </div>
 
-            {{-- Stats. Three counters (tracks / followers
-                 / following) laid out in a single row on
-                 mobile (so the header doesn't grow
-                 vertically beyond the avatar) and
-                 spaced out on desktop. The labels
-                 double as sr-only on mobile so the
-                 numbers are still announced with
-                 context. --}}
-            <dl
-                class="mt-4 flex flex-wrap items-center gap-x-6 gap-y-1 text-sm sm:mt-6"
-                data-test="profile-stats"
-            >
-                <div class="flex items-baseline gap-1.5">
-                    <dt class="text-zinc-500 dark:text-zinc-400">{{ __('Tracks') }}</dt>
-                    <dd
-                        class="font-semibold tabular-nums text-zinc-900 dark:text-zinc-100"
-                        data-test="profile-tracks-count"
-                    >{{ $user->tracks_count }}</dd>
+            <div class="min-w-0 flex-1 text-center sm:text-left">
+                <div class="flex flex-col items-center gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div class="min-w-0 flex-1">
+                        <h1
+                            class="truncate text-2xl font-semibold text-zinc-900 sm:text-3xl dark:text-zinc-100"
+                            data-test="profile-name"
+                        >
+                            {{ $user->name }}
+                        </h1>
+                        <p
+                            class="mt-0.5 text-sm text-zinc-500 sm:text-base dark:text-zinc-400"
+                            data-test="profile-username"
+                        >
+                            &#64;{{ $user->username }}
+                        </p>
+                        @if ($user->location)
+                            <p
+                                class="mt-2 text-sm text-zinc-600 dark:text-zinc-300"
+                                data-test="profile-location"
+                            >
+                                {{ $user->location }}
+                            </p>
+                        @endif
+                    </div>
+
+                    <div class="flex shrink-0 flex-wrap items-center justify-center gap-2 sm:justify-end">
+                        @auth
+                            @if ($isOwner)
+                                <button
+                                    type="button"
+                                    wire:click="openEditProfileModal"
+                                    class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-4 py-1.5 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                                    data-test="profile-edit-button"
+                                >
+                                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M12 20h9" />
+                                        <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                                    </svg>
+                                    <span>{{ __('Edit profile') }}</span>
+                                </button>
+                            @else
+                                <button
+                                    type="button"
+                                    wire:click="toggleFollow"
+                                    class="inline-flex items-center gap-1.5 rounded-md px-4 py-1.5 text-sm font-medium {{ $this->isFollowing ? 'border border-zinc-200 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800' : 'bg-rose-500 text-white hover:bg-rose-600' }}"
+                                    data-test="profile-follow-button"
+                                >
+                                    <span>{{ $this->isFollowing ? __('Following') : __('Follow') }}</span>
+                                </button>
+                            @endif
+                        @endauth
+                    </div>
                 </div>
-                <div class="flex items-baseline gap-1.5">
-                    <dt class="text-zinc-500 dark:text-zinc-400">{{ __('Followers') }}</dt>
-                    <dd
-                        class="font-semibold tabular-nums text-zinc-900 dark:text-zinc-100"
-                        data-test="profile-followers-count"
-                    >{{ $user->followers_count }}</dd>
-                </div>
-                <div class="flex items-baseline gap-1.5">
-                    <dt class="text-zinc-500 dark:text-zinc-400">{{ __('Following') }}</dt>
-                    <dd
-                        class="font-semibold tabular-nums text-zinc-900 dark:text-zinc-100"
-                        data-test="profile-following-count"
-                    >{{ $user->following_count }}</dd>
-                </div>
-            </dl>
-        </div>
-    </header>
+
+                <dl
+                    class="mt-4 flex flex-wrap items-center gap-x-6 gap-y-1 text-sm sm:mt-6"
+                    data-test="profile-stats"
+                >
+                    <div class="flex items-baseline gap-1.5">
+                        <dt class="text-zinc-500 dark:text-zinc-400">{{ __('Tracks') }}</dt>
+                        <dd
+                            class="font-semibold tabular-nums text-zinc-900 dark:text-zinc-100"
+                            data-test="profile-tracks-count"
+                        >{{ $user->tracks_count }}</dd>
+                    </div>
+                    <div class="flex items-baseline gap-1.5">
+                        <dt class="text-zinc-500 dark:text-zinc-400">{{ __('Followers') }}</dt>
+                        <dd
+                            class="font-semibold tabular-nums text-zinc-900 dark:text-zinc-100"
+                            data-test="profile-followers-count"
+                        >{{ $user->followers_count }}</dd>
+                    </div>
+                    <div class="flex items-baseline gap-1.5">
+                        <dt class="text-zinc-500 dark:text-zinc-400">{{ __('Following') }}</dt>
+                        <dd
+                            class="font-semibold tabular-nums text-zinc-900 dark:text-zinc-100"
+                            data-test="profile-following-count"
+                        >{{ $user->following_count }}</dd>
+                    </div>
+                </dl>
+            </div>
+        </header>
+    @endif
+
+    {{-- Bio (only when present). Pulled out of the
+         hero so a long bio doesn't push the banner
+         content down. Sits between the hero and the
+         tabs in its own compact paragraph. --}}
+    @if ($user->bio)
+        <p
+            class="max-w-2xl whitespace-pre-line text-sm text-zinc-700 dark:text-zinc-200"
+            data-test="profile-bio"
+        >{{ $user->bio }}</p>
+    @endif
 
     {{-- 3. Tab bar. The list of tab defs comes from
          the component (`$tabs` view-data); the URL

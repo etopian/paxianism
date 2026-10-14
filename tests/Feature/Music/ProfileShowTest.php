@@ -1528,4 +1528,206 @@ class ProfileShowTest extends TestCase
             ->assertDontSeeHtml('data-test="profile-edit-button"')
             ->assertDontSeeHtml('data-test="profile-edit-modal"');
     }
+
+    public function test_banner_image_is_the_background_of_the_hero_not_a_sibling(): void
+    {
+        // The SoundCloud-style profile puts the
+        // banner image as the background of the
+        // hero (avatar + name + stats are
+        // overlayed on top), NOT as a separate
+        // block above the hero. Pin the markup
+        // shape so a future refactor can't
+        // regress to "banner on top, hero below".
+        Storage::fake('public');
+        $user = User::factory()->create([
+            'username' => 'sami',
+            'name' => 'Sami S.',
+        ]);
+        $user->banner_path = 'banners/'.$user->id.'.jpg';
+        $user->save();
+        Storage::disk('public')->put($user->banner_path, 'fake-bytes');
+
+        $response = $this->actingAs($user)->get('/u/sami');
+        $response->assertOk();
+
+        $html = $response->getContent();
+
+        // The new banner-hero container exists.
+        $this->assertStringContainsString(
+            'data-test="profile-banner-hero"',
+            $html,
+            'The banner-overlay hero container must be present when a banner is set',
+        );
+
+        // The banner image is INSIDE the hero
+        // container. The `<img class="absolute
+        // inset-0 h-full w-full object-cover"`
+        // is the load-bearing class: it positions
+        // the image to fill the hero as a
+        // background. If a future change drops
+        // these classes, the image stops being
+        // the background.
+        $this->assertMatchesRegularExpression(
+            '/data-test="profile-banner-hero".*?class="[^"]*absolute[^"]*inset-0[^"]*h-full[^"]*w-full[^"]*object-cover/s',
+            $html,
+            'The banner image must be positioned absolutely inside the hero as a background (SoundCloud-style overlay)',
+        );
+
+        // The avatar / name / stats are inside the
+        // hero container (NOT in a sibling block
+        // below it). We check the position of the
+        // `data-test="profile-header"` marker
+        // relative to `data-test="profile-banner"`.
+        $bannerHeroPos = strpos($html, 'data-test="profile-banner-hero"');
+        $headerPos = strpos($html, 'data-test="profile-header"');
+        $bannerImgPos = strpos($html, 'data-test="profile-banner"');
+
+        $this->assertNotFalse($bannerHeroPos);
+        $this->assertNotFalse($headerPos);
+        $this->assertNotFalse($bannerImgPos);
+
+        $this->assertGreaterThan(
+            $bannerHeroPos,
+            $headerPos,
+            'The profile-header must be inside the profile-banner-hero container (not a sibling below it)',
+        );
+        $this->assertGreaterThan(
+            $bannerImgPos,
+            $headerPos,
+            'The profile-header must come after the banner <img> in the document order (so it overlays it)',
+        );
+    }
+
+    public function test_banner_hero_has_dark_gradient_for_text_contrast(): void
+    {
+        // The avatar + name + stats are white text
+        // on top of the banner image. The user
+        // can upload any colour banner, so a dark
+        // gradient at the bottom of the hero is
+        // required for the text to be readable on
+        // a bright banner. Pin the gradient so it
+        // can't be silently dropped.
+        Storage::fake('public');
+        $user = User::factory()->create(['username' => 'sami']);
+        $user->banner_path = 'banners/'.$user->id.'.jpg';
+        $user->save();
+        Storage::disk('public')->put($user->banner_path, 'fake-bytes');
+
+        $html = $this->actingAs($user)->get('/u/sami')->getContent();
+
+        $this->assertStringContainsString(
+            'bg-gradient-to-t',
+            $html,
+            'The banner hero must have a vertical gradient to anchor the text contrast',
+        );
+        $this->assertStringContainsString(
+            'from-black',
+            $html,
+            'The banner hero gradient must start from a dark colour so white text is readable on any banner',
+        );
+    }
+
+    public function test_banner_hero_action_button_sits_at_top_right(): void
+    {
+        // The Edit / Follow button on the banner
+        // hero is positioned at the top-right so
+        // it doesn't crowd the avatar. Pin the
+        // `absolute right-4 top-4` positioning
+        // (the mobile value); the `sm:right-6
+        // sm:top-6` desktop override is the same
+        // pattern with bigger offsets.
+        Storage::fake('public');
+        $user = User::factory()->create(['username' => 'sami']);
+        $user->banner_path = 'banners/'.$user->id.'.jpg';
+        $user->save();
+        Storage::disk('public')->put($user->banner_path, 'fake-bytes');
+
+        $html = $this->actingAs($user)->get('/u/sami')->getContent();
+
+        $this->assertMatchesRegularExpression(
+            '/class="[^"]*absolute[^"]*right-4[^"]*top-4[^"]*"[\s\S]*?data-test="profile-edit-button"/s',
+            $html,
+            'The Edit profile button must be absolutely positioned at the top-right of the banner hero (mobile positioning)',
+        );
+    }
+
+    public function test_avatar_has_white_ring_when_on_banner_hero(): void
+    {
+        // The avatar is a circle on top of the
+        // banner. Without a white ring around it,
+        // a light-coloured avatar (e.g. a white
+        // background photo) would visually
+        // disappear into a white banner. Pin the
+        // `ring-2 ring-white` on the avatar when
+        // the banner hero is rendered.
+        Storage::fake('public');
+        $user = User::factory()->create(['username' => 'sami']);
+        $user->banner_path = 'banners/'.$user->id.'.jpg';
+        $user->save();
+        Storage::disk('public')->put($user->banner_path, 'fake-bytes');
+
+        $html = $this->actingAs($user)->get('/u/sami')->getContent();
+
+        $this->assertMatchesRegularExpression(
+            '/data-test="profile-avatar"[\s\S]*?ring-2[\s\S]*?ring-white/s',
+            $html,
+            'The avatar on the banner hero must have a white ring for visibility against any banner colour',
+        );
+    }
+
+    public function test_bio_lives_below_the_hero_not_inside_it(): void
+    {
+        // The bio was moved out of the hero into
+        // its own block below the hero. A long
+        // bio would push the banner content down
+        // and crowd the avatar; pulling it out
+        // keeps the hero compact regardless of
+        // bio length.
+        $user = User::factory()->create([
+            'username' => 'sami',
+            'bio' => 'Long bio that should not crowd the banner overlay.',
+        ]);
+        $html = $this->get('/u/sami')->getContent();
+
+        $headerPos = strpos($html, 'data-test="profile-header"');
+        $bioPos = strpos($html, 'data-test="profile-bio"');
+        $tabsPos = strpos($html, 'data-test="profile-tabs"');
+
+        $this->assertNotFalse($headerPos);
+        $this->assertNotFalse($bioPos);
+        $this->assertNotFalse($tabsPos);
+
+        $this->assertGreaterThan(
+            $headerPos,
+            $bioPos,
+            'The bio must come after the profile-header in the document order',
+        );
+        $this->assertLessThan(
+            $tabsPos,
+            $bioPos,
+            'The bio must come before the profile-tabs (sits between the hero and the tab bar)',
+        );
+    }
+
+    public function test_no_banner_falls_back_to_stacked_hero_layout(): void
+    {
+        // When the user has no banner, the hero
+        // must NOT render the banner-hero
+        // container (no `data-test="profile-banner-hero"`
+        // wrapper). The original stacked
+        // header layout is used.
+        $user = User::factory()->create(['username' => 'sami']);
+        $html = $this->get('/u/sami')->getContent();
+
+        $this->assertStringNotContainsString(
+            'data-test="profile-banner-hero"',
+            $html,
+            'Without a banner, the banner-hero container must NOT render',
+        );
+        $this->assertStringContainsString(
+            'data-test="profile-header"',
+            $html,
+            'Without a banner, the original stacked profile-header must render',
+        );
+    }
 }
