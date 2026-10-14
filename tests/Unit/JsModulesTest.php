@@ -3715,4 +3715,96 @@ class JsModulesTest extends TestCase
 
         return substr($view, $start, $end - $start);
     }
+
+    public function test_card_waveform_stashes_instance_on_container_to_prevent_double_wave(): void
+    {
+        // Bug: the user reported a
+        // "second wave" on the track
+        // page after editing the
+        // cover. Root cause: when the
+        // cover is updated, the parent
+        // `<article
+        // x-data="cardWaveform(...)">`
+        // is re-rendered by Livewire.
+        // Alpine re-calls the x-data
+        // factory, which creates a
+        // fresh Alpine data object
+        // (with `this.wavesurfer =
+        // null`). The new
+        // IntersectionObserver fires,
+        // `_setup()` runs, the
+        // `if (this.wavesurfer) return`
+        // guard short-circuits
+        // (because `this.wavesurfer`
+        // is null on the new object),
+        // and a SECOND `WaveSurfer.create()`
+        // is called on the same
+        // `x-ref="waveform"` container
+        // -- on top of the first
+        // instance's still-attached
+        // shadow-DOM canvas. The user
+        // sees two waveforms stacked.
+        //
+        // Fix: `_setup()` looks for a
+        // stashed instance on the
+        // container DOM node
+        // (`el.__waveSurferInstance`),
+        // and either adopts it (same
+        // track / peaks / duration) or
+        // destroys it (different track
+        // -- the old peaks would scale
+        // the x-axis wrong). The
+        // instance is stashed right
+        // after `WaveSurfer.create()`
+        // returns via `_stashInstance`,
+        // which writes the instance
+        // AND the factory config
+        // (trackId / peaksUrl /
+        // duration) so the re-init can
+        // decide whether to reuse or
+        // rebuild.
+        //
+        // This test pins three
+        // contracts:
+        //   1. `_setup()` reads
+        //      `__waveSurferInstance`
+        //      from the container.
+        //   2. `_setup()` destroys the
+        //      orphaned instance via
+        //      `.destroy()` when the
+        //      config differs.
+        //   3. The factory stashes the
+        //      instance on the
+        //      container via a helper
+        //      that writes
+        //      `__waveSurferInstance`
+        //      AND
+        //      `__waveSurferConfig`
+        //      (so the re-init can
+        //      compare).
+        $js = file_get_contents(
+            base_path('resources/js/player/card-waveform.js'),
+        );
+
+        $this->assertStringContainsString(
+            '__waveSurferInstance',
+            $js,
+            'card-waveform.js must stash the WaveSurfer instance on the container DOM node so a re-init can find it (prevents the "second wave" double-render after the x-data factory is re-called)',
+        );
+        $this->assertStringContainsString(
+            '__waveSurferConfig',
+            $js,
+            'card-waveform.js must stash the factory config (trackId / peaksUrl / duration) alongside the instance so the re-init can decide whether to adopt or destroy the orphaned instance',
+        );
+        $this->assertMatchesRegularExpression(
+            '/orphaned\.destroy\s*\(/',
+            $js,
+            'card-waveform.js must call .destroy() on the orphaned instance when the new config differs from the stashed config (reusing a 60s wavesurfer for a 180s peaks file would scale the x-axis wrong)',
+        );
+        $this->assertStringContainsString(
+            '_stashInstance',
+            $js,
+            'card-waveform.js must have a _stashInstance(containerEl, instance) helper that writes both the instance and the config to the container',
+        );
+    }
 }

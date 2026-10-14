@@ -822,6 +822,113 @@ export function registerCardWaveform(Alpine) {
             if (this.wavesurfer) {
                 return;
             }
+            // Tear-down any orphaned
+            // WaveSurfer instance that may
+            // still be attached to the
+            // container from a previous
+            // mount. This happens when the
+            // x-data factory is re-called
+            // (the parent `<article
+            // x-data="cardWaveform(...)">`
+            // gets re-rendered by Livewire,
+            // e.g. after the user updates
+            // the cover and
+            // `$track->cover_colors`
+            // changes, triggering a
+            // server roundtrip that
+            // re-renders the article).
+            // Without this guard, the new
+            // x-data's `this.wavesurfer` is
+            // null, so the existing
+            // `if (this.wavesurfer) return`
+            // short-circuit doesn't fire,
+            // and a SECOND WaveSurfer is
+            // created on the same container
+            // -- the user sees two waveforms
+            // stacked on top of each other
+            // (the "double wave on the track
+            // page" the user reported after
+            // uploading a new cover). The
+            // orphaned instance is stashed on
+            // the DOM node itself (see
+            // `_stashInstance`) so the
+            // re-init can find it; on
+            // hit, we call `destroy()` to
+            // remove the old shadow-DOM
+            // canvas / playhead / event
+            // listeners before the new
+            // instance takes over the
+            // container. We also tear down
+            // the orphaned instance if the
+            // config has changed in a way
+            // that would render the old
+            // instance's cached state wrong
+            // (different trackId, different
+            // peaksUrl, different duration) --
+            // reusing a 60-second instance
+            // for a 180-second peaks file
+            // would scale the x-axis wrong.
+            const orphaned = el.__waveSurferInstance;
+            if (orphaned) {
+                const sameTrack = orphaned.__waveSurferConfig
+                    && orphaned.__waveSurferConfig.trackId === this.trackId
+                    && orphaned.__waveSurferConfig.peaksUrl === this.peaksUrl
+                    && orphaned.__waveSurferConfig.duration === this.duration;
+                if (sameTrack) {
+                    // Reuse the orphaned
+                    // instance -- no need
+                    // to re-fetch the
+                    // peaks JSON and
+                    // re-render the
+                    // canvas from
+                    // scratch. Just
+                    // adopt it, re-attach
+                    // our event handlers
+                    // (the old ones
+                    // reference the old
+                    // Alpine data, which
+                    // is gone), and
+                    // re-apply the
+                    // (potentially new)
+                    // cover colors.
+                    this.wavesurfer = orphaned;
+                    delete el.__waveSurferInstance;
+                    this._attachWaveSurferHandlers(orphaned);
+                    this._applyExtractedColors();
+                    return;
+                }
+                // Different track / peaks /
+                // duration. Destroy the
+                // orphaned instance so we
+                // can create a fresh one.
+                try {
+                    orphaned.destroy();
+                } catch {
+                    // already destroyed
+                }
+                delete el.__waveSurferInstance;
+            }
+            // Belt-and-braces: even if
+            // we didn't find a stashed
+            // orphaned instance, the
+            // container might still have
+            // residual children (a shadow
+            // root, a canvas, etc.) from
+            // a prior wavesurfer that
+            // never registered itself
+            // (e.g. an older version of
+            // the factory). Clear them
+            // so the new instance gets a
+            // clean container. (We use
+            // `replaceChildren()` rather
+            // than `innerHTML = ''` so
+            // we don't accidentally
+            // delete the container's own
+            // attributes or event
+            // listeners.)
+            if (el.firstChild) {
+                el.replaceChildren();
+            }
             // WaveSurfer 7's `create()` is asynchronous:
             // it returns a Promise that resolves to the
             // instance after the audio / peaks engine
@@ -1033,6 +1140,7 @@ export function registerCardWaveform(Alpine) {
                         this.wavesurfer
                             .then((instance) => {
                                 this.wavesurfer = instance;
+                                this._stashInstance(containerEl, instance);
                                 this._attachWaveSurferHandlers(instance);
                                 this._applyExtractedColors();
                             })
@@ -1093,6 +1201,7 @@ export function registerCardWaveform(Alpine) {
                         // ensures the per-track
                         // sync runs regardless
                         // of which one fires.
+                        this._stashInstance(containerEl, this.wavesurfer);
                         this._attachWaveSurferHandlers(this.wavesurfer);
                         this._applyExtractedColors();
                     }
@@ -1137,6 +1246,65 @@ export function registerCardWaveform(Alpine) {
         // available IMMEDIATELY on first
         // paint (no 1-2 second wait for
         // a client-side color quantizer).
+
+        // Stash the just-created
+        // WaveSurfer instance on the
+        // container DOM node so a
+        // subsequent re-init (when the
+        // x-data factory is re-called
+        // because the parent `<article>`
+        // was re-rendered by Livewire)
+        // can find it. The new
+        // `_setup()` reads
+        // `el.__waveSurferInstance` and
+        // either adopts the instance
+        // (same track / peaks / duration)
+        // or destroys it (different
+        // track). This is what prevents
+        // the "second wave" the user
+        // reported after editing the
+        // cover: without the stash, the
+        // new x-data's `this.wavesurfer`
+        // is null, the early return
+        // `if (this.wavesurfer) return;`
+        // doesn't fire, and a second
+        // WaveSurfer is created on the
+        // same container on top of the
+        // first one's still-attached
+        // canvas.
+        //
+        // The `__waveSurferConfig` is
+        // a parallel stash of the
+        // factory config the instance
+        // was created with (trackId,
+        // peaksUrl, duration) so the
+        // re-init can decide whether
+        // the orphaned instance is
+        // still "valid" for the new
+        // config. The user could
+        // navigate from one track to
+        // another (the card-waveform
+        // factory is reused across
+        // tracks) and we'd want to
+        // destroy the old instance and
+        // build a new one with the new
+        // peaks.
+        //
+        // Both stashes are deleted from
+        // the DOM node when the
+        // instance is adopted (so they
+        // don't leak across multiple
+        // re-inits) or when the
+        // instance is destroyed.
+        _stashInstance(containerEl, instance) {
+            containerEl.__waveSurferInstance = instance;
+            containerEl.__waveSurferConfig = {
+                trackId: this.trackId,
+                peaksUrl: this.peaksUrl,
+                duration: this.duration,
+            };
+        },
+
         _applyExtractedColors() {
             if (! this.coverColors) {
                 return;
