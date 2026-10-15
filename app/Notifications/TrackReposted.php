@@ -39,6 +39,11 @@ class TrackReposted extends Notification
             'track_id' => $this->track->id,
             'track_slug' => $this->track->slug,
             'track_title' => $this->track->title,
+            // Track owner's username so the notification
+            // page can build the
+            // /u/{user}/track/{slug} link without
+            // re-querying the track on every render.
+            'track_owner_username' => $this->track->user->username,
             'repost_id' => $this->repost->id,
         ]);
     }

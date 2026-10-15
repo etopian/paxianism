@@ -100,7 +100,7 @@ class CardEditButtonTest extends TestCase
             ->test(ProfileShow::class, ['user' => $owner, 'tab' => 'tracks'])
             ->html();
 
-        $expected = route('tracks.show', ['track' => $track->slug]).'?edit=1';
+        $expected = route('tracks.show', ['user' => $owner->username, 'track' => $track->slug]).'?edit=1';
         $this->assertStringContainsString(
             $expected,
             $html,

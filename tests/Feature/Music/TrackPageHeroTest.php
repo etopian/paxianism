@@ -72,7 +72,7 @@ class TrackPageHeroTest extends TestCase
             ],
         ]);
 
-        $html = Livewire::test(TracksShow::class, ['track' => $track])
+        $html = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
             ->html();
 
         // The factory must receive the
@@ -112,7 +112,7 @@ class TrackPageHeroTest extends TestCase
             'cover_colors' => null,
         ]);
 
-        $html = Livewire::test(TracksShow::class, ['track' => $track])
+        $html = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
             ->html();
 
         $this->assertStringContainsString('coverColors: null', $html);
@@ -132,7 +132,7 @@ class TrackPageHeroTest extends TestCase
             'is_public' => true,
         ]);
 
-        $html = Livewire::test(TracksShow::class, ['track' => $track])
+        $html = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
             ->html();
 
         $this->assertStringContainsString('showCursor: true', $html);
@@ -155,7 +155,7 @@ class TrackPageHeroTest extends TestCase
             'duration_ms' => 312000, // 5:12
         ]);
 
-        $html = Livewire::test(TracksShow::class, ['track' => $track])
+        $html = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
             ->html();
 
         $this->assertStringContainsString('data-test="track-page-time-display"', $html);
@@ -207,7 +207,7 @@ class TrackPageHeroTest extends TestCase
         ]);
 
         $html = $this->actingAs($user)
-            ->get(route('tracks.show', $track))
+            ->get(route('tracks.show', ['user' => $user->username, 'track' => $track->slug]))
             ->assertOk()
             ->getContent();
 
@@ -336,7 +336,7 @@ class TrackPageHeroTest extends TestCase
             'is_public' => true,
         ]);
 
-        $html = Livewire::test(TracksShow::class, ['track' => $track])
+        $html = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
             ->html();
 
         $this->assertStringContainsString('data-test="track-artist-avatar-link"', $html);
@@ -354,7 +354,7 @@ class TrackPageHeroTest extends TestCase
             'is_public' => true,
         ]);
 
-        $html2 = Livewire::test(TracksShow::class, ['track' => $track2])
+        $html2 = Livewire::test(TracksShow::class, ['user' => $userWithoutAvatar, 'track' => $track2])
             ->html();
 
         $this->assertStringContainsString('data-test="track-artist-avatar-initials"', $html2);
@@ -401,7 +401,7 @@ class TrackPageHeroTest extends TestCase
             'cover_image_path' => 'covers/hero-test.jpg',
         ]);
 
-        $html = Livewire::test(TracksShow::class, ['track' => $track])
+        $html = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
             ->html();
 
         // The cover image and its
@@ -501,7 +501,7 @@ class TrackPageHeroTest extends TestCase
             'cover_image_path' => 'covers/wave-left.jpg',
         ]);
 
-        $html = Livewire::test(TracksShow::class, ['track' => $track])
+        $html = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
             ->html();
 
         // The waveform and the cover
@@ -624,7 +624,7 @@ class TrackPageHeroTest extends TestCase
             'cover_image_path' => 'covers/tint-test.jpg',
         ]);
 
-        $html = Livewire::test(TracksShow::class, ['track' => $track])
+        $html = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
             ->html();
 
         // The hero wrapper must have the
@@ -718,7 +718,7 @@ class TrackPageHeroTest extends TestCase
             'cover_image_path' => null,
         ]);
 
-        $html = Livewire::test(TracksShow::class, ['track' => $track])
+        $html = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
             ->html();
 
         $this->assertStringContainsString(':style="typeof coverColors', $html);
@@ -810,7 +810,7 @@ class TrackPageHeroTest extends TestCase
             'is_public' => true,
         ]);
 
-        $html = Livewire::test(TracksShow::class, ['track' => $track])
+        $html = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
             ->html();
 
         // The root element MUST use
@@ -868,7 +868,7 @@ class TrackPageHeroTest extends TestCase
             'is_public' => true,
         ]);
 
-        $html = Livewire::test(TracksShow::class, ['track' => $track])
+        $html = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
             ->html();
 
         // The header play button

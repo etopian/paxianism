@@ -70,7 +70,7 @@
         data-test="track-card-soundcloud-artwork"
     >
         <a
-            href="{{ route('tracks.show', ['track' => $track->slug]) }}"
+            href="{{ route('tracks.show', ['user' => $track->user->username, 'track' => $track->slug]) }}"
             wire:navigate
             draggable="true"
             class="sound__coverArt relative block h-20 w-20 shrink-0 overflow-hidden rounded bg-zinc-200 sm:h-28 sm:w-28 dark:bg-zinc-800"
@@ -253,7 +253,7 @@
                         </div>
                     @endif
                     <a
-                        href="{{ route('tracks.show', ['track' => $track->slug]) }}"
+                        href="{{ route('tracks.show', ['user' => $track->user->username, 'track' => $track->slug]) }}"
                         wire:navigate
                         class="soundTitle__title block truncate text-base font-semibold text-zinc-900 hover:underline sm:text-lg dark:text-zinc-100"
                         data-test="track-card-soundcloud-title"
@@ -496,7 +496,7 @@
                      edit button just navigates. --}}
                 @if (auth()->id() === $track->user_id)
                     <a
-                        href="{{ route('tracks.show', ['track' => $track->slug]) }}?edit=1"
+                        href="{{ route('tracks.show', ['user' => $track->user->username, 'track' => $track->slug]) }}?edit=1"
                         wire:navigate
                         @click.stop
                         class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"

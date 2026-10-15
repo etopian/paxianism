@@ -39,7 +39,7 @@ use Livewire\WithFileUploads;
  * @property-read bool $audioIsMissing
  * @property-read bool $isStuckProcessing
  */
-#[Layout('layouts.app')]
+#[Layout('layouts.landing')]
 #[Title('Track')]
 class Show extends Component
 {
@@ -84,8 +84,17 @@ class Show extends Component
     /** Livewire temporary upload slot; null means "keep current cover". */
     public mixed $editCover = null;
 
-    public function mount(Track $track): void
+    public function mount(User $user, Track $track): void
     {
+        // The URL shape is `/u/{user:username}/track/{track:slug}`
+        // so the owner is part of the URL. Reject requests where
+        // the track's owner doesn't match the URL's user -- this
+        // catches a hand-crafted URL like `/u/alice/track/bob-song`
+        // and prevents cross-user URL smuggling. 404 (not 403) so
+        // the existence of someone else's track under someone
+        // else's username doesn't leak.
+        abort_unless($track->user_id === $user->id, 404);
+
         // Visibility: private tracks are 404 for non-owners.
         if (! $track->is_public && $track->user_id !== Auth::id()) {
             abort(404);

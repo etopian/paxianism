@@ -32,7 +32,7 @@
 
     <div class="min-w-0 flex-1">
         <a
-            href="{{ route('tracks.show', ['track' => $track->slug]) }}"
+            href="{{ route('tracks.show', ['user' => $track->user->username, 'track' => $track->slug]) }}"
             wire:navigate
             class="truncate text-sm font-medium text-zinc-900 hover:underline dark:text-zinc-100"
         >

@@ -151,7 +151,10 @@ class Upload extends Component
 
         ProcessTrackAudio::dispatch($track->id);
 
-        return redirect()->route('tracks.show', ['track' => $track->slug]);
+        return redirect()->route('tracks.show', [
+            'user' => $track->user->username,
+            'track' => $track->slug,
+        ]);
     }
 
     /**

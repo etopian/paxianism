@@ -45,6 +45,14 @@ class TrackLiked extends Notification
             'track_id' => $this->track->id,
             'track_slug' => $this->track->slug,
             'track_title' => $this->track->title,
+            // The track owner's username is needed so the
+            // notification page can build the
+            // /u/{user}/track/{slug} URL for the link.
+            // Storing it on the notification (vs.
+            // re-querying on render) keeps the list
+            // query simple and avoids N+1 lookups for
+            // every notification in the feed.
+            'track_owner_username' => $this->track->user->username,
             'like_id' => $this->like->id,
         ]);
     }

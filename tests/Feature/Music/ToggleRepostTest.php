@@ -116,7 +116,7 @@ class ToggleRepostTest extends TestCase
         $this->actingAs($other);
         (new ToggleRepost)->toggle($track);
 
-        Livewire::test(Show::class, ['track' => $track])
+        Livewire::test(Show::class, ['user' => $owner, 'track' => $track])
             ->assertSee('repost-button', false)
             ->assertSee('1');
     }

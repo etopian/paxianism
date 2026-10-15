@@ -126,7 +126,7 @@ class TrackUploadTest extends TestCase
             ->set('isPublic', true)
             ->call('save')
             ->assertHasNoErrors()
-            ->assertRedirect(route('tracks.show', ['track' => 'sunset-drive']));
+            ->assertRedirect(route('tracks.show', ['user' => $user->username, 'track' => 'sunset-drive']));
 
         $track = Track::first();
         $this->assertNotNull($track);
@@ -156,7 +156,7 @@ class TrackUploadTest extends TestCase
             ->set('audio', $this->fakeAudio())
             ->set('title', 'Test Track')
             ->call('save')
-            ->assertRedirect(route('tracks.show', ['track' => 'test-track']));
+            ->assertRedirect(route('tracks.show', ['user' => $user->username, 'track' => 'test-track']));
     }
 
     public function test_it_increments_user_tracks_count(): void

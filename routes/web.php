@@ -22,6 +22,25 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', StreamIndex::class)->name('home');
 Route::get('/stream', StreamIndex::class)->name('stream.index');
 
+// Public track page at `/u/{user:username}/track/{track:slug}`.
+// Mounted under the owning user's profile URL (SoundCloud-style
+// `username/track-name` shape) so the URL itself encodes the
+// owner. The route is OUTSIDE the auth+verified middleware group
+// because anonymous users must be able to view public tracks
+// (browsers, link previews, embedders). The component enforces
+// its own visibility rules: `Tracks\Show::mount()` 404s for
+// private tracks viewed by non-owners, and the public audio
+// stream endpoint has the same 404-to-non-owners rule.
+//
+// Declared BEFORE the profile route so the literal `track`
+// segment wins over the profile's `{tab?}` segment -- even
+// though the profile's `where('tab', ...)` constraint would
+// not match the literal `track` string either way, putting
+// the more specific route first is the conventional Laravel
+// pattern and makes the precedence obvious to readers.
+Route::get('/u/{user:username}/track/{track:slug}', TrackShow::class)
+    ->name('tracks.show');
+
 // Public user profile at `/u/{username}`. The User model is route-keyed
 // by `username` (already configured in Phase 1). The optional `tab`
 // segment drives the SoundCloud-style tab bar
@@ -45,7 +64,6 @@ Route::get('/tags/{tag}', TagShow::class)->name('tags.show');
 // {current_team} URLs.
 Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('/upload', Upload::class)->name('tracks.upload');
-    Route::get('/track/{track:slug}', TrackShow::class)->name('tracks.show');
 
     // Auth-gated library pages.
     Route::get('/library/tracks', LibraryTracks::class)->name('library.tracks');
