@@ -107,8 +107,18 @@ class ToggleRepostTest extends TestCase
         $this->assertNotNull($repost->created_at);
     }
 
-    public function test_repost_count_is_visible_on_track_page(): void
+    public function test_repost_count_is_not_visible_on_track_page(): void
     {
+        // The dedicated track record page (/u/{user}/track/{slug})
+        // intentionally OMITS the repost button. Repost is
+        // available on the track cards in the listing pages
+        // (stream, profile, library) but not on the record page
+        // itself -- the uploader's own track record has no
+        // business showing a "repost" affordance, and we don't
+        // want it competing with the primary actions (like,
+        // follow, edit, delete) either. Pin the absence of the
+        // button and the count text on the page so a future
+        // refactor can't silently bring it back.
         $owner = User::factory()->create();
         $other = User::factory()->create();
         $track = Track::factory()->for($owner)->create();
@@ -117,7 +127,7 @@ class ToggleRepostTest extends TestCase
         (new ToggleRepost)->toggle($track);
 
         Livewire::test(Show::class, ['user' => $owner, 'track' => $track])
-            ->assertSee('repost-button', false)
-            ->assertSee('1');
+            ->assertDontSee('repost-button', false)
+            ->assertDontSee('data-test="repost-count"', false);
     }
 }

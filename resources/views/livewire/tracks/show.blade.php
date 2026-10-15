@@ -170,7 +170,7 @@
               8-col) + cover art (right, 4-col) in
               a 12-col Tailwind grid
             - ROW 2: action buttons
-              (like / repost / follow / edit / delete)
+              (like / follow / edit / delete)
             - ROW 3: hero waveform + time display
             - ROW 4: comment composer
 
@@ -521,7 +521,7 @@
             {{--
               ROW 2 — Action row.
 
-              SoundCloud-style: like, repost, follow,
+              SoundCloud-style: like, follow,
               edit, delete. The action row is part
               of the hero (not below it) so the user
               has all the primary affordances in one
@@ -543,22 +543,6 @@
                     <span class="text-rose-500">{{ $liked ? '♥' : '♡' }}</span>
                     <span>{{ $track->likes_count }}</span>
                 </button>
-
-                @if (! $isOwner)
-                    <button
-                        type="button"
-                        wire:click="toggleRepost"
-                        @disabled(auth()->id() === null)
-                        class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
-                        data-test="repost-button"
-                    >
-                        @php
-                            $reposted = $authId !== null && $track->reposts()->where('user_id', $authId)->exists();
-                        @endphp
-                        <flux:icon.arrow-path class="h-4 w-4 {{ $reposted ? 'text-emerald-500' : '' }}" />
-                        <span>{{ $track->reposts_count }}</span>
-                    </button>
-                @endif
 
                 @if (! $isOwner)
                     <button
