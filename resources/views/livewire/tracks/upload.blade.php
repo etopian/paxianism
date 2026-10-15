@@ -3,7 +3,7 @@
         <flux:heading size="xl">{{ __('Upload a track') }}</flux:heading>
         <flux:subheading>{{ __('Audio file plus optional cover image. Files are processed in the background; you will be taken to your track page immediately.') }}</flux:subheading>
 
-        <form wire:submit="save" class="mt-6 mb-12 space-y-6 rounded-lg border border-zinc-200 p-6 dark:border-zinc-700">
+        <form wire:submit="save" class="mt-6 mb-20 space-y-6 rounded-lg border border-zinc-200 p-6 dark:border-zinc-700">
             <flux:field>
                 <flux:label>{{ __('Audio file') }}</flux:label>
                 <input

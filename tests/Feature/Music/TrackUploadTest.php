@@ -133,33 +133,28 @@ class TrackUploadTest extends TestCase
     public function test_upload_form_has_bottom_margin_so_its_border_sits_clear_of_the_global_player(): void
     {
         // The global player is a fixed-position bar that pins
-        // to the bottom of the viewport (~76 px tall). The
-        // layouts.landing main element already reserves
-        // player-height + 0.5 rem of padding at the bottom
-        // of the main scroll area so the last row of content
-        // is never hidden behind the player. But on /upload
+        // to the bottom of the viewport (~76 px tall) with a
+        // drop shadow that makes it visually heavier than
+        // its pixel height. The layouts.landing main
+        // element already reserves player-height + 0.5 rem
+        // at the bottom of the scroll area, but on /upload
         // the last row of content is the BOTTOM BORDER of
-        // the bordered form card, and a 0.5 rem gap between
-        // that border and the player feels cramped --
-        // especially with the player's drop shadow which
-        // makes the bar visually heavier than its pixel
-        // height. The contract: the <form> on /upload must
-        // carry an `mb-` class with a value >= 8 (i.e. at
-        // least 2 rem / 32 px of clearance) so the form's
-        // bottom border reads as a separate horizontal line
-        // from the player bar, not as a continuation of it.
+        // the bordered form card, and any gap less than
+        // ~5 rem makes the form's border read as a
+        // continuation of the player bar, not a separate
+        // element. The contract: the <form> on /upload
+        // must carry a generous `mb-` class (>= 5 rem /
+        // 80 px) so the form's bottom border sits clearly
+        // above the player with a noticeable strip of
+        // background between them. We pin the actual value
+        // `mb-20` (5 rem) so a future refactor that drops
+        // it back down fails this test.
         $user = User::factory()->create();
 
         $response = $this->actingAs($user)->get(route('tracks.upload'));
 
         $response->assertOk();
-        // Match any of the standard mb- values that clear
-        // the player (8, 10, 12, 16, 20, ...). The actual
-        // value (mb-12 at the time of writing) can be
-        // tuned; the invariant is that the form MUST have
-        // a bottom margin that clearly separates its border
-        // from the player.
-        $response->assertSee('mb-', escape: false);
+        $response->assertSee('mb-20', escape: false);
     }
 
     public function test_happy_path_persists_track_and_files_on_disk(): void
