@@ -169,11 +169,20 @@
              opens the lightbox; the
              `data-article-gallery` attribute
              is the hook for the Alpine
-             lightbox. --}}
+             lightbox. The `articleGallery`
+             Alpine factory
+             (resources/js/player/article-gallery.js)
+             walks the container's
+             `<img>` children on init and
+             wires each one to open a
+             fullscreen overlay with
+             prev / next / close. --}}
         <div
             class="prose prose-zinc max-w-none dark:prose-invert"
             data-test="article-body-image-only"
             data-article-gallery
+            x-data="articleGallery()"
+            x-init="init()"
         >
             {!! $article->body_html !!}
         </div>
