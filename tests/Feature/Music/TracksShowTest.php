@@ -1566,6 +1566,28 @@ class TracksShowTest extends TestCase
             ->assertDontSee('data-test="edit-track-button"', false);
     }
 
+    public function test_owner_sees_write_article_button_on_their_track(): void
+    {
+        $owner = User::factory()->create();
+        $track = $this->makeTrack($owner);
+
+        Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->assertSee('data-test="write-article-about-track-button"', false)
+            ->assertSeeHtml('href="'.route('articles.create', ['track' => $track->id]).'"', false);
+    }
+
+    public function test_non_owner_does_not_see_write_article_button(): void
+    {
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+        $track = $this->makeTrack($owner);
+
+        Livewire::actingAs($other)
+            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->assertDontSee('data-test="write-article-about-track-button"', false);
+    }
+
     public function test_open_edit_modal_prefills_form_with_current_values(): void
     {
         $owner = User::factory()->create();

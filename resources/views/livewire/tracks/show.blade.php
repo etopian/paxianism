@@ -563,6 +563,17 @@
                 @endif
 
                 @if ($isOwner)
+                    <a
+                        href="{{ route('articles.create', ['track' => $track->id]) }}"
+                        wire:navigate
+                        class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                        data-test="write-article-about-track-button"
+                    >
+                        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 5v14M5 12h14" />
+                        </svg>
+                        <span>{{ __('Write article') }}</span>
+                    </a>
                     <button
                         type="button"
                         wire:click="openEditModal"

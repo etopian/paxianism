@@ -173,6 +173,33 @@ class Editor extends Component
             $this->bodyMarkdown = $article->body_markdown ?? '';
             $this->trackId = $article->track_id;
             $this->isPublic = (bool) $article->is_public;
+
+            return;
+        }
+
+        // No article -- this is the
+        // create flow. Support
+        // `?track={id}` in the query
+        // string so a "Write about
+        // this track" button on the
+        // track page can deep-link
+        // straight into the editor
+        // with the track pre-pinned.
+        // We verify the track belongs
+        // to the current user so a
+        // user can't pin someone
+        // else's track from the
+        // URL.
+        $trackId = request()->query('track');
+        if ($trackId !== null && is_numeric($trackId)) {
+            $user = Auth::user();
+            $track = Track::query()
+                ->where('id', (int) $trackId)
+                ->where('user_id', $user?->id)
+                ->first();
+            if ($track !== null) {
+                $this->trackId = $track->id;
+            }
         }
     }
 

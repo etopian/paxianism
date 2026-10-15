@@ -283,10 +283,27 @@
                      non-owner: Follow) sits at the
                      top-right of the hero so it
                      doesn't crowd the avatar. Solid
-                     white background for contrast. --}}
-                <div class="absolute right-4 top-4 sm:right-6 sm:top-6">
+                     white background for contrast.
+                     For owners we also show a
+                     "Write article" button next to
+                     "Edit profile" so the create
+                     flow is discoverable without
+                     having to manually type
+                     `/articles/new` in the URL. --}}
+                <div class="absolute right-4 top-4 flex items-center gap-2 sm:right-6 sm:top-6">
                     @auth
                         @if ($isOwner)
+                            <a
+                                href="{{ route('articles.create') }}"
+                                wire:navigate
+                                class="inline-flex items-center gap-1.5 rounded-full bg-rose-500 px-4 py-1.5 text-sm font-medium text-white shadow hover:bg-rose-600"
+                                data-test="profile-write-article-button"
+                            >
+                                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M12 5v14M5 12h14" />
+                                </svg>
+                                <span>{{ __('Write article') }}</span>
+                            </a>
                             <button
                                 type="button"
                                 wire:click="openEditProfileModal"
@@ -394,6 +411,17 @@
                     <div class="flex shrink-0 flex-wrap items-center justify-center gap-2 sm:justify-end">
                         @auth
                             @if ($isOwner)
+                                <a
+                                    href="{{ route('articles.create') }}"
+                                    wire:navigate
+                                    class="inline-flex items-center gap-1.5 rounded-md bg-rose-500 px-4 py-1.5 text-sm font-medium text-white shadow hover:bg-rose-600"
+                                    data-test="profile-write-article-button"
+                                >
+                                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M12 5v14M5 12h14" />
+                                    </svg>
+                                    <span>{{ __('Write article') }}</span>
+                                </a>
                                 <button
                                     type="button"
                                     wire:click="openEditProfileModal"

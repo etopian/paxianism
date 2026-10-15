@@ -7,13 +7,37 @@
      @username" badge on reposts. --}}
 
 <div class="mx-auto w-full max-w-[1240px] space-y-6" data-test="articles-index">
-    <header class="space-y-2">
-        <h1 class="text-2xl font-semibold sm:text-3xl" data-test="articles-index-title">
-            {{ $user->name }}'s articles
-        </h1>
-        <p class="text-sm text-zinc-500 dark:text-zinc-400">
-            {{ $user->articles()->count() }} {{ \Illuminate\Support\Str::plural('article', $user->articles()->count()) }} authored
-        </p>
+    <header class="flex items-start justify-between gap-4">
+        <div class="space-y-2">
+            <h1 class="text-2xl font-semibold sm:text-3xl" data-test="articles-index-title">
+                {{ $user->name }}'s articles
+            </h1>
+            <p class="text-sm text-zinc-500 dark:text-zinc-400">
+                {{ $user->articles()->count() }} {{ \Illuminate\Support\Str::plural('article', $user->articles()->count()) }} authored
+            </p>
+        </div>
+
+        {{-- "Write article" button. Only the
+             owner of the profile sees this --
+             it's a primary-rose call-to-action
+             in the top-right of the page header
+             so the create flow is one click
+             away from the articles tab. --}}
+        @auth
+            @if ($user->id === auth()->id())
+                <a
+                    href="{{ route('articles.create') }}"
+                    wire:navigate
+                    class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-rose-500 px-4 py-1.5 text-sm font-medium text-white shadow hover:bg-rose-600"
+                    data-test="articles-index-write-button"
+                >
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 5v14M5 12h14" />
+                    </svg>
+                    <span>{{ __('Write article') }}</span>
+                </a>
+            @endif
+        @endauth
     </header>
 
     {{-- Filter pills. Each one is a

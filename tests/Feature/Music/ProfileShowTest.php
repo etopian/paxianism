@@ -1380,6 +1380,32 @@ class ProfileShowTest extends TestCase
             ->assertDontSeeHtml('data-test="profile-edit-button"');
     }
 
+    public function test_owner_sees_write_article_button_on_their_own_profile(): void
+    {
+        $owner = User::factory()->create(['username' => 'sami']);
+        Livewire::actingAs($owner)
+            ->test(ProfileShow::class, ['user' => $owner])
+            ->assertSeeHtml('data-test="profile-write-article-button"')
+            ->assertSee('Write article')
+            ->assertSeeHtml('href="'.route('articles.create').'"', false);
+    }
+
+    public function test_other_user_does_not_see_write_article_button(): void
+    {
+        $owner = User::factory()->create(['username' => 'sami']);
+        $other = User::factory()->create(['username' => 'other']);
+        Livewire::actingAs($other)
+            ->test(ProfileShow::class, ['user' => $owner])
+            ->assertDontSeeHtml('data-test="profile-write-article-button"');
+    }
+
+    public function test_guest_does_not_see_write_article_button(): void
+    {
+        $owner = User::factory()->create(['username' => 'sami']);
+        Livewire::test(ProfileShow::class, ['user' => $owner])
+            ->assertDontSeeHtml('data-test="profile-write-article-button"');
+    }
+
     public function test_open_edit_profile_modal_populates_form_with_current_values(): void
     {
         $owner = User::factory()->create([

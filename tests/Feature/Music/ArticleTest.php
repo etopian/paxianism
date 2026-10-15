@@ -6,6 +6,7 @@ namespace Tests\Feature\Music;
 
 use App\Livewire\Actions\ToggleArticleRepost;
 use App\Livewire\Articles\Editor;
+use App\Livewire\Articles\Index;
 use App\Models\Article;
 use App\Models\ArticleRepost;
 use App\Models\Track;
@@ -574,5 +575,120 @@ class ArticleTest extends TestCase
         $html = (string) $response->getContent();
         $this->assertStringContainsString('data-test="article-body-image-only"', $html);
         $this->assertStringContainsString('data-article-gallery', $html);
+    }
+
+    public function test_articles_index_shows_write_article_button_to_the_owner(): void
+    {
+        $owner = User::factory()->create(['username' => 'sami']);
+        Livewire::actingAs($owner)
+            ->test(Index::class, ['user' => $owner])
+            ->assertSeeHtml('data-test="articles-index-write-button"')
+            ->assertSee('Write article')
+            ->assertSeeHtml('href="'.route('articles.create').'"', false);
+    }
+
+    public function test_articles_index_does_not_show_write_article_button_to_others(): void
+    {
+        $owner = User::factory()->create(['username' => 'sami']);
+        $other = User::factory()->create(['username' => 'other']);
+        Livewire::actingAs($other)
+            ->test(Index::class, ['user' => $owner])
+            ->assertDontSeeHtml('data-test="articles-index-write-button"');
+    }
+
+    public function test_articles_index_does_not_show_write_article_button_to_guests(): void
+    {
+        $owner = User::factory()->create(['username' => 'sami']);
+        Livewire::test(Index::class, ['user' => $owner])
+            ->assertDontSeeHtml('data-test="articles-index-write-button"');
+    }
+
+    public function test_articles_create_route_redirects_guests_to_login(): void
+    {
+        $user = User::factory()->create(['username' => 'sami']);
+        $response = $this->get(route('articles.create'));
+        $response->assertRedirect(route('login'));
+    }
+
+    public function test_articles_create_route_renders_editor_for_authed_user(): void
+    {
+        $user = User::factory()->create(['username' => 'sami']);
+        $response = $this->actingAs($user)->get(route('articles.create'));
+        $response->assertOk();
+        $html = (string) $response->getContent();
+        $this->assertStringContainsString('data-test="article-editor"', $html);
+        $this->assertStringContainsString('New article', $html);
+    }
+
+    public function test_articles_create_route_pins_a_track_when_query_param_provided(): void
+    {
+        // The create page accepts
+        // `?track={id}` to pre-fill
+        // the track-pinning dropdown
+        // -- useful for the "Write
+        // about this track" affordance
+        // on the track page. We
+        // exercise the editor's
+        // mount() directly with
+        // `withQueryParams()` so the
+        // query string is on the
+        // request the Livewire
+        // component boots with.
+        $user = User::factory()->create(['username' => 'sami']);
+        $track = Track::factory()->for($user)->create();
+
+        Livewire::actingAs($user)
+            ->withQueryParams(['track' => $track->id])
+            ->test(Editor::class)
+            ->assertSet('trackId', $track->id);
+    }
+
+    public function test_articles_create_route_ignores_track_query_param_for_other_users_tracks(): void
+    {
+        // A user can only pin their
+        // OWN tracks. Sending
+        // `?track=ID` for someone
+        // else's track must be
+        // silently ignored (no
+        // exception, just no
+        // pre-fill).
+        $user = User::factory()->create(['username' => 'sami']);
+        $other = User::factory()->create(['username' => 'other']);
+        $otherTrack = Track::factory()->for($other)->create();
+
+        Livewire::actingAs($user)
+            ->withQueryParams(['track' => $otherTrack->id])
+            ->test(Editor::class)
+            ->assertSet('trackId', null);
+    }
+
+    public function test_articles_editor_save_creates_a_new_article_and_redirects_to_read_view(): void
+    {
+        $user = User::factory()->create(['username' => 'sami']);
+        Livewire::actingAs($user)
+            ->test(Editor::class)
+            ->set('title', 'Hello world')
+            ->set('bodyMarkdown', "# Heading\n\nSome **bold** text.")
+            ->set('isPublic', true)
+            ->call('save')
+            ->assertHasNoErrors()
+            ->assertRedirect();
+
+        $article = $user->articles()->where('title', 'Hello world')->first();
+        $this->assertNotNull($article);
+        $this->assertSame(1, $user->articles()->count());
+        $this->assertStringContainsString('<h1>Heading</h1>', (string) $article->body_html);
+        $this->assertStringContainsString('<strong>bold</strong>', (string) $article->body_html);
+    }
+
+    public function test_articles_editor_save_with_no_title_fails_validation(): void
+    {
+        $user = User::factory()->create(['username' => 'sami']);
+        Livewire::actingAs($user)
+            ->test(Editor::class)
+            ->set('title', '')
+            ->set('bodyMarkdown', 'body')
+            ->call('save')
+            ->assertHasErrors(['title' => 'required']);
     }
 }
