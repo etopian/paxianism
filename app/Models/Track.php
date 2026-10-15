@@ -28,6 +28,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $cover_image_path
  * @property array<string, string>|null $cover_colors
  * @property bool $is_public
+ * @property bool $is_downloadable
  * @property int $plays_count
  * @property int $likes_count
  * @property int $reposts_count
@@ -53,6 +54,7 @@ use Illuminate\Support\Carbon;
     'cover_image_path',
     'cover_colors',
     'is_public',
+    'is_downloadable',
     'tags',
 ])]
 class Track extends Model
@@ -93,6 +95,7 @@ class Track extends Model
     {
         return [
             'is_public' => 'boolean',
+            'is_downloadable' => 'boolean',
             'tags' => 'array',
             'cover_colors' => 'array',
             'size_bytes' => 'integer',

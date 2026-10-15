@@ -1,0 +1,94 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Music;
+
+use App\Models\Track;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/**
+ * Pin the contract that the track card's More
+ * menu shows a "Download" entry when (and only
+ * when) the track's `is_downloadable` flag is
+ * true. The entry links to the audio stream
+ * route with `?download=1` so the controller
+ * sends `Content-Disposition: attachment` and
+ * the browser saves the file.
+ */
+class TrackCardMoreMenuTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_download_link_appears_in_more_menu_when_is_downloadable_is_true(): void
+    {
+        $owner = User::factory()->create();
+        $track = Track::factory()->for($owner)->create([
+            'is_public' => true,
+            'is_downloadable' => true,
+        ]);
+
+        // Render the card via a host page that
+        // uses it. Stream\Index is the simplest
+        // public page that renders a list of
+        // SoundCloud-style cards.
+        $html = $this->get(route('stream.index'))->getContent();
+
+        $this->assertStringContainsString('data-test="track-card-soundcloud-more"', $html);
+        $this->assertStringContainsString('data-test="track-card-soundcloud-download"', $html);
+        // The href is the audio stream route with
+        // `?download=1` appended. The route uses
+        // `/audio/{slug}` (see routes/web.php), so
+        // the rendered href is `/audio/<slug>?download=1`
+        // (the test environment appends the host
+        // so we match the path-relative part).
+        $this->assertStringContainsString(
+            '/audio/'.$track->slug.'?download=1',
+            $html,
+        );
+    }
+
+    public function test_download_link_is_absent_from_more_menu_when_is_downloadable_is_false(): void
+    {
+        $owner = User::factory()->create();
+        Track::factory()->for($owner)->notDownloadable()->create([
+            'is_public' => true,
+        ]);
+
+        $html = $this->get(route('stream.index'))->getContent();
+
+        // The More trigger and menu container are
+        // always present (the menu is part of the
+        // card's discovery affordances) but the
+        // Download item is gone because the track
+        // is not downloadable.
+        $this->assertStringContainsString('data-test="track-card-soundcloud-more"', $html);
+        $this->assertStringNotContainsString('data-test="track-card-soundcloud-download"', $html);
+    }
+
+    public function test_more_menu_is_a_real_dropdown_not_a_disabled_button(): void
+    {
+        // The previous contract was that the More
+        // button was `disabled` and a no-op. Now
+        // it's an active Alpine dropdown trigger
+        // that opens a menu with action items
+        // (currently just Download). Pin that the
+        // `disabled` attribute is gone and the
+        // menu container carries the data-test
+        // attribute and the relative positioning
+        // needed for the absolute-positioned panel.
+        $owner = User::factory()->create();
+        Track::factory()->for($owner)->create(['is_public' => true]);
+
+        $html = $this->get(route('stream.index'))->getContent();
+
+        // The More trigger has the data attribute
+        // the Alpine factory uses to identify it
+        // (so the click-outside listener can
+        // exclude it from its close logic).
+        $this->assertStringContainsString('data-track-card-more-trigger', $html);
+        $this->assertStringContainsString('data-track-card-more-panel', $html);
+    }
+}

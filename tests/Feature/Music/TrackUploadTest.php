@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Music;
 
 use App\Jobs\ProcessTrackAudio;
+use App\Livewire\Tracks\Show;
 use App\Livewire\Tracks\Upload as TrackUpload;
 use App\Models\Track;
 use App\Models\User;
@@ -18,6 +19,21 @@ use Tests\TestCase;
 class TrackUploadTest extends TestCase
 {
     use RefreshDatabase;
+
+    private function makeTrack(User $user, bool $isPublic = true, ?bool $isDownloadable = null): Track
+    {
+        $factory = Track::factory()->for($user);
+        if ($isDownloadable === false) {
+            $factory = $factory->notDownloadable();
+        }
+
+        return $factory->create([
+            'audio_path' => 'tracks/upload-'.$user->id.'.wav',
+            'mime_type' => 'audio/wav',
+            'is_public' => $isPublic,
+            'duration_ms' => 1000,
+        ]);
+    }
 
     private function fakeAudio(string $audioName = 'beat.mp3', int $sizeKb = 100, string $mime = 'audio/mpeg'): UploadedFile
     {
@@ -155,6 +171,98 @@ class TrackUploadTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('mb-20', escape: false);
+    }
+
+    public function test_edit_modal_has_two_tabs(): void
+    {
+        // The edit track modal is split into two
+        // tabs: "Details" (the every-day fields)
+        // and "Advanced" (the per-track permission
+        // flags, currently just downloads). The
+        // contract: both tabs must be present in
+        // the modal markup so the user can switch
+        // between them, and the tablist must
+        // carry the role/tab role attributes
+        // for screen-reader / keyboard nav.
+        $owner = User::factory()->create();
+        $track = $this->makeTrack($owner);
+
+        $html = Livewire::actingAs($owner)
+            ->test(Show::class, ['user' => $owner, 'track' => $track])
+            ->call('openEditModal')
+            ->html();
+
+        $this->assertStringContainsString('data-test="edit-tabs"', $html);
+        $this->assertStringContainsString('data-test="edit-tab-details"', $html);
+        $this->assertStringContainsString('data-test="edit-tab-advanced"', $html);
+        $this->assertStringContainsString('role="tablist"', $html);
+        $this->assertStringContainsString('role="tab"', $html);
+        $this->assertStringContainsString('data-test="edit-tab-panel-details"', $html);
+        $this->assertStringContainsString('data-test="edit-tab-panel-advanced"', $html);
+    }
+
+    public function test_edit_modal_advanced_tab_has_allow_downloads_checkbox(): void
+    {
+        // The "Allow downloads" checkbox lives on
+        // the Advanced tab. It is bound to
+        // `editIsDownloadable` on the Livewire
+        // component and persists the boolean to
+        // the track's `is_downloadable` column
+        // on save. The checkbox must be
+        // pre-checked by default (matches the
+        // migration default of `true`) and the
+        // existing value of the track must be
+        // reflected when the modal is opened.
+        $owner = User::factory()->create();
+        $track = $this->makeTrack($owner, isPublic: true, isDownloadable: false);
+
+        $component = Livewire::actingAs($owner)
+            ->test(Show::class, ['user' => $owner, 'track' => $track])
+            ->call('openEditModal');
+
+        $this->assertFalse($component->get('editIsDownloadable'));
+
+        // A track with the default (true) value
+        // also seeds the checkbox correctly.
+        $track2 = $this->makeTrack($owner, isPublic: true);
+        $component2 = Livewire::actingAs($owner)
+            ->test(Show::class, ['user' => $owner, 'track' => $track2])
+            ->call('openEditModal');
+
+        $this->assertTrue($component2->get('editIsDownloadable'));
+    }
+
+    public function test_save_edit_persists_is_downloadable(): void
+    {
+        // The "Allow downloads" flag on the
+        // Advanced tab must round-trip through
+        // the form: uncheck it, save, the
+        // track's is_downloadable column flips
+        // to false. Re-check and save, it flips
+        // back to true. The DB column is the
+        // source of truth, not the form state.
+        $owner = User::factory()->create();
+        $track = $this->makeTrack($owner, isPublic: true);
+
+        $this->assertTrue($track->is_downloadable);
+
+        Livewire::actingAs($owner)
+            ->test(Show::class, ['user' => $owner, 'track' => $track])
+            ->call('openEditModal')
+            ->set('editIsDownloadable', false)
+            ->call('saveEdit')
+            ->assertHasNoErrors();
+
+        $this->assertFalse($track->fresh()->is_downloadable);
+
+        Livewire::actingAs($owner)
+            ->test(Show::class, ['user' => $owner, 'track' => $track->fresh()])
+            ->call('openEditModal')
+            ->set('editIsDownloadable', true)
+            ->call('saveEdit')
+            ->assertHasNoErrors();
+
+        $this->assertTrue($track->fresh()->is_downloadable);
     }
 
     public function test_happy_path_persists_track_and_files_on_disk(): void

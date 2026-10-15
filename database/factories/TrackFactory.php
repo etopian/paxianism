@@ -29,6 +29,7 @@ class TrackFactory extends Factory
             'waveform_path' => null,
             'cover_image_path' => null,
             'is_public' => true,
+            'is_downloadable' => true,
             'plays_count' => 0,
             'likes_count' => 0,
             'reposts_count' => 0,
@@ -44,6 +45,19 @@ class TrackFactory extends Factory
     {
         return $this->state(fn (): array => [
             'is_public' => false,
+        ]);
+    }
+
+    /**
+     * Indicate that the track is NOT downloadable.
+     * The default is downloadable; this is the opt-OUT
+     * factory state for tests that exercise the
+     * "Download" entry's absence from the More menu.
+     */
+    public function notDownloadable(): static
+    {
+        return $this->state(fn (): array => [
+            'is_downloadable' => false,
         ]);
     }
 

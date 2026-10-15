@@ -79,6 +79,16 @@ class Show extends Component
 
     public bool $editIsPublic = true;
 
+    /**
+     * Owner-controlled flag on the "Advanced" tab of the
+     * edit modal. When true, the track card's "More" menu
+     * exposes a "Download" entry. Defaults to true so the
+     * checkbox starts checked in the modal (matches the
+     * DB column default, matches SoundCloud, opt-OUT
+     * rather than opt-in).
+     */
+    public bool $editIsDownloadable = true;
+
     public bool $editRemoveCover = false;
 
     /** Livewire temporary upload slot; null means "keep current cover". */
@@ -565,6 +575,7 @@ class Show extends Component
             ? implode(', ', $this->track->tags)
             : '';
         $this->editIsPublic = (bool) $this->track->is_public;
+        $this->editIsDownloadable = (bool) $this->track->is_downloadable;
         $this->editRemoveCover = false;
         $this->editCover = null;
         $this->resetErrorBag();
@@ -583,6 +594,7 @@ class Show extends Component
         $this->editDescription = '';
         $this->editTags = '';
         $this->editIsPublic = true;
+        $this->editIsDownloadable = true;
         $this->editRemoveCover = false;
         $this->editCover = null;
         $this->resetErrorBag();
@@ -600,6 +612,7 @@ class Show extends Component
             'editDescription' => ['nullable', 'string', 'max:5000'],
             'editTags' => ['nullable', 'string', 'max:255'],
             'editIsPublic' => ['boolean'],
+            'editIsDownloadable' => ['boolean'],
             'editCover' => ['nullable', 'file', 'max:'.$coverMaxKb, new SupportedImageMime],
         ];
     }
@@ -614,6 +627,7 @@ class Show extends Component
             'editDescription' => 'description',
             'editTags' => 'tags',
             'editIsPublic' => 'visibility',
+            'editIsDownloadable' => 'download permission',
             'editCover' => 'cover image',
         ];
     }
@@ -642,6 +656,7 @@ class Show extends Component
                     'description' => $validated['editDescription'] ?? null,
                     'tags' => $tags,
                     'is_public' => (bool) $validated['editIsPublic'],
+                    'is_downloadable' => (bool) $validated['editIsDownloadable'],
                 ],
                 $this->editCover,
                 $this->editRemoveCover,

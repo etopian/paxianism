@@ -15,10 +15,15 @@ class AudioStreamTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function makeTrack(bool $isPublic = true, string $mime = 'audio/wav'): Track
+    private function makeTrack(bool $isPublic = true, string $mime = 'audio/wav', bool $isDownloadable = true): Track
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create([
+        $factory = Track::factory()->for($user);
+        if (! $isDownloadable) {
+            $factory = $factory->notDownloadable();
+        }
+
+        $track = $factory->create([
             'audio_path' => 'tracks/stream-'.$user->id.'.wav',
             'mime_type' => $mime,
             'is_public' => $isPublic,
@@ -234,5 +239,84 @@ class AudioStreamTest extends TestCase
             ->get(route('audio.stream', ['track' => $track->slug]));
 
         $response->assertOk();
+    }
+
+    public function test_download_query_param_sends_attachment_disposition(): void
+    {
+        // The track card's "More" menu links to the audio
+        // stream route with `?download=1`. The controller
+        // reacts to that query by switching the response
+        // from inline (the browser plays the audio) to
+        // attachment (the browser saves the file). The
+        // header is `attachment; filename="<slug>.<ext>"`
+        // so the user gets a human-readable filename in
+        // their Downloads folder rather than the storage
+        // path's UUID-style name.
+        $track = $this->makeTrack(isDownloadable: true);
+
+        $response = $this->get(route('audio.stream', ['track' => $track->slug], absolute: false).'?download=1');
+
+        $response->assertOk();
+        $this->assertStringContainsString(
+            'attachment;',
+            $response->headers->get('Content-Disposition', ''),
+        );
+        $this->assertStringContainsString(
+            $track->slug,
+            $response->headers->get('Content-Disposition', ''),
+        );
+        $this->assertStringContainsString(
+            '.wav',
+            $response->headers->get('Content-Disposition', ''),
+        );
+    }
+
+    public function test_download_returns_404_when_is_downloadable_is_false_for_non_owners(): void
+    {
+        // The owner-controlled `is_downloadable` flag
+        // gates the public-facing Download affordance.
+        // A non-owner asking to download a track the
+        // owner has marked non-downloadable gets 404
+        // (not 403) so the existence of the track is
+        // not leaked. The audio file itself is still
+        // streamable to the public (the stream
+        // controller returns 200 for public tracks
+        // without the `?download=1` query).
+        $track = $this->makeTrack(isDownloadable: false);
+
+        $response = $this->get(route('audio.stream', ['track' => $track->slug], absolute: false).'?download=1');
+
+        $response->assertNotFound();
+    }
+
+    public function test_owner_can_download_their_own_track_even_when_is_downloadable_is_false(): void
+    {
+        // The owner can ALWAYS download their own
+        // track (the `is_downloadable` flag is about
+        // the public-facing "Download" entry in the
+        // card's More menu, not about the audio file
+        // itself). The audio is already reachable as
+        // a stream; the flag just hides the
+        // affordance from non-owners. The owner
+        // bypassing the flag is what makes the
+        // "always allow owner downloads" rule work.
+        $owner = User::factory()->create();
+        $track = Track::factory()->for($owner)->notDownloadable()->create([
+            'audio_path' => 'tracks/owner-dl-'.$owner->id.'.wav',
+            'mime_type' => 'audio/wav',
+            'is_public' => true,
+        ]);
+
+        Storage::disk('public')->makeDirectory(dirname($track->audio_path));
+        AudioFixture::sineWav(Storage::disk('public')->path($track->audio_path), durationSeconds: 1);
+
+        $response = $this->actingAs($owner)
+            ->get(route('audio.stream', ['track' => $track->slug], absolute: false).'?download=1');
+
+        $response->assertOk();
+        $this->assertStringContainsString(
+            'attachment;',
+            $response->headers->get('Content-Disposition', ''),
+        );
     }
 }

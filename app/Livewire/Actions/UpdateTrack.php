@@ -20,6 +20,13 @@ use Illuminate\Support\Facades\Storage;
  *   - description (nullable, max 5000)
  *   - tags (comma-separated string, parsed into a deduplicated array)
  *   - is_public (boolean)
+ *   - is_downloadable (boolean) — owner-controlled flag that
+ *     determines whether the track card's "More" dropdown
+ *     exposes a "Download" entry. Streaming the audio file
+ *     is always allowed for public tracks (it's a public
+ *     URL), but the explicit download affordance — with
+ *     `Content-Disposition: attachment` so the browser
+ *     saves the file — is opt-in via this flag.
  *   - cover_image_path (optional replacement; pass null explicitly
  *     with $removeCover = true to delete the current cover without
  *     uploading a new one)
@@ -36,7 +43,7 @@ use Illuminate\Support\Facades\Storage;
 class UpdateTrack
 {
     /**
-     * @param  array{title:string,description:?string,tags:array<int,string>,is_public:bool}  $data
+     * @param  array{title:string,description:?string,tags:array<int,string>,is_public:bool,is_downloadable:bool}  $data
      */
     public function update(
         Track $track,
@@ -63,6 +70,7 @@ class UpdateTrack
                 : null,
             'tags' => $data['tags'],
             'is_public' => $data['is_public'],
+            'is_downloadable' => $data['is_downloadable'],
         ]);
 
         if ($removeCover) {

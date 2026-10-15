@@ -24,12 +24,32 @@ use Symfony\Component\HttpFoundation\Response;
  *  - Private tracks (Phase 3 stub — currently the only non-public case
  *    is `is_public = false`, owner-only): 404 to non-owners so we don't
  *    leak the existence of the track.
+ *
+ * Downloads:
+ *  - `?download=1` on the URL flips the response from inline
+ *    (browser plays the audio) to attachment (browser saves
+ *    the file to disk). The download is gated by the track's
+ *    `is_downloadable` flag — a non-owner asking to download a
+ *    track the owner has marked non-downloadable gets 404, not
+ *    403, so the existence of the track is not leaked. The
+ *    owner can always download their own track (the flag is
+ *    about the public-facing affordance, not the file
+ *    itself — the audio is already reachable as a stream).
+ *  - The filename is `<slug>.<ext>` where ext is derived from
+ *    the track's MIME type (audio/mpeg -> mp3, audio/mp4 ->
+ *    m4a, audio/ogg -> ogg, audio/wav -> wav, audio/flac ->
+ *    flac, audio/webm -> webm). Falling back to `mp3` for
+ *    anything we don't recognize keeps the header valid.
  */
 class AudioStreamController
 {
     public function show(Request $request, Track $track): BinaryFileResponse|Response
     {
         if (! $this->canAccess($track)) {
+            abort(404);
+        }
+
+        if ($request->boolean('download') && ! $this->canDownload($track)) {
             abort(404);
         }
 
@@ -89,9 +109,53 @@ class AudioStreamController
                 'Last-Modified' => gmdate('D, d M Y H:i:s', $lastModified).' GMT',
             ]);
 
-        $this->applyCacheControl($response, $track);
+        if ($request->boolean('download')) {
+            // The owner-gated filename uses the track's slug
+            // so the saved file is human-readable in the
+            // user's Downloads folder (e.g. "my-song.mp3"
+            // rather than the storage path's UUID-style
+            // name). The Content-Disposition header is
+            // what makes the BROWSER save rather than
+            // play; the bytes are the same either way.
+            $response->headers->set(
+                'Content-Disposition',
+                sprintf(
+                    'attachment; filename="%s.%s"',
+                    $track->slug,
+                    $this->extensionFor($track->mime_type),
+                ),
+            );
+            // A download is a one-shot, single-user action;
+            // it's safe to disable caching so the next
+            // download is guaranteed to come from the server.
+            $response->setPrivate();
+            $response->headers->addCacheControlDirective('no-store');
+        } else {
+            $this->applyCacheControl($response, $track);
+        }
 
         return $response;
+    }
+
+    /**
+     * Map a track's stored MIME type to a sensible file
+     * extension for the `Content-Disposition: attachment`
+     * filename. Falls back to `mp3` for anything we don't
+     * recognize — the audio will still play / save
+     * correctly, the user just gets a `.mp3` suffix on
+     * the saved file.
+     */
+    private function extensionFor(string $mimeType): string
+    {
+        return match (strtolower($mimeType)) {
+            'audio/mpeg' => 'mp3',
+            'audio/mp4' => 'm4a',
+            'audio/ogg' => 'ogg',
+            'audio/wav', 'audio/x-wav', 'audio/wave' => 'wav',
+            'audio/flac', 'audio/x-flac' => 'flac',
+            'audio/webm' => 'webm',
+            default => 'mp3',
+        };
     }
 
     /**
@@ -126,5 +190,21 @@ class AudioStreamController
         }
 
         return Auth::id() === $track->user_id;
+    }
+
+    /**
+     * The owner can always download their own track (the
+     * `is_downloadable` flag is about the public-facing
+     * "Download" entry in the track card's More menu, not
+     * about the audio file itself). Non-owners are gated
+     * by the flag.
+     */
+    private function canDownload(Track $track): bool
+    {
+        if (Auth::id() === $track->user_id) {
+            return true;
+        }
+
+        return (bool) $track->is_downloadable;
     }
 }

@@ -508,14 +508,13 @@
                     </a>
                 @endif
 
-                {{-- Share + More. Both are no-ops for
-                     now -- SoundCloud has full dropdown
-                     menus behind them. Pinning them as
-                     disabled buttons keeps the visual
-                     contract while making it clear the
-                     action isn't available. A future PR
-                     can wire the Web Share API + a
-                     kebab menu. --}}
+                {{-- Share. No-op for now -- SoundCloud has
+                     a full share menu behind the icon.
+                     Pinning it as a disabled button keeps
+                     the visual contract while making it
+                     clear the action isn't available. A
+                     future PR can wire the Web Share API
+                     + a kebab menu. --}}
                 <button
                     type="button"
                     disabled
@@ -525,15 +524,87 @@
                 >
                     <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 .94l3.03 3.03-1.06 1.06-1.22-1.22V10h-1.5V3.81L6.03 5.03 4.97 3.97 8 .94z"/><path d="M3.25 6v6c0 .69.56 1.25 1.25 1.25h7c.69 0 1.25-.56 1.25-1.25V6h1.5v6a2.75 2.75 0 0 1-2.75 2.75h-7A2.75 2.75 0 0 1 1.75 12V6h1.5z"/></svg>
                 </button>
-                <button
-                    type="button"
-                    disabled
-                    class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-zinc-400 dark:text-zinc-500"
-                    aria-label="{{ __('More actions for :title', ['title' => $track->title]) }}"
-                    data-test="track-card-soundcloud-more"
+
+                {{-- More (kebab) menu. The kebab itself
+                     opens an Alpine-local dropdown
+                     (no Livewire roundtrip per click).
+                     Each card has its own dropdown state
+                     because the menu is bound to the
+                     card's x-data scope, NOT a shared
+                     Livewire property. The kebab is
+                     always enabled (it's a discovery
+                     affordance, not an action itself);
+                     the menu ITEMS may or may not appear
+                     based on the track's flags.
+
+                     Currently the menu has only one item:
+                     "Download", which appears iff the
+                     track's `is_downloadable` flag is
+                     true. The link points at the audio
+                     stream route with `?download=1`,
+                     which flips the response from
+                     inline (browser plays the audio)
+                     to attachment (browser saves the
+                     file to disk via
+                     Content-Disposition: attachment).
+                     Filename is `<slug>.<ext>` per
+                     AudioStreamController.
+
+                     The menu is closed by:
+                       1. Clicking the kebab again
+                          (toggle)
+                       2. Pressing Escape (window listener)
+                       3. Clicking outside the menu
+                          (window listener with a target
+                          check that excludes the
+                          trigger + the panel)
+                     Three close paths is necessary
+                     because Alpine's x-on:click.outside
+                     fires on the trigger itself, which
+                     would re-open the menu in a flicker
+                     loop. The custom window listener
+                     is more reliable. --}}
+                <div
+                    class="relative"
+                    x-data="{ moreOpen: false }"
+                    x-on:keydown.escape.window="moreOpen = false"
+                    x-on:click.outside.window="if (!$event.target.closest('[data-track-card-more-panel]') && !$event.target.closest('[data-track-card-more-trigger]')) moreOpen = false"
                 >
-                    <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 8c0-.83-.67-1.5-1.51-1.5C1.67 6.5 1 7.17 1 8s.67 1.5 1.49 1.5C3.33 9.5 4 8.83 4 8zm5.5 0c0-.83-.67-1.5-1.5-1.5S6.5 7.17 6.5 8s.67 1.5 1.5 1.5S9.5 8.83 9.5 8zm5.5 0c0-.83-.66-1.5-1.49-1.5C12.66 6.5 12 7.17 12 8s.66 1.5 1.51 1.5c.83 0 1.49-.67 1.49-1.5z"/></svg>
-                </button>
+                    <button
+                        type="button"
+                        x-on:click="moreOpen = ! moreOpen"
+                        x-bind:aria-expanded="moreOpen ? 'true' : 'false'"
+                        x-bind:aria-haspopup="true"
+                        class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
+                        aria-label="{{ __('More actions for :title', ['title' => $track->title]) }}"
+                        data-test="track-card-soundcloud-more"
+                        data-track-card-more-trigger
+                    >
+                        <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 8c0-.83-.67-1.5-1.51-1.5C1.67 6.5 1 7.17 1 8s.67 1.5 1.49 1.5C3.33 9.5 4 8.83 4 8zm5.5 0c0-.83-.67-1.5-1.5-1.5S6.5 7.17 6.5 8s.67 1.5 1.5 1.5S9.5 8.83 9.5 8zm5.5 0c0-.83-.66-1.5-1.49-1.5C12.66 6.5 12 7.17 12 8s.66 1.5 1.51 1.5c.83 0 1.49-.67 1.49-1.5z"/></svg>
+                    </button>
+                    <div
+                        x-show="moreOpen"
+                        x-cloak
+                        x-transition.opacity
+                        class="absolute right-0 z-10 mt-1 min-w-[10rem] rounded-md border border-zinc-200 bg-white py-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-800"
+                        role="menu"
+                        data-test="track-card-soundcloud-more-menu"
+                        data-track-card-more-panel
+                    >
+                        @if ($track->is_downloadable)
+                            <a
+                                href="{{ route('audio.stream', ['track' => $track->slug]) }}?download=1"
+                                x-on:click="moreOpen = false"
+                                role="menuitem"
+                                class="flex items-center gap-2 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                                data-test="track-card-soundcloud-download"
+                            >
+                                <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 12.5 3.5 8l1.06-1.06L7 9.38V1h2v8.38l2.44-2.44L12.5 8 8 12.5ZM2 14h12v1.5H2V14Z"/></svg>
+                                <span>{{ __('Download') }}</span>
+                            </a>
+                        @endif
+                    </div>
+                </div>
             </div>
 
             <div class="sound__soundStats flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400">

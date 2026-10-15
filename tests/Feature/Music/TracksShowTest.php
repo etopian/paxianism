@@ -24,9 +24,14 @@ class TracksShowTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function makeTrack(User $user, bool $isPublic = true): Track
+    private function makeTrack(User $user, bool $isPublic = true, ?bool $isDownloadable = null): Track
     {
-        $track = Track::factory()->for($user)->create([
+        $factory = Track::factory()->for($user);
+        if ($isDownloadable === false) {
+            $factory = $factory->notDownloadable();
+        }
+
+        $track = $factory->create([
             'audio_path' => 'tracks/show-'.$user->id.'.wav',
             'mime_type' => 'audio/wav',
             'is_public' => $isPublic,

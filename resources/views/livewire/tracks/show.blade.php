@@ -1447,18 +1447,65 @@
 
         {{-- EDIT modal --}}
         @if ($isOwner)
-            <flux:modal wire:model="showEditModal" focusable class="max-w-lg" data-test="edit-track-modal">
-                <form wire:submit.prevent="saveEdit" class="space-y-4">
+            <flux:modal wire:model="showEditModal" focusable class="max-w-2xl" data-test="edit-track-modal">
+                <form
+                    wire:submit.prevent="saveEdit"
+                    class="space-y-4"
+                    x-data="{ tab: 'details' }"
+                    data-test="edit-track-form"
+                >
                     <div>
                         <flux:heading size="lg">{{ __('Edit track') }}</flux:heading>
                         <flux:subheading>{{ __('Update the title, description, tags, and cover image. The audio file cannot be changed.') }}</flux:subheading>
                     </div>
 
-                    <flux:field>
-                        <flux:label>{{ __('Title') }}</flux:label>
-                        <flux:input wire:model="editTitle" required maxlength="255" data-test="edit-title" />
-                        <flux:error name="editTitle" />
-                    </flux:field>
+                    {{-- Tab strip. Two tabs: Details (the
+                         every-day fields) and Advanced (the
+                         per-track permission flags:
+                         downloads). State is Alpine-local
+                         (no Livewire roundtrip per click)
+                         because the tabs are pure view
+                         switching. Flux doesn't ship a free
+                         tabs component (it's a Pro feature),
+                         so the tabs are plain buttons styled
+                         to match the rest of the modal. --}}
+                    <div class="flex border-b border-zinc-200 dark:border-zinc-700" role="tablist" data-test="edit-tabs">
+                        <button
+                            type="button"
+                            role="tab"
+                            x-on:click="tab = 'details'"
+                            x-bind:aria-selected="tab === 'details' ? 'true' : 'false'"
+                            data-test="edit-tab-details"
+                            class="-mb-px border-b-2 px-4 py-2 text-sm font-medium transition"
+                            x-bind:class="tab === 'details'
+                                ? 'border-rose-500 text-rose-600 dark:text-rose-400'
+                                : 'border-transparent text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200'"
+                        >{{ __('Details') }}</button>
+                        <button
+                            type="button"
+                            role="tab"
+                            x-on:click="tab = 'advanced'"
+                            x-bind:aria-selected="tab === 'advanced' ? 'true' : 'false'"
+                            data-test="edit-tab-advanced"
+                            class="-mb-px border-b-2 px-4 py-2 text-sm font-medium transition"
+                            x-bind:class="tab === 'advanced'
+                                ? 'border-rose-500 text-rose-600 dark:text-rose-400'
+                                : 'border-transparent text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200'"
+                        >{{ __('Advanced') }}</button>
+                    </div>
+
+                    <div
+                        role="tabpanel"
+                        x-show="tab === 'details'"
+                        x-cloak
+                        class="space-y-4"
+                        data-test="edit-tab-panel-details"
+                    >
+                        <flux:field>
+                            <flux:label>{{ __('Title') }}</flux:label>
+                            <flux:input wire:model="editTitle" required maxlength="255" data-test="edit-title" />
+                            <flux:error name="editTitle" />
+                        </flux:field>
 
                     <flux:field>
                         <flux:label>{{ __('Description') }}</flux:label>
@@ -1506,6 +1553,23 @@
                         </flux:description>
                         <flux:error name="editCover" />
                     </flux:field>
+                    </div>
+
+                    <div
+                        role="tabpanel"
+                        x-show="tab === 'advanced'"
+                        x-cloak
+                        class="space-y-4"
+                        data-test="edit-tab-panel-advanced"
+                    >
+                        <flux:field>
+                            <flux:checkbox wire:model="editIsDownloadable" :checked="$editIsDownloadable" data-test="edit-is-downloadable" />
+                            <flux:label>{{ __('Allow downloads') }}</flux:label>
+                            <flux:description>
+                                {{ __('When enabled, the track card’s "More" menu shows a "Download" entry that saves the audio file to disk. Streaming is always available for public tracks regardless of this flag.') }}
+                            </flux:description>
+                        </flux:field>
+                    </div>
 
                     <div class="flex justify-end gap-2">
                         <flux:button variant="filled" type="button" wire:click="closeEditModal" data-test="edit-cancel">
