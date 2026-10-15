@@ -508,6 +508,45 @@
                     </a>
                 </li>
             @endforeach
+            {{-- Articles tab. Lives outside the
+                 `$tabs` map (which is constrained to
+                 the profile route's `{tab?}` segment
+                 via a `where(...)` regex) because the
+                 articles index is a SEPARATE route --
+                 `/u/{user}/articles` -- with its own
+                 component (`Articles\Index`) and its
+                 own URL. We render the tab so the
+                 profile nav bar reads as a single
+                 continuous strip, but the link points
+                 at the dedicated page rather than
+                 `/u/{user}/articles` interpreted as a
+                 profile `{tab?}` value. The "active"
+                 state is computed by the
+                 route-name, not by the
+                 `$this->activeTab` value, because
+                 articles are not a profile tab in the
+                 same sense. --}}
+            @php
+                $articlesActive = request()->routeIs('articles.index')
+                    && request()->route('user')?->id === $user->id;
+            @endphp
+            <li class="shrink-0">
+                <a
+                    href="{{ route('articles.index', $user) }}"
+                    wire:navigate
+                    rel="nofollow"
+                    @class([
+                        'inline-flex items-center border-b-2 px-3 py-2.5 text-sm font-medium transition',
+                        'border-rose-500 text-rose-600 dark:text-rose-400' => $articlesActive,
+                        'border-transparent text-zinc-600 hover:border-zinc-300 hover:text-zinc-900 dark:text-zinc-400 dark:hover:border-zinc-600 dark:hover:text-zinc-100' => ! $articlesActive,
+                    ])
+                    @if ($articlesActive) aria-current="page" @endif
+                    data-test="profile-tab"
+                    data-tab="articles"
+                >
+                    {{ __('Articles') }}
+                </a>
+            </li>
         </ul>
     </nav>
 

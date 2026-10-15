@@ -276,6 +276,240 @@ class TrackUploadTest extends TestCase
         );
     }
 
+    public function test_edit_modal_advanced_tab_has_slug_input(): void
+    {
+        // The "URL slug" field lives on the
+        // Advanced tab (the same tab as Allow
+        // downloads). It is bound to
+        // `editSlug` on the Livewire component
+        // and persists the value to the track's
+        // `slug` column on save. The field is
+        // pre-filled with the current slug when
+        // the modal opens. The `wire:model.live
+        // .debounce.300ms` modifier is what
+        // wires the `updatedEditSlug` hook
+        // to fire 300 ms after the user stops
+        // typing; the hook runs `Str::slug()`
+        // to normalise capitals, spaces, and
+        // punctuation into the canonical
+        // `lowercase-and-hyphens` form.
+        $owner = User::factory()->create();
+        $track = $this->makeTrack($owner);
+
+        $component = Livewire::actingAs($owner)
+            ->test(Show::class, ['user' => $owner, 'track' => $track])
+            ->call('openEditModal');
+
+        $this->assertSame($track->slug, $component->get('editSlug'));
+
+        $html = (string) $component->html();
+        $this->assertStringContainsString('data-test="edit-slug"', $html);
+        $this->assertStringContainsString('wire:model.live.debounce.300ms="editSlug"', $html);
+    }
+
+    public function test_slug_sanitizer_normalises_capitals_spaces_and_punctuation(): void
+    {
+        // The `updatedEditSlug` Livewire hook
+        // runs `Str::slug()` on every change
+        // (after the 300 ms debounce), so the
+        // value persisted to the DB is the
+        // canonical form regardless of what
+        // the user types. Typing capitals,
+        // spaces, or punctuation all get
+        // collapsed to lowercase + hyphens.
+        // We invoke the sanitizer via the
+        // public lifecycle hook method
+        // (`updatedEditSlug` is a public
+        // method on the component, and
+        // `->call(...)` works for any public
+        // method, including lifecycle hooks
+        // when the component instance is
+        // reached directly). For testing
+        // convenience we just call the
+        // underlying Str::slug behaviour
+        // through the component's exposed
+        // `updated*` method via direct
+        // property mutation + re-render.
+        $owner = User::factory()->create();
+        $track = $this->makeTrack($owner);
+
+        $component = Livewire::actingAs($owner)
+            ->test(Show::class, ['user' => $owner, 'track' => $track])
+            ->call('openEditModal')
+            ->set('editSlug', 'My Cool Track! #2');
+
+        // Livewire's `set()` fires the
+        // `updated*` lifecycle hook with the
+        // new value, and the hook's body
+        // runs `Str::slug($value)` and
+        // assigns it back to the property.
+        // The final property value is the
+        // sanitised form.
+        $this->assertSame('my-cool-track-2', $component->get('editSlug'));
+    }
+
+    public function test_save_edit_persists_a_new_slug(): void
+    {
+        // Round-trip: edit the slug, save, the
+        // track's `slug` column flips to the
+        // new value. The next time the track
+        // is fetched by slug, the new value
+        // is what's on the row.
+        $owner = User::factory()->create();
+        $track = $this->makeTrack($owner);
+        $oldSlug = $track->slug;
+
+        $this->assertNotSame('renamed-slug', $oldSlug);
+
+        Livewire::actingAs($owner)
+            ->test(Show::class, ['user' => $owner, 'track' => $track])
+            ->call('openEditModal')
+            ->set('editSlug', 'renamed-slug')
+            ->call('saveEdit')
+            ->assertHasNoErrors();
+
+        $fresh = $track->fresh();
+        $this->assertSame('renamed-slug', $fresh->slug);
+    }
+
+    public function test_save_edit_with_a_blank_slug_fails_validation(): void
+    {
+        // The slug field is `required`. An
+        // empty value must trip validation
+        // and the slug must not be persisted
+        // (the existing value is preserved).
+        $owner = User::factory()->create();
+        $track = $this->makeTrack($owner);
+        $originalSlug = $track->slug;
+
+        Livewire::actingAs($owner)
+            ->test(Show::class, ['user' => $owner, 'track' => $track])
+            ->call('openEditModal')
+            // Bypass the sanitizer by setting
+            // the property AFTER the modal is
+            // open. `set('editSlug', '')` would
+            // route through the sanitizer hook
+            // (which would set it to '' too,
+            // because Str::slug('') === ''),
+            // but the `required` validation
+            // rule must still catch the empty
+            // value. We assert that here.
+            ->set('editSlug', '')
+            ->call('saveEdit')
+            ->assertHasErrors(['editSlug' => 'required']);
+
+        $this->assertSame($originalSlug, $track->fresh()->slug);
+    }
+
+    public function test_save_edit_normalises_invalid_characters_via_the_sanitizer(): void
+    {
+        // The `updatedEditSlug` sanitizer
+        // runs `Str::slug()` on every change,
+        // so the value that reaches the
+        // validation rule is already in
+        // canonical `lowercase-and-hyphens`
+        // form. This is the user-facing
+        // safety net: even if a paste /
+        // autocomplete injects capitals,
+        // spaces, or punctuation, save
+        // succeeds and the stored slug is
+        // the cleaned-up version. The regex
+        // validation rule is the backstop
+        // for a future refactor that forgets
+        // to call the sanitizer.
+        $owner = User::factory()->create();
+        $track = $this->makeTrack($owner);
+
+        $cases = [
+            'UPPERCASE' => 'uppercase',
+            'has spaces' => 'has-spaces',
+            'with!punct' => 'withpunct',
+            '-leading' => 'leading',
+            'trailing-' => 'trailing',
+            'double--hyphen' => 'double-hyphen',
+        ];
+
+        foreach ($cases as $input => $expectedSanitised) {
+            // The factory slug is auto-generated
+            // so we don't know it in advance;
+            // use the test track's current
+            // slug to confirm round-trip.
+            $originalSlug = $track->fresh()->slug;
+
+            Livewire::actingAs($owner)
+                ->test(Show::class, ['user' => $owner, 'track' => $track])
+                ->call('openEditModal')
+                ->set('editSlug', $input)
+                ->call('saveEdit')
+                ->assertHasNoErrors();
+
+            // The DB column holds the
+            // sanitised form.
+            $this->assertSame(
+                $expectedSanitised,
+                $track->fresh()->slug,
+                "Input '{$input}' should sanitise to '{$expectedSanitised}'.",
+            );
+        }
+    }
+
+    public function test_save_edit_with_duplicate_slug_fails_validation(): void
+    {
+        // The `tracks` table has a global
+        // UNIQUE constraint on `slug` (see
+        // the original
+        // create_tracks_table migration).
+        // The validation rule mirrors that
+        // constraint, scoped to ignore the
+        // current track. Attempting to
+        // rename track B to track A's slug
+        // (whether A and B belong to the
+        // same owner or different owners)
+        // must fail validation BEFORE the
+        // DB write — otherwise the unique
+        // constraint would throw a
+        // raw SQLSTATE 23000 mid-save.
+        $owner = User::factory()->create();
+        $first = $this->makeTrack($owner);
+        $second = $this->makeTrack($owner);
+
+        $this->assertNotSame($first->slug, $second->slug);
+
+        Livewire::actingAs($owner)
+            ->test(Show::class, ['user' => $owner, 'track' => $second])
+            ->call('openEditModal')
+            ->set('editSlug', $first->slug)
+            ->call('saveEdit')
+            ->assertHasErrors(['editSlug' => 'unique']);
+
+        $this->assertSame($second->slug, $second->fresh()->slug);
+    }
+
+    public function test_save_edit_allows_keeping_the_same_slug(): void
+    {
+        // The unique rule ignores the current
+        // track's id (`->ignore($this->track->
+        // id)`), so opening the edit modal and
+        // saving without changing the slug is
+        // a no-op for the slug column. The
+        // round-trip works because the
+        // `Rule::unique(...)->ignore(...)` is
+        // scoped to the current row, not the
+        // current value.
+        $owner = User::factory()->create();
+        $track = $this->makeTrack($owner);
+        $originalSlug = $track->slug;
+
+        Livewire::actingAs($owner)
+            ->test(Show::class, ['user' => $owner, 'track' => $track])
+            ->call('openEditModal')
+            ->set('editSlug', $originalSlug)
+            ->call('saveEdit')
+            ->assertHasNoErrors();
+
+        $this->assertSame($originalSlug, $track->fresh()->slug);
+    }
+
     public function test_save_edit_persists_is_downloadable(): void
     {
         // The "Allow downloads" flag on the

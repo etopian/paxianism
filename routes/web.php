@@ -2,6 +2,9 @@
 
 use App\Http\Controllers\AudioStreamController;
 use App\Http\Middleware\EnsureTeamMembership;
+use App\Livewire\Articles\Editor as ArticleEditor;
+use App\Livewire\Articles\Index as ArticleIndex;
+use App\Livewire\Articles\Show as ArticleShow;
 use App\Livewire\Library\Likes as LibraryLikes;
 use App\Livewire\Library\Tracks as LibraryTracks;
 use App\Livewire\Notifications\Index as NotificationsIndex;
@@ -41,6 +44,30 @@ Route::get('/stream', StreamIndex::class)->name('stream.index');
 Route::get('/u/{user:username}/track/{track:slug}', TrackShow::class)
     ->name('tracks.show');
 
+// Public articles list at
+// `/u/{user:username}/articles`. The
+// list merges the user's authored
+// articles and articles they've
+// reposted, sorted by latest
+// activity. Declared BEFORE the
+// profile route so the literal
+// `articles` segment wins (mirrors
+// the `track` segment above).
+Route::get('/u/{user:username}/articles', ArticleIndex::class)
+    ->name('articles.index');
+
+// Public article read view at
+// `/u/{user:username}/articles/
+// {article:slug}`. The article
+// route-key is `slug` (see
+// `Article::getRouteKeyName()`).
+// URL smuggling (alice navigating
+// to /u/alice/articles/bob-slug)
+// 404s via the owner check in
+// `Articles\Show::mount()`.
+Route::get('/u/{user:username}/articles/{article:slug}', ArticleShow::class)
+    ->name('articles.show');
+
 // Public user profile at `/u/{username}`. The User model is route-keyed
 // by `username` (already configured in Phase 1). The optional `tab`
 // segment drives the SoundCloud-style tab bar
@@ -64,6 +91,15 @@ Route::get('/tags/{tag}', TagShow::class)->name('tags.show');
 // {current_team} URLs.
 Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('/upload', Upload::class)->name('tracks.upload');
+
+    // Article editor. The component's
+    // `mount()` checks ownership for
+    // edits -- the route only enforces
+    // that the user is authed.
+    // `?article={slug}` on `/articles/new`
+    // is the "edit existing" path.
+    Route::get('/articles/new', ArticleEditor::class)->name('articles.create');
+    Route::get('/articles/{article:slug}/edit', ArticleEditor::class)->name('articles.edit');
 
     // Auth-gated library pages.
     Route::get('/library/tracks', LibraryTracks::class)->name('library.tracks');

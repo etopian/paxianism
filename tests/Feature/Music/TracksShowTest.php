@@ -1745,6 +1745,7 @@ class TracksShowTest extends TestCase
             ->set('editDescription', 'New description text')
             ->set('editTags', 'electronic, ambient, chill')
             ->set('editIsPublic', false)
+            ->set('editSlug', $track->slug)
             ->call('saveEdit')
             ->assertHasNoErrors();
 
@@ -1764,6 +1765,7 @@ class TracksShowTest extends TestCase
             ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
             ->set('editTitle', 'Tagged')
             ->set('editTags', '  rock , indie,rock ,  punk ')
+            ->set('editSlug', $track->slug)
             ->call('saveEdit')
             ->assertHasNoErrors();
 
@@ -1782,6 +1784,7 @@ class TracksShowTest extends TestCase
             ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
             ->call('openEditModal')
             ->set('editTitle', 'New Title')
+            ->set('editSlug', $track->slug)
             ->call('saveEdit')
             ->assertHasNoErrors();
 
@@ -1796,6 +1799,7 @@ class TracksShowTest extends TestCase
         Livewire::actingAs($owner)
             ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
             ->set('editTitle', '')
+            ->set('editSlug', $track->slug)
             ->call('saveEdit')
             ->assertHasErrors(['editTitle' => 'required']);
 
@@ -1811,6 +1815,7 @@ class TracksShowTest extends TestCase
         Livewire::actingAs($owner)
             ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
             ->set('editTitle', str_repeat('a', 256))
+            ->set('editSlug', $track->slug)
             ->call('saveEdit')
             ->assertHasErrors(['editTitle' => 'max']);
 
@@ -1828,6 +1833,7 @@ class TracksShowTest extends TestCase
         Livewire::actingAs($other)
             ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
             ->set('editTitle', 'Hijacked Title')
+            ->set('editSlug', $track->slug)
             ->call('saveEdit')
             ->assertHasNoErrors();
 
@@ -1849,6 +1855,7 @@ class TracksShowTest extends TestCase
             ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
             ->set('editTitle', $track->title)
             ->set('editRemoveCover', true)
+            ->set('editSlug', $track->slug)
             ->call('saveEdit')
             ->assertHasNoErrors();
 
@@ -1874,6 +1881,7 @@ class TracksShowTest extends TestCase
             ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
             ->set('editTitle', $track->title)
             ->set('editCover', $upload)
+            ->set('editSlug', $track->slug)
             ->call('saveEdit')
             ->assertHasNoErrors();
 
@@ -1898,6 +1906,7 @@ class TracksShowTest extends TestCase
         Livewire::actingAs($owner)
             ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
             ->set('editTitle', 'New Title')
+            ->set('editSlug', $track->slug)
             ->call('saveEdit')
             ->assertHasNoErrors();
 
@@ -1996,6 +2005,7 @@ class TracksShowTest extends TestCase
             ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
             ->set('editTitle', $track->title)
             ->set('editCover', $newCoverUpload)
+            ->set('editSlug', $track->slug)
             ->call('saveEdit')
             ->assertHasNoErrors();
 
@@ -2092,6 +2102,7 @@ class TracksShowTest extends TestCase
             ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
             ->set('editTitle', $track->title)
             ->set('editRemoveCover', true)
+            ->set('editSlug', $track->slug)
             ->call('saveEdit')
             ->assertHasNoErrors();
 
@@ -2155,6 +2166,7 @@ class TracksShowTest extends TestCase
             ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
             ->set('editTitle', 'New Title')
             ->set('editDescription', 'New description')
+            ->set('editSlug', $track->slug)
             ->call('saveEdit')
             ->assertHasNoErrors();
 

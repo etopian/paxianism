@@ -43,7 +43,7 @@ use Illuminate\Support\Facades\Storage;
 class UpdateTrack
 {
     /**
-     * @param  array{title:string,description:?string,tags:array<int,string>,is_public:bool,is_downloadable:bool}  $data
+     * @param  array{title:string,description:?string,tags:array<int,string>,slug:string,is_public:bool,is_downloadable:bool}  $data
      */
     public function update(
         Track $track,
@@ -69,6 +69,7 @@ class UpdateTrack
                 ? $data['description']
                 : null,
             'tags' => $data['tags'],
+            'slug' => $data['slug'],
             'is_public' => $data['is_public'],
             'is_downloadable' => $data['is_downloadable'],
         ]);

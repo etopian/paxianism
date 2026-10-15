@@ -20,6 +20,8 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
@@ -76,6 +78,8 @@ class Show extends Component
     public string $editDescription = '';
 
     public string $editTags = '';
+
+    public string $editSlug = '';
 
     public bool $editIsPublic = true;
 
@@ -574,6 +578,7 @@ class Show extends Component
         $this->editTags = is_array($this->track->tags)
             ? implode(', ', $this->track->tags)
             : '';
+        $this->editSlug = $this->track->slug;
         $this->editIsPublic = (bool) $this->track->is_public;
         $this->editIsDownloadable = (bool) $this->track->is_downloadable;
         $this->editRemoveCover = false;
@@ -593,6 +598,7 @@ class Show extends Component
         $this->editTitle = '';
         $this->editDescription = '';
         $this->editTags = '';
+        $this->editSlug = '';
         $this->editIsPublic = true;
         $this->editIsDownloadable = true;
         $this->editRemoveCover = false;
@@ -611,6 +617,32 @@ class Show extends Component
             'editTitle' => ['required', 'string', 'min:1', 'max:255'],
             'editDescription' => ['nullable', 'string', 'max:5000'],
             'editTags' => ['nullable', 'string', 'max:255'],
+            'editSlug' => [
+                'required',
+                'string',
+                'min:1',
+                'max:255',
+                // Lowercase letters, digits, and hyphens. No
+                // leading or trailing hyphens, no double
+                // hyphens. Matches the output of `Str::slug()`,
+                // which the updatedEditSlug sanitizer runs on
+                // every keystroke so users typing
+                // "My Cool Track!" see "my-cool-track" in the
+                // field as they type. The regex is the runtime
+                // contract; the sanitizer is the user-friendly
+                // surface.
+                'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/',
+                // The `tracks` table has a global UNIQUE
+                // constraint on `slug` (see
+                // 2026_01_28_000002_create_tracks_table.php),
+                // so the slug must be unique across all
+                // tracks, not just the current owner's. The
+                // current track is excluded (`->ignore(...)`)
+                // so saving without changing the slug
+                // doesn't fail its own uniqueness check.
+                Rule::unique('tracks', 'slug')
+                    ->ignore($this->track->id),
+            ],
             'editIsPublic' => ['boolean'],
             'editIsDownloadable' => ['boolean'],
             'editCover' => ['nullable', 'file', 'max:'.$coverMaxKb, new SupportedImageMime],
@@ -626,10 +658,32 @@ class Show extends Component
             'editTitle' => 'title',
             'editDescription' => 'description',
             'editTags' => 'tags',
+            'editSlug' => 'URL slug',
             'editIsPublic' => 'visibility',
             'editIsDownloadable' => 'download permission',
             'editCover' => 'cover image',
         ];
+    }
+
+    /**
+     * Sanitize the slug as the user types. The form
+     * accepts any text; `Str::slug()` lowercases,
+     * strips non-alphanumeric characters, replaces
+     * whitespace with hyphens, and collapses /
+     * trims leading and trailing hyphens. The
+     * resulting string is guaranteed to match the
+     * regex in `rules()` and to be a valid URL
+     * component, so the user can't end up with a
+     * slug that fails validation because they typed
+     * capitals, spaces, or punctuation.
+     *
+     * `Str::slug('')` returns an empty string, so a
+     * transient empty field is preserved (the
+     * `required` rule on save catches it).
+     */
+    public function updatedEditSlug(string $value): void
+    {
+        $this->editSlug = Str::slug($value);
     }
 
     /**
@@ -655,6 +709,7 @@ class Show extends Component
                     'title' => $validated['editTitle'],
                     'description' => $validated['editDescription'] ?? null,
                     'tags' => $tags,
+                    'slug' => $validated['editSlug'],
                     'is_public' => (bool) $validated['editIsPublic'],
                     'is_downloadable' => (bool) $validated['editIsDownloadable'],
                 ],

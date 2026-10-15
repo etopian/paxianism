@@ -167,6 +167,28 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     }
 
     /**
+     * Get the articles authored by this user.
+     *
+     * @return HasMany<Article, $this>
+     */
+    public function articles(): HasMany
+    {
+        return $this->hasMany(Article::class);
+    }
+
+    /**
+     * Get the article reposts made by this user
+     * (i.e. articles this user has reposted to
+     * their own articles tab).
+     *
+     * @return HasMany<ArticleRepost, $this>
+     */
+    public function articleReposts(): HasMany
+    {
+        return $this->hasMany(ArticleRepost::class);
+    }
+
+    /**
      * Get the tracks this user has liked.
      *
      * @return BelongsToMany<Track, $this>

@@ -1562,6 +1562,22 @@
                         class="space-y-4"
                         data-test="edit-tab-panel-advanced"
                     >
+                        <flux:field>
+                            <flux:label>{{ __('URL slug') }}</flux:label>
+                            <flux:input
+                                wire:model.live.debounce.300ms="editSlug"
+                                maxlength="255"
+                                required
+                                data-test="edit-slug"
+                            />
+                            <flux:description>
+                                {{ __('The public URL of this track is :url. The slug must be unique (no other track can have the same slug). Use lowercase letters, numbers, and hyphens.', [
+                                    'url' => route('tracks.show', ['user' => $track->user->username, 'track' => '<slug>'], absolute: false),
+                                ]) }}
+                            </flux:description>
+                            <flux:error name="editSlug" />
+                        </flux:field>
+
                         <flux:field variant="inline">
                             <flux:checkbox wire:model="editIsDownloadable" :checked="$editIsDownloadable" data-test="edit-is-downloadable" />
                             <flux:label>{{ __('Allow downloads') }}</flux:label>

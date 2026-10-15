@@ -1,0 +1,188 @@
+{{-- Public read view for an Article. The
+     body_html is rendered to safe HTML on
+     save (see `ArticleMarkdownRenderer` +
+     `Article::boot()`) so this view just
+     `echo`s the cached HTML. --}}
+
+<div class="mx-auto w-full max-w-[800px] space-y-6" data-test="article-show">
+    {{-- Article header --}}
+    <header class="space-y-3" data-test="article-show-header">
+        <h1 class="text-3xl font-bold sm:text-4xl" data-test="article-show-title">
+            {{ $article->title ?? 'Untitled article' }}
+        </h1>
+
+        <div class="flex flex-wrap items-center gap-3 text-sm text-zinc-500 dark:text-zinc-400">
+            <a
+                href="{{ route('profile.show', $article->user) }}"
+                wire:navigate
+                class="flex items-center gap-2 hover:underline"
+                data-test="article-show-author-link"
+            >
+                @if ($article->user->avatar_path)
+                    <img
+                        src="{{ \App\Support\StorageUrl::public($article->user->avatar_path) }}?v={{ $article->user->avatarVersion() }}"
+                        alt="{{ $article->user->name }}"
+                        class="h-8 w-8 rounded-full object-cover"
+                    />
+                @else
+                    <span class="flex h-8 w-8 items-center justify-center rounded-full bg-rose-500 text-xs font-semibold text-white">
+                        {{ mb_strtoupper(mb_substr($article->user->name, 0, 1)) }}
+                    </span>
+                @endif
+                <span class="font-medium text-zinc-900 dark:text-zinc-100">{{ $article->user->name }}</span>
+            </a>
+            <span aria-hidden="true">·</span>
+            <time datetime="{{ $article->created_at->toIso8601String() }}" title="{{ $article->created_at->format('D, M j, Y H:i') }}">
+                {{ $article->created_at->format('M j, Y') }}
+            </time>
+        </div>
+
+        {{-- Action row: Repost + (owner) Edit --}}
+        <div class="flex flex-wrap items-center gap-2" data-test="article-show-actions">
+            @auth
+                @if (! $this->isOwner)
+                    <button
+                        type="button"
+                        wire:click="toggleRepost"
+                        @class([
+                            'inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium transition',
+                            'border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-300' => $this->viewerHasReposted,
+                            'border-zinc-200 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800' => ! $this->viewerHasReposted,
+                        ])
+                        data-test="article-show-repost-button"
+                        data-reposted="{{ $this->viewerHasReposted ? 'true' : 'false' }}"
+                    >
+                        {{ $this->viewerHasReposted ? 'Reposted' : 'Repost' }}
+                    </button>
+                @endif
+
+                @if ($this->isOwner)
+                    <a
+                        href="{{ route('articles.edit', $article) }}"
+                        wire:navigate
+                        class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                        data-test="article-show-edit-button"
+                    >
+                        Edit
+                    </a>
+                @endif
+            @endauth
+        </div>
+    </header>
+
+    {{-- Optional track player card embed.
+         The user said: "if linked to a
+         track (optional) then there
+         should [be] a track player
+         card on top of the article."
+         Renders a small player card
+         using the same
+         `cardWaveform` Alpine factory
+         the track cards use, so the
+         global player picks up the
+         track on click. --}}
+    @if ($article->track !== null)
+        <section
+            class="rounded-lg border border-zinc-200 p-3 dark:border-zinc-700"
+            data-test="article-track-embed"
+        >
+            <div
+                x-data="cardWaveform({
+                    trackId: {{ $article->track->id }},
+                    peaksUrl: @js(\App\Support\StorageUrl::public((string) $article->track->waveform_path)),
+                    duration: {{ (int) ($article->track->duration_ms ?? 0) / 1000 }},
+                })"
+                class="space-y-2"
+                wire:ignore
+            >
+                <div class="flex items-center gap-3">
+                    <button
+                        type="button"
+                        @click="onPlayClick({
+                            id: {{ $article->track->id }},
+                            slug: @js($article->track->slug),
+                            title: @js($article->track->title),
+                            artist: @js($article->track->user->name),
+                            duration_ms: {{ (int) ($article->track->duration_ms ?? 0) }},
+                        })"
+                        class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-rose-500 text-white shadow-md transition hover:bg-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2"
+                        :aria-label="showPauseIcon ? 'Pause {{ addslashes($article->track->title) }}' : 'Play {{ addslashes($article->track->title) }}'"
+                        :aria-pressed="showPauseIcon ? 'true' : 'false'"
+                        data-test="article-track-embed-play"
+                    >
+                        <template x-if="! showPauseIcon">
+                            <svg class="ml-0.5 h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <path d="M8 5v14l11-7z"/>
+                            </svg>
+                        </template>
+                        <template x-if="showPauseIcon">
+                            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <path d="M6 4h4v16H6V4zm8 0h4v16h-4V4z"/>
+                            </svg>
+                        </template>
+                    </button>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-xs uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+                            Pinned to
+                        </p>
+                        <a
+                            href="{{ route('tracks.show', ['user' => $article->track->user->username, 'track' => $article->track->slug]) }}"
+                            wire:navigate
+                            class="block truncate text-sm font-semibold text-zinc-900 hover:underline dark:text-zinc-100"
+                            data-test="article-track-embed-title"
+                        >
+                            {{ $article->track->title }}
+                        </a>
+                    </div>
+                </div>
+                <div
+                    class="h-10 w-full cursor-pointer"
+                    x-ref="waveform"
+                    data-test="article-track-embed-waveform"
+                ></div>
+            </div>
+        </section>
+    @endif
+
+    {{-- Body. `body_html` is the
+         cached rendered HTML from
+         `league/commonmark`. The
+         config in
+         `ArticleMarkdownRenderer`
+         sets `html_input: 'escape'`
+         and `allow_unsafe_links:
+         false` so the output is
+         safe to `{!! ... !!}` into
+         the page. The Tailwind
+         `prose` class provides the
+         typography styling; dark
+         mode is via the
+         `dark:prose-invert`
+         modifier. --}}
+    @if ($article->isImageOnly())
+        {{-- Image-only articles: render
+             the markdown HTML (which is
+             just a sequence of <p><img></p>)
+             inside a responsive grid.
+             When the article has 3+ images,
+             attach a click handler that
+             opens the lightbox; the
+             `data-article-gallery` attribute
+             is the hook for the Alpine
+             lightbox. --}}
+        <div
+            class="prose prose-zinc max-w-none dark:prose-invert"
+            data-test="article-body-image-only"
+            data-article-gallery
+        >
+            {!! $article->body_html !!}
+        </div>
+    @else
+        <div
+            class="prose prose-zinc max-w-none dark:prose-invert"
+            data-test="article-body"
+        >
+            {!! $article->body_html !!}
+        </div>
+    @endif
+</div>

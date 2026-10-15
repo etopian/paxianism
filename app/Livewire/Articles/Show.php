@@ -1,0 +1,169 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Livewire\Articles;
+
+use App\Livewire\Actions\ToggleArticleRepost;
+use App\Models\Article;
+use App\Models\User;
+use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\Layout;
+use Livewire\Attributes\Title;
+use Livewire\Component;
+
+/**
+ * Public read view for an Article. The
+ * URL is `/u/{user:username}/articles/
+ * {article:slug}` (mirroring the track
+ * page's owner-encoded URL pattern).
+ *
+ * Visibility: public articles are
+ * open to anonymous viewers; private
+ * articles (the `is_public` flag is
+ * off) are 404 to non-owners so the
+ * existence of a private slug doesn't
+ * leak.
+ *
+ * Rendering strategy: the article's
+ * `body_html` was rendered to safe
+ * HTML on save and stored in the DB
+ * (see `Article::boot()`'s `saving`
+ * hook + `ArticleMarkdownRenderer`).
+ * The view just `echo`s the cached
+ * HTML inside a Tailwind
+ * `prose` container -- no re-parsing
+ * on every page load.
+ *
+ * Track embed: when the article has
+ * a `track_id`, the view renders the
+ * SoundCloud-style card just above
+ * the article body. The card uses
+ * the existing `cardWaveform` Alpine
+ * factory so the global player can
+ * pick up the embedded track on
+ * click -- the same play-head
+ * coordination as the track card on
+ * listing pages.
+ *
+ * Layout: `layouts.landing` -- the
+ * read view is public-friendly, with
+ * the global player at the bottom.
+ */
+#[Layout('layouts.landing')]
+#[Title('Article')]
+class Show extends Component
+{
+    public Article $article;
+
+    public function mount(User $user, Article $article): void
+    {
+        // Owner validation: the URL is
+        // `/u/{user}/articles/{slug}` so
+        // the username must match the
+        // article's author. URL smuggling
+        // (alice navigating to
+        // /u/alice/articles/bob-slug) 404s.
+        abort_unless($article->user_id === $user->id, 404);
+
+        // Visibility: private articles
+        // 404 to non-owners. We do this
+        // here (not in the route) so
+        // public/anonymous viewers get
+        // the same 404 for a non-existent
+        // slug, a private slug, and a
+        // URL-smuggled slug.
+        if (! $article->is_public) {
+            $authId = Auth::id();
+            if ($authId === null || $authId !== $article->user_id) {
+                abort(404);
+            }
+        }
+
+        $this->article = $article;
+    }
+
+    /**
+     * The current viewer has already
+     * reposted this article. Used by
+     * the "Repost" button to flip its
+     * label / state without a
+     * roundtrip to a separate
+     * "is_reposted" endpoint.
+     */
+    #[Computed]
+    public function viewerHasReposted(): bool
+    {
+        $userId = Auth::id();
+        if ($userId === null) {
+            return false;
+        }
+
+        return $this->article->reposts()
+            ->where('user_id', $userId)
+            ->exists();
+    }
+
+    /**
+     * The current viewer is the
+     * author. Used to hide the
+     * "Repost" button on the
+     * author's own article (the
+     * boot hook on `ArticleRepost`
+     * would reject a self-repost
+     * anyway, but the UI should
+     * hide the affordance so the
+     * user doesn't try).
+     */
+    #[Computed]
+    public function isOwner(): bool
+    {
+        $userId = Auth::id();
+
+        return $userId !== null && $userId === $this->article->user_id;
+    }
+
+    /**
+     * Invoked by the "Repost" button.
+     * Delegates to the `ToggleArticleRepost`
+     * action so the same logic is
+     * reachable from any UI surface
+     * (e.g. a "Repost to my profile"
+     * menu on the article card).
+     */
+    public function toggleRepost(): void
+    {
+        $userId = Auth::id();
+        if ($userId === null) {
+            return;
+        }
+
+        try {
+            (new ToggleArticleRepost)->toggle($this->article, (int) $userId);
+        } catch (\LogicException $e) {
+            // Self-repost attempt --
+            // shouldn't happen because
+            // the button is hidden for
+            // the author, but a
+            // crafted request could
+            // still hit this path. We
+            // silently no-op rather
+            // than throw, because
+            // the action threw for a
+            // domain-rule reason, not
+            // a server error.
+            return;
+        }
+
+        $this->article->refresh();
+    }
+
+    public function render(): View
+    {
+        return view('livewire.articles.show', [
+            'article' => $this->article,
+        ]);
+    }
+}
