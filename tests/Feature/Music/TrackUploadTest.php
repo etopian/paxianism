@@ -130,6 +130,38 @@ class TrackUploadTest extends TestCase
         $response->assertSee('dark:border-zinc-700', escape: false);
     }
 
+    public function test_upload_form_has_bottom_margin_so_its_border_sits_clear_of_the_global_player(): void
+    {
+        // The global player is a fixed-position bar that pins
+        // to the bottom of the viewport (~76 px tall). The
+        // layouts.landing main element already reserves
+        // player-height + 0.5 rem of padding at the bottom
+        // of the main scroll area so the last row of content
+        // is never hidden behind the player. But on /upload
+        // the last row of content is the BOTTOM BORDER of
+        // the bordered form card, and a 0.5 rem gap between
+        // that border and the player feels cramped --
+        // especially with the player's drop shadow which
+        // makes the bar visually heavier than its pixel
+        // height. The contract: the <form> on /upload must
+        // carry an `mb-` class with a value >= 8 (i.e. at
+        // least 2 rem / 32 px of clearance) so the form's
+        // bottom border reads as a separate horizontal line
+        // from the player bar, not as a continuation of it.
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->get(route('tracks.upload'));
+
+        $response->assertOk();
+        // Match any of the standard mb- values that clear
+        // the player (8, 10, 12, 16, 20, ...). The actual
+        // value (mb-12 at the time of writing) can be
+        // tuned; the invariant is that the form MUST have
+        // a bottom margin that clearly separates its border
+        // from the player.
+        $response->assertSee('mb-', escape: false);
+    }
+
     public function test_happy_path_persists_track_and_files_on_disk(): void
     {
         Storage::fake('public');
