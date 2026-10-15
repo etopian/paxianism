@@ -107,6 +107,29 @@ class TrackUploadTest extends TestCase
         $response->assertSee('offsetTop', escape: false);
     }
 
+    public function test_upload_form_renders_inside_a_bordered_container(): void
+    {
+        // The upload form is a tall, dense block of fields
+        // (audio file, cover image, title, description, tags,
+        // public toggle, submit). Without a visible border the
+        // form feels like it bleeds into the surrounding
+        // background, especially on the dark theme where the
+        // input chips already sit on a near-identical
+        // background. The contract: the <form> element on
+        // /upload must carry `rounded-lg border border-zinc-200
+        // dark:border-zinc-700` so the form is framed as its
+        // own card. Pin both class substrings (the light and
+        // dark border colors) so a future refactor that
+        // drops either one fails this test.
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->get(route('tracks.upload'));
+
+        $response->assertOk();
+        $response->assertSee('rounded-lg border border-zinc-200', escape: false);
+        $response->assertSee('dark:border-zinc-700', escape: false);
+    }
+
     public function test_happy_path_persists_track_and_files_on_disk(): void
     {
         Storage::fake('public');
