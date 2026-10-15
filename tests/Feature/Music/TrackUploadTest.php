@@ -232,6 +232,50 @@ class TrackUploadTest extends TestCase
         $this->assertTrue($component2->get('editIsDownloadable'));
     }
 
+    public function test_checkbox_labels_are_inline_next_to_their_checkboxes(): void
+    {
+        // Both checkboxes in the edit modal
+        // (Public on the Details tab, Allow
+        // downloads on the Advanced tab) must
+        // render with their labels INLINE
+        // (horizontally next to the checkbox)
+        // rather than stacked below it. The
+        // description text flows underneath the
+        // label. This uses Flux's `variant="inline"`
+        // on the wrapping `<flux:field>`, which
+        // switches the layout from a vertical
+        // stack to a 2-column grid
+        // (`auto_1fr`) with the description on a
+        // second row. Pin the grid class so a
+        // future refactor that drops the
+        // `inline` variant reverts the visual
+        // back to stacked and trips this test.
+        $owner = User::factory()->create();
+        $track = $this->makeTrack($owner);
+
+        $component = Livewire::actingAs($owner)
+            ->test(Show::class, ['user' => $owner, 'track' => $track])
+            ->call('openEditModal');
+
+        $html = (string) $component->html();
+
+        // The Public checkbox is on the Details
+        // tab; the Allow downloads checkbox is
+        // on the Advanced tab. Both must be
+        // wrapped in a `<ui-field>` with Flux's
+        // inline-variant grid classes. We assert
+        // the key class that the `inline` variant
+        // adds and the `block` variant does not:
+        // `grid-cols-[auto_1fr]` puts the
+        // checkbox in the auto column and the
+        // label in the remaining 1fr.
+        $this->assertGreaterThanOrEqual(
+            2,
+            substr_count($html, 'grid-cols-[auto_1fr]'),
+            'Both checkboxes (Public and Allow downloads) must use the inline variant so their labels sit next to the checkbox instead of stacked below it.',
+        );
+    }
+
     public function test_save_edit_persists_is_downloadable(): void
     {
         // The "Allow downloads" flag on the

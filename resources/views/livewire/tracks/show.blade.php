@@ -1520,7 +1520,7 @@
                         <flux:error name="editTags" />
                     </flux:field>
 
-                    <flux:field>
+                    <flux:field variant="inline">
                         <flux:checkbox wire:model="editIsPublic" :checked="$editIsPublic" data-test="edit-is-public" />
                         <flux:label>{{ __('Public') }}</flux:label>
                         <flux:description>{{ __('Anyone with the link can view public tracks.') }}</flux:description>
@@ -1562,7 +1562,7 @@
                         class="space-y-4"
                         data-test="edit-tab-panel-advanced"
                     >
-                        <flux:field>
+                        <flux:field variant="inline">
                             <flux:checkbox wire:model="editIsDownloadable" :checked="$editIsDownloadable" data-test="edit-is-downloadable" />
                             <flux:label>{{ __('Allow downloads') }}</flux:label>
                             <flux:description>
