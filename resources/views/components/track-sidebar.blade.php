@@ -59,20 +59,34 @@
             {{ __('Track stats') }}
         </h2>
 
-        <dl class="space-y-3 text-sm">
-            {{-- Plays: no "View all" because
-                 plays aren't browsable as a
-                 list (unlike likes / reposts
-                 / comments). --}}
-            <div class="flex items-baseline justify-between gap-2" data-test="track-sidebar-plays">
-                <dt class="text-zinc-500 dark:text-zinc-400">{{ __('Plays') }}</dt>
-                <dd class="font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+        {{-- 2x2 grid: each stat is its own
+             cell. The "View all" link for
+             likes / reposts / comments lives
+             under the count in the same
+             cell so the link target is
+             obviously attached to the
+             number it describes. Plays has
+             no link target (no "plays
+             library"). --}}
+        <dl
+            class="grid grid-cols-2 gap-3 text-sm"
+            data-test="track-sidebar-stats-grid"
+        >
+            <div
+                class="rounded-md border border-zinc-100 p-3 dark:border-zinc-700"
+                data-test="track-sidebar-plays"
+            >
+                <dt class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('Plays') }}</dt>
+                <dd class="mt-1 text-xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
                     {{ \App\Support\NumberFormatter::short($stats['plays'] ?? 0) }}
                 </dd>
             </div>
 
-            <div class="flex items-baseline justify-between gap-2" data-test="track-sidebar-likes">
-                <dt class="text-zinc-500 dark:text-zinc-400">
+            <div
+                class="rounded-md border border-zinc-100 p-3 dark:border-zinc-700"
+                data-test="track-sidebar-likes"
+            >
+                <dt class="text-xs text-zinc-500 dark:text-zinc-400">
                     <a
                         href="{{ route('library.likes') }}#track-{{ $track->id }}"
                         wire:navigate
@@ -81,13 +95,16 @@
                         {{ __('Likes') }}
                     </a>
                 </dt>
-                <dd class="font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+                <dd class="mt-1 text-xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
                     {{ \App\Support\NumberFormatter::short($stats['likes'] ?? 0) }}
                 </dd>
             </div>
 
-            <div class="flex items-baseline justify-between gap-2" data-test="track-sidebar-reposts">
-                <dt class="text-zinc-500 dark:text-zinc-400">
+            <div
+                class="rounded-md border border-zinc-100 p-3 dark:border-zinc-700"
+                data-test="track-sidebar-reposts"
+            >
+                <dt class="text-xs text-zinc-500 dark:text-zinc-400">
                     <a
                         href="{{ route('profile.show', ['user' => $owner]) }}?tab=reposts"
                         wire:navigate
@@ -96,13 +113,16 @@
                         {{ __('Reposts') }}
                     </a>
                 </dt>
-                <dd class="font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+                <dd class="mt-1 text-xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
                     {{ \App\Support\NumberFormatter::short($stats['reposts'] ?? 0) }}
                 </dd>
             </div>
 
-            <div class="flex items-baseline justify-between gap-2" data-test="track-sidebar-comments">
-                <dt class="text-zinc-500 dark:text-zinc-400">
+            <div
+                class="rounded-md border border-zinc-100 p-3 dark:border-zinc-700"
+                data-test="track-sidebar-comments"
+            >
+                <dt class="text-xs text-zinc-500 dark:text-zinc-400">
                     <a
                         href="#comments"
                         class="hover:underline"
@@ -111,7 +131,7 @@
                         {{ __('Comments') }}
                     </a>
                 </dt>
-                <dd class="font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+                <dd class="mt-1 text-xl font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
                     {{ \App\Support\NumberFormatter::short($stats['comments'] ?? 0) }}
                 </dd>
             </div>
@@ -119,9 +139,11 @@
     </section>
 
     {{-- ARTIST STATS MINI-STRIP --}}
-    {{-- Just the three numbers. NO avatar,
-         NO name, NO follow button (per the
-         user's instruction). --}}
+    {{-- 3-column grid for the artist
+         counts. NO avatar, NO name, NO
+         follow button (per the user's
+         instruction: "do not add this:
+         Artist header card"). --}}
     <section
         class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700"
         data-test="track-sidebar-artist-stats"

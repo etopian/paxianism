@@ -54,6 +54,36 @@ class TrackSidebarTest extends TestCase
             ->assertSeeHtml('data-test="track-sidebar-artist-stats"');
     }
 
+    public function test_track_stats_uses_a_2x2_grid(): void
+    {
+        // The track stats card renders
+        // its four stats in a CSS grid
+        // (not a flex stack). The grid
+        // must have exactly two columns
+        // (`grid-cols-2`) and the four
+        // stat cells must all be present.
+        $owner = User::factory()->create(['username' => 'sami']);
+        $track = $this->makeTrack($owner, ['is_public' => true]);
+
+        Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->assertSeeHtml('data-test="track-sidebar-stats-grid"')
+            ->assertSeeHtml('class="grid grid-cols-2 gap-3 text-sm"', false);
+    }
+
+    public function test_artist_stats_uses_a_3_column_grid(): void
+    {
+        // The "In numbers" mini-strip is
+        // a 3-column grid (followers,
+        // following, tracks).
+        $owner = User::factory()->create(['username' => 'sami']);
+        $track = $this->makeTrack($owner, ['is_public' => true]);
+
+        Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->assertSeeHtml('class="grid grid-cols-3 gap-2 text-center"', false);
+    }
+
     public function test_sidebar_does_not_render_an_artist_header_card(): void
     {
         // The user said: "do not add
