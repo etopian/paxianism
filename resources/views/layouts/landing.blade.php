@@ -20,16 +20,26 @@
                          show: a moon in light mode (click
                          goes dark) and a sun in dark mode
                          (click goes light). The click
-                         handler calls Flux.applyAppearance
-                         to flip the <html> dark class and
-                         persist the choice in localStorage
-                         under the `flux.appearance` key
-                         (the same key @fluxAppearance uses
-                         on the next page load to restore
-                         the choice). --}}
+                         handler sets `Flux.appearance` --
+                         NOT `Flux.applyAppearance(...)` --
+                         because the latter is replaced by
+                         a reactive object on `alpine:init`
+                         (the original `applyAppearance`
+                         function is captured into a
+                         closure and used by an Alpine
+                         `effect` to react to changes in
+                         `Flux.appearance`). Setting the
+                         reactive property triggers the
+                         effect, which calls the original
+                         function and writes the choice
+                         to localStorage under the
+                         `flux.appearance` key (the same
+                         key @fluxAppearance uses on the
+                         next page load to restore the
+                         choice). --}}
                     <button
                         type="button"
-                        @click="$flux.dark ? Flux.applyAppearance('light') : Flux.applyAppearance('dark')"
+                        @click="$flux.dark ? (Flux.appearance = 'light') : (Flux.appearance = 'dark')"
                         :aria-label="$flux.dark ? @js(__('Switch to light mode')) : @js(__('Switch to dark mode'))"
                         :aria-pressed="$flux.dark ? 'true' : 'false'"
                         :title="$flux.dark ? @js(__('Light mode')) : @js(__('Dark mode'))"

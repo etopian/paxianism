@@ -33,23 +33,86 @@ class AppearanceToggleTest extends TestCase
             ->assertSee('data-test="appearance-toggle"', false);
     }
 
-    public function test_toggle_button_calls_apply_appearance_on_click(): void
+    public function test_toggle_button_sets_flux_appearance_on_click(): void
     {
         // The click handler is the contract: it
-        // must call Flux.applyAppearance with
-        // the OPPOSITE of the current mode.
-        // $flux.dark is true in dark mode,
-        // false in light mode. We assert the
-        // exact @click expression so a future
-        // refactor (e.g. switching to a
-        // third "system" option or removing
-        // the Flux magic) fails in CI.
+        // must set `Flux.appearance` to the
+        // OPPOSITE of the current mode. Setting
+        // the reactive property triggers an
+        // Alpine effect that calls the original
+        // `applyAppearance` function (captured
+        // into a closure by the Flux library
+        // on `alpine:init`), which flips the
+        // `<html>` dark class and writes the
+        // choice to `localStorage` under
+        // `flux.appearance`.
+        //
+        // We MUST NOT call
+        // `Flux.applyAppearance('light' | 'dark')`
+        // directly: the `applyAppearance`
+        // function is replaced by a reactive
+        // object (`{ appearance, dark, toast,
+        // ... }`) on `alpine:init` and the
+        // original function only survives as
+        // a closure used by an Alpine effect.
+        // Calling `Flux.applyAppearance` from
+        // a click handler throws
+        // `TypeError: Flux.applyAppearance is
+        // not a function`.
         $html = $this->get(route('home'))->assertOk()->getContent();
 
         $this->assertStringContainsString(
-            "@click=\"\$flux.dark ? Flux.applyAppearance('light') : Flux.applyAppearance('dark')\"",
+            "@click=\"\$flux.dark ? (Flux.appearance = 'light') : (Flux.appearance = 'dark')\"",
             $html,
-            'Appearance toggle must call Flux.applyAppearance(light|dark) on click so the choice persists in localStorage',
+            'Appearance toggle must set Flux.appearance on click (not call Flux.applyAppearance, which is replaced by a reactive object on alpine:init) so the choice persists in localStorage',
+        );
+    }
+
+    public function test_toggle_button_does_not_call_flux_apply_appearance(): void
+    {
+        // Regression pin: the original
+        // implementation called
+        // `Flux.applyAppearance('light' | 'dark')`
+        // in the @click handler. That function
+        // is not on `window.Flux` after
+        // `alpine:init` fires -- it's been
+        // replaced by a reactive object.
+        // Calling it throws
+        // `TypeError: Flux.applyAppearance is
+        // not a function` in the browser
+        // console and the toggle silently
+        // does nothing.
+        //
+        // We extract the toggle button's HTML
+        // (data-test="appearance-toggle") and
+        // assert `Flux.applyAppearance` does
+        // NOT appear inside it. The legitimate
+        // `Flux.applyAppearance` references in
+        // the inline `@fluxAppearance` init
+        // script in the <head> are unaffected
+        // (and correct -- the function exists
+        // there because the init script defines
+        // and calls it BEFORE `alpine:init`
+        // replaces `window.Flux`).
+        $html = $this->get(route('home'))->assertOk()->getContent();
+
+        preg_match(
+            '/<button[^>]*data-test="appearance-toggle".*?<\/button>/s',
+            $html,
+            $matches,
+        );
+
+        $this->assertNotEmpty(
+            $matches,
+            'Could not locate the appearance toggle button in the rendered HTML',
+        );
+
+        $toggleHtml = $matches[0];
+
+        $this->assertStringNotContainsString(
+            'Flux.applyAppearance',
+            $toggleHtml,
+            'Appearance toggle must NOT call Flux.applyAppearance() in its @click -- that method is replaced by a reactive object on alpine:init. Use Flux.appearance = ... instead.',
         );
     }
 
