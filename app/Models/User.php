@@ -50,6 +50,11 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property-read Collection<int, Follow> $followers
  * @property-read Collection<int, Follow> $following
  * @property-read Collection<int, PlayQueueItem> $queueItems
+ * @property-read Collection<int, Community> $ownedCommunities
+ * @property-read Collection<int, CommunityMember> $communityMemberships
+ * @property-read Collection<int, Community> $subscribedCommunities
+ * @property-read Collection<int, CommunityPost> $communityPosts
+ * @property-read Collection<int, CommunityComment> $communityComments
  */
 #[Fillable(['name', 'username', 'bio', 'location', 'avatar_path', 'banner_path', 'email', 'password', 'current_team_id'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
@@ -280,6 +285,72 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     public function queueItems(): HasMany
     {
         return $this->hasMany(PlayQueueItem::class)->orderBy('position');
+    }
+
+    /**
+     * Communities this user owns (i.e. they were
+     * the creator). Source of truth is the
+     * `communities.owner_id` column.
+     *
+     * @return HasMany<Community, $this>
+     */
+    public function ownedCommunities(): HasMany
+    {
+        return $this->hasMany(Community::class, 'owner_id');
+    }
+
+    /**
+     * The pivot rows for this user's community
+     * memberships. Each row carries a `role`
+     * column (Owner / Admin / Moderator /
+     * Member). Used to look up the user's
+     * role in a specific community without a
+     * join.
+     *
+     * @return HasMany<CommunityMember, $this>
+     */
+    public function communityMemberships(): HasMany
+    {
+        return $this->hasMany(CommunityMember::class);
+    }
+
+    /**
+     * The communities this user is subscribed to
+     * (the user-side of the community_members
+     * pivot). Eager-loads the `role` column so
+     * mod-side UI can show the user's role
+     * without a second query.
+     *
+     * @return BelongsToMany<Community, $this>
+     */
+    public function subscribedCommunities(): BelongsToMany
+    {
+        return $this->belongsToMany(Community::class, 'community_members', 'user_id', 'community_id')
+            ->withPivot(['role', 'joined_at']);
+    }
+
+    /**
+     * Posts this user has authored inside any
+     * community. Used by the user's profile page
+     * ("posts" tab) and by the discover page to
+     * surface prolific posters.
+     *
+     * @return HasMany<CommunityPost, $this>
+     */
+    public function communityPosts(): HasMany
+    {
+        return $this->hasMany(CommunityPost::class);
+    }
+
+    /**
+     * Comments this user has posted inside any
+     * community.
+     *
+     * @return HasMany<CommunityComment, $this>
+     */
+    public function communityComments(): HasMany
+    {
+        return $this->hasMany(CommunityComment::class);
     }
 
     /**
