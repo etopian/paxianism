@@ -1,6 +1,63 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
+{{-- Anti-flicker script for dark / light mode.
+
+     THIS SCRIPT MUST BE THE FIRST THING IN <HEAD> --
+     it has to run BEFORE the @font-face styles, the
+     Flux @fluxAppearance script, the app.css vite
+     bundle, and the Livewire styles, otherwise a
+     light-mode user (or a user whose OS is light but
+     the localStorage value is also light) sees a
+     brief flash of the dark variant on every page
+     load as the styles are calculated against the
+     wrong initial class.
+
+     The script is intentionally tiny and synchronous
+     -- no defer, no async, no module. The browser
+     blocks parsing of the rest of the head until
+     this is done, which is the whole point: the
+     `dark` class on <html> is set BEFORE any
+     style computation that depends on it.
+
+     The localStorage key is `flux-appearance`
+     (single source of truth used by:
+     - this anti-flicker script (read on first paint)
+     - the Flux @fluxAppearance script (read again on
+       alpine:init, kept for backwards compatibility
+       with any Flux-managed components that watch
+       `Flux.appearance`)
+     - the toggle button (read on click, written on
+       toggle to persist the choice across page
+       loads).
+
+     For first-time visitors with no localStorage
+     value, we fall back to the system preference
+     (`prefers-color-scheme: dark`) so the page
+     matches the OS theme out of the box. --}}
+<script>
+    (function () {
+        try {
+            var stored = localStorage.getItem('flux-appearance');
+            var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+            var isDark = stored === 'dark' || (stored === null && prefersDark);
+
+            if (isDark) {
+                document.documentElement.classList.add('dark');
+            } else {
+                document.documentElement.classList.remove('dark');
+            }
+        } catch (e) {
+            // localStorage can throw in private mode or
+            // when storage is disabled -- fall back to
+            // the system preference.
+            if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+                document.documentElement.classList.add('dark');
+            }
+        }
+    })();
+</script>
+
 <title>
     {{ filled($title ?? null) ? $title.' - '.config('app.name', 'Laravel') : config('app.name', 'Laravel') }}
 </title>
@@ -11,13 +68,14 @@
 
 @fonts
 
-{{-- The Flux appearance script must run BEFORE the body
-     paints so the `dark` class on <html> matches the
-     saved choice from localStorage. Otherwise users with
-     a light-mode preference see a brief flash of the
-     dark variant on every page load. The script is
-     inline + synchronous (no defer), so the class is
-     set before the first style calculation. --}}
+{{-- The Flux appearance script is kept for backwards
+     compatibility with the Flux UI library's reactive
+     system, but the anti-flicker script above already
+     set the class on <html> so this is a no-op on
+     first paint. It exists so Flux's `$flux.appearance`
+     and `$flux.dark` properties return the right value
+     inside Alpine components (e.g. the settings page
+     that shows a radio for the current mode). --}}
 @fluxAppearance
 
 @vite(['resources/css/app.css', 'resources/js/app.js'])

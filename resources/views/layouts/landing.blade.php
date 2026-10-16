@@ -22,8 +22,16 @@
                          same toggle -- the in-app pages
                          used to ship without one and the
                          user had to bounce to the landing
-                         page to change mode. --}}
-                    <x-appearance-toggle />
+                         page to change mode. The toggle
+                         is wrapped in @persist so it
+                         survives Livewire's
+                         wire:navigate SPA-style page
+                         transitions without being
+                         re-mounted (and losing the
+                         MutationObserver). --}}
+                    @persist('appearance-toggle')
+                        <x-appearance-toggle />
+                    @endpersist
 
                     <form
                         method="GET"

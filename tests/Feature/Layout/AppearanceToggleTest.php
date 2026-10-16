@@ -99,18 +99,39 @@ class AppearanceToggleTest extends TestCase
     {
         // The click handler must also write
         // the new mode to localStorage so the
-        // choice survives a page reload (the
-        // inline @fluxAppearance script reads
-        // `localStorage.getItem('flux.appearance')`
-        // on each page load to restore the
-        // choice).
+        // choice survives a page reload. The
+        // anti-flicker script in
+        // `partials/head.blade.php` reads
+        // `localStorage.getItem('flux-appearance')`
+        // (note: dash, not dot -- the dash
+        // form is the single source of truth
+        // for OUR persistence, distinct from
+        // the Flux library's internal
+        // `flux.appearance` key) on each page
+        // load to restore the choice.
+        //
+        // The toggle ALSO writes to
+        // `flux.appearance` (dot form, Flux
+        // library key) because the
+        // @fluxAppearance script runs AFTER
+        // the anti-flicker script and would
+        // fall back to the system preference
+        // if its key is null -- that would
+        // override the dark class the
+        // anti-flicker script just set on
+        // light-OS systems.
         $html = $this->get(route('home'))->assertOk()->getContent();
         $toggleHtml = $this->extractToggle($html);
 
         $this->assertStringContainsString(
+            "localStorage.setItem('flux-appearance'",
+            $toggleHtml,
+            'Appearance toggle must write the new mode to localStorage[\'flux-appearance\'] (dash form, read by the anti-flicker script on next page load)',
+        );
+        $this->assertStringContainsString(
             "localStorage.setItem('flux.appearance'",
             $toggleHtml,
-            'Appearance toggle must write the new mode to localStorage[\'flux.appearance\'] so the choice survives a page reload',
+            'Appearance toggle must also write to localStorage[\'flux.appearance\'] (dot form, Flux library key) so the @fluxAppearance script reads the same value and does not fall back to the system preference',
         );
     }
 
@@ -348,9 +369,14 @@ class AppearanceToggleTest extends TestCase
             'In-app header toggle must toggle classList.dark directly (same contract as the landing toggle)',
         );
         $this->assertStringContainsString(
+            "localStorage.setItem('flux-appearance'",
+            $html,
+            'In-app header toggle must write the new mode to localStorage[\'flux-appearance\']',
+        );
+        $this->assertStringContainsString(
             "localStorage.setItem('flux.appearance'",
             $html,
-            'In-app header toggle must write the new mode to localStorage[\'flux.appearance\']',
+            'In-app header toggle must also write to localStorage[\'flux.appearance\'] (Flux library key) so the @fluxAppearance script does not fall back to the system preference',
         );
     }
 
@@ -428,5 +454,163 @@ class AppearanceToggleTest extends TestCase
                 basename($file).' hardcodes class="dark" on <html> -- the @fluxAppearance script must be the only source of the dark class, otherwise users who picked light see a flash of dark on first paint',
             );
         }
+    }
+
+    public function test_anti_flicker_script_runs_before_any_stylesheet(): void
+    {
+        // The user said the state wasn't
+        // persisting even after the toggle
+        // was wired up. Root cause: the
+        // existing @fluxAppearance script
+        // was placed AFTER @fonts and the
+        // @font-face styles in <head>, so
+        // there was still a window where
+        // styles could be calculated against
+        // the wrong initial class. The fix
+        // is an inline anti-flicker script
+        // at the TOP of <head> (before the
+        // @font-face styles, before the
+        // Flux @fluxAppearance script,
+        // before the vite stylesheets)
+        // that synchronously sets the
+        // `dark` class on <html> from
+        // localStorage (or the system
+        // preference for first-time
+        // visitors) before any style
+        // computation.
+
+        // Assert the script is present and
+        // reads `flux-appearance` (the
+        // dash form -- our single source
+        // of truth).
+        $html = $this->get(route('home'))->assertOk()->getContent();
+
+        $this->assertStringContainsString(
+            "localStorage.getItem('flux-appearance')",
+            $html,
+            'Anti-flicker script must read localStorage[\'flux-appearance\'] to restore the saved choice on first paint',
+        );
+        $this->assertStringContainsString(
+            'prefers-color-scheme: dark',
+            $html,
+            'Anti-flicker script must fall back to the system preference for first-time visitors who have no localStorage value',
+        );
+        $this->assertStringContainsString(
+            "classList.add('dark')",
+            $html,
+            'Anti-flicker script must call classList.add(\'dark\') to apply the dark class on first paint',
+        );
+        $this->assertStringContainsString(
+            "classList.remove('dark')",
+            $html,
+            'Anti-flicker script must call classList.remove(\'dark\') to clear the dark class for light-mode visitors',
+        );
+    }
+
+    public function test_anti_flicker_script_is_first_in_head_before_fonts(): void
+    {
+        // The anti-flicker script MUST be
+        // the first thing in <head> --
+        // before @fonts (which emits
+        // preload links and @font-face
+        // styles), before the Flux
+        // @fluxAppearance script, before
+        // the vite stylesheets. Otherwise
+        // a light-mode user sees a brief
+        // flash of the dark variant as
+        // the styles are calculated.
+        //
+        // We look at the RENDERED HTML, not
+        // the blade source, because comments
+        // in the source can mention
+        // `@fluxAppearance` in prose and
+        // throw off the position search. The
+        // rendered <script> is the actual
+        // anti-flicker script (the one that
+        // reads `flux-appearance`, not the
+        // `flux.appearance` Flux script).
+        $html = $this->get(route('home'))->assertOk()->getContent();
+
+        // Locate the anti-flicker script by
+        // its unique signature (reads
+        // `flux-appearance`, not the Flux
+        // library's `flux.appearance` key).
+        $antiFlickerPos = strpos($html, "localStorage.getItem('flux-appearance')");
+        $fontFacePos = strpos($html, '@font-face');
+        $fluxScriptPos = strpos($html, 'applyAppearance');
+        $viteStylesheetPos = strpos($html, '<link rel="stylesheet"');
+
+        $this->assertNotFalse($antiFlickerPos, 'Anti-flicker script must be present in the rendered <head>');
+        $this->assertNotFalse($fontFacePos, '@font-face styles must be present in the rendered <head>');
+        $this->assertNotFalse($fluxScriptPos, 'Flux @fluxAppearance script must be present in the rendered <head>');
+        $this->assertNotFalse($viteStylesheetPos, 'Vite <link rel="stylesheet"> must be present in the rendered <head>');
+
+        $this->assertLessThan(
+            $fontFacePos,
+            $antiFlickerPos,
+            'Anti-flicker <script> must appear BEFORE the @font-face styles in the rendered <head> so the dark class is set before any font-related style is calculated',
+        );
+        $this->assertLessThan(
+            $fluxScriptPos,
+            $antiFlickerPos,
+            'Anti-flicker <script> must appear BEFORE the Flux @fluxAppearance script in the rendered <head>',
+        );
+        $this->assertLessThan(
+            $viteStylesheetPos,
+            $antiFlickerPos,
+            'Anti-flicker <script> must appear BEFORE the vite <link rel="stylesheet"> in the rendered <head> so the dark class is set before the app.css is calculated',
+        );
+    }
+
+    public function test_toggle_is_persisted_across_wire_navigate_transitions(): void
+    {
+        // Livewire's `wire:navigate` SPA-style
+        // page transitions re-render the body
+        // without a full page reload. The
+        // MutationObserver that keeps the
+        // toggle's `isDark` flag in sync
+        // would be torn down on each
+        // transition if the toggle component
+        // is re-mounted, so the icon /
+        // aria-label / title would lag
+        // behind the actual class on <html>.
+        // @persist wraps the toggle so it
+        // survives the transition with its
+        // state intact.
+        //
+        // We assert on the RENDERED output
+        // (`<div x-persist="appearance-toggle">`)
+        // because the @persist directive
+        // compiles to that.
+        $html = $this->get(route('home'))->assertOk()->getContent();
+
+        $this->assertStringContainsString(
+            'x-persist="appearance-toggle"',
+            $html,
+            'Landing header toggle must be wrapped in @persist(\'appearance-toggle\') so it survives wire:navigate transitions',
+        );
+    }
+
+    public function test_anti_flicker_script_handles_localstorage_unavailable(): void
+    {
+        // localStorage can throw in private
+        // mode (Safari) or when storage is
+        // disabled by browser settings. The
+        // script must catch that error and
+        // fall back to the system preference
+        // rather than crashing and leaving
+        // the page stuck in the wrong mode.
+        $headContents = file_get_contents(resource_path('views/partials/head.blade.php'));
+
+        $this->assertStringContainsString(
+            'try {',
+            $headContents,
+            'Anti-flicker script must wrap localStorage access in try/catch (localStorage can throw in private mode)',
+        );
+        $this->assertStringContainsString(
+            'catch (e)',
+            $headContents,
+            'Anti-flicker script must catch localStorage errors and fall back gracefully',
+        );
     }
 }

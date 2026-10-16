@@ -142,11 +142,19 @@
                  here. The toggle is the same
                  `x-appearance-toggle` component
                  used in the landing header; it
-                 writes `localStorage['flux.appearance']`
-                 and the inline @fluxAppearance
-                 script restores it on the next
-                 page load. --}}
-            <x-appearance-toggle class="me-1.5" />
+                 writes `localStorage['flux-appearance']`
+                 and the inline anti-flicker
+                 script at the top of
+                 `partials/head.blade.php`
+                 restores it on the next page
+                 load. @persist keeps the
+                 component mounted across
+                 `wire:navigate` page
+                 transitions so the
+                 MutationObserver survives. --}}
+            @persist('appearance-toggle-desktop')
+                <x-appearance-toggle class="me-1.5" />
+            @endpersist
 
             <div class="max-lg:hidden">
                 <livewire:team-switcher />
@@ -244,10 +252,19 @@
                      `x-appearance-toggle` component is
                      reused; the wrapping `<div>` makes
                      it a flex item aligned with the
-                     sidebar nav items above. --}}
-                <div class="flex items-center px-2 py-1.5">
-                    <x-appearance-toggle />
-                </div>
+                     sidebar nav items above.
+                     @persist('appearance-toggle-mobile')
+                     keeps the mobile instance
+                     mounted across `wire:navigate`
+                     transitions. The key is different
+                     from the desktop one because
+                     @persist requires unique key
+                     names per slot. --}}
+                @persist('appearance-toggle-mobile')
+                    <div class="flex items-center px-2 py-1.5">
+                        <x-appearance-toggle />
+                    </div>
+                @endpersist
             </flux:sidebar.nav>
         </flux:sidebar>
 
