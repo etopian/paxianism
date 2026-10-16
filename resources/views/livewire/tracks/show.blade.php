@@ -406,7 +406,7 @@
                                 artist: @js($track->user->name),
                                 duration_ms: @js($track->duration_ms),
                             })"
-                            class="mt-1 flex h-28 w-28 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white shadow-md transition hover:bg-zinc-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 focus-visible:ring-offset-2 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+                            class="mt-1 flex h-[4.667rem] w-[4.667rem] shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white shadow-md transition hover:bg-zinc-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 focus-visible:ring-offset-2 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
                             :aria-label="showPauseIcon ? @js(__('Pause :title', ['title' => $track->title])) : @js(__('Play :title', ['title' => $track->title]))"
                             :aria-pressed="showPauseIcon ? 'true' : 'false'"
                             aria-label="{{ __('Play :title', ['title' => $track->title]) }}"
@@ -421,14 +421,23 @@
                                  player is actively playing. The
                                  `<template x-if>` swap avoids the
                                  first-paint flash that two
-                                 `x-show` SVGs would have. --}}
+                                 `x-show` SVGs would have.
+
+                                 The user asked for the play
+                                 button to be 1/3 smaller and
+                                 sized in rem. The button is
+                                 4.667rem (7rem * 2/3 = 4.667rem,
+                                 which is the closest 1/3
+                                 reduction of 7rem). The icon
+                                 inside is 2rem
+                                 (3rem * 2/3). --}}
                             <template x-if="! showPauseIcon">
-                                <svg class="ml-1 h-12 w-12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <svg class="ml-1 h-8 w-8" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                                     <path d="M8 5v14l11-7z"/>
                                 </svg>
                             </template>
                             <template x-if="showPauseIcon">
-                                <svg class="h-12 w-12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <svg class="h-8 w-8" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                                     <path d="M6 5h4v14H6zm8 0h4v14h-4z"/>
                                 </svg>
                             </template>

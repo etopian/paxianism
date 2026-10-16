@@ -831,36 +831,33 @@ class TrackPageHeroTest extends TestCase
 
     public function test_header_play_button_is_2x_size(): void
     {
-        // The user asked: "make the
-        // play button the track 2x
-        // bigger."
+        // The user first asked: "make
+        // the play button on the
+        // track 2x bigger." The
+        // button went from 56 px
+        // (`h-14 w-14`) to 112 px
+        // (`h-28 w-28`).
         //
-        // The header play button on
-        // the track page is the
-        // primary call-to-action and
-        // needs to be visually
-        // prominent. The original
-        // size was 56 px
-        // (`h-14 w-14`); we bumped
-        // it to 112 px
-        // (`h-28 w-28`) so it's a
-        // strong, tappable target
-        // that anchors the hero.
+        // Then the user asked:
+        // "reduce the size of the
+        // play button on the track
+        // page by 1/3 use rem for
+        // sizing."
         //
-        // The icon inside is also
-        // doubled: from 24 px
-        // (`h-6 w-6`) to 48 px
-        // (`h-12 w-12`) so the play
-        // / pause glyph scales with
-        // the button.
+        // 7rem * 2/3 = 4.667rem
+        // (approximately 74.7 px),
+        // expressed via Tailwind
+        // arbitrary values as
+        // `h-[4.667rem] w-[4.667rem]`.
+        // The icon inside scales
+        // proportionally: 3rem *
+        // 2/3 = 2rem
+        // (`h-8 w-8`).
         //
-        // This test pins the
-        // 2x contract so a future
-        // refactor that shrinks the
-        // button (e.g. "it looks
-        // too big" or "let's match
-        // the card's 40 px play
-        // button") fails in CI.
+        // We pin the new sizing so a
+        // future refactor doesn't
+        // accidentally restore the
+        // 112 px / 48 px defaults.
         $user = User::factory()->create();
         $track = Track::factory()->for($user)->create([
             'title' => 'Test Track',
@@ -871,30 +868,24 @@ class TrackPageHeroTest extends TestCase
         $html = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
             ->html();
 
-        // The header play button
-        // MUST use `h-28 w-28` (112
-        // px) on its class string.
-        // We assert by checking the
-        // class string contains
-        // both utilities together
-        // so a future change to
-        // only one of them fails.
+        // Container: 4.667rem x
+        // 4.667rem. The exact
+        // arbitrary-value classes
+        // are what Tailwind generates
+        // for `h-[4.667rem]
+        // w-[4.667rem]`.
         $this->assertStringContainsString(
-            'h-28 w-28',
+            'h-[4.667rem] w-[4.667rem]',
             $html,
-            'Header play button must use `h-28 w-28` (112 px, 2x the original 56 px size) on its class so the play button is visually prominent in the hero',
+            'Header play button must use `h-[4.667rem] w-[4.667rem]` (4.667rem = 7rem * 2/3, the 1/3-smaller size) so the user\'s request is pinned',
         );
 
-        // The play / pause icon
-        // inside MUST use `h-12
-        // w-12` (48 px, 2x the
-        // original 24 px size) so
-        // the glyph scales with
-        // the button.
+        // Icon: 2rem x 2rem
+        // (`h-8 w-8`).
         $this->assertStringContainsString(
-            'h-12 w-12',
+            'h-8 w-8',
             $html,
-            'Header play button icon must use `h-12 w-12` (48 px, 2x the original 24 px size) so the play / pause glyph scales with the 112 px button',
+            'Header play button icon must use `h-8 w-8` (2rem = 3rem * 2/3) so the glyph scales with the smaller button',
         );
     }
 }

@@ -299,6 +299,48 @@ class TracksShowTest extends TestCase
             ->assertSee('wire:ignore', false);
     }
 
+    public function test_header_play_button_uses_rem_sizing_one_third_smaller(): void
+    {
+        // The user said: "reduce the size of
+        // the play button on the track page
+        // by 1/3 use rem for sizing."
+        //
+        // The button was originally 7rem x
+        // 7rem (h-28 / w-28 in Tailwind, which
+        // is already rem-based under the
+        // hood). The new size is 7rem * 2/3
+        // = 4.667rem, expressed as
+        // `h-[4.667rem] w-[4.667rem]`. The
+        // icon inside is similarly scaled:
+        // 3rem * 2/3 = 2rem (h-8 w-8).
+        //
+        // We assert the EXACT class string
+        // appears on the button so a future
+        // refactor that reverts to `h-28
+        // w-28` (or picks a different size)
+        // is caught in CI.
+        $user = User::factory()->create();
+        $track = $this->makeTrack($user);
+
+        Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
+            ->assertOk()
+            // Container: 4.667rem x 4.667rem
+            // (7rem * 2/3). The exact
+            // arbitrary-value classes are
+            // what Tailwind generates for
+            // `h-[4.667rem] w-[4.667rem]`.
+            ->assertSeeHtml('h-[4.667rem] w-[4.667rem]')
+            // Icon: 2rem x 2rem (3rem * 2/3).
+            // `h-8 w-8` is 2rem in Tailwind.
+            ->assertSeeHtml('h-8 w-8')
+            // The old size must be gone --
+            // this catches an accidental
+            // reversion to the pre-reduction
+            // sizing.
+            ->assertDontSee('h-28 w-28')
+            ->assertDontSee('h-12 w-12');
+    }
+
     public function test_page_does_not_pass_audio_url_to_alpine(): void
     {
         // The track page no longer needs an audio URL
