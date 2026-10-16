@@ -11,5 +11,13 @@
 
 @fonts
 
-@vite(['resources/css/app.css', 'resources/js/app.js'])
+{{-- The Flux appearance script must run BEFORE the body
+     paints so the `dark` class on <html> matches the
+     saved choice from localStorage. Otherwise users with
+     a light-mode preference see a brief flash of the
+     dark variant on every page load. The script is
+     inline + synchronous (no defer), so the class is
+     set before the first style calculation. --}}
 @fluxAppearance
+
+@vite(['resources/css/app.css', 'resources/js/app.js'])

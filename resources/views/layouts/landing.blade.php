@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="dark">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
     <head>
         @include('partials.head')
     </head>
@@ -14,6 +14,42 @@
                 </a>
 
                 <nav class="flex items-center gap-1 text-sm">
+                    {{-- Dark / light mode toggle. Reads
+                         $flux.dark (the reactive Flux
+                         magic) to know which icon to
+                         show: a moon in light mode (click
+                         goes dark) and a sun in dark mode
+                         (click goes light). The click
+                         handler calls Flux.applyAppearance
+                         to flip the <html> dark class and
+                         persist the choice in localStorage
+                         under the `flux.appearance` key
+                         (the same key @fluxAppearance uses
+                         on the next page load to restore
+                         the choice). --}}
+                    <button
+                        type="button"
+                        @click="$flux.dark ? Flux.applyAppearance('light') : Flux.applyAppearance('dark')"
+                        :aria-label="$flux.dark ? @js(__('Switch to light mode')) : @js(__('Switch to dark mode'))"
+                        :aria-pressed="$flux.dark ? 'true' : 'false'"
+                        :title="$flux.dark ? @js(__('Light mode')) : @js(__('Dark mode'))"
+                        class="inline-flex h-8 w-8 items-center justify-center rounded-md text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                        data-test="appearance-toggle"
+                    >
+                        {{-- Sun icon: shown in dark mode (click
+                             goes to light). Hidden in light mode. --}}
+                        <flux:icon.sun
+                            variant="mini"
+                            class="hidden h-4 w-4 dark:block"
+                        />
+                        {{-- Moon icon: shown in light mode (click
+                             goes to dark). Hidden in dark mode. --}}
+                        <flux:icon.moon
+                            variant="mini"
+                            class="block h-4 w-4 dark:hidden"
+                        />
+                    </button>
+
                     <form
                         method="GET"
                         action="{{ route('search.index') }}"
