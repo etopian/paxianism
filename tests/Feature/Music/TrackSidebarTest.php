@@ -145,6 +145,75 @@ class TrackSidebarTest extends TestCase
             ->assertSeeHtml('coverColors.color_two_dark', false);
     }
 
+    public function test_sidebar_cover_color_tint_uses_visible_opacities_not_subtle_ones(): void
+    {
+        // The user said:
+        //
+        //   "in dark mode, on the
+        //    track page, the gradient
+        //    is blended with black,
+        //    it's a dark gradient.
+        //    make it light. on the
+        //    white page it is the
+        //    opposite."
+        //
+        // The earlier alpha bytes
+        // were 0x1f (12%) for the
+        // top stop, 0x14 (8%) for
+        // the mid stop, and 0x33
+        // (20%) for the border. On a
+        // dark page the *light-
+        // variant tint at 12% reads
+        // as 'blended with black'
+        // (almost no contrast), and
+        // on a light page the
+        // *dark-variant tint at 8%
+        // reads as 'blended with
+        // white'. The fix is to
+        // raise the alpha so the
+        // gradient + border are
+        // clearly visible in both
+        // modes.
+        //
+        // The sidebar mirrors the
+        // hero's opacities, with a
+        // slightly stronger border
+        // (35% / 0x59) so the card
+        // edge has a clearer hue
+        // rather than disappearing
+        // into the page background.
+        $owner = User::factory()->create(['username' => 'sami']);
+        $track = $this->makeTrack($owner, [
+            'is_public' => true,
+            'cover_colors' => [
+                'color_one_light' => '#ffd6a5',
+                'color_one_dark' => '#7b3f00',
+                'color_two_light' => '#ffadad',
+                'color_two_dark' => '#9b2226',
+            ],
+        ]);
+
+        $html = Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->html();
+
+        // Sidebar must use the new
+        // visible opacities. We
+        // assert each byte literally
+        // so a future refactor that
+        // reverts to the invisible
+        // version fails CI.
+        $this->assertStringContainsString('}4d 0%', $html, 'Sidebar gradient top stop must use 30% alpha (0x4d) so the *light-variant tint is clearly visible on a dark page');
+        $this->assertStringContainsString('}33 50%', $html, 'Sidebar gradient mid stop must use 20% alpha (0x33) so the *light-variant tint is clearly visible on a dark page');
+        $this->assertStringContainsString("'59'", $html, 'Sidebar border must use 35% alpha (0x59) so the card edge has a clearer hue than the old 20% (0x33) version');
+
+        // And the OLD invisible
+        // values must NOT be in the
+        // rendered HTML.
+        $this->assertStringNotContainsString('}1f 0%', $html, 'Sidebar gradient must NOT use the old 0x1f / 12% top stop alpha -- it was too transparent to see on a dark page');
+        $this->assertStringNotContainsString('}14 50%', $html, 'Sidebar gradient must NOT use the old 0x14 / 8% mid stop alpha -- it was too transparent to see on a light page');
+    }
+
     public function test_sidebar_renders_without_cover_color_tint_when_track_has_no_cover_colors(): void
     {
         // No cover image -> no

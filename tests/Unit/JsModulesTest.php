@@ -2782,13 +2782,13 @@ class JsModulesTest extends TestCase
         // current page mode:
         //
         //   - DARK mode: `color_one_light`
-        //     (top, 12% alpha = 0x1f) and
+        //     (top, 30% alpha = 0x4d) and
         //     `color_two_light` (middle,
-        //     8% alpha = 0x14)
+        //     20% alpha = 0x33)
         //   - LIGHT mode: `color_one_dark`
-        //     (top, 12% alpha = 0x1f) and
+        //     (top, 30% alpha = 0x4d) and
         //     `color_two_dark` (middle,
-        //     8% alpha = 0x14)
+        //     20% alpha = 0x33)
         //
         // The bottom stop is always
         // transparent (100%) so the
@@ -2877,16 +2877,32 @@ class JsModulesTest extends TestCase
         );
 
         // The top stop must use the
-        // `color_one_*` family at 12%
-        // alpha (0x1f = 31, 31/255
-        // \u2248 0.12), the middle stop
+        // `color_one_*` family at 30%
+        // alpha (0x4d = 77, 77/255
+        // \u2248 0.30), the middle stop
         // must use the `color_two_*`
-        // family at 8% alpha (0x14 = 20,
-        // 20/255 \u2248 0.08). The
+        // family at 20% alpha (0x33 = 51,
+        // 51/255 \u2248 0.20). The
         // alpha values are the same in
         // BOTH light and dark modes --
         // what switches is the base
         // color, not the alpha.
+        //
+        // The earlier 12% / 8% values
+        // were so transparent that the
+        // gradient was barely visible:
+        // on a dark page the *light-
+        // variant tints read as
+        // 'blended with black' (almost
+        // no contrast), and on a light
+        // page the *dark-variant tints
+        // read as 'blended with white'.
+        // 30% / 20% is high enough that
+        // the gradient is clearly
+        // visible in both modes but
+        // still subordinate to the
+        // foreground content (cover art,
+        // title, stats).
         //
         // The view uses a JS ternary
         // expression (`$flux.dark ?
@@ -2900,14 +2916,14 @@ class JsModulesTest extends TestCase
         // (which contain BOTH the light
         // and dark variants).
         $this->assertStringContainsString(
-            'coverColors.color_one_light : coverColors.color_one_dark)}1f',
+            'coverColors.color_one_light : coverColors.color_one_dark)}4d',
             $view,
-            'Hero gradient top stop must use the color_one family (light in dark mode, dark in light mode) at 12% alpha (0x1f suffix) -- the literal Blade text uses a JS ternary that picks between the two at render time',
+            'Hero gradient top stop must use the color_one family (light in dark mode, dark in light mode) at 30% alpha (0x4d suffix) -- the literal Blade text uses a JS ternary that picks between the two at render time',
         );
         $this->assertStringContainsString(
-            'coverColors.color_two_light : coverColors.color_two_dark)}14',
+            'coverColors.color_two_light : coverColors.color_two_dark)}33',
             $view,
-            'Hero gradient middle stop must use the color_two family (light in dark mode, dark in light mode) at 8% alpha (0x14 suffix) -- the literal Blade text uses a JS ternary that picks between the two at render time',
+            'Hero gradient middle stop must use the color_two family (light in dark mode, dark in light mode) at 20% alpha (0x33 suffix) -- the literal Blade text uses a JS ternary that picks between the two at render time',
         );
 
         // The bottom stop must be

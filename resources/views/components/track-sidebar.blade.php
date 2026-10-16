@@ -65,12 +65,25 @@
     object.
 
     Opacities:
-    - top stop   : 12% (0x1f) of color one
-    - mid stop   : 8%  (0x14) of color two
-    - border tint: 20% (0x33) of color one
+    - top stop   : 30% (0x4d) of color one
+    - mid stop   : 20% (0x33) of color two
+    - border tint: 35% (0x59) of color one
                    so the card edge has a
                    subtle hue rather than
                    pure zinc
+
+    The earlier values (12% / 8% / 20%) were
+    so transparent that the gradient was
+    barely visible against the page
+    background: on a dark page the
+    *light-variant tints read as 'blended
+    with black' (almost no contrast), and
+    on a light page the *dark-variant tints
+    read as 'blended with white'. 30% / 20%
+    / 35% is high enough that the gradient
+    is clearly visible in both modes but
+    still subordinate to the foreground
+    content (cover art, title, stats).
 --}}
 
 <aside
@@ -79,7 +92,7 @@
     aria-label="{{ __('Track statistics') }}"
     x-data="{ coverColors: @js($coverColors ?? null) }"
     :style="typeof coverColors === 'object' && coverColors !== null
-        ? `background-image: linear-gradient(180deg, ${($flux.dark ? coverColors.color_one_light : coverColors.color_one_dark)}1f 0%, ${($flux.dark ? coverColors.color_two_light : coverColors.color_two_dark)}14 50%, transparent 100%)` + ';' + `border: 1px solid ${$flux.dark ? coverColors.color_one_light + '33' : coverColors.color_one_dark + '33'}`
+        ? `background-image: linear-gradient(180deg, ${($flux.dark ? coverColors.color_one_light : coverColors.color_one_dark)}4d 0%, ${($flux.dark ? coverColors.color_two_light : coverColors.color_two_dark)}33 50%, transparent 100%)` + ';' + `border: 1px solid ${$flux.dark ? coverColors.color_one_light + '59' : coverColors.color_one_dark + '59'}`
         : ''"
     :data-has-cover-tint="typeof coverColors === 'object' && coverColors !== null ? 'true' : 'false'"
 >
