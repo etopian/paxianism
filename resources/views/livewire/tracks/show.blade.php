@@ -1,5 +1,31 @@
 <div class="mx-auto w-full max-w-[1240px]">
     {{--
+      PAGE LAYOUT -- 2-column grid on
+      `lg:` viewports. The MAIN section
+      (left, 8/12) holds the article
+      (hero, comment composer, comments
+      list) and the SIDEBAR (right, 4/12)
+      holds the track + artist stats.
+      Stacks to a single column on
+      smaller viewports so the article
+      stays above the fold.
+
+      Why a page-level grid and not
+      a 2-col inside the comments
+      section: a page sidebar is the
+      SoundCloud pattern -- it sits
+      alongside the WHOLE track
+      view, not just the comments.
+      The user can scroll the
+      comments and the stats stay
+      visible in the right column.
+    --}}
+    <div
+        class="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8"
+        data-test="track-page-grid"
+    >
+        <div class="min-w-0 lg:col-span-8" data-test="track-page-main">
+    {{--
       Article wrapper uses the SAME `cardWaveform` Alpine
       factory that the SoundCloud-style track card uses.
       Three reasons:
@@ -1220,33 +1246,28 @@
         </section>
 
         {{--
-          COMMENTS + SIDEBAR — sits BELOW the hero,
-          not inside it. The hero is the "track view"
+          COMMENTS LIST — sits BELOW the hero, not
+          inside it. The hero is the "track view"
           (what you'd see on SoundCloud when you click
-          "play on a track"); the comments + sidebar
-          is the "discussion + at-a-glance" that
-          hangs off the bottom.
+          "play on a track"); the comments list is
+          the "discussion" that hangs off the bottom.
+          Mixing them would make the hero too tall on
+          long-discussed tracks and defeat the purpose
+          of grouping cover + title + actions +
+          waveform + composer into one visual block.
 
-          Layout: 2-column on `lg:` (comments 8
-          cols, sidebar 4 cols, sticky). Single
-          column on smaller viewports so the
-          comments list stays above the fold.
-
-          The sidebar (`<x-track-sidebar>`) shows
-          track-level stats (plays / likes /
-          reposts / comments) and a small "In
-          numbers" mini-strip with the artist's
-          followers / following / tracks counts.
-          No artist header card (per spec).
+          The page-level SIDEBAR sits to the right
+          of the entire main section (hero +
+          composer + comments), not just next to
+          the comments.
         --}}
-        <section class="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8" data-test="track-comments-and-sidebar">
-            <div class="min-w-0 space-y-4 lg:col-span-8">
-                <h2 id="comments" class="text-lg font-medium scroll-mt-4">
-                    {{ __('Comments') }}
-                    <span class="text-zinc-500">·</span>
-                    <span class="text-zinc-500">{{ $track->comments_count }}</span>
-                </h2>
-                <ul id="comments-list" class="space-y-3" data-test="comments-list">
+        <section class="mt-8 space-y-4">
+            <h2 id="comments" class="text-lg font-medium scroll-mt-4">
+                {{ __('Comments') }}
+                <span class="text-zinc-500">·</span>
+                <span class="text-zinc-500">{{ $track->comments_count }}</span>
+            </h2>
+            <ul id="comments-list" class="space-y-3" data-test="comments-list">
                 @forelse ($this->comments as $comment)
                     <li class="flex gap-3 rounded-md border border-zinc-200 p-3 dark:border-zinc-700" data-test="comment-row">
                         <a
@@ -1469,28 +1490,6 @@
                     <li class="text-sm text-zinc-500">{{ __('No comments yet.') }}</li>
                 @endforelse
             </ul>
-            </div>
-
-            {{-- SIDEBAR (right column on `lg:`,
-                 full-width below the comments on
-                 smaller viewports). Sticky so it
-                 stays visible while the user
-                 scrolls through long comment
-                 threads. The component pulls its
-                 own data (track stats + artist
-                 counts) from the props passed in. --}}
-            <div class="lg:col-span-4">
-                <x-track-sidebar
-                    :track="$track"
-                    :owner="$track->user"
-                    :stats="[
-                        'plays' => $track->plays_count,
-                        'likes' => $track->likes_count,
-                        'reposts' => $track->reposts_count,
-                        'comments' => $track->comments_count,
-                    ]"
-                />
-            </div>
         </section>
 
         {{-- EDIT modal --}}
@@ -1648,4 +1647,27 @@
             </flux:modal>
         @endif
     </article>
+        </div>
+
+        {{-- PAGE SIDEBAR (right column on
+             `lg:`, full-width below the
+             main section on smaller
+             viewports). Sticky so the
+             stats stay in view while the
+             user scrolls through the
+             long article (hero + comment
+             composer + comments list). --}}
+        <div class="lg:col-span-4" data-test="track-page-sidebar-cell">
+            <x-track-sidebar
+                :track="$track"
+                :owner="$track->user"
+                :stats="[
+                    'plays' => $track->plays_count,
+                    'likes' => $track->likes_count,
+                    'reposts' => $track->reposts_count,
+                    'comments' => $track->comments_count,
+                ]"
+            />
+        </div>
+    </div>
 </div>

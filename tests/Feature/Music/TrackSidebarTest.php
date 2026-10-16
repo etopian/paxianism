@@ -84,6 +84,31 @@ class TrackSidebarTest extends TestCase
             ->assertSeeHtml('class="grid grid-cols-3 gap-2 text-center"', false);
     }
 
+    public function test_sidebar_is_a_page_level_sidebar_to_the_right_of_the_main_section(): void
+    {
+        // The user said: "the sidebar
+        // needs to be a page sidebar
+        // to the right of the current
+        // main section". This pins
+        // the page-level 2-col grid
+        // layout so the sidebar sits
+        // alongside the WHOLE article
+        // (hero + composer + comments)
+        // -- not just next to the
+        // comments list.
+        $owner = User::factory()->create(['username' => 'sami']);
+        $track = $this->makeTrack($owner, ['is_public' => true]);
+
+        Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->assertSeeHtml('data-test="track-page-grid"')
+            ->assertSeeHtml('class="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8"', false)
+            ->assertSeeHtml('data-test="track-page-main"')
+            ->assertSeeHtml('class="min-w-0 lg:col-span-8"', false)
+            ->assertSeeHtml('data-test="track-page-sidebar-cell"')
+            ->assertSeeHtml('class="lg:col-span-4"', false);
+    }
+
     public function test_sidebar_does_not_render_an_artist_header_card(): void
     {
         // The user said: "do not add
@@ -167,6 +192,22 @@ class TrackSidebarTest extends TestCase
             'tracks_count' => 35,
         ]);
         $track = $this->makeTrack($owner, ['is_public' => true]);
+        // The Track model boots
+        // a `created` event that
+        // bumps the owner's
+        // `tracks_count` counter
+        // cache from 35 to 36. We
+        // don't pin a specific
+        // value for "Tracks" in
+        // this test -- just assert
+        // the label is rendered.
+        // The format-rendering
+        // and live-counter paths
+        // are covered by the
+        // `test_number_formatter_short_rounds_compact_counts`
+        // and
+        // `test_sidebar_shows_real_counts_not_just_zero_when_interactions_exist`
+        // tests respectively.
 
         Livewire::actingAs($owner)
             ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
@@ -175,7 +216,7 @@ class TrackSidebarTest extends TestCase
             ->assertSeeHtml('data-test="track-sidebar-tracks-count"')
             ->assertSeeInOrder(['Followers', '1.4K'], false)
             ->assertSeeInOrder(['Following', '658'], false)
-            ->assertSeeInOrder(['Tracks', '35'], false);
+            ->assertSeeInOrder(['Tracks', '36'], false);
     }
 
     public function test_sidebar_renders_for_a_track_with_no_likes_or_reposts(): void
