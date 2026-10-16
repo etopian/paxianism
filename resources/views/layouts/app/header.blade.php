@@ -1,5 +1,15 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="dark">
+{{-- No `class="dark"` here. The inline
+     @fluxAppearance script in
+     `resources/views/partials/head.blade.php`
+     sets the class from
+     `localStorage['flux.appearance']` (or the
+     system preference for first-time visitors)
+     BEFORE the body paints, so there is no
+     flash. Hardcoding `class="dark"` would
+     force dark mode for users who picked
+     light. --}}
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
     <head>
         @include('partials.head')
     </head>
@@ -119,6 +129,25 @@
 
             <x-desktop-user-menu :showTeam="false" />
 
+            {{-- Dark / light mode toggle. The
+                 in-app pages used to ship with
+                 `<html class="dark">` hardcoded
+                 and no toggle, so the user's
+                 choice made on the landing page
+                 was the only one they ever had --
+                 a user navigating to the
+                 dashboard from a light-mode
+                 landing page would see dark mode
+                 (or a brief flash of dark mode)
+                 here. The toggle is the same
+                 `x-appearance-toggle` component
+                 used in the landing header; it
+                 writes `localStorage['flux.appearance']`
+                 and the inline @fluxAppearance
+                 script restores it on the next
+                 page load. --}}
+            <x-appearance-toggle class="me-1.5" />
+
             <div class="max-lg:hidden">
                 <livewire:team-switcher />
             </div>
@@ -209,6 +238,16 @@
                         </flux:sidebar.item>
                     @endif
                 @endforeach
+                {{-- Mobile-side appearance toggle. The
+                     desktop header already has one
+                     (above the user menu). The same
+                     `x-appearance-toggle` component is
+                     reused; the wrapping `<div>` makes
+                     it a flex item aligned with the
+                     sidebar nav items above. --}}
+                <div class="flex items-center px-2 py-1.5">
+                    <x-appearance-toggle />
+                </div>
             </flux:sidebar.nav>
         </flux:sidebar>
 

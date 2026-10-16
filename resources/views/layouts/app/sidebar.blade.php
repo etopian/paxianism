@@ -1,5 +1,15 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="dark">
+{{-- No `class="dark"` here. The inline
+     @fluxAppearance script in
+     `resources/views/partials/head.blade.php`
+     sets the class from
+     `localStorage['flux.appearance']` (or the
+     system preference for first-time visitors)
+     BEFORE the body paints, so there is no
+     flash. Hardcoding `class="dark"` would
+     force dark mode for users who picked
+     light. --}}
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
     <head>
         @include('partials.head')
     </head>

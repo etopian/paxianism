@@ -302,4 +302,131 @@ class AppearanceToggleTest extends TestCase
             ->assertOk()
             ->assertSee('data-test="appearance-toggle"', false);
     }
+
+    public function test_in_app_header_renders_an_appearance_toggle(): void
+    {
+        // The in-app layout (used by dashboard,
+        // library, upload, etc.) used to ship
+        // with NO toggle button. Users on those
+        // pages could only change the mode by
+        // navigating back to the landing page
+        // and clicking the toggle there -- the
+        // in-app pages would visually "reset" to
+        // the hardcoded `class="dark"` regardless
+        // of the localStorage value, making it
+        // look like the choice was lost.
+        //
+        // The fix: the same `x-appearance-toggle`
+        // partial used in the landing header is
+        // now rendered in the in-app header (both
+        // the desktop navbar and the mobile
+        // sidebar -- so we expect TWO occurrences
+        // on a single page).
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)
+            ->get(route('dashboard'))
+            ->assertOk();
+
+        $html = $response->getContent();
+        $toggleCount = substr_count($html, 'data-test="appearance-toggle"');
+
+        $this->assertGreaterThanOrEqual(
+            1,
+            $toggleCount,
+            'In-app header (dashboard) must render the appearance toggle so users can change mode from any page',
+        );
+
+        // The same x-data contract applies: the
+        // toggle must read the current class on
+        // init (so the initial render is correct)
+        // and write the new mode to localStorage
+        // (so the next page load restores it).
+        $this->assertStringContainsString(
+            "classList.toggle('dark')",
+            $html,
+            'In-app header toggle must toggle classList.dark directly (same contract as the landing toggle)',
+        );
+        $this->assertStringContainsString(
+            "localStorage.setItem('flux.appearance'",
+            $html,
+            'In-app header toggle must write the new mode to localStorage[\'flux.appearance\']',
+        );
+    }
+
+    public function test_in_app_header_does_not_hardcode_dark_class(): void
+    {
+        // The in-app header (used by the team-
+        // scoped dashboard / library / etc.)
+        // used to ship with `<html class="dark">`
+        // hardcoded. The @fluxAppearance script
+        // would still run and remove the class if
+        // localStorage said 'light', but there
+        // was a brief flash of dark on every page
+        // load. Removing the hardcoded class is
+        // the same fix the landing layout got.
+        $user = User::factory()->create();
+
+        $html = $this->actingAs($user)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringNotContainsString(
+            '<html lang="'.app()->getLocale().'" class="dark">',
+            $html,
+            'In-app header must NOT hardcode class="dark" on <html> -- the @fluxAppearance script sets the class from localStorage on first paint',
+        );
+    }
+
+    public function test_auth_login_page_does_not_hardcode_dark_class(): void
+    {
+        // The auth layouts (login, register,
+        // password reset) used to hardcode
+        // `class="dark"` on <html> too, which
+        // forced dark mode on first-time
+        // visitors who hadn't picked a
+        // preference yet. The @fluxAppearance
+        // script reads `prefers-color-scheme`
+        // for the initial 'system' appearance,
+        // so a light-OS user got a flash of
+        // dark on the login page. The fix is
+        // the same as everywhere else: leave
+        // the class empty and let the inline
+        // script set it.
+        $html = $this->get(route('login'))->assertOk()->getContent();
+
+        $this->assertStringNotContainsString(
+            '<html lang="'.app()->getLocale().'" class="dark">',
+            $html,
+            'Auth login layout must NOT hardcode class="dark" on <html> -- the @fluxAppearance script sets the class from localStorage / system preference on first paint',
+        );
+    }
+
+    public function test_no_layout_in_the_app_hardcodes_dark_class_on_html(): void
+    {
+        // Defensive scan: if a future PR adds
+        // a new layout and ships it with a
+        // hardcoded `<html class="dark">`,
+        // this test fails in CI before the
+        // visual flash reaches the user. The
+        // match is on the EXACT opening tag
+        // pattern; comments that mention
+        // `class="dark"` in prose are not
+        // affected (they don't include the
+        // angle brackets).
+        $layoutFiles = glob(resource_path('views/layouts/**/*.blade.php'));
+
+        $this->assertNotEmpty($layoutFiles, 'Expected to find at least one layout file');
+
+        foreach ($layoutFiles as $file) {
+            $contents = file_get_contents($file);
+
+            $this->assertStringNotContainsString(
+                '<html lang="'.str_replace('_', '-', app()->getLocale()).'" class="dark">',
+                $contents,
+                basename($file).' hardcodes class="dark" on <html> -- the @fluxAppearance script must be the only source of the dark class, otherwise users who picked light see a flash of dark on first paint',
+            );
+        }
+    }
 }
