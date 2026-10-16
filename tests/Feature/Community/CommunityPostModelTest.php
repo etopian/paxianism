@@ -6,12 +6,12 @@ namespace Tests\Feature\Community;
 
 use App\Enums\CommunityPostKind;
 use App\Models\Article;
-use App\Models\Community;
 use App\Models\CommunityComment;
 use App\Models\CommunityPost;
 use App\Models\CommunityPostVote;
 use App\Models\Track;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -107,7 +107,7 @@ class CommunityPostModelTest extends TestCase
             'post_id' => $post->id, 'user_id' => $user->id, 'value' => 1,
         ]);
 
-        $this->expectException(\Illuminate\Database\QueryException::class);
+        $this->expectException(QueryException::class);
 
         CommunityPostVote::create([
             'post_id' => $post->id, 'user_id' => $user->id, 'value' => -1,

@@ -120,8 +120,6 @@ class CommunityModLog extends Model
      * row with `created_at = now()` set. Use
      * this instead of `new CommunityModLog(...)`
      * to ensure the timestamp is always set.
-     *
-     * @param  array<string, mixed>  $attributes
      */
     public static function record(int $communityId, int $actorId, CommunityModAction $action, ?string $targetType = null, ?int $targetId = null, ?string $reason = null): self
     {

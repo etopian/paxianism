@@ -7,6 +7,7 @@ namespace App\Models;
 use Database\Factories\CommunityCommentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -215,6 +216,13 @@ class CommunityComment extends Model
      * Query scope: visible (non-removed) comments.
      *
      * @param  Builder<self>  $query
+     */
+    /**
+     * @param  Builder<self>  $query
+     */
+    /**
+     * @param  Builder<self>  $query
+     * @return Builder<self>
      */
     public function scopeVisible(Builder $query): Builder
     {

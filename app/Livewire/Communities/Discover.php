@@ -6,6 +6,7 @@ namespace App\Livewire\Communities;
 
 use App\Livewire\Communities\Actions\ToggleSubscription;
 use App\Models\Community;
+use App\Models\CommunityMember;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
@@ -42,13 +43,17 @@ class Discover extends Component
     use WithPagination;
 
     /**
-     * Disable the URL `?page=N` query string.
-     * The discover page uses simple page numbers
-     * (`?page=2`, `?page=3`) for SEO and so
-     * shared links survive a refresh; Livewire's
-     * default URL state would otherwise prefix
-     * the page with the current Livewire
-     * component's snapshot, which is uglier.
+     * Disable the URL `?page=N` query
+     * string. The discover page uses
+     * simple page numbers (`?page=2`,
+     * `?page=3`) for SEO and so shared
+     * links survive a refresh; Livewire's
+     * default URL state would otherwise
+     * prefix the page with the current
+     * Livewire component's snapshot,
+     * which is uglier.
+     *
+     * @var array<string, mixed>
      */
     protected $queryString = [];
 
@@ -99,7 +104,7 @@ class Discover extends Component
         // so the view can do a cheap `in_array` check.
         $subscribedIds = $userId === null
             ? []
-            : \App\Models\CommunityMember::query()
+            : CommunityMember::query()
                 ->where('user_id', $userId)
                 ->whereIn('community_id', $communities->getCollection()->pluck('id'))
                 ->pluck('community_id')

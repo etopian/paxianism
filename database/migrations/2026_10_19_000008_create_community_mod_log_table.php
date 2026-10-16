@@ -22,6 +22,7 @@ return new class extends Migration
      * `users.id` for bans). The mod-log view joins on
      * these to render a human-readable description of
      * each action ("Pinned post #42 'My first post' by
+     *
      * @alice").
      *
      * `reason` is optional free text. For bans, the

@@ -7,8 +7,8 @@ namespace App\Models;
 use Database\Factories\CommunityMemberFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Support\Carbon;
 
 /**
@@ -52,10 +52,23 @@ use Illuminate\Support\Carbon;
     'role',
     'joined_at',
 ])]
-class CommunityMember extends Model
+class CommunityMember extends Pivot
 {
     /** @use HasFactory<CommunityMemberFactory> */
     use HasFactory;
+
+    /**
+     * The pivot table name. Pivot models
+     * default to the singular form of the
+     * class name (`community_member`), but
+     * our migration uses the plural form
+     * (`community_members`) to match the
+     * rest of the schema. Pin the table
+     * explicitly so `CommunityMember::
+     * create(...)` and `->where()` calls
+     * resolve to the correct rows.
+     */
+    protected $table = 'community_members';
 
     /**
      * `community_members` has no `updated_at` column --

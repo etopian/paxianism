@@ -11,9 +11,10 @@ use App\Models\Community;
 use App\Models\CommunityBan;
 use App\Models\CommunityComment;
 use App\Models\CommunityMember;
-use App\Models\CommunityModLog;
 use App\Models\CommunityPost;
 use App\Models\User;
+use App\Notifications\CommunityBanned;
+use App\Notifications\CommunityPostRemoved;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Tests\TestCase;
@@ -122,7 +123,7 @@ class CommunityModToolsTest extends TestCase
         ]);
         $this->assertDatabaseHas('notifications', [
             'notifiable_id' => $author->id,
-            'type' => \App\Notifications\CommunityPostRemoved::class,
+            'type' => CommunityPostRemoved::class,
         ]);
     }
 
@@ -190,7 +191,7 @@ class CommunityModToolsTest extends TestCase
         ]);
         $this->assertDatabaseHas('notifications', [
             'notifiable_id' => $target->id,
-            'type' => \App\Notifications\CommunityBanned::class,
+            'type' => CommunityBanned::class,
         ]);
     }
 

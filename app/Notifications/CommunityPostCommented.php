@@ -9,6 +9,7 @@ use App\Models\CommunityPost;
 use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Notification;
+use Illuminate\Support\Str;
 
 /**
  * Notification fired when a user comments
@@ -56,7 +57,7 @@ class CommunityPostCommented extends Notification
             'post_id' => $this->post->id,
             'community_slug' => $this->post->community->slug,
             'comment_id' => $this->comment->id,
-            'comment_excerpt' => \Illuminate\Support\Str::limit($this->comment->body, 200),
+            'comment_excerpt' => Str::limit($this->comment->body, 200),
         ];
     }
 }

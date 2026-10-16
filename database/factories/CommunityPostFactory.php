@@ -43,7 +43,7 @@ class CommunityPostFactory extends Factory
         ]);
     }
 
-    public function link(string $url = null): self
+    public function link(?string $url = null): self
     {
         return $this->state(fn () => [
             'kind' => CommunityPostKind::Link->value,

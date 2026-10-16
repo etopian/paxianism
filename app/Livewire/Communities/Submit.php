@@ -43,6 +43,8 @@ use Livewire\Component;
  * On success the form redirects to the new
  * post's page
  * (`route('community_posts.show', ...)`).
+ *
+ * @property-read array<int, CommunityPostKind> $allowedKinds
  */
 #[Layout('layouts.app')]
 class Submit extends Component

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Community;
 
+use App\Enums\CommunityModAction;
 use App\Enums\CommunityRole;
 use App\Livewire\Communities\Settings as CommunitySettings;
 use App\Models\Community;
@@ -123,7 +124,7 @@ class CommunitySettingsTest extends TestCase
         $this->assertDatabaseHas('community_mod_logs', [
             'community_id' => $community->id,
             'actor_id' => $community->owner_id,
-            'action' => \App\Enums\CommunityModAction::UpdateSettings->value,
+            'action' => CommunityModAction::UpdateSettings->value,
         ]);
     }
 }

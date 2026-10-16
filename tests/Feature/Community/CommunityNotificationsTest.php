@@ -4,16 +4,14 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Community;
 
-use App\Enums\CommunityPostKind;
+use App\Livewire\Communities\Actions\ModAction;
 use App\Livewire\Communities\Actions\PostComment;
 use App\Livewire\Communities\Actions\Vote;
 use App\Livewire\Notifications\Index as NotificationsIndex;
 use App\Models\Community;
-use App\Models\CommunityComment;
 use App\Models\CommunityPost;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Carbon;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -131,8 +129,8 @@ class CommunityNotificationsTest extends TestCase
         $target = User::factory()->create();
         $this->actingAs($community->owner);
 
-        \App\Livewire\Communities\Actions\ModAction::class;
-        (new \App\Livewire\Communities\Actions\ModAction)->banUser(
+        ModAction::class;
+        (new ModAction)->banUser(
             $community, $target, 'spam'
         );
 

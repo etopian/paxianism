@@ -6,10 +6,14 @@ namespace App\Livewire\Communities\Actions;
 
 use App\Enums\CommunityModAction;
 use App\Enums\CommunityPermission;
+use App\Enums\CommunityRole;
 use App\Models\Community;
 use App\Models\CommunityBan;
 use App\Models\CommunityComment;
+use App\Models\CommunityMember;
+use App\Models\CommunityModLog;
 use App\Models\CommunityPost;
+use App\Models\User;
 use App\Notifications\CommunityBanned;
 use App\Notifications\CommunityPostRemoved;
 use Illuminate\Support\Facades\Auth;
@@ -276,7 +280,7 @@ class ModAction
      * vote but can still view the
      * community.
      */
-    public function banUser(Community $community, \App\Models\User $user, ?string $reason = null, ?\DateTimeInterface $expiresAt = null): bool
+    public function banUser(Community $community, User $user, ?string $reason = null, ?\DateTimeInterface $expiresAt = null): bool
     {
         if (! $this->can($community, CommunityPermission::BanUsers)) {
             return false;
@@ -332,7 +336,7 @@ class ModAction
      * Unban a user -- the most recent
      * ban row is deleted.
      */
-    public function unbanUser(Community $community, \App\Models\User $user, ?string $reason = null): bool
+    public function unbanUser(Community $community, User $user, ?string $reason = null): bool
     {
         if (! $this->can($community, CommunityPermission::BanUsers)) {
             return false;
@@ -368,7 +372,7 @@ class ModAction
      * Promote a user to moderator.
      * Owner-only.
      */
-    public function promoteModerator(Community $community, \App\Models\User $user, ?string $reason = null): bool
+    public function promoteModerator(Community $community, User $user, ?string $reason = null): bool
     {
         if (! $this->can($community, CommunityPermission::ManageMods)) {
             return false;
@@ -381,20 +385,20 @@ class ModAction
         if ($membership === null) {
             // Auto-subscribe the user so
             // the mod can be promoted.
-            $membership = \App\Models\CommunityMember::create([
+            $membership = CommunityMember::create([
                 'community_id' => $community->id,
                 'user_id' => $user->id,
-                'role' => \App\Enums\CommunityRole::Member->value,
+                'role' => CommunityRole::Member->value,
                 'joined_at' => now(),
             ]);
         }
 
-        if ($membership->role === \App\Enums\CommunityRole::Moderator->value) {
+        if ($membership->role === CommunityRole::Moderator->value) {
             return true;
         }
 
         $membership->update([
-            'role' => \App\Enums\CommunityRole::Moderator->value,
+            'role' => CommunityRole::Moderator->value,
         ]);
 
         $this->log(
@@ -412,7 +416,7 @@ class ModAction
      * Demote a moderator back to
      * regular member. Owner-only.
      */
-    public function demoteModerator(Community $community, \App\Models\User $user, ?string $reason = null): bool
+    public function demoteModerator(Community $community, User $user, ?string $reason = null): bool
     {
         if (! $this->can($community, CommunityPermission::ManageMods)) {
             return false;
@@ -427,12 +431,12 @@ class ModAction
         }
 
         // Owners cannot be demoted.
-        if ($membership->role === \App\Enums\CommunityRole::Owner->value) {
+        if ($membership->role === CommunityRole::Owner->value) {
             return false;
         }
 
         $membership->update([
-            'role' => \App\Enums\CommunityRole::Member->value,
+            'role' => CommunityRole::Member->value,
         ]);
 
         $this->log(
@@ -450,6 +454,9 @@ class ModAction
      * Update the community's
      * settings JSON column. Admin
      * / owner only.
+     */
+    /**
+     * @param  array<string, bool|int>  $settings
      */
     public function updateSettings(Community $community, array $settings, ?string $reason = null): bool
     {
@@ -507,9 +514,9 @@ class ModAction
             return;
         }
 
-        \App\Models\CommunityModLog::record(
+        CommunityModLog::record(
             communityId: $community->id,
-            actorId: $actorId,
+            actorId: (int) $actorId,
             action: $action,
             targetType: $targetType,
             targetId: $targetId,

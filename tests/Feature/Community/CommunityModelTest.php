@@ -9,7 +9,6 @@ use App\Enums\CommunityPostKind;
 use App\Enums\CommunityRole;
 use App\Models\Community;
 use App\Models\CommunityMember;
-use App\Models\CommunityPost;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -221,7 +220,7 @@ class CommunityModelTest extends TestCase
 
     public function test_route_key_is_slug(): void
     {
-        $community = new Community();
+        $community = new Community;
         $this->assertSame('slug', $community->getRouteKeyName());
     }
 

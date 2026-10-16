@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Community;
 
-use App\Enums\CommunityPostKind;
 use App\Enums\CommunityRole;
 use App\Livewire\Communities\Submit as CommunitySubmit;
 use App\Models\Article;
 use App\Models\Community;
 use App\Models\CommunityMember;
-use App\Models\CommunityPost;
 use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;

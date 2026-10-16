@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Livewire\Communities\Actions;
 
 use App\Enums\CommunityModAction;
+use App\Models\CommunityModLog;
 use App\Models\CommunityPost;
 use Illuminate\Support\Facades\Auth;
 
@@ -59,7 +60,7 @@ class DeletePost
                 'removed_by' => $user->id,
             ]);
 
-            \App\Models\CommunityModLog::record(
+            CommunityModLog::record(
                 communityId: $post->community_id,
                 actorId: $user->id,
                 action: CommunityModAction::RemovePost,

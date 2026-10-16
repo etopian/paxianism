@@ -9,6 +9,7 @@ use App\Models\CommunityComment;
 use App\Models\CommunityCommentVote;
 use App\Models\CommunityPost;
 use App\Models\CommunityPostVote;
+use App\Models\User;
 use App\Notifications\CommunityCommentVoted;
 use App\Notifications\CommunityPostVoted;
 use Illuminate\Support\Facades\Auth;
@@ -120,7 +121,7 @@ class Vote
             ]);
 
             if ($value === 1 && $post->user_id !== $userId) {
-                $this->notifyPostVote($post, $userId);
+                $this->notifyPostVote($post, (int) $userId);
             }
 
             return $value;
@@ -137,7 +138,7 @@ class Vote
         $existing->update(['value' => $value]);
 
         if ($value === 1 && $post->user_id !== $userId) {
-            $this->notifyPostVote($post, $userId);
+            $this->notifyPostVote($post, (int) $userId);
         }
 
         return $value;
@@ -188,7 +189,7 @@ class Vote
             ]);
 
             if ($value === 1 && $comment->user_id !== $userId) {
-                $this->notifyCommentVote($comment, $userId);
+                $this->notifyCommentVote($comment, (int) $userId);
             }
 
             return $value;
@@ -203,7 +204,7 @@ class Vote
         $existing->update(['value' => $value]);
 
         if ($value === 1 && $comment->user_id !== $userId) {
-            $this->notifyCommentVote($comment, $userId);
+            $this->notifyCommentVote($comment, (int) $userId);
         }
 
         return $value;
@@ -235,7 +236,7 @@ class Vote
 
         if (! $recent) {
             $post->user->notify(new CommunityPostVoted(
-                voter: \App\Models\User::find($voterId),
+                voter: User::find($voterId),
                 post: $post,
             ));
         }
@@ -260,7 +261,7 @@ class Vote
 
         if (! $recent) {
             $comment->user->notify(new CommunityCommentVoted(
-                voter: \App\Models\User::find($voterId),
+                voter: User::find($voterId),
                 comment: $comment,
             ));
         }

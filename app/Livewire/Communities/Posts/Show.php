@@ -6,13 +6,14 @@ namespace App\Livewire\Communities\Posts;
 
 use App\Livewire\Communities\Actions\DeletePost;
 use App\Livewire\Communities\Actions\PostComment;
-use App\Livewire\Communities\Actions\ToggleSubscription;
 use App\Livewire\Communities\Actions\Vote;
 use App\Models\Community;
 use App\Models\CommunityComment;
 use App\Models\CommunityPost;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Validate;
@@ -44,11 +45,14 @@ use Livewire\Component;
  * The comment thread is rendered
  * recursively by the `community-
  * comment` Blade partial.
+ *
+ * @property-read Collection<int, CommunityComment> $comments
  */
 #[Layout('layouts.landing')]
 class Show extends Component
 {
     public Community $community;
+
     public CommunityPost $post;
 
     #[Validate('required|string|max:2000')]
@@ -135,7 +139,7 @@ class Show extends Component
 
         try {
             (new PostComment)->execute($this->post, $this->newCommentBody);
-        } catch (\Illuminate\Validation\ValidationException $e) {
+        } catch (ValidationException $e) {
             $this->setErrorBag($e->errors());
 
             return;
@@ -182,7 +186,7 @@ class Show extends Component
 
         try {
             (new PostComment)->execute($this->post, $this->replyBody, $parentId);
-        } catch (\Illuminate\Validation\ValidationException $e) {
+        } catch (ValidationException $e) {
             $this->setErrorBag($e->errors());
 
             return;
@@ -218,10 +222,10 @@ class Show extends Component
      * which eager-loads the
      * `replies()` relation.
      *
-     * @return \Illuminate\Database\Eloquent\Collection<int, CommunityComment>
+     * @return Collection<int, CommunityComment>
      */
     #[Computed]
-    public function comments(): \Illuminate\Database\Eloquent\Collection
+    public function comments(): Collection
     {
         return $this->post->comments()
             ->whereNull('parent_id')

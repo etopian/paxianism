@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace App\Livewire\Communities;
 
-use App\Enums\CommunityPermission;
 use App\Livewire\Communities\Actions\ModAction;
 use App\Models\Community;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
-use Livewire\Attributes\Computed;
-use Livewire\Layout;
+use Livewire\Attributes\Layout;
 use Livewire\Attributes\Validate;
 use Livewire\Component;
 
@@ -53,13 +51,21 @@ class Settings extends Component
     public string $description = '';
 
     public bool $allowTextPosts = true;
+
     public bool $allowImagePosts = true;
+
     public bool $allowLinkPosts = true;
+
     public bool $allowVoting = true;
+
     public bool $allowComments = true;
+
     public bool $allowPostFlair = true;
+
     public bool $requirePostFlair = false;
+
     public int $commentMaxDepth = 5;
+
     public int $minAccountAgeDays = 0;
 
     public function mount(Community $community): void

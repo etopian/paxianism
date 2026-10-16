@@ -4,15 +4,15 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Community;
 
-use App\Enums\CommunityRole;
 use App\Livewire\Communities\Actions\PostComment;
 use App\Livewire\Communities\Posts\Show as CommunityPostShow;
 use App\Models\Community;
 use App\Models\CommunityBan;
 use App\Models\CommunityComment;
-use App\Models\CommunityMember;
 use App\Models\CommunityPost;
 use App\Models\User;
+use App\Notifications\CommunityCommentReplied;
+use App\Notifications\CommunityPostCommented;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
@@ -152,7 +152,7 @@ class CommunityCommentsTest extends TestCase
         (new PostComment)->execute($post, 'hi');
 
         $this->assertDatabaseCount('notifications', 1);
-        $this->assertSame(\App\Notifications\CommunityPostCommented::class, $post->user->notifications()->first()->type);
+        $this->assertSame(CommunityPostCommented::class, $post->user->notifications()->first()->type);
     }
 
     public function test_self_comment_does_not_notify_self(): void
@@ -185,8 +185,8 @@ class CommunityCommentsTest extends TestCase
         // total, one for each.
         $this->assertDatabaseCount('notifications', 2);
 
-        $this->assertSame(\App\Notifications\CommunityCommentReplied::class, $parentAuthor->notifications()->first()->type);
-        $this->assertSame(\App\Notifications\CommunityPostCommented::class, $post->user->notifications()->first()->type);
+        $this->assertSame(CommunityCommentReplied::class, $parentAuthor->notifications()->first()->type);
+        $this->assertSame(CommunityPostCommented::class, $post->user->notifications()->first()->type);
     }
 
     public function test_post_show_page_renders_comments(): void

@@ -4,16 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Community;
 
-use App\Enums\CommunityRole;
 use App\Livewire\Communities\Actions\Vote;
 use App\Models\Community;
 use App\Models\CommunityBan;
 use App\Models\CommunityComment;
-use App\Models\CommunityCommentVote;
-use App\Models\CommunityMember;
 use App\Models\CommunityPost;
-use App\Models\CommunityPostVote;
 use App\Models\User;
+use App\Notifications\CommunityPostVoted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -152,7 +149,7 @@ class CommunityVoteTest extends TestCase
 
         $this->assertDatabaseCount('notifications', 1);
         $notification = $post->user->notifications()->first();
-        $this->assertSame(\App\Notifications\CommunityPostVoted::class, $notification->type);
+        $this->assertSame(CommunityPostVoted::class, $notification->type);
     }
 
     public function test_downvote_does_not_fire_notification(): void

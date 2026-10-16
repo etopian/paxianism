@@ -3,6 +3,8 @@
 use App\Http\Controllers\AudioStreamController;
 use App\Http\Middleware\EnsureTeamMembership;
 use App\Livewire\Articles\Editor as ArticleEditor;
+use App\Livewire\Articles\Index as ArticleIndex;
+use App\Livewire\Articles\Show as ArticleShow;
 use App\Livewire\Communities\Banned as CommunityBanned;
 use App\Livewire\Communities\Create as CommunityCreate;
 use App\Livewire\Communities\Discover as CommunityDiscover;
@@ -12,8 +14,6 @@ use App\Livewire\Communities\Posts\Show as CommunityPostShow;
 use App\Livewire\Communities\Settings as CommunitySettings;
 use App\Livewire\Communities\Show as CommunityShow;
 use App\Livewire\Communities\Submit as CommunitySubmit;
-use App\Livewire\Articles\Index as ArticleIndex;
-use App\Livewire\Articles\Show as ArticleShow;
 use App\Livewire\Library\Likes as LibraryLikes;
 use App\Livewire\Library\Tracks as LibraryTracks;
 use App\Livewire\Notifications\Index as NotificationsIndex;

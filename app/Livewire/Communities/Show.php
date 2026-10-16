@@ -6,6 +6,8 @@ namespace App\Livewire\Communities;
 
 use App\Livewire\Communities\Actions\ToggleSubscription;
 use App\Models\Community;
+use App\Models\CommunityMember;
+use App\Models\CommunityPost;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
@@ -37,6 +39,11 @@ use Livewire\WithPagination;
  * dropdown is rendered conditionally based
  * on `Community::userIsMod()`. The full mod
  * log + banned user list land in Phase 6.
+ *
+ * @property-read \Illuminate\Pagination\LengthAwarePaginator<int, CommunityPost> $posts
+ * @property-read CommunityMember|null $viewerMembership
+ * @property-read bool $viewerIsBanned
+ * @property-read bool $viewerIsMod
  */
 #[Layout('layouts.landing')]
 class Show extends Component
@@ -70,6 +77,8 @@ class Show extends Component
      * transient -- reloading the page resets
      * to page 1. This matches the existing
      * Stream index behaviour.
+     *
+     * @var array<string, array<string, mixed>>
      */
     protected $queryString = ['sort' => ['except' => 'hot']];
 
@@ -81,10 +90,10 @@ class Show extends Component
      * only re-runs the query when one of
      * the inputs (community, sort) changes.
      *
-     * @return \Illuminate\Contracts\Pagination\LengthAwarePaginator<\App\Models\CommunityPost>
+     * @return \Illuminate\Pagination\LengthAwarePaginator<int, CommunityPost>
      */
     #[Computed]
-    public function posts(): \Illuminate\Contracts\Pagination\LengthAwarePaginator
+    public function posts(): \Illuminate\Pagination\LengthAwarePaginator
     {
         $query = $this->community->posts()->visible();
 
@@ -136,7 +145,7 @@ class Show extends Component
      * "Join" / "Joined" / "Owner" badge.
      */
     #[Computed]
-    public function viewerMembership(): ?\App\Models\CommunityMember
+    public function viewerMembership(): ?CommunityMember
     {
         $userId = Auth::id();
         if ($userId === null) {

@@ -8,6 +8,7 @@ use App\Models\CommunityComment;
 use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Notification;
+use Illuminate\Support\Str;
 
 /**
  * Notification fired when a user replies
@@ -49,7 +50,7 @@ class CommunityCommentReplied extends Notification
             'reply_comment_id' => $this->reply->id,
             'post_id' => $this->parent->post_id,
             'community_slug' => $this->parent->post->community->slug,
-            'reply_excerpt' => \Illuminate\Support\Str::limit($this->reply->body, 200),
+            'reply_excerpt' => Str::limit($this->reply->body, 200),
         ];
     }
 }

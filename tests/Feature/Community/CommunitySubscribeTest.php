@@ -12,6 +12,7 @@ use App\Livewire\Communities\Show as CommunityShow;
 use App\Models\Community;
 use App\Models\CommunityBan;
 use App\Models\CommunityMember;
+use App\Models\CommunityPost;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -160,10 +161,10 @@ class CommunitySubscribeTest extends TestCase
     public function test_show_page_renders_pinned_post_at_top(): void
     {
         $community = Community::factory()->create();
-        $pinned = \App\Models\CommunityPost::factory()
+        $pinned = CommunityPost::factory()
             ->pinned()
             ->create(['community_id' => $community->id, 'title' => 'Pinned post']);
-        $normal = \App\Models\CommunityPost::factory()
+        $normal = CommunityPost::factory()
             ->create(['community_id' => $community->id, 'title' => 'Normal post', 'score' => 100]);
 
         $component = Livewire::test(CommunityShow::class, ['community' => $community]);

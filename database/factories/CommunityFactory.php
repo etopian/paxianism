@@ -29,10 +29,11 @@ class CommunityFactory extends Factory
     public function definition(): array
     {
         $name = fake()->unique()->words(2, true);
+        $nameString = is_array($name) ? implode(' ', $name) : $name;
 
         return [
-            'slug' => Str::slug($name).'-'.fake()->unique()->numberBetween(1000, 999999),
-            'name' => ucwords($name),
+            'slug' => Str::slug($nameString).'-'.fake()->unique()->numberBetween(1000, 999999),
+            'name' => ucwords($nameString),
             'description' => fake()->sentence(),
             'owner_id' => User::factory(),
             'is_private' => false,
@@ -67,6 +68,9 @@ class CommunityFactory extends Factory
         return $this->state(fn () => ['is_private' => true]);
     }
 
+    /**
+     * @param  array<string, bool|int>  $overrides
+     */
     public function withSettings(array $overrides): self
     {
         return $this->state(fn () => [

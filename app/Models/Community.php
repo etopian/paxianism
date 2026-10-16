@@ -6,6 +6,7 @@ namespace App\Models;
 
 use App\Concerns\GeneratesUniqueCommunitySlugs;
 use App\Enums\CommunityPermission;
+use App\Enums\CommunityPostKind;
 use App\Enums\CommunityRole;
 use Database\Factories\CommunityFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -195,6 +196,7 @@ class Community extends Model
     public function subscribers(): BelongsToMany
     {
         return $this->belongsToMany(User::class, 'community_members', 'community_id', 'user_id')
+            ->using(CommunityMember::class)
             ->withPivot(['role', 'joined_at']);
     }
 
@@ -253,7 +255,7 @@ class Community extends Model
     {
         return array_merge(
             static::defaultSettings(),
-            is_array($this->settings) ? $this->settings : [],
+            $this->settings ?? [],
         );
     }
 
@@ -308,12 +310,12 @@ class Community extends Model
      * `allowXxxPosts()` methods that takes a
      * CommunityPostKind enum directly.
      */
-    public function allowsPostKind(\App\Enums\CommunityPostKind $kind): bool
+    public function allowsPostKind(CommunityPostKind $kind): bool
     {
         return match ($kind) {
-            \App\Enums\CommunityPostKind::Text => $this->allowTextPosts(),
-            \App\Enums\CommunityPostKind::Image => $this->allowImagePosts(),
-            \App\Enums\CommunityPostKind::Link => $this->allowLinkPosts(),
+            CommunityPostKind::Text => $this->allowTextPosts(),
+            CommunityPostKind::Image => $this->allowImagePosts(),
+            CommunityPostKind::Link => $this->allowLinkPosts(),
         };
     }
 
@@ -434,9 +436,14 @@ class Community extends Model
      *
      * @param  Builder<self>  $query
      */
+    /**
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
     public function scopeForUser(Builder $query, User $user): Builder
     {
         return $query->whereHas('memberships', function (Builder $q) use ($user): void {
+            /** @var Builder<CommunityMember> $q */
             $q->where('user_id', $user->id);
         });
     }
@@ -448,9 +455,14 @@ class Community extends Model
      *
      * @param  Builder<self>  $query
      */
+    /**
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
     public function scopeModeratedBy(Builder $query, User $user): Builder
     {
         return $query->whereHas('memberships', function (Builder $q) use ($user): void {
+            /** @var Builder<CommunityMember> $q */
             $q->where('user_id', $user->id)
                 ->whereIn('role', [
                     CommunityRole::Owner->value,

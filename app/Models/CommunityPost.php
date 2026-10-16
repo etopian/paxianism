@@ -8,6 +8,7 @@ use App\Enums\CommunityPostKind;
 use Database\Factories\CommunityPostFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -241,7 +242,7 @@ class CommunityPost extends Model
      *
      * @return Track|Article|null
      */
-    public function pinnedItem(): Model|null
+    public function pinnedItem(): ?Model
     {
         if ($this->pinned_track_id !== null) {
             return $this->pinnedTrack;
@@ -286,6 +287,13 @@ class CommunityPost extends Model
      *
      * @param  Builder<self>  $query
      */
+    /**
+     * @param  Builder<self>  $query
+     */
+    /**
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
     public function scopeVisible(Builder $query): Builder
     {
         return $query->whereNull('removed_at');
@@ -297,6 +305,13 @@ class CommunityPost extends Model
      * then by score).
      *
      * @param  Builder<self>  $query
+     */
+    /**
+     * @param  Builder<self>  $query
+     */
+    /**
+     * @param  Builder<self>  $query
+     * @return Builder<self>
      */
     public function scopeForFeed(Builder $query): Builder
     {
