@@ -73,6 +73,61 @@
                                     @endif
                                 </p>
                                 @break
+                            @case('community_post_commented')
+                                <p>
+                                    <a href="/u/{{ $data['commenter_username'] }}" wire:navigate class="font-medium hover:underline">{{ $data['commenter_username'] }}</a>
+                                    {{ __('commented on your post in') }}
+                                    <a href="{{ route('community_posts.show', ['community' => $data['community_slug'] ?? '', 'post' => $data['post_id'] ?? 0]) }}" wire:navigate class="font-medium hover:underline">c/{{ $data['community_slug'] ?? '?' }}</a>
+                                </p>
+                                @if (! empty($data['comment_excerpt']))
+                                    <p class="mt-1 text-zinc-600 dark:text-zinc-400">&ldquo;{{ $data['comment_excerpt'] }}&rdquo;</p>
+                                @endif
+                                @break
+                            @case('community_post_voted')
+                                <p>
+                                    <a href="/u/{{ $data['voter_username'] }}" wire:navigate class="font-medium hover:underline">{{ $data['voter_username'] }}</a>
+                                    {{ __('upvoted your post in') }}
+                                    <a href="{{ route('community_posts.show', ['community' => $data['community_slug'] ?? '', 'post' => $data['post_id'] ?? 0]) }}" wire:navigate class="font-medium hover:underline">c/{{ $data['community_slug'] ?? '?' }}</a>
+                                </p>
+                                @break
+                            @case('community_comment_replied')
+                                <p>
+                                    <a href="/u/{{ $data['replier_username'] }}" wire:navigate class="font-medium hover:underline">{{ $data['replier_username'] }}</a>
+                                    {{ __('replied to your comment in') }}
+                                    <a href="{{ route('community_posts.show', ['community' => $data['community_slug'] ?? '', 'post' => $data['post_id'] ?? 0]) }}" wire:navigate class="font-medium hover:underline">c/{{ $data['community_slug'] ?? '?' }}</a>
+                                </p>
+                                @if (! empty($data['reply_excerpt']))
+                                    <p class="mt-1 text-zinc-600 dark:text-zinc-400">&ldquo;{{ $data['reply_excerpt'] }}&rdquo;</p>
+                                @endif
+                                @break
+                            @case('community_comment_voted')
+                                <p>
+                                    <a href="/u/{{ $data['voter_username'] }}" wire:navigate class="font-medium hover:underline">{{ $data['voter_username'] }}</a>
+                                    {{ __('upvoted your comment in') }}
+                                    <a href="{{ route('community_posts.show', ['community' => $data['community_slug'] ?? '', 'post' => $data['post_id'] ?? 0]) }}" wire:navigate class="font-medium hover:underline">c/{{ $data['community_slug'] ?? '?' }}</a>
+                                </p>
+                                @break
+                            @case('community_post_removed')
+                                <p>
+                                    <a href="/u/{{ $data['remover_username'] }}" wire:navigate class="font-medium hover:underline">{{ $data['remover_username'] }}</a>
+                                    {{ __('removed your post in') }}
+                                    <a href="{{ route('community_posts.show', ['community' => $data['community_slug'] ?? '', 'post' => $data['post_id'] ?? 0]) }}" wire:navigate class="font-medium hover:underline">c/{{ $data['community_slug'] ?? '?' }}</a>
+                                </p>
+                                @if (! empty($data['reason']))
+                                    <p class="mt-1 text-zinc-600 dark:text-zinc-400">Reason: &ldquo;{{ $data['reason'] }}&rdquo;</p>
+                                @endif
+                                @break
+                            @case('community_banned')
+                                <p>
+                                    {{ __('You were banned from') }}
+                                    <a href="{{ route('communities.show', ['community' => $data['community_slug'] ?? '']) }}" wire:navigate class="font-medium hover:underline">c/{{ $data['community_slug'] ?? '?' }}</a>
+                                    {{ __('by') }}
+                                    <a href="/u/{{ $data['banner_username'] }}" wire:navigate class="font-medium hover:underline">{{ $data['banner_username'] }}</a>
+                                </p>
+                                @if (! empty($data['reason']))
+                                    <p class="mt-1 text-zinc-600 dark:text-zinc-400">Reason: &ldquo;{{ $data['reason'] }}&rdquo;</p>
+                                @endif
+                                @break
                             @default
                                 <p>{{ __('Notification') }}</p>
                         @endswitch

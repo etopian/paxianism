@@ -226,7 +226,7 @@ class Vote
             ->where('type', CommunityPostVoted::class)
             ->where('created_at', '>', now()->subDay())
             ->get()
-            ->contains(function ($notification) use ($voterId): bool {
+            ->contains(function ($notification) use ($voterId, $post): bool {
                 $data = $notification->data;
 
                 return ($data['voter_id'] ?? null) === $voterId
