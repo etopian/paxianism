@@ -624,29 +624,55 @@ class AppearanceToggleTest extends TestCase
         );
     }
 
-    public function test_anti_flicker_script_reapplies_on_livewire_navigated(): void
+    public function test_anti_flicker_script_uses_mutation_observer_to_restore_class(): void
     {
-        // The Flux library registers its own
-        // livewire:navigated handler that
-        // calls applyAppearance('system')
-        // (which clears localStorage and
-        // uses prefers-color-scheme) when
-        // its own reactive Flux.appearance
-        // is 'system' (the default). To
-        // keep the user's saved choice on
-        // SPA-style page transitions, the
-        // anti-flicker script must also
-        // listen for livewire:navigated
-        // and re-apply the saved choice
-        // AFTER the Flux handler has run
-        // (so the Flux handler cannot
-        // override it on the same event).
+        // The Flux library's livewire:navigated
+        // handler calls applyAppearance('system')
+        // (which clears localStorage and uses
+        // prefers-color-scheme) whenever its own
+        // reactive Flux.appearance is 'system'
+        // (the default). That handler runs AFTER
+        // any livewire:navigated listener we
+        // register, so a sync listener alone
+        // cannot win the race. The fix is a
+        // MutationObserver on the <html> `class`
+        // attribute that fires in a microtask
+        // AFTER both listeners have run -- by the
+        // time it executes, the Flux handler has
+        // already set the class, so we can
+        // compare it to the saved choice and
+        // restore if it doesn't match. This
+        // approach is race-free because
+        // MutationObserver callbacks are
+        // guaranteed to run AFTER all
+        // synchronous event listeners on the
+        // same task.
         $headContents = file_get_contents(resource_path('views/partials/head.blade.php'));
 
         $this->assertStringContainsString(
+            'new MutationObserver',
+            $headContents,
+            'Anti-flicker script must register a MutationObserver on the <html> class to restore the saved choice AFTER the Flux library\'s livewire:navigated handler has clobbered it',
+        );
+        $this->assertStringContainsString(
+            "attributeFilter: ['class']",
+            $headContents,
+            'MutationObserver must filter on the `class` attribute so it only fires for appearance changes',
+        );
+        $this->assertStringContainsString(
+            'observe(document.documentElement',
+            $headContents,
+            'MutationObserver must observe the <html> element\'s class attribute (not <body> or any other element)',
+        );
+        $this->assertStringContainsString(
+            'window.Flux.appearance =',
+            $headContents,
+            'MutationObserver must push the saved choice into the Flux reactive state so the NEXT livewire:navigated reads `dark`/`light` from Flux.appearance and does not fall back to `system` -- this breaks the cycle',
+        );
+        $this->assertStringNotContainsString(
             "addEventListener('livewire:navigated'",
             $headContents,
-            'Anti-flicker script must register a livewire:navigated listener so the saved choice survives SPA-style page transitions (the Flux library\'s own livewire:navigated handler would otherwise clear it)',
+            'Anti-flicker script must NOT rely on a sync livewire:navigated listener; that approach loses the race to the Flux library\'s own listener (Flux registers on alpine:init, which runs AFTER the inline script). The MutationObserver is the right tool.',
         );
     }
 }

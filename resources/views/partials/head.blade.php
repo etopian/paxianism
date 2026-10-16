@@ -74,18 +74,91 @@
         // Run on first paint.
         applyStoredAppearance();
 
-        // Re-run on every Livewire SPA-style page
-        // transition. The Flux library registers
-        // its own livewire:navigated handler that
-        // calls applyAppearance('system') (which
-        // clears localStorage.flux.appearance and
-        // uses prefers-color-scheme) whenever its
-        // own reactive Flux.appearance is 'system'
-        // (the default when localStorage.flux.appearance
-        // is null). We re-apply OUR choice AFTER
-        // the Flux handler so the class ends up
-        // matching the user's saved choice.
-        document.addEventListener('livewire:navigated', applyStoredAppearance);
+        // Safety net: a MutationObserver on the
+        // `dark` class on <html> that fires in a
+        // microtask AFTER any synchronous listener
+        // on the `livewire:navigated` event has
+        // run. The Flux library registers its own
+        // `livewire:navigated` handler that calls
+        // `applyAppearance('system')` (which clears
+        // `localStorage.flux.appearance` and uses
+        // `prefers-color-scheme`) whenever its own
+        // reactive `Flux.appearance` is 'system' --
+        // which is the default when our toggle
+        // hasn't told Flux about the user's
+        // choice. That handler runs AFTER any
+        // listener we register on the same event
+        // (because we register at the top of
+        // <head> and Flux registers on alpine:init
+        // which fires later), so a sync
+        // livewire:navigated listener alone
+        // cannot win the race. The
+        // MutationObserver fires AFTER both
+        // listeners have completed, so by the time
+        // it runs the class on <html> is whatever
+        // the LAST listener (Flux's) set it to.
+        // We compare it to the saved choice and
+        // restore if it doesn't match.
+        //
+        // We also push the saved choice back into
+        // the Flux reactive state so the NEXT
+        // `livewire:navigated` reads 'dark' /
+        // 'light' from `Flux.appearance` instead
+        // of 'system', breaking the cycle.
+        try {
+            new MutationObserver(function () {
+                try {
+                    var stored = localStorage.getItem('flux-appearance');
+                    var fluxStored = localStorage.getItem('flux.appearance');
+                    // If neither key has a value, the user
+                    // has not made an explicit choice --
+                    // leave the class alone (it is the
+                    // system preference, which the Flux
+                    // library's handler set).
+                    if (stored === null && fluxStored === null) {
+                        return;
+                    }
+                    var shouldBeDark = stored === 'dark' || fluxStored === 'dark';
+                    var currentlyDark = document.documentElement.classList.contains('dark');
+                    if (shouldBeDark === currentlyDark) {
+                        return;
+                    }
+                    // Restore the class. The user's
+                    // saved choice wins.
+                    if (shouldBeDark) {
+                        document.documentElement.classList.add('dark');
+                    } else {
+                        document.documentElement.classList.remove('dark');
+                    }
+                    // Push the saved choice back into
+                    // the Flux reactive state so the
+                    // NEXT livewire:navigated reads
+                    // 'dark' / 'light' from
+                    // Flux.appearance and does not
+                    // fall back to 'system'. The Flux
+                    // library exposes its reactive
+                    // object as window.Flux after
+                    // alpine:init fires; if it has
+                    // not loaded yet, the assignment
+                    // is a no-op (the next
+                    // livewire:navigated will
+                    // re-evaluate and the observer
+                    // will catch it again).
+                    if (window.Flux && typeof window.Flux.appearance !== 'undefined') {
+                        window.Flux.appearance = shouldBeDark ? 'dark' : 'light';
+                    }
+                    // Restore the cleared
+                    // localStorage.flux.appearance
+                    // key so the next @fluxAppearance
+                    // script (on a full page reload)
+                    // reads the right value too.
+                    localStorage.setItem('flux.appearance', shouldBeDark ? 'dark' : 'light');
+                } catch (innerErr) { /* never let the observer throw */ }
+            }).observe(document.documentElement, {
+                attributes: true,
+                attributeFilter: ['class'],
+            });
+        } catch (obsErr) { /* MutationObserver unavailable -- best-effort */ }
     })();
 </script>
 
