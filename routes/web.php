@@ -3,6 +3,14 @@
 use App\Http\Controllers\AudioStreamController;
 use App\Http\Middleware\EnsureTeamMembership;
 use App\Livewire\Articles\Editor as ArticleEditor;
+use App\Livewire\Communities\Banned as CommunityBanned;
+use App\Livewire\Communities\Create as CommunityCreate;
+use App\Livewire\Communities\Discover as CommunityDiscover;
+use App\Livewire\Communities\ModLog as CommunityModLog;
+use App\Livewire\Communities\Mods as CommunityMods;
+use App\Livewire\Communities\Posts\Show as CommunityPostShow;
+use App\Livewire\Communities\Settings as CommunitySettings;
+use App\Livewire\Communities\Show as CommunityShow;
 use App\Livewire\Articles\Index as ArticleIndex;
 use App\Livewire\Articles\Show as ArticleShow;
 use App\Livewire\Library\Likes as LibraryLikes;
@@ -115,6 +123,14 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     // with slug "new", fails route-model binding, and 404s.
     Route::get('/playlists/new', PlaylistEdit::class)->name('playlists.create');
     Route::get('/playlists/{playlist:slug}/edit', PlaylistEdit::class)->name('playlists.edit');
+
+    // Community creation form. Submit / settings / post
+    // management are registered below the public community
+    // route group in subsequent phases.
+    Route::get('/communities/create', CommunityCreate::class)->name('communities.create');
+    // Community settings. Admin / owner only -- the
+    // component 403s for non-admins. Stub for Phase 6.
+    Route::get('/c/{community:slug}/settings', CommunitySettings::class)->name('communities.settings');
 });
 
 // Public playlist page. Private playlists 404 for non-owners via
@@ -135,5 +151,27 @@ Route::prefix('{current_team}')
 // without an auth cookie for public tracks.
 Route::get('/audio/{track:slug}', [AudioStreamController::class, 'show'])
     ->name('audio.stream');
+
+// Communities. Public discovery at `/communities` is the
+// "browse all public communities" page. The community feed
+// at `/c/{community:slug}` is also public (anonymous users
+// can read posts). The create / submit / settings pages are
+// inside the auth+verified group below. The "create
+// community" form is at `/communities/create`.
+Route::get('/communities', CommunityDiscover::class)->name('communities.discover');
+Route::get('/c/{community:slug}', CommunityShow::class)->name('communities.show');
+// Public mod list. Visible to anyone (guests and authed
+// users alike). Declared BEFORE the post route so the
+// literal "mods" segment wins over the dynamic post id.
+Route::get('/c/{community:slug}/mods', CommunityMods::class)->name('communities.mods');
+// Single post page. Uses the post's `id` (not `slug`)
+// as the URL parameter.
+Route::get('/c/{community:slug}/post/{post}', CommunityPostShow::class)
+    ->name('community_posts.show');
+// Mod log. Mods only -- the component 403s
+// for non-mods. Stubs for Phase 6 are in
+// place so the build-out can wire the rest.
+Route::get('/c/{community:slug}/modlog', CommunityModLog::class)->name('communities.modlog');
+Route::get('/c/{community:slug}/banned', CommunityBanned::class)->name('communities.banned');
 
 require __DIR__.'/settings.php';

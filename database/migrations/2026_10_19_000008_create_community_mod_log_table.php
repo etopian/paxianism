@@ -36,7 +36,7 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('community_mod_log', function (Blueprint $table): void {
+        Schema::create('community_mod_logs', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('community_id')
                 ->constrained('communities')
@@ -62,6 +62,6 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::dropIfExists('community_mod_log');
+        Schema::dropIfExists('community_mod_logs');
     }
 };

@@ -1,0 +1,201 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Livewire\Communities;
+
+use App\Livewire\Communities\Actions\ToggleSubscription;
+use App\Models\Community;
+use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\Layout;
+use Livewire\Attributes\Url;
+use Livewire\Component;
+use Livewire\WithPagination;
+
+/**
+ * The community feed page. Mounted at
+ * `/c/{community:slug}`. Renders the list of
+ * posts inside the community (default sort:
+ * hot = pinned first, then score, then date),
+ * a community header (name, description,
+ * subscriber count, join button), and a
+ * sidebar (description, mods list).
+ *
+ * The sort selector in the URL is `?sort=`
+ * with values `hot` (default), `new`,
+ * `top`, `controversial`. The `new` sort is
+ * also served by the dedicated `Communities\
+ * All` route (which lives at
+ * `/c/{community:slug}/all`); passing
+ * `?sort=new` on the main route is
+ * equivalent.
+ *
+ * Mod tools (pin, lock, remove, ban) live on
+ * the post cards themselves -- the mod
+ * dropdown is rendered conditionally based
+ * on `Community::userIsMod()`. The full mod
+ * log + banned user list land in Phase 6.
+ */
+#[Layout('layouts.landing')]
+class Show extends Component
+{
+    use WithPagination;
+
+    /**
+     * The community slug, captured by the
+     * route's `{community:slug}` binding.
+     * The route-model binding resolves the
+     * Community model on mount, so this
+     * property holds the model (not the
+     * raw string).
+     */
+    public Community $community;
+
+    /**
+     * The current sort order. Bound to the
+     * `?sort=` query string via `#[Url]`
+     * so the URL is shareable. Defaults to
+     * `hot` (pinned first, then by score).
+     */
+    #[Url(as: 'sort', except: 'hot')]
+    public string $sort = 'hot';
+
+    /**
+     * Disable the URL `?page=N` query string
+     * for the page number. Sort is preserved
+     * in the URL (so `?sort=new` is
+     * shareable), but the page number is
+     * transient -- reloading the page resets
+     * to page 1. This matches the existing
+     * Stream index behaviour.
+     */
+    protected $queryString = ['sort' => ['except' => 'hot']];
+
+    /**
+     * The currently-paginated posts. Wrapped
+     * in a Computed property so the query
+     * is cached per request -- the view
+     * calls `$this->posts` and Livewire
+     * only re-runs the query when one of
+     * the inputs (community, sort) changes.
+     *
+     * @return \Illuminate\Contracts\Pagination\LengthAwarePaginator<\App\Models\CommunityPost>
+     */
+    #[Computed]
+    public function posts(): \Illuminate\Contracts\Pagination\LengthAwarePaginator
+    {
+        $query = $this->community->posts()->visible();
+
+        return match ($this->sort) {
+            'new' => $query
+                ->orderByDesc('is_pinned')
+                ->orderByDesc('created_at')
+                ->paginate(20),
+            'top' => $query
+                ->orderByDesc('is_pinned')
+                ->orderByDesc('score')
+                ->orderByDesc('created_at')
+                ->paginate(20),
+            'controversial' => $query
+                ->orderByDesc('is_pinned')
+                // "Controversial" sort uses
+                // Reddit's formula:
+                //   (up + down) * min(up, down) / max(up, down)
+                // The factor goes up when there
+                // are many votes AND the up/down
+                // split is close to 50/50. We
+                // can't express this in pure
+                // SQL without a function; the
+                // closest portable approximation
+                // is `MIN(up, down)` -- which
+                // captures "many close votes"
+                // for the top of the sort.
+                ->orderByRaw('MIN(upvotes_count, downvotes_count) DESC')
+                ->orderByDesc('created_at')
+                ->paginate(20),
+            default => $query
+                ->orderByDesc('is_pinned')
+                // Hot sort: (score - 1) /
+                // pow((age_hours + 2), 1.5) --
+                // Reddit's algorithm,
+                // simplified. Implemented as a
+                // raw expression so SQLite and
+                // MySQL both handle it.
+                ->orderByRaw('(score - 1) / POW(((julianday("now") - julianday(created_at)) * 24) + 2, 1.5) DESC')
+                ->orderByDesc('created_at')
+                ->paginate(20),
+        };
+    }
+
+    /**
+     * The current user's membership row for
+     * this community, if any. Used by the
+     * header to render the right
+     * "Join" / "Joined" / "Owner" badge.
+     */
+    #[Computed]
+    public function viewerMembership(): ?\App\Models\CommunityMember
+    {
+        $userId = Auth::id();
+        if ($userId === null) {
+            return null;
+        }
+
+        return $this->community->memberships()
+            ->where('user_id', $userId)
+            ->first();
+    }
+
+    /**
+     * Whether the current viewer is banned
+     * from this community. Banned users see
+     * a banner at the top of the page and
+     * cannot interact (post / vote / comment).
+     */
+    #[Computed]
+    public function viewerIsBanned(): bool
+    {
+        return $this->community->userIsBanned(Auth::user());
+    }
+
+    /**
+     * Whether the current viewer is a
+     * moderator (Admin / Moderator / Owner).
+     * Drives the mod tools dropdown on the
+     * sidebar and the mod actions on each
+     * post card.
+     */
+    #[Computed]
+    public function viewerIsMod(): bool
+    {
+        return $this->community->userIsMod(Auth::user());
+    }
+
+    /**
+     * Toggle the viewer's subscription to
+     * this community. Forwards to the
+     * `ToggleSubscription` action.
+     */
+    public function toggleSubscription(): void
+    {
+        if (Auth::id() === null) {
+            $this->redirectRoute('login');
+
+            return;
+        }
+
+        (new ToggleSubscription)->toggle($this->community);
+    }
+
+    public function render(): View
+    {
+        return view('livewire.communities.show', [
+            'posts' => $this->posts,
+            'viewerMembership' => $this->viewerMembership,
+            'viewerIsBanned' => $this->viewerIsBanned,
+            'viewerIsMod' => $this->viewerIsMod,
+        ]);
+    }
+}

@@ -1,0 +1,51 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Livewire\Communities;
+
+use App\Models\Community;
+use Illuminate\Contracts\View\View;
+use Livewire\Attributes\Layout;
+use Livewire\Component;
+
+/**
+ * Banned user list. Mounted at
+ * `/c/{community:slug}/banned`. Visible
+ * to moderators only (Owner / Admin /
+ * Moderator) -- 403s for everyone else.
+ *
+ * The full implementation (unban action,
+ * filter by reason, expiry display) lands
+ * in Phase 6. This stub renders the
+ * non-expired bans so the route exists.
+ */
+#[Layout('layouts.landing')]
+class Banned extends Component
+{
+    public Community $community;
+
+    public function mount(Community $community): void
+    {
+        if (! $community->userIsMod(auth()->user())) {
+            abort(403);
+        }
+        $this->community = $community;
+    }
+
+    public function render(): View
+    {
+        $bans = $this->community->bans()
+            ->with(['user', 'banner'])
+            ->where(function ($q): void {
+                $q->whereNull('expires_at')
+                    ->orWhere('expires_at', '>', now());
+            })
+            ->latest('created_at')
+            ->get();
+
+        return view('livewire.communities.banned', [
+            'bans' => $bans,
+        ]);
+    }
+}
