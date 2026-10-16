@@ -133,6 +133,11 @@ class AppearanceToggleTest extends TestCase
             $toggleHtml,
             'Appearance toggle must also write to localStorage[\'flux.appearance\'] (dot form, Flux library key) so the @fluxAppearance script reads the same value and does not fall back to the system preference',
         );
+        $this->assertStringContainsString(
+            '$flux.appearance =',
+            $toggleHtml,
+            'Appearance toggle must update the Flux library\'s reactive state (`$flux.appearance`) so the Flux library\'s `livewire:navigated` handler reads the correct value on SPA-style page transitions and does not fall back to the system preference',
+        );
     }
 
     public function test_toggle_button_does_not_call_flux_apply_appearance(): void
@@ -377,6 +382,11 @@ class AppearanceToggleTest extends TestCase
             "localStorage.setItem('flux.appearance'",
             $html,
             'In-app header toggle must also write to localStorage[\'flux.appearance\'] (Flux library key) so the @fluxAppearance script does not fall back to the system preference',
+        );
+        $this->assertStringContainsString(
+            '$flux.appearance =',
+            $html,
+            'In-app header toggle must update the Flux reactive state (`$flux.appearance`) so the Flux library\'s `livewire:navigated` handler reads the correct value on SPA-style page transitions',
         );
     }
 

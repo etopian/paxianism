@@ -39,8 +39,16 @@
     (function () {
         try {
             var stored = localStorage.getItem('flux-appearance');
+            var fluxStored = localStorage.getItem('flux.appearance');
             var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-            var isDark = stored === 'dark' || (stored === null && prefersDark);
+            // Use the saved choice if either localStorage key
+            // has a value; otherwise fall back to the system
+            // preference. We read BOTH keys so a value written
+            // by the previous implementation (flux.appearance,
+            // the Flux library's key) is also respected.
+            var isDark = stored === 'dark' || fluxStored === 'dark' || (
+                stored === null && fluxStored === null && prefersDark
+            );
 
             if (isDark) {
                 document.documentElement.classList.add('dark');
