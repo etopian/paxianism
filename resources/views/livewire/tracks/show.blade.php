@@ -1667,6 +1667,7 @@
                     'reposts' => $track->reposts_count,
                     'comments' => $track->comments_count,
                 ]"
+                :cover-colors="$track->cover_colors"
             />
         </div>
     </div>

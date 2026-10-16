@@ -43,16 +43,49 @@
     stays above the fold.
 --}}
 
-@props(['track', 'owner', 'stats'])
+@props(['track', 'owner', 'stats', 'coverColors' => null])
+
+{{--
+    Cover-color tint. The track's cover image
+    is sampled at upload time (see
+    `App\\Support\\CoverColorExtractor`) and
+    the resulting 4-color palette is stored
+    on `tracks.cover_colors`. The hero uses
+    these to paint a subtle gradient; we use
+    the SAME palette here on the sidebar so
+    the whole page feels like one image.
+
+    The pattern mirrors the hero: the colors
+    are bound via Alpine (`:style`) so the
+    dark/light variants can switch in
+    response to `$flux.dark` at runtime,
+    just like the hero. The values are
+    json-encoded with `@js(...)` so the
+    Alpine scope picks them up as a plain
+    object.
+
+    Opacities:
+    - top stop   : 12% (0x1f) of color one
+    - mid stop   : 8%  (0x14) of color two
+    - border tint: 20% (0x33) of color one
+                   so the card edge has a
+                   subtle hue rather than
+                   pure zinc
+--}}
 
 <aside
-    class="space-y-4 lg:sticky lg:top-4"
+    class="space-y-4 rounded-xl p-3 lg:sticky lg:top-4"
     data-test="track-sidebar"
     aria-label="{{ __('Track statistics') }}"
+    x-data="{ coverColors: @js($coverColors ?? null) }"
+    :style="typeof coverColors === 'object' && coverColors !== null
+        ? `background-image: linear-gradient(180deg, ${($flux.dark ? coverColors.color_one_light : coverColors.color_one_dark)}1f 0%, ${($flux.dark ? coverColors.color_two_light : coverColors.color_two_dark)}14 50%, transparent 100%)` + ';' + `border: 1px solid ${$flux.dark ? coverColors.color_one_light + '33' : coverColors.color_one_dark + '33'}`
+        : ''"
+    :data-has-cover-tint="typeof coverColors === 'object' && coverColors !== null ? 'true' : 'false'"
 >
     {{-- TRACK STATS CARD --}}
     <section
-        class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700"
+        class="rounded-lg border border-zinc-200 bg-white/80 p-4 backdrop-blur-sm dark:border-zinc-700 dark:bg-zinc-900/70"
         data-test="track-sidebar-stats"
     >
         <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
@@ -145,7 +178,7 @@
          instruction: "do not add this:
          Artist header card"). --}}
     <section
-        class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700"
+        class="rounded-lg border border-zinc-200 bg-white/80 p-4 backdrop-blur-sm dark:border-zinc-700 dark:bg-zinc-900/70"
         data-test="track-sidebar-artist-stats"
     >
         <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">

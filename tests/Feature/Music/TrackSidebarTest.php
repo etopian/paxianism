@@ -109,6 +109,68 @@ class TrackSidebarTest extends TestCase
             ->assertSeeHtml('class="lg:col-span-4"', false);
     }
 
+    public function test_sidebar_applies_cover_color_tint_when_track_has_cover_colors(): void
+    {
+        // The track's `cover_colors` JSON
+        // column holds a 4-color palette
+        // extracted at upload time. The
+        // sidebar applies the same palette
+        // as a subtle gradient + border
+        // tint so the whole page reads as
+        // one image.
+        $owner = User::factory()->create(['username' => 'sami']);
+        $track = $this->makeTrack($owner, [
+            'is_public' => true,
+            'cover_colors' => [
+                'color_one_light' => '#ffd6a5',
+                'color_one_dark' => '#7b3f00',
+                'color_two_light' => '#ffadad',
+                'color_two_dark' => '#9b2226',
+            ],
+        ]);
+
+        Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            // The `coverColors` Alpine
+            // state is populated with the
+            // 4-color palette.
+            ->assertSeeHtml('data-has-cover-tint', false)
+            // The aside's `:style` binding
+            // references both pairs of
+            // colors so dark/light mode
+            // can switch at runtime.
+            ->assertSeeHtml('coverColors.color_one_light', false)
+            ->assertSeeHtml('coverColors.color_one_dark', false)
+            ->assertSeeHtml('coverColors.color_two_light', false)
+            ->assertSeeHtml('coverColors.color_two_dark', false);
+    }
+
+    public function test_sidebar_renders_without_cover_color_tint_when_track_has_no_cover_colors(): void
+    {
+        // No cover image -> no
+        // `cover_colors` -> no tint.
+        // The aside's `:style` falls
+        // through to the empty string
+        // and `data-has-cover-tint` is
+        // `false` so the gradient
+        // doesn't apply.
+        $owner = User::factory()->create(['username' => 'sami']);
+        $track = $this->makeTrack($owner, [
+            'is_public' => true,
+            'cover_colors' => null,
+        ]);
+
+        Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->assertSeeHtml('data-has-cover-tint', false);
+
+        $html = Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->html();
+
+        $this->assertStringContainsString('coverColors: null', $html);
+    }
+
     public function test_sidebar_does_not_render_an_artist_header_card(): void
     {
         // The user said: "do not add
