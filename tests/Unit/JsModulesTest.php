@@ -2782,13 +2782,13 @@ class JsModulesTest extends TestCase
         // current page mode:
         //
         //   - DARK mode: `color_one_light`
-        //     (top, 30% alpha = 0x4d) and
+        //     (top, 65% alpha = 0xa6) and
         //     `color_two_light` (middle,
-        //     20% alpha = 0x33)
+        //     45% alpha = 0x73)
         //   - LIGHT mode: `color_one_dark`
-        //     (top, 30% alpha = 0x4d) and
+        //     (top, 65% alpha = 0xa6) and
         //     `color_two_dark` (middle,
-        //     20% alpha = 0x33)
+        //     45% alpha = 0x73)
         //
         // The bottom stop is always
         // transparent (100%) so the
@@ -2877,12 +2877,12 @@ class JsModulesTest extends TestCase
         );
 
         // The top stop must use the
-        // `color_one_*` family at 30%
-        // alpha (0x4d = 77, 77/255
-        // \u2248 0.30), the middle stop
+        // `color_one_*` family at 65%
+        // alpha (0xa6 = 166, 166/255
+        // \u2248 0.65), the middle stop
         // must use the `color_two_*`
-        // family at 20% alpha (0x33 = 51,
-        // 51/255 \u2248 0.20). The
+        // family at 45% alpha (0x73 = 115,
+        // 115/255 \u2248 0.45). The
         // alpha values are the same in
         // BOTH light and dark modes --
         // what switches is the base
@@ -2897,12 +2897,27 @@ class JsModulesTest extends TestCase
         // no contrast), and on a light
         // page the *dark-variant tints
         // read as 'blended with white'.
-        // 30% / 20% is high enough that
-        // the gradient is clearly
-        // visible in both modes but
-        // still subordinate to the
-        // foreground content (cover art,
-        // title, stats).
+        // Bumping to 30% / 20% was
+        // still too subtle: at 30% on
+        // a near-black bg the *light-
+        // variant tints still blended
+        // to a medium gray, not a
+        // clearly light gradient. 65% /
+        // 45% is high enough that the
+        // gradient is unambiguously
+        // LIGHT-tinted in dark mode
+        // (reads as a soft white wash)
+        // and DARK-tinted in light mode
+        // (reads as a soft black wash),
+        // per the user: "the dark mode
+        // gradient should not be
+        // blended with black or darkened
+        // it should be a light white
+        // tinted gradient. the light
+        // mode should not be blended
+        // with white or lightened it
+        // should be a dark black tinted
+        // gradient."
         //
         // The view uses a JS ternary
         // expression (`$flux.dark ?
@@ -2916,14 +2931,14 @@ class JsModulesTest extends TestCase
         // (which contain BOTH the light
         // and dark variants).
         $this->assertStringContainsString(
-            'coverColors.color_one_light : coverColors.color_one_dark)}4d',
+            'coverColors.color_one_light : coverColors.color_one_dark)}a6',
             $view,
-            'Hero gradient top stop must use the color_one family (light in dark mode, dark in light mode) at 30% alpha (0x4d suffix) -- the literal Blade text uses a JS ternary that picks between the two at render time',
+            'Hero gradient top stop must use the color_one family (light in dark mode, dark in light mode) at 65% alpha (0xa6 suffix) so the *light-variant tint is unambiguously LIGHT-tinted on a dark page -- the literal Blade text uses a JS ternary that picks between the two at render time',
         );
         $this->assertStringContainsString(
-            'coverColors.color_two_light : coverColors.color_two_dark)}33',
+            'coverColors.color_two_light : coverColors.color_two_dark)}73',
             $view,
-            'Hero gradient middle stop must use the color_two family (light in dark mode, dark in light mode) at 20% alpha (0x33 suffix) -- the literal Blade text uses a JS ternary that picks between the two at render time',
+            'Hero gradient middle stop must use the color_two family (light in dark mode, dark in light mode) at 45% alpha (0x73 suffix) so the *light-variant tint is unambiguously LIGHT-tinted on a dark page -- the literal Blade text uses a JS ternary that picks between the two at render time',
         );
 
         // The bottom stop must be

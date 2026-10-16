@@ -36,17 +36,24 @@ use Illuminate\Support\Facades\Storage;
  * new is the four-derivative split:
  *
  *   - `color_one_light` = the first base
- *     color, lifted in HSL lightness by
- *     0.20 with saturation preserved, then
- *     boosted +15% to keep the gradient
- *     vivid against a dark background.
- *     Used as the hero gradient's TOP stop
- *     in DARK mode.
+ *     color, PUSHED in HSL lightness to
+ *     0.92 (close to white) with
+ *     saturation preserved, then boosted
+ *     +15% to keep the gradient vivid
+ *     against a dark background. Used as
+ *     the hero gradient's TOP stop in
+ *     DARK mode. The "white-tinted" look:
+ *     the cover's hue is just a hint,
+ *     the gradient reads as light/white.
  *   - `color_one_dark`  = the first base
- *     color, dropped in HSL lightness by
- *     0.20 with saturation preserved and
- *     boosted +15%. Used as the hero
- *     gradient's TOP stop in LIGHT mode.
+ *     color, PUSHED in HSL lightness to
+ *     0.05 (close to black) with
+ *     saturation preserved and boosted
+ *     +15%. Used as the hero gradient's
+ *     TOP stop in LIGHT mode. The
+ *     "black-tinted" look: the cover's
+ *     hue is just a hint, the gradient
+ *     reads as dark/black.
  *   - `color_two_light` / `color_two_dark`
  *     = same two derivations applied to the
  *     second base color. These become the
@@ -66,13 +73,24 @@ use Illuminate\Support\Facades\Storage;
  * 15% so the gradient is vivid without
  * looking neon.
  *
- * The light / dark math is intentionally
- * simple (multiply + add toward white or
- * black). It matches the previous single-
- * pair implementation bit-for-bit, so
- * upgrading a track from the old two-column
- * shape to the new four-column shape
- * produces visually identical tints.
+ * The user then asked: "the dark mode
+ * gradient should not be blended with
+ * black or darkened it should be a light
+ * white tinted gradient. the light mode
+ * should not be blended with white or
+ * lightened it should be a dark black
+ * tinted gradient. currently it is the
+ * opposite." The previous `+0.20 / -0.20`
+ * L shift was too SUBTLE -- the gradient
+ * was still mostly the cover's original
+ * color, which doesn't read as "white-
+ * tinted" or "black-tinted" at all. The
+ * new math pushes L directly to a target
+ * (0.92 for *light, 0.05 for *dark) so
+ * every gradient is unambiguously
+ * white-tinted (dark mode) or black-
+ * tinted (light mode), with the cover's
+ * hue preserved as a subtle hint.
  *
  * Why move the whole pipeline from the
  * client to the server in the first place
@@ -173,19 +191,36 @@ final class CoverColorExtractor
         $colorOneRgb = [$palette[0]->red(), $palette[0]->green(), $palette[0]->blue()];
         $colorTwoRgb = [$palette[1]->red(), $palette[1]->green(), $palette[1]->blue()];
 
+        // PUSH (not shift) the lightness to
+        // an explicit target on the [0, 1]
+        // scale. The previous `+0.20 / -0.20`
+        // approach kept the gradient at
+        // roughly the base color's brightness,
+        // which the user read as "blended with
+        // black" in dark mode and "blended
+        // with white" in light mode -- i.e. the
+        // gradient wasn't visibly tinted with
+        // white or black at all. Pushing L
+        // directly to 0.92 / 0.05 gives every
+        // gradient a strong, unambiguous
+        // "white-tinted" (dark mode) or
+        // "black-tinted" (light mode) look.
+        // The base color's hue is still
+        // preserved as a subtle hint at the
+        // boosted saturation.
         return [
-            'color_one_light' => self::rgbToHex(self::shiftLightness($colorOneRgb, 0.20, 1.15)),
-            'color_one_dark' => self::rgbToHex(self::shiftLightness($colorOneRgb, -0.20, 1.15)),
-            'color_two_light' => self::rgbToHex(self::shiftLightness($colorTwoRgb, 0.20, 1.15)),
-            'color_two_dark' => self::rgbToHex(self::shiftLightness($colorTwoRgb, -0.20, 1.15)),
+            'color_one_light' => self::rgbToHex(self::shiftLightness($colorOneRgb, 0.92, 1.15)),
+            'color_one_dark' => self::rgbToHex(self::shiftLightness($colorOneRgb, 0.05, 1.15)),
+            'color_two_light' => self::rgbToHex(self::shiftLightness($colorTwoRgb, 0.92, 1.15)),
+            'color_two_dark' => self::rgbToHex(self::shiftLightness($colorTwoRgb, 0.05, 1.15)),
         ];
     }
 
     /**
-     * Adjust an [r, g, b] color's HSL
-     * LIGHTNESS by `deltaL` (clamped to
-     * [0, 1]) and multiply its SATURATION
-     * by `satBoost`. The hue is preserved.
+     * SET an [r, g, b] color's HSL LIGHTNESS
+     * to `targetL` (clamped to [0, 1]) and
+     * multiply its SATURATION by `satBoost`.
+     * The hue is preserved.
      *
      * Why HSL: the previous
      * `mixWithWhite(rgb, amount)` lifted
@@ -199,28 +234,25 @@ final class CoverColorExtractor
      * and preserved saturation, but
      * didn't give us a way to BOOST it.
      *
-     * Operating in HSL lets us adjust
+     * Operating in HSL lets us set
      * lightness (L) without touching the
-     * hue or saturation, then apply a
-     * saturation multiplier (S *= 1.15) to
-     * make the gradient more vivid. The
-     * `+0.20` lightness shift for the
-     * `*_light` variant is a sensible
-     * default for a tint that has to read
-     * against both a dark background (in
-     * dark mode) and a white background
-     * (in light mode) -- bigger shifts
-     * push the color toward white/black
-     * and wash out the hue.
+     * hue, then apply a saturation
+     * multiplier (S *= 1.15) to make the
+     * gradient more vivid. `targetL` is
+     * an ABSOLUTE lightness, not a delta
+     * from the base -- the caller picks
+     * the target (0.92 for "white-tinted",
+     * 0.05 for "black-tinted") and we set
+     * L to that value directly.
      *
      * @param  array{int, int, int}  $rgb
      * @return array{int, int, int}
      */
-    private static function shiftLightness(array $rgb, float $deltaL, float $satBoost): array
+    private static function shiftLightness(array $rgb, float $targetL, float $satBoost): array
     {
-        [$h, $s, $l] = self::rgbToHsl($rgb[0], $rgb[1], $rgb[2]);
+        [$h, $s, $_] = self::rgbToHsl($rgb[0], $rgb[1], $rgb[2]);
 
-        $l = max(0.0, min(1.0, $l + $deltaL));
+        $l = max(0.0, min(1.0, $targetL));
         $s = max(0.0, min(1.0, $s * $satBoost));
 
         return self::hslToRgb($h, $s, $l);

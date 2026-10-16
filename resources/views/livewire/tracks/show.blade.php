@@ -286,27 +286,32 @@
               server-render-time handles
               for tests / debugging.
 
-              Opacities: 30% (0x4d) for
-              the top stop, 20% (0x33)
+              Opacities: 65% (0xa6) for
+              the top stop, 45% (0x73)
               for the mid stop. The
-              earlier 12% / 8% values
-              were so transparent that
-              the gradient was barely
-              visible: on a dark page
-              the *light-variant tints
-              read as 'blended with
-              black' (almost no
-              contrast), and on a light
-              page the *dark-variant
-              tints read as 'blended
-              with white'. 30% / 20% is
-              high enough that the
-              gradient is clearly visible
-              in both modes but still
+              earlier 30% / 20% values
+              were visible but the
+              *light-variant tints still
+              read as "blended with
+              black" on a dark page and
+              the *dark-variant tints
+              read as "blended with
+              white" on a light page --
+              because at 30% on a near-
+              black bg, even a near-
+              white source color blends
+              to a medium gray. 65% / 45%
+              is high enough that the
+              gradient is unambiguously
+              LIGHT-tinted in dark mode
+              (reads as a soft white
+              wash) and DARK-tinted in
+              light mode (reads as a soft
+              black wash), still
               subordinate to the
               foreground content.
             --}}
-            :style="typeof coverColors !== 'undefined' && coverColors ? `background-image: linear-gradient(180deg, ${($flux.dark ? coverColors.color_one_light : coverColors.color_one_dark)}4d 0%, ${($flux.dark ? coverColors.color_two_light : coverColors.color_two_dark)}33 50%, transparent 100%)` : ''"
+            :style="typeof coverColors !== 'undefined' && coverColors ? `background-image: linear-gradient(180deg, ${($flux.dark ? coverColors.color_one_light : coverColors.color_one_dark)}a6 0%, ${($flux.dark ? coverColors.color_two_light : coverColors.color_two_dark)}73 50%, transparent 100%)` : ''"
             :data-has-cover-tint="typeof coverColors !== 'undefined' && coverColors ? 'true' : 'false'"
             data-test="track-page-hero"
         >

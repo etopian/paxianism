@@ -716,24 +716,46 @@ class TrackPageHeroTest extends TestCase
         // on a light page the
         // *dark-variant tint at 8%
         // reads as 'blended with
-        // white'. The fix is to
-        // raise the alpha so the
-        // gradient is clearly
-        // visible in both modes.
+        // white'. After bumping to
+        // 0x4d (30%) / 0x33 (20%)
+        // the gradient was still
+        // reading as "blended with
+        // black" in dark mode /
+        // "blended with white" in
+        // light mode -- because at
+        // 30% on a near-black bg,
+        // even a near-white source
+        // color blends to a medium
+        // gray, not a clearly light
+        // gradient.
         //
-        // We assert:
+        // The current pinned values
+        // are therefore:
         //   - the top stop alpha is
-        //     0x4d (30%, pinned by
-        //     the rendered HTML).
+        //     0xa6 (65%, pinned by
+        //     the rendered HTML) so
+        //     the *light-variant tint
+        //     is unambiguously LIGHT-
+        //     tinted on a dark page.
         //   - the mid stop alpha is
-        //     0x33 (20%).
-        //   - the OLD 0x1f / 0x14
-        //     values are NOT in the
-        //     hero's gradient so a
-        //     future refactor that
-        //     reverts to the
-        //     invisible version
-        //     fails CI.
+        //     0x73 (45%).
+        //   - the OLD 0x1f / 0x14 /
+        //     0x4d / 0x33 values are
+        //     NOT in the hero's
+        //     gradient so a future
+        //     refactor that reverts
+        //     to a too-subtle version
+        //     fails CI. The user said:
+        //     "the dark mode gradient
+        //     should not be blended
+        //     with black or darkened
+        //     it should be a light
+        //     white tinted gradient.
+        //     the light mode should
+        //     not be blended with
+        //     white or lightened it
+        //     should be a dark black
+        //     tinted gradient."
         $user = User::factory()->create();
         $track = Track::factory()->for($user)->create([
             'title' => 'Visible gradient',
@@ -750,10 +772,12 @@ class TrackPageHeroTest extends TestCase
         $html = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
             ->html();
 
-        $this->assertStringContainsString('}4d 0%', $html, 'Hero gradient top stop must use 30% alpha (0x4d) so the *light-variant tint is clearly visible on a dark page (the old 12% / 0x1f read as "blended with black")');
-        $this->assertStringContainsString('}33 50%', $html, 'Hero gradient mid stop must use 20% alpha (0x33) so the *light-variant tint is clearly visible on a dark page (the old 8% / 0x14 read as "blended with black")');
+        $this->assertStringContainsString('}a6 0%', $html, 'Hero gradient top stop must use 65% alpha (0xa6) so the *light-variant tint is unambiguously LIGHT-tinted on a dark page (the old 30% / 0x4d still read as "blended with black")');
+        $this->assertStringContainsString('}73 50%', $html, 'Hero gradient mid stop must use 45% alpha (0x73) so the *light-variant tint is unambiguously LIGHT-tinted on a dark page (the old 20% / 0x33 still read as "blended with black")');
         $this->assertStringNotContainsString('}1f 0%', $html, 'Hero gradient must NOT use the old 0x1f / 12% top stop alpha -- it was too transparent to see on a dark page');
         $this->assertStringNotContainsString('}14 50%', $html, 'Hero gradient must NOT use the old 0x14 / 8% mid stop alpha -- it was too transparent to see on a light page');
+        $this->assertStringNotContainsString('}4d 0%', $html, 'Hero gradient must NOT use the old 0x4d / 30% top stop alpha -- 30% was still too transparent to read as light-tinted on a dark page');
+        $this->assertStringNotContainsString('}33 50%', $html, 'Hero gradient must NOT use the old 0x33 / 20% mid stop alpha -- 20% was still too transparent to read as light-tinted on a dark page');
     }
 
     public function test_track_page_hero_omits_cover_tint_binding_when_no_cover(): void

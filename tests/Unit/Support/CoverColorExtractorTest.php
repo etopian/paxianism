@@ -250,6 +250,98 @@ class CoverColorExtractorTest extends TestCase
         $this->assertNull(CoverColorExtractor::extract($path));
     }
 
+    public function test_extract_pushes_light_variants_to_near_white_and_dark_variants_to_near_black(): void
+    {
+        // The user said: "the dark mode
+        // gradient should not be blended
+        // with black or darkened it should
+        // be a light white tinted gradient.
+        // the light mode should not be
+        // blended with white or lightened
+        // it should be a dark black tinted
+        // gradient. currently it is the
+        // opposite."
+        //
+        // The previous `+0.20 / -0.20`
+        // shift was too SUBTLE -- the
+        // *light-variant tints still
+        // looked like the original cover
+        // color (just slightly lighter),
+        // not a "white-tinted" gradient.
+        // The new math pushes L directly
+        // to a fixed target (0.92 for
+        // *light, 0.05 for *dark) so the
+        // gradient is unambiguously
+        // "white-tinted" in dark mode and
+        // "black-tinted" in light mode,
+        // with the cover's hue preserved
+        // as a subtle hint at the
+        // boosted saturation.
+        //
+        // We paint a vivid 100x100
+        // bi-tonal image (red + blue,
+        // S = 1.0 for both) and assert:
+        //   - color_one_light L \u2248 0.92
+        //     (within float drift)
+        //   - color_one_dark  L \u2248 0.05
+        //   - color_two_light L \u2248 0.92
+        //   - color_two_dark  L \u2248 0.05
+        // regardless of the BASE color's
+        // lightness. A red base
+        // (L \u2248 0.5) and a blue base
+        // (L \u2248 0.5) both produce
+        // light variants that are very
+        // pale and dark variants that are
+        // very deep.
+        $image = imagecreatetruecolor(100, 100);
+        $red = imagecolorallocate($image, 255, 0, 0);
+        $blue = imagecolorallocate($image, 0, 0, 255);
+        imagefilledrectangle($image, 0, 0, 49, 99, $red);
+        imagefilledrectangle($image, 50, 0, 99, 99, $blue);
+
+        $path = $this->writeTestPng('covers/push-to-extremes.png', $image);
+        imagedestroy($image);
+
+        $result = CoverColorExtractor::extract($path);
+        $this->assertNotNull($result);
+
+        // *light variants must have L
+        // very close to 0.92 (very pale,
+        // reads as "white-tinted").
+        foreach (['color_one_light', 'color_two_light'] as $key) {
+            [$r, $g, $b] = sscanf($result[$key], '#%02x%02x%02x');
+            [, , $l] = self::rgbToHslForTest($r, $g, $b);
+            $this->assertGreaterThanOrEqual(
+                0.88,
+                $l,
+                "{$key} ({$result[$key]}) must have HSL lightness \u2265 0.88 so the *light-variant reads as a white-tinted gradient in dark mode (L \u2248 0.92 is the pinned target). Actual L: ".round($l, 3)
+            );
+            $this->assertLessThanOrEqual(
+                0.96,
+                $l,
+                "{$key} ({$result[$key]}) must have HSL lightness \u2264 0.96 so it stays a *tint* with a visible hue, not pure white. Actual L: ".round($l, 3)
+            );
+        }
+
+        // *dark variants must have L
+        // very close to 0.05 (very deep,
+        // reads as "black-tinted").
+        foreach (['color_one_dark', 'color_two_dark'] as $key) {
+            [$r, $g, $b] = sscanf($result[$key], '#%02x%02x%02x');
+            [, , $l] = self::rgbToHslForTest($r, $g, $b);
+            $this->assertLessThanOrEqual(
+                0.12,
+                $l,
+                "{$key} ({$result[$key]}) must have HSL lightness \u2264 0.12 so the *dark-variant reads as a black-tinted gradient in light mode (L \u2248 0.05 is the pinned target). Actual L: ".round($l, 3)
+            );
+            $this->assertGreaterThanOrEqual(
+                0.04,
+                $l,
+                "{$key} ({$result[$key]}) must have HSL lightness \u2265 0.04 so it stays a *tint* with a visible hue, not pure black. Actual L: ".round($l, 3)
+            );
+        }
+    }
+
     public function test_extract_preserves_saturation_and_boosts_it_above_the_base(): void
     {
         // The user said: "the colors should
