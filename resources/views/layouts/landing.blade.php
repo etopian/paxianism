@@ -14,35 +14,67 @@
                 </a>
 
                 <nav class="flex items-center gap-1 text-sm">
-                    {{-- Dark / light mode toggle. Reads
-                         $flux.dark (the reactive Flux
-                         magic) to know which icon to
-                         show: a moon in light mode (click
-                         goes dark) and a sun in dark mode
-                         (click goes light). The click
-                         handler sets `Flux.appearance` --
-                         NOT `Flux.applyAppearance(...)` --
-                         because the latter is replaced by
-                         a reactive object on `alpine:init`
-                         (the original `applyAppearance`
-                         function is captured into a
-                         closure and used by an Alpine
-                         `effect` to react to changes in
-                         `Flux.appearance`). Setting the
-                         reactive property triggers the
-                         effect, which calls the original
-                         function and writes the choice
-                         to localStorage under the
+                    {{-- Dark / light mode toggle.
+
+                         The earlier implementation set
+                         `Flux.appearance = 'dark' | 'light'`
+                         from the click handler and relied
+                         on the Alpine effect that the
+                         Flux library registers on
+                         `alpine:init` to call the original
+                         `applyAppearance` function. In
+                         practice that effect did not
+                         reliably fire on assignment from
+                         a click handler, so the toggle
+                         silently did nothing. The
+                         replacement toggles the `dark`
+                         class on <html> directly (the
+                         same DOM mutation the Flux
+                         function would have done), and
+                         writes the choice to
+                         `localStorage` under the
                          `flux.appearance` key (the same
-                         key @fluxAppearance uses on the
+                         key @fluxAppearance reads on the
                          next page load to restore the
-                         choice). --}}
+                         choice).
+
+                         The aria attributes and the
+                         `:title` tooltip are bound to a
+                         local `isDark` flag that the
+                         `init()` MutationObserver keeps
+                         in sync with the actual class on
+                         <html> -- so they always reflect
+                         the real current state, even if
+                         the system preference changes
+                         the class out from under us
+                         (e.g. a user with `appearance =
+                         system` flipping their OS theme
+                         at sundown). --}}
                     <button
                         type="button"
-                        @click="$flux.dark ? (Flux.appearance = 'light') : (Flux.appearance = 'dark')"
-                        :aria-label="$flux.dark ? @js(__('Switch to light mode')) : @js(__('Switch to dark mode'))"
-                        :aria-pressed="$flux.dark ? 'true' : 'false'"
-                        :title="$flux.dark ? @js(__('Light mode')) : @js(__('Dark mode'))"
+                        x-data="{
+                            isDark: document.documentElement.classList.contains('dark'),
+                            init() {
+                                new MutationObserver(() => {
+                                    this.isDark = document.documentElement.classList.contains('dark');
+                                }).observe(document.documentElement, {
+                                    attributes: true,
+                                    attributeFilter: ['class'],
+                                });
+                            },
+                            toggle() {
+                                const html = document.documentElement;
+                                html.classList.toggle('dark');
+                                const nextIsDark = html.classList.contains('dark');
+                                try {
+                                    localStorage.setItem('flux.appearance', nextIsDark ? 'dark' : 'light');
+                                } catch (e) { /* private mode / quota -- best-effort */ }
+                            },
+                        }"
+                        @click="toggle()"
+                        :aria-label="isDark ? @js(__('Switch to light mode')) : @js(__('Switch to dark mode'))"
+                        :aria-pressed="isDark ? 'true' : 'false'"
+                        :title="isDark ? @js(__('Light mode')) : @js(__('Dark mode'))"
                         class="inline-flex h-8 w-8 items-center justify-center rounded-md text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
                         data-test="appearance-toggle"
                     >

@@ -26,6 +26,33 @@ use Tests\TestCase;
  */
 class AppearanceToggleTest extends TestCase
 {
+    /**
+     * Extract the appearance toggle button's HTML
+     * from the response.
+     *
+     * The button's x-data attribute contains `> `
+     * characters (the arrow in `() =>` and the
+     * closing `>` of object literal values
+     * followed by attribute terminators), so a
+     * naive `<button[^>]*...` regex stops mid-
+     * attribute. We use a non-greedy DOTALL match
+     * that anchors on both the opening `<button`
+     * and the literal data-test string, with no
+     * `[^>]*` constraint.
+     */
+    private function extractToggle(string $html): string
+    {
+        $pattern = '/<button\b.*?data-test="appearance-toggle".*?<\/button>/s';
+        preg_match($pattern, $html, $matches);
+
+        $this->assertNotEmpty(
+            $matches,
+            'Could not locate the appearance toggle button (data-test="appearance-toggle") in the rendered HTML',
+        );
+
+        return $matches[0];
+    }
+
     public function test_landing_header_renders_an_appearance_toggle_button(): void
     {
         $this->get(route('home'))
@@ -33,44 +60,63 @@ class AppearanceToggleTest extends TestCase
             ->assertSee('data-test="appearance-toggle"', false);
     }
 
-    public function test_toggle_button_sets_flux_appearance_on_click(): void
+    public function test_toggle_button_toggles_the_html_dark_class_directly_on_click(): void
     {
-        // The click handler is the contract: it
-        // must set `Flux.appearance` to the
-        // OPPOSITE of the current mode. Setting
-        // the reactive property triggers an
-        // Alpine effect that calls the original
-        // `applyAppearance` function (captured
-        // into a closure by the Flux library
-        // on `alpine:init`), which flips the
-        // `<html>` dark class and writes the
-        // choice to `localStorage` under
-        // `flux.appearance`.
+        // The click handler is the contract.
+        // Earlier implementations tried to
+        // route the click through the Flux
+        // reactive system (either via
+        // `Flux.applyAppearance(...)` which
+        // throws because the function no
+        // longer exists on `window.Flux` after
+        // `alpine:init`, or via
+        // `Flux.appearance = 'dark' | 'light'`
+        // which silently did nothing because
+        // the Alpine effect registered by the
+        // Flux library doesn't fire reliably
+        // for assignments from click handlers).
         //
-        // We MUST NOT call
-        // `Flux.applyAppearance('light' | 'dark')`
-        // directly: the `applyAppearance`
-        // function is replaced by a reactive
-        // object (`{ appearance, dark, toast,
-        // ... }`) on `alpine:init` and the
-        // original function only survives as
-        // a closure used by an Alpine effect.
-        // Calling `Flux.applyAppearance` from
-        // a click handler throws
-        // `TypeError: Flux.applyAppearance is
-        // not a function`.
+        // The fix: toggle the `dark` class
+        // on <html> directly. This is exactly
+        // what the original `applyAppearance`
+        // function does, and it bypasses the
+        // reactive system entirely. We assert
+        // the click handler calls
+        // `classList.toggle('dark')` so a
+        // future refactor that re-introduces
+        // a broken Flux call fails in CI.
         $html = $this->get(route('home'))->assertOk()->getContent();
+        $toggleHtml = $this->extractToggle($html);
 
         $this->assertStringContainsString(
-            "@click=\"\$flux.dark ? (Flux.appearance = 'light') : (Flux.appearance = 'dark')\"",
-            $html,
-            'Appearance toggle must set Flux.appearance on click (not call Flux.applyAppearance, which is replaced by a reactive object on alpine:init) so the choice persists in localStorage',
+            "classList.toggle('dark')",
+            $toggleHtml,
+            'Appearance toggle must call classList.toggle(\'dark\') on document.documentElement so the click always takes effect (the Flux reactive routing is unreliable)',
+        );
+    }
+
+    public function test_toggle_button_writes_flux_appearance_to_localstorage(): void
+    {
+        // The click handler must also write
+        // the new mode to localStorage so the
+        // choice survives a page reload (the
+        // inline @fluxAppearance script reads
+        // `localStorage.getItem('flux.appearance')`
+        // on each page load to restore the
+        // choice).
+        $html = $this->get(route('home'))->assertOk()->getContent();
+        $toggleHtml = $this->extractToggle($html);
+
+        $this->assertStringContainsString(
+            "localStorage.setItem('flux.appearance'",
+            $toggleHtml,
+            'Appearance toggle must write the new mode to localStorage[\'flux.appearance\'] so the choice survives a page reload',
         );
     }
 
     public function test_toggle_button_does_not_call_flux_apply_appearance(): void
     {
-        // Regression pin: the original
+        // Regression pin: the very first
         // implementation called
         // `Flux.applyAppearance('light' | 'dark')`
         // in the @click handler. That function
@@ -83,57 +129,80 @@ class AppearanceToggleTest extends TestCase
         // console and the toggle silently
         // does nothing.
         //
-        // We extract the toggle button's HTML
-        // (data-test="appearance-toggle") and
-        // assert `Flux.applyAppearance` does
-        // NOT appear inside it. The legitimate
-        // `Flux.applyAppearance` references in
-        // the inline `@fluxAppearance` init
-        // script in the <head> are unaffected
-        // (and correct -- the function exists
-        // there because the init script defines
-        // and calls it BEFORE `alpine:init`
-        // replaces `window.Flux`).
+        // The second implementation set
+        // `Flux.appearance = 'dark' | 'light'`
+        // instead. That doesn't throw, but the
+        // Alpine effect that should call the
+        // original `applyAppearance` doesn't
+        // fire reliably from a click handler --
+        // the toggle still silently does
+        // nothing.
+        //
+        // We assert neither pattern is in the
+        // toggle's HTML so neither broken
+        // approach can be re-introduced.
         $html = $this->get(route('home'))->assertOk()->getContent();
-
-        preg_match(
-            '/<button[^>]*data-test="appearance-toggle".*?<\/button>/s',
-            $html,
-            $matches,
-        );
-
-        $this->assertNotEmpty(
-            $matches,
-            'Could not locate the appearance toggle button in the rendered HTML',
-        );
-
-        $toggleHtml = $matches[0];
+        $toggleHtml = $this->extractToggle($html);
 
         $this->assertStringNotContainsString(
             'Flux.applyAppearance',
             $toggleHtml,
-            'Appearance toggle must NOT call Flux.applyAppearance() in its @click -- that method is replaced by a reactive object on alpine:init. Use Flux.appearance = ... instead.',
+            'Appearance toggle must NOT call Flux.applyAppearance() in its @click -- that method is replaced by a reactive object on alpine:init. Use direct classList.toggle instead.',
+        );
+
+        $this->assertStringNotContainsString(
+            'Flux.appearance =',
+            $toggleHtml,
+            'Appearance toggle must NOT set Flux.appearance from a click handler -- the Alpine effect that would propagate the change to the <html> class does not fire reliably. Use direct classList.toggle instead.',
         );
     }
 
-    public function test_toggle_button_is_visible_to_guests(): void
+    public function test_toggle_keeps_is_dark_in_sync_via_mutation_observer(): void
     {
-        // The toggle lives in the public
-        // header, not behind the @auth
-        // block, so guests get it too.
-        $this->get(route('home'))
-            ->assertOk()
-            ->assertSee('data-test="appearance-toggle"', false);
+        // The aria attributes and :title are
+        // bound to a local `isDark` flag.
+        // Without a MutationObserver, that
+        // flag would only update when OUR
+        // toggle() runs -- so a user whose OS
+        // flips the `dark` class at sundown
+        // (with `appearance = system`) would
+        // see stale aria labels.
+        $html = $this->get(route('home'))->assertOk()->getContent();
+        $toggleHtml = $this->extractToggle($html);
+
+        $this->assertStringContainsString(
+            'MutationObserver',
+            $toggleHtml,
+            'Appearance toggle must use a MutationObserver to keep its local isDark flag in sync with the <html> class (so aria attributes stay correct when the OS theme changes)',
+        );
+        $this->assertStringContainsString(
+            "attributeFilter: ['class']",
+            $toggleHtml,
+            'MutationObserver must filter on the `class` attribute so it only fires for appearance changes, not any <html> attribute change',
+        );
     }
 
-    public function test_toggle_button_is_visible_to_authed_users(): void
+    public function test_toggle_aria_attributes_are_bound_to_local_is_dark_state(): void
     {
-        $user = User::factory()->create();
+        // The aria attributes must use the
+        // local `isDark` (not `$flux.dark`,
+        // which doesn't update when WE toggle
+        // the class directly). Assert the
+        // bindings read from `isDark`, not
+        // `$flux.dark`.
+        $html = $this->get(route('home'))->assertOk()->getContent();
+        $toggleHtml = $this->extractToggle($html);
 
-        $this->actingAs($user)
-            ->get(route('home'))
-            ->assertOk()
-            ->assertSee('data-test="appearance-toggle"', false);
+        $this->assertStringContainsString(
+            ':aria-label="isDark',
+            $toggleHtml,
+            'Appearance toggle :aria-label must be bound to the local isDark state (not $flux.dark, which doesn\'t update when we toggle the class directly)',
+        );
+        $this->assertStringContainsString(
+            ':aria-pressed="isDark',
+            $toggleHtml,
+            'Appearance toggle :aria-pressed must be bound to the local isDark state',
+        );
     }
 
     public function test_toggle_renders_both_sun_and_moon_icons(): void
@@ -142,9 +211,7 @@ class AppearanceToggleTest extends TestCase
         // times. Tailwind's `dark:block` /
         // `dark:hidden` utilities swap which
         // one is visible based on the
-        // current appearance. We assert
-        // both icon paths are present in the
-        // rendered HTML.
+        // current appearance.
         $html = $this->get(route('home'))->assertOk()->getContent();
 
         $this->assertStringContainsString(
@@ -184,21 +251,17 @@ class AppearanceToggleTest extends TestCase
 
     public function test_toggle_has_aria_label_that_reflects_the_target_mode(): void
     {
-        // The aria-label is bound to
-        // $flux.dark so a screen reader
-        // user always hears what the
+        // The aria-label is bound to the
+        // local `isDark` flag so a screen
+        // reader user always hears what the
         // click WILL do, not what the
-        // current mode is. We assert the
-        // binding expression is present
-        // (the actual string is resolved
-        // at runtime in the browser; the
-        // :aria-label directive is the
-        // contract).
+        // current mode is.
         $html = $this->get(route('home'))->assertOk()->getContent();
+        $toggleHtml = $this->extractToggle($html);
 
         $this->assertStringContainsString(
-            ":aria-label=\"\$flux.dark ? 'Switch to light mode' : 'Switch to dark mode'\"",
-            $html,
+            ":aria-label=\"isDark ? 'Switch to light mode' : 'Switch to dark mode'\"",
+            $toggleHtml,
             'Appearance toggle must have an :aria-label that names the mode the click will switch to',
         );
     }
@@ -211,11 +274,32 @@ class AppearanceToggleTest extends TestCase
         // toggle button so it should
         // have a pressed state.
         $html = $this->get(route('home'))->assertOk()->getContent();
+        $toggleHtml = $this->extractToggle($html);
 
         $this->assertStringContainsString(
-            ":aria-pressed=\"\$flux.dark ? 'true' : 'false'\"",
-            $html,
+            ":aria-pressed=\"isDark ? 'true' : 'false'\"",
+            $toggleHtml,
             'Appearance toggle must have :aria-pressed so assistive tech can read the current state',
         );
+    }
+
+    public function test_toggle_button_is_visible_to_guests(): void
+    {
+        // The toggle lives in the public
+        // header, not behind the @auth
+        // block, so guests get it too.
+        $this->get(route('home'))
+            ->assertOk()
+            ->assertSee('data-test="appearance-toggle"', false);
+    }
+
+    public function test_toggle_button_is_visible_to_authed_users(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get(route('home'))
+            ->assertOk()
+            ->assertSee('data-test="appearance-toggle"', false);
     }
 }
