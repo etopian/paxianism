@@ -149,9 +149,10 @@
                     }
                     // Restore the cleared
                     // localStorage.flux.appearance
-                    // key so the next @fluxAppearance
-                    // script (on a full page reload)
-                    // reads the right value too.
+                    // key so the Flux appearance
+                    // script on the next full page
+                    // reload also reads the right
+                    // value.
                     localStorage.setItem('flux.appearance', shouldBeDark ? 'dark' : 'light');
                 } catch (innerErr) { /* never let the observer throw */ }
             }).observe(document.documentElement, {
