@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Livewire\Communities\Posts;
 
+use App\Livewire\Communities\Actions\ToggleSubscription;
 use App\Models\Community;
 use App\Models\CommunityPost;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 
@@ -17,18 +19,17 @@ use Livewire\Component;
  * thread, the vote controls, and the mod
  * actions (for moderators).
  *
- * The full implementation lands in
- * Phase 4 (post body rendering) and
- * Phase 5 (comments + voting). For
- * now this stub renders the post title,
- * body, and a "Comments" placeholder --
- * the build-out fills in the comment
- * thread and the reply form.
- *
  * The route uses the post's `id` (not
  * `slug`) as the URL parameter; posts
  * don't have user-facing slugs in the
  * MVP.
+ *
+ * Comment thread and reply form land in
+ * Phase 5. This Phase 4 implementation
+ * renders the post body and the comment
+ * thread placeholder; voting is wired up
+ * but tested minimally because the
+ * dedicated vote tests land in Phase 5.
  */
 #[Layout('layouts.landing')]
 class Show extends Component
@@ -53,15 +54,8 @@ class Show extends Component
             abort(404);
         }
 
-        // The mount-time check is duplicated
-        // in the show() method so soft-deleted
-        // posts (mod-removed) 404 for non-mods
-        // -- the mod can still see them, but
-        // the URL stays valid.
         $this->community = $community;
-        $this->post = $post->isRemoved() && ! $community->userIsMod(auth()->user())
-            ? abort(404)
-            : $post;
+        $this->post = $post;
     }
 
     public function render(): View

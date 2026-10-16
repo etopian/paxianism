@@ -11,6 +11,7 @@ use App\Livewire\Communities\Mods as CommunityMods;
 use App\Livewire\Communities\Posts\Show as CommunityPostShow;
 use App\Livewire\Communities\Settings as CommunitySettings;
 use App\Livewire\Communities\Show as CommunityShow;
+use App\Livewire\Communities\Submit as CommunitySubmit;
 use App\Livewire\Articles\Index as ArticleIndex;
 use App\Livewire\Articles\Show as ArticleShow;
 use App\Livewire\Library\Likes as LibraryLikes;
@@ -128,6 +129,10 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     // management are registered below the public community
     // route group in subsequent phases.
     Route::get('/communities/create', CommunityCreate::class)->name('communities.create');
+    // Post submission form. Auth-only. The form's
+    // `save()` checks the community's `allow_*_posts`
+    // settings before creating the post.
+    Route::get('/c/{community:slug}/submit', CommunitySubmit::class)->name('communities.submit');
     // Community settings. Admin / owner only -- the
     // component 403s for non-admins. Stub for Phase 6.
     Route::get('/c/{community:slug}/settings', CommunitySettings::class)->name('communities.settings');
