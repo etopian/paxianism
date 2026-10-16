@@ -32,7 +32,12 @@
                                 <p>
                                     <a href="/u/{{ $data['actor_username'] }}" wire:navigate class="font-medium hover:underline">{{ $data['actor_name'] }}</a>
                                     {{ __('liked your track') }}
-                                    <a href="{{ route('tracks.show', ['user' => $data['track_owner_username'] ?? '', 'track' => $data['track_slug']]) }}" wire:navigate class="font-medium hover:underline">{{ $data['track_title'] }}</a>
+                                    @php $trackUrl = $this->trackUrl($data['track_id'] ?? null); @endphp
+                                    @if ($trackUrl !== null)
+                                        <a href="{{ $trackUrl }}" wire:navigate class="font-medium hover:underline">{{ $data['track_title'] }}</a>
+                                    @else
+                                        <span class="font-medium text-zinc-500 line-through">{{ $data['track_title'] }}</span>
+                                    @endif
                                 </p>
                                 @break
                             @case('user_followed')
@@ -45,7 +50,12 @@
                                 <p>
                                     <a href="/u/{{ $data['actor_username'] }}" wire:navigate class="font-medium hover:underline">{{ $data['actor_name'] }}</a>
                                     {{ __('commented on') }}
-                                    <a href="{{ route('tracks.show', ['user' => $data['track_owner_username'] ?? '', 'track' => $data['track_slug']]) }}" wire:navigate class="font-medium hover:underline">{{ $data['track_title'] }}</a>
+                                    @php $trackUrl = $this->trackUrl($data['track_id'] ?? null); @endphp
+                                    @if ($trackUrl !== null)
+                                        <a href="{{ $trackUrl }}" wire:navigate class="font-medium hover:underline">{{ $data['track_title'] }}</a>
+                                    @else
+                                        <span class="font-medium text-zinc-500 line-through">{{ $data['track_title'] }}</span>
+                                    @endif
                                 </p>
                                 @if (! empty($data['comment_excerpt']))
                                     <p class="mt-1 text-zinc-600 dark:text-zinc-400">"{{ $data['comment_excerpt'] }}"</p>
@@ -55,7 +65,12 @@
                                 <p>
                                     <a href="/u/{{ $data['actor_username'] }}" wire:navigate class="font-medium hover:underline">{{ $data['actor_name'] }}</a>
                                     {{ __('reposted') }}
-                                    <a href="{{ route('tracks.show', ['user' => $data['track_owner_username'] ?? '', 'track' => $data['track_slug']]) }}" wire:navigate class="font-medium hover:underline">{{ $data['track_title'] }}</a>
+                                    @php $trackUrl = $this->trackUrl($data['track_id'] ?? null); @endphp
+                                    @if ($trackUrl !== null)
+                                        <a href="{{ $trackUrl }}" wire:navigate class="font-medium hover:underline">{{ $data['track_title'] }}</a>
+                                    @else
+                                        <span class="font-medium text-zinc-500 line-through">{{ $data['track_title'] }}</span>
+                                    @endif
                                 </p>
                                 @break
                             @default
