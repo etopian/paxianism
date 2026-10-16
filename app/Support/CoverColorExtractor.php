@@ -36,22 +36,35 @@ use Illuminate\Support\Facades\Storage;
  * new is the four-derivative split:
  *
  *   - `color_one_light` = the first base
- *     color mixed 60% toward white. Used as
- *     the hero gradient's TOP stop in
- *     DARK mode (the page background is
- *     `#191919` so a light tint reads
- *     against it).
+ *     color, lifted in HSL lightness by
+ *     0.20 with saturation preserved, then
+ *     boosted +15% to keep the gradient
+ *     vivid against a dark background.
+ *     Used as the hero gradient's TOP stop
+ *     in DARK mode.
  *   - `color_one_dark`  = the first base
- *     color darkened 20% toward black. Used
- *     as the hero gradient's TOP stop in
- *     LIGHT mode (the page background is
- *     white so a darker tint reads against
- *     it).
+ *     color, dropped in HSL lightness by
+ *     0.20 with saturation preserved and
+ *     boosted +15%. Used as the hero
+ *     gradient's TOP stop in LIGHT mode.
  *   - `color_two_light` / `color_two_dark`
  *     = same two derivations applied to the
  *     second base color. These become the
  *     hero gradient's MIDDLE stop in the
  *     respective modes.
+ *
+ * The user asked for "the colors should
+ * have more saturation". The previous
+ * math (`mixWithWhite(rgb, 0.6)`) lifted
+ * each channel linearly toward 255, which
+ * not only lightened the color but also
+ * DESATURATED it (every channel got
+ * closer to 255, dragging the saturation
+ * down toward 0). The new math converts
+ * to HSL, lifts the L component while
+ * keeping S intact, and then boosts S by
+ * 15% so the gradient is vivid without
+ * looking neon.
  *
  * The light / dark math is intentionally
  * simple (multiply + add toward white or
@@ -161,54 +174,148 @@ final class CoverColorExtractor
         $colorTwoRgb = [$palette[1]->red(), $palette[1]->green(), $palette[1]->blue()];
 
         return [
-            'color_one_light' => self::rgbToHex(self::mixWithWhite($colorOneRgb, 0.6)),
-            'color_one_dark' => self::rgbToHex(self::darken($colorOneRgb, 0.2)),
-            'color_two_light' => self::rgbToHex(self::mixWithWhite($colorTwoRgb, 0.6)),
-            'color_two_dark' => self::rgbToHex(self::darken($colorTwoRgb, 0.2)),
+            'color_one_light' => self::rgbToHex(self::shiftLightness($colorOneRgb, 0.20, 1.15)),
+            'color_one_dark' => self::rgbToHex(self::shiftLightness($colorOneRgb, -0.20, 1.15)),
+            'color_two_light' => self::rgbToHex(self::shiftLightness($colorTwoRgb, 0.20, 1.15)),
+            'color_two_dark' => self::rgbToHex(self::shiftLightness($colorTwoRgb, -0.20, 1.15)),
         ];
     }
 
     /**
-     * Mix an [r, g, b] color toward white by
-     * `amount` (0..1). `amount=0` returns the
-     * original color; `amount=1` returns pure
-     * white. Used for the `*_light` variants
-     * (the hero gradient's top / middle stops
-     * in dark mode, where the page background
-     * is dark and a light tint reads against
-     * it).
+     * Adjust an [r, g, b] color's HSL
+     * LIGHTNESS by `deltaL` (clamped to
+     * [0, 1]) and multiply its SATURATION
+     * by `satBoost`. The hue is preserved.
+     *
+     * Why HSL: the previous
+     * `mixWithWhite(rgb, amount)` lifted
+     * each channel linearly toward 255.
+     * That kept the hue but DESATURATED
+     * the result -- every channel got
+     * closer to 255, dragging the
+     * saturation down toward 0. The
+     * analogous `darken(rgb, amount)`
+     * multiplied each channel by a scalar
+     * and preserved saturation, but
+     * didn't give us a way to BOOST it.
+     *
+     * Operating in HSL lets us adjust
+     * lightness (L) without touching the
+     * hue or saturation, then apply a
+     * saturation multiplier (S *= 1.15) to
+     * make the gradient more vivid. The
+     * `+0.20` lightness shift for the
+     * `*_light` variant is a sensible
+     * default for a tint that has to read
+     * against both a dark background (in
+     * dark mode) and a white background
+     * (in light mode) -- bigger shifts
+     * push the color toward white/black
+     * and wash out the hue.
      *
      * @param  array{int, int, int}  $rgb
      * @return array{int, int, int}
      */
-    private static function mixWithWhite(array $rgb, float $amount): array
+    private static function shiftLightness(array $rgb, float $deltaL, float $satBoost): array
     {
-        return [
-            (int) round($rgb[0] + (255 - $rgb[0]) * $amount),
-            (int) round($rgb[1] + (255 - $rgb[1]) * $amount),
-            (int) round($rgb[2] + (255 - $rgb[2]) * $amount),
-        ];
+        [$h, $s, $l] = self::rgbToHsl($rgb[0], $rgb[1], $rgb[2]);
+
+        $l = max(0.0, min(1.0, $l + $deltaL));
+        $s = max(0.0, min(1.0, $s * $satBoost));
+
+        return self::hslToRgb($h, $s, $l);
     }
 
     /**
-     * Darken an [r, g, b] color by `amount`
-     * (0..1). `amount=0` returns the original
-     * color; `amount=1` returns pure black.
-     * Used for the `*_dark` variants (the
-     * hero gradient's top / middle stops in
-     * light mode, where the page background
-     * is white and a darker tint reads against
-     * it).
+     * Convert RGB (0..255) to HSL (H in
+     * 0..360 degrees, S and L in 0..1).
      *
-     * @param  array{int, int, int}  $rgb
+     * Standard formula from CSS Color
+     * Module Level 3. The `max` / `min`
+     * approach is more numerically stable
+     * than the per-channel r-r/255 etc.
+     * style and is the formula the W3C
+     * spec uses.
+     *
+     * @return array{0: float, 1: float, 2: float}
+     */
+    private static function rgbToHsl(int $r, int $g, int $b): array
+    {
+        $rNorm = $r / 255;
+        $gNorm = $g / 255;
+        $bNorm = $b / 255;
+
+        $max = max($rNorm, $gNorm, $bNorm);
+        $min = min($rNorm, $gNorm, $bNorm);
+        $delta = $max - $min;
+
+        $l = ($max + $min) / 2;
+
+        if ($delta === 0.0) {
+            // Achromatic (grey) -- hue is
+            // undefined; 0 is a safe default.
+            return [0.0, 0.0, $l];
+        }
+
+        $s = $l > 0.5
+            ? $delta / (2.0 - $max - $min)
+            : $delta / ($max + $min);
+
+        switch ($max) {
+            case $rNorm:
+                $h = (($gNorm - $bNorm) / $delta) + ($gNorm < $bNorm ? 6 : 0);
+                break;
+            case $gNorm:
+                $h = (($bNorm - $rNorm) / $delta) + 2;
+                break;
+            default: // $bNorm
+                $h = (($rNorm - $gNorm) / $delta) + 4;
+                break;
+        }
+
+        $h *= 60;
+
+        return [$h, $s, $l];
+    }
+
+    /**
+     * Convert HSL to RGB (0..255). The
+     * chroma / intermediate-x / m
+     * decomposition matches the W3C
+     * spec; it's the most readable form
+     * and avoids the per-hue if/else
+     * ladders some implementations use.
+     *
      * @return array{int, int, int}
      */
-    private static function darken(array $rgb, float $amount): array
+    private static function hslToRgb(float $h, float $s, float $l): array
     {
+        if ($s === 0.0) {
+            // Achromatic.
+            $v = (int) round($l * 255);
+
+            return [$v, $v, $v];
+        }
+
+        $chroma = (1 - abs(2 * $l - 1)) * $s;
+        $hPrime = $h / 60;
+        $x = $chroma * (1 - abs(fmod($hPrime, 2) - 1));
+
+        [$r1, $g1, $b1] = match ((int) floor($hPrime)) {
+            0 => [$chroma, $x, 0.0],
+            1 => [$x, $chroma, 0.0],
+            2 => [0.0, $chroma, $x],
+            3 => [0.0, $x, $chroma],
+            4 => [$x, 0.0, $chroma],
+            default => [$chroma, 0.0, $x],
+        };
+
+        $m = $l - $chroma / 2;
+
         return [
-            (int) round($rgb[0] * (1 - $amount)),
-            (int) round($rgb[1] * (1 - $amount)),
-            (int) round($rgb[2] * (1 - $amount)),
+            (int) round(($r1 + $m) * 255),
+            (int) round(($g1 + $m) * 255),
+            (int) round(($b1 + $m) * 255),
         ];
     }
 

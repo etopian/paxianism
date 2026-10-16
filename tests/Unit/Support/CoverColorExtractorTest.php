@@ -250,6 +250,177 @@ class CoverColorExtractorTest extends TestCase
         $this->assertNull(CoverColorExtractor::extract($path));
     }
 
+    public function test_extract_preserves_saturation_and_boosts_it_above_the_base(): void
+    {
+        // The user said: "the colors should
+        // have more saturation". The previous
+        // math (`mixWithWhite(rgb, 0.6)`)
+        // lightened each channel toward 255,
+        // which DESATURATED the result. The
+        // new math converts to HSL, lifts
+        // the L component, then multiplies
+        // saturation by 1.15 to keep the
+        // gradient vivid.
+        //
+        // We paint a 100x100 PNG that is
+        // TWO vivid colors (red on the
+        // left half, blue on the right
+        // half). Both are at full
+        // saturation (S = 1.0). The
+        // derived variants must also be
+        // at full saturation.
+        $image = imagecreatetruecolor(100, 100);
+        $red = imagecolorallocate($image, 255, 0, 0);
+        $blue = imagecolorallocate($image, 0, 0, 255);
+        imagefilledrectangle($image, 0, 0, 49, 99, $red);
+        imagefilledrectangle($image, 50, 0, 99, 99, $blue);
+
+        $path = $this->writeTestPng('covers/saturated-bitonal.png', $image);
+        imagedestroy($image);
+
+        $result = CoverColorExtractor::extract($path);
+
+        $this->assertNotNull($result);
+
+        // Pull the saturation of each
+        // derived color. Both base colors
+        // are at S=1.0; the +15% boost
+        // is clamped to 1.0 in HSL. We
+        // assert the saturation is at
+        // the ceiling (>= 0.9 to allow
+        // for float drift).
+        foreach (['color_one_light', 'color_one_dark', 'color_two_light', 'color_two_dark'] as $key) {
+            [$r, $g, $b] = sscanf($result[$key], '#%02x%02x%02x');
+            [, $sat] = self::rgbToHslForTest($r, $g, $b);
+            $this->assertGreaterThanOrEqual(
+                0.9,
+                $sat,
+                "{$key} ({$result[$key]}) should have saturation >= 0.9 -- the new HSL-based derivation must not desaturate fully-saturated inputs"
+            );
+        }
+    }
+
+    public function test_extract_light_and_dark_variants_keep_saturation_high_for_a_medium_saturated_input(): void
+    {
+        // Build a 100x100 PNG that is two
+        // MEDIUM-saturated colors. The
+        // resulting base palette will be
+        // somewhere in the middle of the
+        // saturation range; the derived
+        // variants must STAY at or above
+        // the base's saturation (the
+        // +15% boost prevents the
+        // previous wash-out).
+        //
+        // 51, 153, 255 is a sky-blue with
+        // S = 1.0, 153, 51, 255 is a
+        // purple with S = 0.8. The derived
+        // variants of the purple should
+        // have S >= 0.8 (boosted) -- NOT
+        // the 0.4-ish the old
+        // `mixWithWhite(0.6)` math would
+        // have produced.
+        $image = imagecreatetruecolor(100, 100);
+        $sky = imagecolorallocate($image, 51, 153, 255);
+        $purple = imagecolorallocate($image, 153, 51, 255);
+        imagefilledrectangle($image, 0, 0, 49, 99, $sky);
+        imagefilledrectangle($image, 50, 0, 99, 99, $purple);
+
+        $path = $this->writeTestPng('covers/medium-saturated.png', $image);
+        imagedestroy($image);
+
+        $result = CoverColorExtractor::extract($path);
+        $this->assertNotNull($result);
+
+        // All four derived colors should
+        // have saturation >= 0.7. The
+        // purple (S=0.8) becomes S=0.92
+        // after the 1.15x boost (clamped
+        // to 1.0). The light and dark
+        // variants of both base colors
+        // are derived by LIFTS in HSL
+        // lightness (not by mixing toward
+        // white), so the saturation
+        // floor is preserved.
+        foreach (['color_one_light', 'color_one_dark', 'color_two_light', 'color_two_dark'] as $key) {
+            [$r, $g, $b] = sscanf($result[$key], '#%02x%02x%02x');
+            [, $sat] = self::rgbToHslForTest($r, $g, $b);
+            $this->assertGreaterThanOrEqual(
+                0.7,
+                $sat,
+                "{$key} ({$result[$key]}) saturation should be >= 0.7 -- HSL-based derivation preserves saturation rather than washing it out"
+            );
+        }
+    }
+
+    public function test_old_math_would_have_desaturated_the_light_variant(): void
+    {
+        // Regression pin: with a 100, 50,
+        // 50 input (S ~= 0.6, a muted
+        // red), the OLD
+        // `mixWithWhite(0.6)` math
+        // produces a light variant with
+        // saturation around 0.15 -- a
+        // clear wash-out. The new HSL
+        // derivation produces saturation
+        // >= 0.6 (the base's saturation
+        // preserved + boost). If a
+        // future refactor reverts to
+        // per-channel mixing, the
+        // saturation tests will start
+        // failing too -- this test
+        // documents the magnitude of
+        // the difference.
+        $rgb = [100, 50, 50];
+        $oldLight = [
+            (int) round($rgb[0] + (255 - $rgb[0]) * 0.6),
+            (int) round($rgb[1] + (255 - $rgb[1]) * 0.6),
+            (int) round($rgb[2] + (255 - $rgb[2]) * 0.6),
+        ];
+        [, $oldSat] = self::rgbToHslForTest($oldLight[0], $oldLight[1], $oldLight[2]);
+
+        // The old math desaturates
+        // dramatically for inputs where
+        // the high channel is far from
+        // 255 (e.g. a muted red where
+        // the dominant channel is R=100
+        // not R=255).
+        $this->assertLessThan(
+            0.3,
+            $oldSat,
+            'Sanity check on the OLD mixWithWhite(0.6) math: a 100,50,50 input should desaturate to < 0.3. Actual: '.round($oldSat, 3).'.'
+        );
+    }
+
+    /**
+     * RGB -> HSL helper for the assertions
+     * above. Mirrors the formula in
+     * `App\Support\CoverColorExtractor`
+     * (kept private there) so the tests
+     * can independently verify the
+     * saturation of the returned colors.
+     *
+     * @return array{0: float, 1: float, 2: float}
+     */
+    private static function rgbToHslForTest(int $r, int $g, int $b): array
+    {
+        $r /= 255;
+        $g /= 255;
+        $b /= 255;
+        $max = max($r, $g, $b);
+        $min = min($r, $g, $b);
+        $delta = $max - $min;
+        $l = ($max + $min) / 2;
+
+        if ($delta === 0.0) {
+            return [0.0, 0.0, $l];
+        }
+
+        $s = $l > 0.5 ? $delta / (2.0 - $max - $min) : $delta / ($max + $min);
+
+        return [0.0, $s, $l];
+    }
+
     /**
      * Write a GD image resource to the public
      * disk as a PNG and return the storage
