@@ -286,16 +286,16 @@
               server-render-time handles
               for tests / debugging.
 
-              Opacities: 80% (0xcc) for
-              the top stop, 70% (0xb3)
-              for the mid stop, 65%
-              (0xa6) for the bottom
+              Opacities: 50% (0x7f) for
+              the top stop, 35% (0x59)
+              for the mid stop, 25%
+              (0x40) for the bottom
               stop. The bottom stop is
               NOT transparent -- it's a
               solid *light-variant tint
               (in dark mode) or
               *dark-variant tint (in
-              light mode) at 65% alpha,
+              light mode) at 25% alpha,
               so the gradient stays
               tinted all the way to the
               bottom of the hero rather
@@ -303,51 +303,50 @@
               page background.
 
               The user said: "the
-              gradient color on top is a
-              light color and the color
-              on the bottom is black."
-              The previous gradient
-              ended at `transparent 100%`
-              which let the dark page
-              background (zinc-900 in
-              dark mode, white in light
-              mode) show through at the
-              bottom -- reading as
-              "black" in dark mode and
-              "white" in light mode.
-              Replacing the transparent
-              stop with a 65%-alpha
-              *light-variant tint keeps
-              the bottom clearly
-              LIGHT-tinted in dark mode
-              and clearly DARK-tinted in
-              light mode. The gradient
-              still has a subtle
-              top-to-bottom fade (80% /
-              70% / 65%) so the top is
-              the most intense and the
-              bottom is the most subtle,
-              but neither end of the
-              gradient is ever the page
-              background.
+              gradient is to be derived
+              from the track cover image
+              when it is uploaded." The
+              four colors in
+              `$track->cover_colors` are
+              derived from the cover's
+              actual pixel clusters at
+              upload time
+              (`App\Support\CoverColorExtractor`)
+              and stored to the JSON
+              column. The `*_light`
+              variants keep the cover's
+              actual lightness and hue
+              (used in dark mode), and
+              the `*_dark` variants are
+              the same colors darkened
+              40% so they stay visible
+              on a white page bg (used
+              in light mode). The
+              gradient reflects the
+              cover's actual colors --
+              a red cover produces a
+              red-tinted gradient, a
+              blue cover produces a
+              blue-tinted gradient.
 
-              The 65% bottom floor is
-              the minimum alpha at which
-              a near-white source color
-              (L = 0.92, ~235 RGB)
-              blends to a clearly-light
-              result on a near-black
-              page background (#18181b,
-              24 RGB): 0.65*235 + 0.35*24
-              = 161 -> #a1, which reads
-              as a light gray. Anything
-              below ~60% alpha blends to
-              a medium or medium-dark
-              gray, which is what
-              triggered the user's "the
-              bottom is black" feedback.
+              The 50% / 35% / 25%
+              alpha ramp is a moderate
+              gradient that fades from
+              clearly visible at the
+              top to subtly present at
+              the bottom. 50% on a
+              zinc-900 dark page bg
+              (#18181b) for a vivid red
+              source (#ff0000) blends
+              to ~#801414 -- a clearly
+              visible dark red. 25% at
+              the bottom blends to
+              ~#420808 -- a subtle
+              dark red that's still
+              clearly tinted (not
+              "black").
             --}}
-            :style="typeof coverColors !== 'undefined' && coverColors ? `background-image: linear-gradient(180deg, ${($flux.dark ? coverColors.color_one_light : coverColors.color_one_dark)}cc 0%, ${($flux.dark ? coverColors.color_two_light : coverColors.color_two_dark)}b3 50%, ${($flux.dark ? coverColors.color_one_light : coverColors.color_one_dark)}a6 100%)` : ''"
+            :style="typeof coverColors !== 'undefined' && coverColors ? `background-image: linear-gradient(180deg, ${($flux.dark ? coverColors.color_one_light : coverColors.color_one_dark)}7f 0%, ${($flux.dark ? coverColors.color_two_light : coverColors.color_two_dark)}59 50%, ${($flux.dark ? coverColors.color_one_light : coverColors.color_one_dark)}40 100%)` : ''"
             :data-has-cover-tint="typeof coverColors !== 'undefined' && coverColors ? 'true' : 'false'"
             data-test="track-page-hero"
         >

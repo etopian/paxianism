@@ -2763,6 +2763,30 @@ class JsModulesTest extends TestCase
         // json string field to store the
         // colors."
         //
+        // The user also said: "the
+        // gradient is to be derived from
+        // the track cover image when it
+        // is uploaded." The 4-color
+        // object in
+        // `$track->cover_colors` is now
+        // derived from the cover's
+        // actual pixel clusters at
+        // upload time
+        // (`App\Support\CoverColorExtractor`).
+        // The `*_light` variants keep
+        // the cover's actual lightness
+        // and hue (used in dark mode),
+        // and the `*_dark` variants are
+        // the same colors darkened 40%
+        // so they stay visible on a
+        // white page bg (used in light
+        // mode). The gradient reflects
+        // the cover's actual colors --
+        // a red cover produces a
+        // red-tinted gradient, a blue
+        // cover produces a blue-tinted
+        // gradient.
+        //
         // The hero's background gradient
         // is applied via an Alpine
         // `:style` binding that picks
@@ -2782,47 +2806,35 @@ class JsModulesTest extends TestCase
         // current page mode:
         //
         //   - DARK mode: `color_one_light`
-        //     (top, 80% alpha = 0xcc) and
+        //     (top, 50% alpha = 0x7f) and
         //     `color_two_light` (middle,
-        //     70% alpha = 0xb3) and back
+        //     35% alpha = 0x59) and back
         //     to `color_one_light` (bottom,
-        //     65% alpha = 0xa6)
+        //     25% alpha = 0x40)
         //   - LIGHT mode: `color_one_dark`
-        //     (top, 80% alpha = 0xcc) and
+        //     (top, 50% alpha = 0x7f) and
         //     `color_two_dark` (middle,
-        //     70% alpha = 0xb3) and back
+        //     35% alpha = 0x59) and back
         //     to `color_one_dark` (bottom,
-        //     65% alpha = 0xa6)
+        //     25% alpha = 0x40)
         //
         // The bottom stop is a SOLID
         // *light-variant tint (in dark mode)
         // or *dark-variant tint (in light
-        // mode) at 65% alpha, NOT
-        // transparent. The user said: "the
-        // gradient color on top is a light
-        // color and the color on the bottom
-        // is black" -- the previous
-        // `transparent 100%` stop let the
-        // dark page background (zinc-900)
-        // show through at the bottom of the
+        // mode) at 25% alpha, NOT
+        // transparent. The user said:
+        // "the gradient color on top is
+        // a light color and the color on
+        // the bottom is black" -- the
+        // previous `transparent 100%`
+        // stop let the dark page
+        // background (zinc-900) show
+        // through at the bottom of the
         // hero, which read as "black".
-        // Replacing it with a 65%-alpha
+        // Replacing it with a 25%-alpha
         // *light-variant tint keeps the
-        // bottom clearly LIGHT-tinted in
-        // dark mode and clearly DARK-tinted
-        // in light mode.
-        //
-        // The bottom stop is always
-        // transparent (100%) so the
-        // gradient fades out over the
-        // full hero height. This
-        // arrangement gives the gradient
-        // enough contrast against BOTH
-        // the dark and light page
-        // backgrounds (the previous
-        // single-pair design was washed
-        // out in light mode -- a light
-        // tint on a white background).
+        // bottom clearly tinted all the
+        // way through.
         //
         // The `data-has-cover-tint`
         // attribute is a stable
@@ -2899,16 +2911,16 @@ class JsModulesTest extends TestCase
         );
 
         // The top stop must use the
-        // `color_one_*` family at 80%
-        // alpha (0xcc = 204, 204/255
-        // \u2248 0.80), the middle stop
+        // `color_one_*` family at 50%
+        // alpha (0x7f = 127, 127/255
+        // \u2248 0.50), the middle stop
         // must use the `color_two_*`
-        // family at 70% alpha (0xb3 = 179,
-        // 179/255 \u2248 0.70), the
+        // family at 35% alpha (0x59 = 89,
+        // 89/255 \u2248 0.35), the
         // bottom stop must use the
-        // `color_one_*` family at 65%
-        // alpha (0xa6 = 166, 166/255
-        // \u2248 0.65). The alpha
+        // `color_one_*` family at 25%
+        // alpha (0x40 = 64, 64/255
+        // \u2248 0.25). The alpha
         // values are the same in BOTH
         // light and dark modes -- what
         // switches is the base color,
@@ -2918,44 +2930,23 @@ class JsModulesTest extends TestCase
         // *light-variant tint (in dark
         // mode) or *dark-variant tint
         // (in light mode), NOT
-        // transparent. The earlier
-        // 12% / 8% values were so
-        // transparent that the
-        // gradient was barely visible
-        // and the bottom fade-to-
-        // transparent let the page
-        // background show through.
-        // Bumping to 30% / 20% was
-        // still too subtle: at 30% on
-        // a near-black bg the *light-
-        // variant tints still blended
-        // to a medium gray, not a
-        // clearly light gradient.
-        // 65% / 45% fixed the top and
-        // middle, but the transparent
-        // 100% bottom stop still read
-        // as "the color on the bottom
-        // is black" on a dark page.
-        // 80% / 70% / 65% (with a
-        // solid bottom stop) keeps
-        // the gradient unambiguously
-        // LIGHT-tinted in dark mode
-        // and DARK-tinted in light
-        // mode all the way through,
-        // per the user: "the dark
-        // mode gradient should not be
-        // blended with black or
-        // darkened it should be a
-        // light white tinted
-        // gradient. the light mode
-        // should not be blended with
-        // white or lightened it
-        // should be a dark black
-        // tinted gradient." and
-        // "the gradient color on top
-        // is a light color and the
-        // color on the bottom is
-        // black."
+        // transparent. The user said:
+        // "the color on the bottom is
+        // black" when this was
+        // transparent, because the
+        // dark page background showed
+        // through. 50% / 35% / 25% is
+        // a moderate ramp that keeps
+        // the cover's actual colors
+        // visible (a vivid red source
+        // on zinc-900 at 50% blends to
+        // ~#801414 -- a clearly
+        // visible dark red) and the
+        // bottom tinted but subtle
+        // (25% on the same covers
+        // blends to ~#420808 -- a
+        // subtle dark red, not "page
+        // background black").
         //
         // The view uses a JS ternary
         // expression (`$flux.dark ?
@@ -2969,43 +2960,21 @@ class JsModulesTest extends TestCase
         // (which contain BOTH the light
         // and dark variants).
         $this->assertStringContainsString(
-            'coverColors.color_one_light : coverColors.color_one_dark)}cc',
+            'coverColors.color_one_light : coverColors.color_one_dark)}7f',
             $view,
-            'Hero gradient top stop must use the color_one family (light in dark mode, dark in light mode) at 80% alpha (0xcc suffix) so the *light-variant tint is unambiguously LIGHT-tinted on a dark page -- the literal Blade text uses a JS ternary that picks between the two at render time',
+            'Hero gradient top stop must use the color_one family (light in dark mode, dark in light mode) at 50% alpha (0x7f suffix) so the *light-variant tint is clearly visible on a dark page -- the literal Blade text uses a JS ternary that picks between the two at render time',
         );
         $this->assertStringContainsString(
-            'coverColors.color_two_light : coverColors.color_two_dark)}b3',
+            'coverColors.color_two_light : coverColors.color_two_dark)}59',
             $view,
-            'Hero gradient middle stop must use the color_two family (light in dark mode, dark in light mode) at 70% alpha (0xb3 suffix) so the *light-variant tint is unambiguously LIGHT-tinted on a dark page -- the literal Blade text uses a JS ternary that picks between the two at render time',
+            'Hero gradient middle stop must use the color_two family (light in dark mode, dark in light mode) at 35% alpha (0x59 suffix) so the *light-variant tint reads as a moderate color, not a wash -- the literal Blade text uses a JS ternary that picks between the two at render time',
         );
         $this->assertStringContainsString(
-            'coverColors.color_one_light : coverColors.color_one_dark)}a6 100%',
+            'coverColors.color_one_light : coverColors.color_one_dark)}40 100%',
             $view,
-            'Hero gradient bottom stop must use the color_one family at 65% alpha (0xa6 suffix) at 100% -- a SOLID *light-variant tint (in dark mode) or *dark-variant tint (in light mode), NOT transparent. The user said "the color on the bottom is black" when this was transparent, because the dark page background showed through.',
+            'Hero gradient bottom stop must use the color_one family at 25% alpha (0x40 suffix) at 100% -- a SOLID *light-variant tint (in dark mode) or *dark-variant tint (in light mode), NOT transparent. The user said "the color on the bottom is black" when this was transparent, because the dark page background showed through.',
         );
 
-        // The bottom stop must be
-        // transparent so the gradient
-        // fades out rather than ending
-        // abruptly. The bottom stop is
-        // a SOLID *light-variant tint
-        // (in dark mode) or *dark-variant
-        // tint (in light mode) at 65%
-        // alpha (0xa6), NOT transparent.
-        // The user said: "the gradient
-        // color on top is a light color
-        // and the color on the bottom is
-        // black" -- the previous
-        // `transparent 100%` stop let
-        // the dark page background
-        // (zinc-900) show through at the
-        // bottom of the hero, which read
-        // as "black". Replacing it with a
-        // 65%-alpha *light-variant tint
-        // keeps the bottom clearly
-        // LIGHT-tinted in dark mode and
-        // clearly DARK-tinted in light
-        // mode.
         // NOTE: the assertion target is the *gradient-stop* pattern
         // (`, transparent 100%`), not the bare phrase. The Blade
         // source file's comment block quotes the old behavior in
@@ -3017,7 +2986,7 @@ class JsModulesTest extends TestCase
         $this->assertStringNotContainsString(
             ', transparent 100%',
             $view,
-            'Hero gradient must NOT fade to transparent at 100% -- the user said "the color on the bottom is black" when it did, because the dark page background showed through. The bottom must be a solid *light-variant tint (in dark mode) or *dark-variant tint (in light mode) at >= 65% alpha so the gradient stays tinted all the way through.',
+            'Hero gradient must NOT fade to transparent at 100% -- the user said "the color on the bottom is black" when it did, because the dark page background showed through. The bottom must be a solid *light-variant tint (in dark mode) or *dark-variant tint (in light mode) at >= 25% alpha so the gradient stays tinted all the way through.',
         );
 
         // The `data-has-cover-tint`

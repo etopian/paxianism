@@ -705,92 +705,51 @@ class TrackPageHeroTest extends TestCase
         //    white page it is the
         //    opposite."
         //
-        // The earlier alpha bytes
-        // were 0x1f (12%) for the
-        // top stop and 0x14 (8%)
-        // for the mid stop. On a
-        // dark page the *light-
-        // variant tint at 12% reads
-        // as 'blended with black'
-        // (almost no contrast), and
-        // on a light page the
-        // *dark-variant tint at 8%
-        // reads as 'blended with
-        // white'. After bumping to
-        // 0x4d (30%) / 0x33 (20%)
-        // the gradient was still
-        // reading as "blended with
-        // black" in dark mode /
-        // "blended with white" in
-        // light mode -- because at
-        // 30% on a near-black bg,
-        // even a near-white source
-        // color blends to a medium
-        // gray, not a clearly light
-        // gradient. Bumping to
-        // 0xa6 (65%) / 0x73 (45%)
-        // fixed the top and middle,
-        // but the bottom stop was
-        // still `transparent 100%`,
-        // which let the dark page
-        // background (zinc-900)
-        // show through at the bottom
-        // of the hero -- the user
-        // described this as "the
-        // color on the bottom is
-        // black" / "blended with
-        // black" still.
+        // The user also said: "the
+        // gradient is to be derived
+        // from the track cover image
+        // when it is uploaded." The
+        // 4-color object in
+        // `$track->cover_colors` is
+        // now derived from the
+        // cover's actual pixel
+        // clusters at upload time
+        // (no L push to extremes),
+        // so the gradient reflects
+        // the cover's actual hue
+        // and brightness in dark
+        // mode (and a darkened
+        // version in light mode).
         //
-        // The current pinned values
-        // are therefore:
-        //   - top stop    : 0xcc (80%)
-        //   - middle stop : 0xb3 (70%)
-        //   - bottom stop : 0xa6 (65%)
+        // The current pinned opacities
+        // are moderate (50% / 35% /
+        // 25%):
+        //   - top stop    : 0x7f (50%)
+        //   - middle stop : 0x59 (35%)
+        //   - bottom stop : 0x40 (25%)
         //     -- a SOLID *light-variant
         //     tint (in dark mode) or
         //     *dark-variant tint (in
         //     light mode), NOT
-        //     transparent. The 65%
-        //     floor is the minimum
-        //     alpha at which a near-
-        //     white source color
-        //     (L=0.92, ~235 RGB)
-        //     blends to a clearly-light
-        //     result on a near-black
-        //     page background
-        //     (0.65*235 + 0.35*24 = 161
-        //     -> #a1, which reads as
-        //     a light gray). Anything
-        //     below ~60% alpha blends
-        //     to a medium or medium-
-        //     dark gray, which is what
-        //     triggered the "the
+        //     transparent. 25% is the
+        //     minimum alpha for a
+        //     visible tint on a near-
+        //     black page bg: 0.25*cover
+        //     + 0.75*bg. Anything
+        //     below ~20% blends to
+        //     the page bg, which is
+        //     what triggered the "the
         //     bottom is black" feedback.
         //   - the OLD 0x1f / 0x14 /
-        //     0x4d / 0x33 / 0xa6-100%
-        //     stop / `transparent 100%`
+        //     0x4d / 0x33 / 0xa6 / 0xb3
+        //     / 0xcc / `transparent 100%`
         //     values are NOT in the
         //     hero's gradient so a
         //     future refactor that
         //     reverts to a too-subtle
         //     version OR a
         //     transparent-bottom
-        //     version fails CI. The
-        //     user said: "the dark
-        //     mode gradient should
-        //     not be blended with
-        //     black or darkened it
-        //     should be a light white
-        //     tinted gradient. the
-        //     light mode should not
-        //     be blended with white
-        //     or lightened it should
-        //     be a dark black tinted
-        //     gradient." and then
-        //     "the gradient color on
-        //     top is a light color
-        //     and the color on the
-        //     bottom is black."
+        //     version fails CI.
         $user = User::factory()->create();
         $track = Track::factory()->for($user)->create([
             'title' => 'Visible gradient',
@@ -807,14 +766,14 @@ class TrackPageHeroTest extends TestCase
         $html = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
             ->html();
 
-        $this->assertStringContainsString('}cc 0%', $html, 'Hero gradient top stop must use 80% alpha (0xcc) so the *light-variant tint is unambiguously LIGHT-tinted on a dark page');
-        $this->assertStringContainsString('}b3 50%', $html, 'Hero gradient mid stop must use 70% alpha (0xb3) so the *light-variant tint is unambiguously LIGHT-tinted on a dark page');
-        $this->assertStringContainsString('}a6 100%', $html, 'Hero gradient bottom stop must be a SOLID *light-variant tint at 65% alpha (0xa6) -- NOT transparent. The user said "the color on the bottom is black" when this stop was transparent 100%, because the dark page background showed through. 65% is the minimum alpha for a clearly-light result on a near-black bg.');
+        $this->assertStringContainsString('}7f 0%', $html, 'Hero gradient top stop must use 50% alpha (0x7f) so the *light-variant tint is clearly visible on a dark page -- 50% blends a vivid red source (#ff0000) to ~#801414 on zinc-900 (#18181b), a clearly visible dark red.');
+        $this->assertStringContainsString('}59 50%', $html, 'Hero gradient mid stop must use 35% alpha (0x59) so the *light-variant tint reads as a moderate color, not a wash');
+        $this->assertStringContainsString('}40 100%', $html, 'Hero gradient bottom stop must be a SOLID *light-variant tint at 25% alpha (0x40) -- NOT transparent. The user said "the color on the bottom is black" when this stop was transparent 100%, because the dark page background showed through.');
         $this->assertStringNotContainsString('}1f 0%', $html, 'Hero gradient must NOT use the old 0x1f / 12% top stop alpha -- it was too transparent to see on a dark page');
         $this->assertStringNotContainsString('}14 50%', $html, 'Hero gradient must NOT use the old 0x14 / 8% mid stop alpha -- it was too transparent to see on a light page');
         $this->assertStringNotContainsString('}4d 0%', $html, 'Hero gradient must NOT use the old 0x4d / 30% top stop alpha -- 30% was still too transparent to read as light-tinted on a dark page');
         $this->assertStringNotContainsString('}33 50%', $html, 'Hero gradient must NOT use the old 0x33 / 20% mid stop alpha -- 20% was still too transparent to read as light-tinted on a dark page');
-        $this->assertStringNotContainsString('transparent 100%', $html, 'Hero gradient bottom stop must NOT be transparent -- the user said "the color on the bottom is black" when it was, because the dark page background showed through. The bottom must be a solid *light-variant tint (in dark mode) or *dark-variant tint (in light mode) at >= 65% alpha.');
+        $this->assertStringNotContainsString('transparent 100%', $html, 'Hero gradient bottom stop must NOT be transparent -- the user said "the color on the bottom is black" when it was, because the dark page background showed through. The bottom must be a solid *light-variant tint (in dark mode) or *dark-variant tint (in light mode) at >= 25% alpha.');
     }
 
     public function test_track_page_hero_omits_cover_tint_binding_when_no_cover(): void

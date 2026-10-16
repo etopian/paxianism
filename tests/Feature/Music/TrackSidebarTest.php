@@ -157,74 +157,50 @@ class TrackSidebarTest extends TestCase
         //    white page it is the
         //    opposite."
         //
-        // The earlier alpha bytes
-        // were 0x1f (12%) for the
-        // top stop, 0x14 (8%) for
-        // the mid stop, and 0x33
-        // (20%) for the border. On a
-        // dark page the *light-
-        // variant tint at 12% reads
-        // as 'blended with black'
-        // (almost no contrast), and
-        // on a light page the
-        // *dark-variant tint at 8%
-        // reads as 'blended with
-        // white'. After bumping to
-        // 0x4d (30%) / 0x33 (20%) /
-        // 0x59 (35%) the gradient
-        // was still reading as
-        // "blended with black" in
-        // dark mode / "blended with
-        // white" in light mode --
-        // because at 30% on a near-
-        // black bg, even a near-
-        // white source color blends
-        // to a medium gray, not a
-        // clearly light gradient.
-        // Bumping to 0xa6 (65%) /
-        // 0x73 (45%) / 0xbf (75%)
-        // fixed the top and middle,
-        // but the bottom stop was
-        // still `transparent 100%`,
-        // which let the page
-        // background show through at
-        // the bottom of the card --
-        // the user described this as
-        // "the color on the bottom
-        // is black" (dark mode) /
-        // "blended with white"
-        // (light mode).
+        // The user also said: "the
+        // gradient is to be derived
+        // from the track cover image
+        // when it is uploaded." The
+        // 4-color object in
+        // `$track->cover_colors` is
+        // now derived from the
+        // cover's actual pixel
+        // clusters at upload time
+        // (no L push to extremes),
+        // so the gradient reflects
+        // the cover's actual hue
+        // and brightness in dark
+        // mode (and a darkened
+        // version in light mode).
         //
-        // The current pinned values
-        // are therefore:
-        //   - top stop   : 0xcc (80%)
-        //   - mid stop   : 0xb3 (70%)
-        //   - bottom stop: 0xa6 (65%)
+        // The current pinned
+        // opacities are moderate
+        // (50% / 35% / 25% / 35%
+        // border):
+        //   - top stop   : 0x7f (50%)
+        //   - mid stop   : 0x59 (35%)
+        //   - bottom stop: 0x40 (25%)
         //     -- a SOLID *light-variant
         //     tint (in dark mode) or
         //     *dark-variant tint (in
         //     light mode), NOT
         //     transparent.
-        //   - border tint: 0xd9 (85%)
+        //   - border tint: 0x59 (35%)
         // so the gradient + border
-        // are unambiguously LIGHT-
-        // tinted in dark mode and
-        // DARK-tinted in light mode
-        // all the way through. The
-        // user said: "the dark mode
-        // gradient should not be
-        // blended with black or
-        // darkened it should be a
+        // are visibly tinted in both
+        // modes. The user said: "the
+        // dark mode gradient should
+        // not be blended with black
+        // or darkened it should be a
         // light white tinted
         // gradient. the light mode
         // should not be blended with
         // white or lightened it
         // should be a dark black
-        // tinted gradient." and
-        // then "the gradient color
-        // on top is a light color
-        // and the color on the
-        // bottom is black."
+        // tinted gradient." and "the
+        // gradient color on top is a
+        // light color and the color
+        // on the bottom is black."
         $owner = User::factory()->create(['username' => 'sami']);
         $track = $this->makeTrack($owner, [
             'is_public' => true,
@@ -246,10 +222,10 @@ class TrackSidebarTest extends TestCase
         // so a future refactor that
         // reverts to the invisible
         // version fails CI.
-        $this->assertStringContainsString('}cc 0%', $html, 'Sidebar gradient top stop must use 80% alpha (0xcc) so the *light-variant tint is unambiguously LIGHT-tinted on a dark page');
-        $this->assertStringContainsString('}b3 50%', $html, 'Sidebar gradient mid stop must use 70% alpha (0xb3) so the *light-variant tint is unambiguously LIGHT-tinted on a dark page');
-        $this->assertStringContainsString('}a6 100%', $html, 'Sidebar gradient bottom stop must be a SOLID *light-variant tint at 65% alpha (0xa6) -- NOT transparent. The user said "the color on the bottom is black" when this stop was transparent 100%, because the dark page background showed through.');
-        $this->assertStringContainsString("'d9'", $html, 'Sidebar border must use 85% alpha (0xd9) so the card edge has a clearly visible hue');
+        $this->assertStringContainsString('}7f 0%', $html, 'Sidebar gradient top stop must use 50% alpha (0x7f) so the *light-variant tint is clearly visible on a dark page -- 50% blends a vivid red source (#ff0000) to ~#801414 on zinc-900 (#18181b), a clearly visible dark red.');
+        $this->assertStringContainsString('}59 50%', $html, 'Sidebar gradient mid stop must use 35% alpha (0x59) so the *light-variant tint reads as a moderate color, not a wash');
+        $this->assertStringContainsString('}40 100%', $html, 'Sidebar gradient bottom stop must be a SOLID *light-variant tint at 25% alpha (0x40) -- NOT transparent. The user said "the color on the bottom is black" when this stop was transparent 100%, because the dark page background showed through.');
+        $this->assertStringContainsString("'59'", $html, 'Sidebar border must use 35% alpha (0x59) so the card edge has a clearly visible hue rather than blending with the page bg');
 
         // And the OLD invisible / subtle
         // values must NOT be in the
@@ -258,9 +234,9 @@ class TrackSidebarTest extends TestCase
         $this->assertStringNotContainsString('}14 50%', $html, 'Sidebar gradient must NOT use the old 0x14 / 8% mid stop alpha -- it was too transparent to see on a light page');
         $this->assertStringNotContainsString('}4d 0%', $html, 'Sidebar gradient must NOT use the old 0x4d / 30% top stop alpha -- 30% was still too transparent to read as light-tinted on a dark page');
         $this->assertStringNotContainsString('}33 50%', $html, 'Sidebar gradient must NOT use the old 0x33 / 20% mid stop alpha -- 20% was still too transparent to read as light-tinted on a dark page');
-        $this->assertStringNotContainsString("'59'", $html, 'Sidebar border must NOT use the old 0x59 / 35% alpha -- 35% was still too transparent for a clearly visible card edge');
-        $this->assertStringNotContainsString("'bf'", $html, 'Sidebar border must NOT use the old 0xbf / 75% alpha -- 75% was visible but the user wanted a clearly visible card edge so we bumped to 85% / 0xd9');
-        $this->assertStringNotContainsString('transparent 100%', $html, 'Sidebar gradient bottom stop must NOT be transparent -- the user said "the color on the bottom is black" when it was, because the dark page background showed through. The bottom must be a solid *light-variant tint (in dark mode) or *dark-variant tint (in light mode) at >= 65% alpha.');
+        $this->assertStringNotContainsString("'bf'", $html, 'Sidebar border must NOT use the old 0xbf / 75% alpha -- 75% was the previous pinned value, before the user asked to "derive the gradient from the cover" and we settled on a 35% border that matches the gradient\'s mid stop');
+        $this->assertStringNotContainsString("'d9'", $html, 'Sidebar border must NOT use the old 0xd9 / 85% alpha -- 85% was too heavy for a border that should match the cover\'s hue subtly');
+        $this->assertStringNotContainsString('transparent 100%', $html, 'Sidebar gradient bottom stop must NOT be transparent -- the user said "the color on the bottom is black" when it was, because the dark page background showed through. The bottom must be a solid *light-variant tint (in dark mode) or *dark-variant tint (in light mode) at >= 25% alpha.');
     }
 
     public function test_sidebar_renders_without_cover_color_tint_when_track_has_no_cover_colors(): void

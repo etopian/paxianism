@@ -65,44 +65,44 @@
     object.
 
     Opacities:
-    - top stop   : 80% (0xcc) of color one
-    - mid stop   : 70% (0xb3) of color two
-    - bottom stop: 65% (0xa6) of color one
+    - top stop   : 50% (0x7f) of color one
+    - mid stop   : 35% (0x59) of color two
+    - bottom stop: 25% (0x40) of color one
                    (NOT transparent -- a
                    solid tint so the
                    bottom of the card
-                   stays light/dark and
+                   stays tinted and
                    never falls through to
                    the page background)
-    - border tint: 85% (0xd9) of color one
+    - border tint: 35% (0x59) of color one
                    so the card edge has a
                    clearly visible hue
                    rather than pure zinc
 
-    The earlier 30% / 20% / 35% values were
-    visible but the *light-variant tints
-    still read as "blended with black" on a
-    dark page and the *dark-variant tints
-    read as "blended with white" on a light
-    page -- because at 30% on a near-black
-    bg, even a near-white source color
-    blends to a medium gray. The 65% / 45%
-    / 75% values fixed the top and middle
-    but the transparent 100% stop still
-    faded through to the page background at
-    the bottom -- which the user described
-    as "the color on the bottom is black"
-    (dark mode) or "blended with white"
-    (light mode). 80% / 70% / 65% with a
-    solid bottom stop (no transparent) keeps
-    the gradient unambiguously LIGHT-tinted
-    in dark mode and DARK-tinted in light
-    mode all the way through, with a subtle
-    top-to-bottom fade. 65% is the minimum
-    alpha at which a near-white source color
-    blends to a clearly-light result on a
-    near-black bg (0.65*235 + 0.35*24 = 161
-    -> #a1).
+    The user said: "the gradient is to be
+    derived from the track cover image
+    when it is uploaded." The four colors
+    in `$track->cover_colors` are derived
+    from the cover's actual pixel
+    clusters at upload time
+    (`App\Support\CoverColorExtractor`)
+    and stored to the JSON column. The
+    `*_light` variants keep the cover's
+    actual lightness and hue (used in
+    dark mode), and the `*_dark`
+    variants are the same colors
+    darkened 40% so they stay visible on
+    a white page bg (used in light
+    mode). The gradient reflects the
+    cover's actual colors -- a red
+    cover produces a red-tinted
+    gradient, a blue cover produces a
+    blue-tinted gradient.
+
+    The 50% / 35% / 25% alpha ramp is a
+    moderate gradient that fades from
+    clearly visible at the top to subtly
+    present at the bottom.
 --}}
 
 <aside
@@ -111,7 +111,7 @@
     aria-label="{{ __('Track statistics') }}"
     x-data="{ coverColors: @js($coverColors ?? null) }"
     :style="typeof coverColors === 'object' && coverColors !== null
-        ? `background-image: linear-gradient(180deg, ${($flux.dark ? coverColors.color_one_light : coverColors.color_one_dark)}cc 0%, ${($flux.dark ? coverColors.color_two_light : coverColors.color_two_dark)}b3 50%, ${($flux.dark ? coverColors.color_one_light : coverColors.color_one_dark)}a6 100%)` + ';' + `border: 1px solid ${$flux.dark ? coverColors.color_one_light + 'd9' : coverColors.color_one_dark + 'd9'}`
+        ? `background-image: linear-gradient(180deg, ${($flux.dark ? coverColors.color_one_light : coverColors.color_one_dark)}7f 0%, ${($flux.dark ? coverColors.color_two_light : coverColors.color_two_dark)}59 50%, ${($flux.dark ? coverColors.color_one_light : coverColors.color_one_dark)}40 100%)` + ';' + `border: 1px solid ${$flux.dark ? coverColors.color_one_light + '59' : coverColors.color_one_dark + '59'}`
         : ''"
     :data-has-cover-tint="typeof coverColors === 'object' && coverColors !== null ? 'true' : 'false'"
 >

@@ -32,65 +32,51 @@ use Illuminate\Support\Facades\Storage;
  * and the second most prominent pixel
  * clusters in the image) come from
  * `ColorThief::getPalette($image, 2)`, the
- * same MMCQ quantizer we used before. What's
- * new is the four-derivative split:
+ * same MMCQ quantizer we used before.
+ *
+ * The user asked: "the gradient is to be
+ * derived from the track cover image when
+ * it is uploaded." The four derivatives
+ * are now DERIVED FROM the cover's actual
+ * colors, not pushed to fixed lightness
+ * targets:
  *
  *   - `color_one_light` = the first base
- *     color, PUSHED in HSL lightness to
- *     0.92 (close to white) with
- *     saturation preserved, then boosted
- *     +15% to keep the gradient vivid
- *     against a dark background. Used as
- *     the hero gradient's TOP stop in
- *     DARK mode. The "white-tinted" look:
- *     the cover's hue is just a hint,
- *     the gradient reads as light/white.
+ *     color, used as-is in DARK mode (so
+ *     the gradient reflects the cover's
+ *     actual hue / brightness on a dark
+ *     page). Saturation is boosted +20%
+ *     so the gradient reads as vivid
+ *     against the dark background.
  *   - `color_one_dark`  = the first base
- *     color, PUSHED in HSL lightness to
- *     0.05 (close to black) with
- *     saturation preserved and boosted
- *     +15%. Used as the hero gradient's
- *     TOP stop in LIGHT mode. The
- *     "black-tinted" look: the cover's
- *     hue is just a hint, the gradient
- *     reads as dark/black.
+ *     color, DARKENED 40% (per-channel
+ *     multiplied by 0.6) and saturation-
+ *     boosted, used as the gradient's TOP
+ *     stop in LIGHT mode. The darken
+ *     ensures the cover's color stays
+ *     visible on a white background --
+ *     a light cover on white is
+ *     effectively invisible without it.
  *   - `color_two_light` / `color_two_dark`
  *     = same two derivations applied to the
  *     second base color. These become the
  *     hero gradient's MIDDLE stop in the
  *     respective modes.
  *
- * The user asked for "the colors should
- * have more saturation". The previous
- * math (`mixWithWhite(rgb, 0.6)`) lifted
- * each channel linearly toward 255, which
- * not only lightened the color but also
- * DESATURATED it (every channel got
- * closer to 255, dragging the saturation
- * down toward 0). The new math converts
- * to HSL, lifts the L component while
- * keeping S intact, and then boosts S by
- * 15% so the gradient is vivid without
- * looking neon.
- *
- * The user then asked: "the dark mode
- * gradient should not be blended with
- * black or darkened it should be a light
- * white tinted gradient. the light mode
- * should not be blended with white or
- * lightened it should be a dark black
- * tinted gradient. currently it is the
- * opposite." The previous `+0.20 / -0.20`
- * L shift was too SUBTLE -- the gradient
- * was still mostly the cover's original
- * color, which doesn't read as "white-
- * tinted" or "black-tinted" at all. The
- * new math pushes L directly to a target
- * (0.92 for *light, 0.05 for *dark) so
- * every gradient is unambiguously
- * white-tinted (dark mode) or black-
- * tinted (light mode), with the cover's
- * hue preserved as a subtle hint.
+ * Why no fixed L target: the previous
+ * math pushed L to 0.92 for `*_light` and
+ * 0.05 for `*_dark`, which made EVERY
+ * cover produce a near-identical pale /
+ * near-black gradient -- the cover's hue
+ * was preserved but its identity was
+ * lost. The user asked: "the gradient is
+ * to be derived from the track cover
+ * image" -- so the new math keeps the
+ * base color's L (the cover's actual
+ * brightness in DARK mode) and only
+ * darkens for LIGHT mode (where the
+ * cover's color needs to be made visible
+ * against a white page bg).
  *
  * Why move the whole pipeline from the
  * client to the server in the first place
@@ -191,71 +177,101 @@ final class CoverColorExtractor
         $colorOneRgb = [$palette[0]->red(), $palette[0]->green(), $palette[0]->blue()];
         $colorTwoRgb = [$palette[1]->red(), $palette[1]->green(), $palette[1]->blue()];
 
-        // PUSH (not shift) the lightness to
-        // an explicit target on the [0, 1]
-        // scale. The previous `+0.20 / -0.20`
-        // approach kept the gradient at
-        // roughly the base color's brightness,
-        // which the user read as "blended with
-        // black" in dark mode and "blended
-        // with white" in light mode -- i.e. the
-        // gradient wasn't visibly tinted with
-        // white or black at all. Pushing L
-        // directly to 0.92 / 0.05 gives every
-        // gradient a strong, unambiguous
-        // "white-tinted" (dark mode) or
-        // "black-tinted" (light mode) look.
-        // The base color's hue is still
-        // preserved as a subtle hint at the
-        // boosted saturation.
+        // DERIVE the four gradient colors
+        // from the cover's actual colors.
+        //
+        // The `*_light` variants are the
+        // base colors as-is (with
+        // saturation boosted) -- used in
+        // DARK mode, where the cover's
+        // colors should be visible
+        // against a dark page bg.
+        //
+        // The `*_dark` variants are the
+        // base colors DARKENED 40% (with
+        // saturation boosted) -- used in
+        // LIGHT mode, where the cover's
+        // colors need to be made
+        // visible against a white page
+        // bg. A light cover on white is
+        // effectively invisible without
+        // the darken step.
+        //
+        // The user asked: "the gradient
+        // is to be derived from the
+        // track cover image when it is
+        // uploaded." The new math keeps
+        // the base color's L (in dark
+        // mode) so the gradient reflects
+        // the cover's actual brightness,
+        // not a fixed L target.
         return [
-            'color_one_light' => self::rgbToHex(self::shiftLightness($colorOneRgb, 0.92, 1.15)),
-            'color_one_dark' => self::rgbToHex(self::shiftLightness($colorOneRgb, 0.05, 1.15)),
-            'color_two_light' => self::rgbToHex(self::shiftLightness($colorTwoRgb, 0.92, 1.15)),
-            'color_two_dark' => self::rgbToHex(self::shiftLightness($colorTwoRgb, 0.05, 1.15)),
+            'color_one_light' => self::rgbToHex(self::boostSaturation($colorOneRgb, 1.2)),
+            'color_one_dark' => self::rgbToHex(self::boostSaturation(self::darken($colorOneRgb, 0.4), 1.2)),
+            'color_two_light' => self::rgbToHex(self::boostSaturation($colorTwoRgb, 1.2)),
+            'color_two_dark' => self::rgbToHex(self::boostSaturation(self::darken($colorTwoRgb, 0.4), 1.2)),
         ];
     }
 
     /**
-     * SET an [r, g, b] color's HSL LIGHTNESS
-     * to `targetL` (clamped to [0, 1]) and
-     * multiply its SATURATION by `satBoost`.
-     * The hue is preserved.
+     * Multiply an [r, g, b] color's HSL
+     * SATURATION by `factor` (clamped to
+     * [0, 1]). The hue and lightness are
+     * preserved.
      *
-     * Why HSL: the previous
-     * `mixWithWhite(rgb, amount)` lifted
-     * each channel linearly toward 255.
-     * That kept the hue but DESATURATED
-     * the result -- every channel got
-     * closer to 255, dragging the
-     * saturation down toward 0. The
-     * analogous `darken(rgb, amount)`
-     * multiplied each channel by a scalar
-     * and preserved saturation, but
-     * didn't give us a way to BOOST it.
-     *
-     * Operating in HSL lets us set
-     * lightness (L) without touching the
-     * hue, then apply a saturation
-     * multiplier (S *= 1.15) to make the
-     * gradient more vivid. `targetL` is
-     * an ABSOLUTE lightness, not a delta
-     * from the base -- the caller picks
-     * the target (0.92 for "white-tinted",
-     * 0.05 for "black-tinted") and we set
-     * L to that value directly.
+     * Operating in HSL lets us boost
+     * saturation (S) without touching the
+     * hue or lightness, so the result
+     * stays recognizably the cover's color
+     * but reads as more vivid. A factor
+     * of 1.2 means a 20% saturation boost
+     * (e.g. S=0.5 -> S=0.6). Already-fully-
+     * saturated inputs are clamped to 1.0.
      *
      * @param  array{int, int, int}  $rgb
      * @return array{int, int, int}
      */
-    private static function shiftLightness(array $rgb, float $targetL, float $satBoost): array
+    private static function boostSaturation(array $rgb, float $factor): array
     {
-        [$h, $s, $_] = self::rgbToHsl($rgb[0], $rgb[1], $rgb[2]);
+        [$h, $s, $l] = self::rgbToHsl($rgb[0], $rgb[1], $rgb[2]);
 
-        $l = max(0.0, min(1.0, $targetL));
-        $s = max(0.0, min(1.0, $s * $satBoost));
+        $s = max(0.0, min(1.0, $s * $factor));
 
         return self::hslToRgb($h, $s, $l);
+    }
+
+    /**
+     * Per-channel darken by `amount` (a
+     * fraction in [0, 1]). Each channel is
+     * multiplied by `(1 - amount)`:
+     *
+     *   - amount = 0.4 -> each channel x 0.6
+     *     (a 40% darken)
+     *   - amount = 0.0 -> identity (no change)
+     *   - amount = 1.0 -> black (0, 0, 0)
+     *
+     * This is the standard per-channel
+     * "darken" math -- it preserves the
+     * hue but uniformly darkens the
+     * color, which is what we want for
+     * the `*_dark` gradient variants
+     * (used in light mode, where a
+     * saturated cover color needs to be
+     * made visible against a white page
+     * bg).
+     *
+     * @param  array{int, int, int}  $rgb
+     * @return array{int, int, int}
+     */
+    private static function darken(array $rgb, float $amount): array
+    {
+        $factor = 1.0 - $amount;
+
+        return [
+            (int) round($rgb[0] * $factor),
+            (int) round($rgb[1] * $factor),
+            (int) round($rgb[2] * $factor),
+        ];
     }
 
     /**
