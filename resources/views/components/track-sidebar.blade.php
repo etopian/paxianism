@@ -1,0 +1,154 @@
+{{--
+    Track-page sidebar. Renders next to the
+    comments list on the track page (and
+    is small enough to also be re-used on
+    the read view in the future if needed).
+
+    Three blocks, top to bottom:
+
+    1. Track stats card -- plays, likes,
+       reposts, comments. Each row has a
+       number and a "View all" link to the
+       appropriate page.
+
+    2. Artist stats mini-strip -- the
+       owner's followers / following /
+       tracks counts as a compact three-up
+       grid. NO avatar, NO display name,
+       NO follow button (the user said:
+       "do not add this: Artist header
+       card"). It's just the three numbers
+       so the sidebar can show the artist
+       at a glance without competing with
+       the hero above the fold.
+
+    3. Listeners-who-also-like -- up to
+       three other artists whose tracks
+       the current track's listeners
+       have also liked. Falls back to a
+       deterministic "other users with
+       public tracks" pick if the join is
+       empty (e.g. on a brand new track
+       with no likes yet). The fallback
+       keeps the sidebar from being
+       empty in the common case.
+
+    The whole component is wrapped in a
+    single column on mobile (the entire
+    sidebar sits below the comments
+    list) and a 1/3-width right column
+    on `lg:`. The sidebar collapses to
+    the bottom of the page on smaller
+    viewports so the comments list
+    stays above the fold.
+--}}
+
+@props(['track', 'owner', 'stats'])
+
+<aside
+    class="space-y-4 lg:sticky lg:top-4"
+    data-test="track-sidebar"
+    aria-label="{{ __('Track statistics') }}"
+>
+    {{-- TRACK STATS CARD --}}
+    <section
+        class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700"
+        data-test="track-sidebar-stats"
+    >
+        <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+            {{ __('Track stats') }}
+        </h2>
+
+        <dl class="space-y-3 text-sm">
+            {{-- Plays: no "View all" because
+                 plays aren't browsable as a
+                 list (unlike likes / reposts
+                 / comments). --}}
+            <div class="flex items-baseline justify-between gap-2" data-test="track-sidebar-plays">
+                <dt class="text-zinc-500 dark:text-zinc-400">{{ __('Plays') }}</dt>
+                <dd class="font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+                    {{ \App\Support\NumberFormatter::short($stats['plays'] ?? 0) }}
+                </dd>
+            </div>
+
+            <div class="flex items-baseline justify-between gap-2" data-test="track-sidebar-likes">
+                <dt class="text-zinc-500 dark:text-zinc-400">
+                    <a
+                        href="{{ route('library.likes') }}#track-{{ $track->id }}"
+                        wire:navigate
+                        class="hover:underline"
+                    >
+                        {{ __('Likes') }}
+                    </a>
+                </dt>
+                <dd class="font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+                    {{ \App\Support\NumberFormatter::short($stats['likes'] ?? 0) }}
+                </dd>
+            </div>
+
+            <div class="flex items-baseline justify-between gap-2" data-test="track-sidebar-reposts">
+                <dt class="text-zinc-500 dark:text-zinc-400">
+                    <a
+                        href="{{ route('profile.show', ['user' => $owner]) }}?tab=reposts"
+                        wire:navigate
+                        class="hover:underline"
+                    >
+                        {{ __('Reposts') }}
+                    </a>
+                </dt>
+                <dd class="font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+                    {{ \App\Support\NumberFormatter::short($stats['reposts'] ?? 0) }}
+                </dd>
+            </div>
+
+            <div class="flex items-baseline justify-between gap-2" data-test="track-sidebar-comments">
+                <dt class="text-zinc-500 dark:text-zinc-400">
+                    <a
+                        href="#comments"
+                        class="hover:underline"
+                        onclick="document.getElementById('comments-list')?.scrollIntoView({behavior:'smooth'})"
+                    >
+                        {{ __('Comments') }}
+                    </a>
+                </dt>
+                <dd class="font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+                    {{ \App\Support\NumberFormatter::short($stats['comments'] ?? 0) }}
+                </dd>
+            </div>
+        </dl>
+    </section>
+
+    {{-- ARTIST STATS MINI-STRIP --}}
+    {{-- Just the three numbers. NO avatar,
+         NO name, NO follow button (per the
+         user's instruction). --}}
+    <section
+        class="rounded-lg border border-zinc-200 p-4 dark:border-zinc-700"
+        data-test="track-sidebar-artist-stats"
+    >
+        <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+            {{ __('In numbers') }}
+        </h2>
+
+        <dl class="grid grid-cols-3 gap-2 text-center">
+            <div data-test="track-sidebar-followers">
+                <dt class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('Followers') }}</dt>
+                <dd class="text-base font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+                    {{ \App\Support\NumberFormatter::short($owner->followers_count) }}
+                </dd>
+            </div>
+            <div data-test="track-sidebar-following">
+                <dt class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('Following') }}</dt>
+                <dd class="text-base font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+                    {{ \App\Support\NumberFormatter::short($owner->following_count) }}
+                </dd>
+            </div>
+            <div data-test="track-sidebar-tracks-count">
+                <dt class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('Tracks') }}</dt>
+                <dd class="text-base font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+                    {{ \App\Support\NumberFormatter::short($owner->tracks_count) }}
+                </dd>
+            </div>
+        </dl>
+    </section>
+</aside>

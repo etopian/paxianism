@@ -1220,18 +1220,33 @@
         </section>
 
         {{--
-          COMMENTS LIST — sits BELOW the hero, not
-          inside it. The hero is the "track view"
+          COMMENTS + SIDEBAR — sits BELOW the hero,
+          not inside it. The hero is the "track view"
           (what you'd see on SoundCloud when you click
-          "play on a track"); the comments list is
-          the "discussion" that hangs off the bottom.
-          Mixing them would make the hero too tall on
-          long-discussed tracks and defeat the purpose
-          of grouping cover + title + actions +
-          waveform + composer into one visual block.
+          "play on a track"); the comments + sidebar
+          is the "discussion + at-a-glance" that
+          hangs off the bottom.
+
+          Layout: 2-column on `lg:` (comments 8
+          cols, sidebar 4 cols, sticky). Single
+          column on smaller viewports so the
+          comments list stays above the fold.
+
+          The sidebar (`<x-track-sidebar>`) shows
+          track-level stats (plays / likes /
+          reposts / comments) and a small "In
+          numbers" mini-strip with the artist's
+          followers / following / tracks counts.
+          No artist header card (per spec).
         --}}
-        <section class="mt-8 space-y-4">
-            <ul class="space-y-3" data-test="comments-list">
+        <section class="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8" data-test="track-comments-and-sidebar">
+            <div class="min-w-0 space-y-4 lg:col-span-8">
+                <h2 id="comments" class="text-lg font-medium scroll-mt-4">
+                    {{ __('Comments') }}
+                    <span class="text-zinc-500">·</span>
+                    <span class="text-zinc-500">{{ $track->comments_count }}</span>
+                </h2>
+                <ul id="comments-list" class="space-y-3" data-test="comments-list">
                 @forelse ($this->comments as $comment)
                     <li class="flex gap-3 rounded-md border border-zinc-200 p-3 dark:border-zinc-700" data-test="comment-row">
                         <a
@@ -1454,6 +1469,28 @@
                     <li class="text-sm text-zinc-500">{{ __('No comments yet.') }}</li>
                 @endforelse
             </ul>
+            </div>
+
+            {{-- SIDEBAR (right column on `lg:`,
+                 full-width below the comments on
+                 smaller viewports). Sticky so it
+                 stays visible while the user
+                 scrolls through long comment
+                 threads. The component pulls its
+                 own data (track stats + artist
+                 counts) from the props passed in. --}}
+            <div class="lg:col-span-4">
+                <x-track-sidebar
+                    :track="$track"
+                    :owner="$track->user"
+                    :stats="[
+                        'plays' => $track->plays_count,
+                        'likes' => $track->likes_count,
+                        'reposts' => $track->reposts_count,
+                        'comments' => $track->comments_count,
+                    ]"
+                />
+            </div>
         </section>
 
         {{-- EDIT modal --}}

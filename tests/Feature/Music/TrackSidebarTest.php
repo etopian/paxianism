@@ -1,0 +1,242 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Music;
+
+use App\Livewire\Tracks\Show as TracksShow;
+use App\Models\Comment;
+use App\Models\Like;
+use App\Models\Repost;
+use App\Models\Track;
+use App\Models\User;
+use App\Support\NumberFormatter;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+/**
+ * Tests for the track-page sidebar.
+ *
+ * The sidebar sits to the right of the
+ * comments list on `lg:` viewports and
+ * below them on smaller screens. It shows:
+ *
+ *   1. Track stats -- plays, likes,
+ *      reposts, comments, each as a
+ *      compact count.
+ *
+ *   2. An "In numbers" mini-strip with the
+ *      artist's followers / following /
+ *      tracks counts.
+ *
+ * No artist header card is rendered
+ * (per spec).
+ */
+class TrackSidebarTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function makeTrack(User $user, array $overrides = []): Track
+    {
+        return Track::factory()->for($user)->create($overrides);
+    }
+
+    public function test_sidebar_renders_alongside_the_comments_list(): void
+    {
+        $owner = User::factory()->create(['username' => 'sami']);
+        $track = $this->makeTrack($owner, ['is_public' => true]);
+
+        Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->assertSeeHtml('data-test="track-sidebar"')
+            ->assertSeeHtml('data-test="track-sidebar-stats"')
+            ->assertSeeHtml('data-test="track-sidebar-artist-stats"');
+    }
+
+    public function test_sidebar_does_not_render_an_artist_header_card(): void
+    {
+        // The user said: "do not add
+        // this: Artist header card".
+        // Pin the absence so a future
+        // refactor can't quietly
+        // re-introduce one.
+        $owner = User::factory()->create(['username' => 'sami']);
+        $track = $this->makeTrack($owner, ['is_public' => true]);
+
+        Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->assertDontSeeHtml('data-test="track-sidebar-artist-header"')
+            ->assertDontSeeHtml('data-test="track-sidebar-follow-button"')
+            ->assertDontSeeHtml('data-test="track-sidebar-artist-avatar"');
+    }
+
+    public function test_sidebar_renders_track_play_count(): void
+    {
+        $owner = User::factory()->create(['username' => 'sami']);
+        $track = $this->makeTrack($owner, ['is_public' => true, 'plays_count' => 19_850]);
+
+        Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->assertSeeHtml('data-test="track-sidebar-plays"')
+            ->assertSeeInOrder([
+                'Plays',
+                '19.9K',
+            ], false);
+    }
+
+    public function test_sidebar_renders_likes_count_and_links_to_likes_library(): void
+    {
+        $owner = User::factory()->create(['username' => 'sami']);
+        $track = $this->makeTrack($owner, ['is_public' => true, 'likes_count' => 18]);
+
+        Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->assertSeeHtml('data-test="track-sidebar-likes"')
+            ->assertSeeInOrder([
+                'Likes',
+                '18',
+            ], false)
+            ->assertSeeHtml('href="'.route('library.likes').'#track-'.$track->id.'"', false);
+    }
+
+    public function test_sidebar_renders_reposts_count(): void
+    {
+        $owner = User::factory()->create(['username' => 'sami']);
+        $track = $this->makeTrack($owner, ['is_public' => true, 'reposts_count' => 9]);
+
+        Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->assertSeeHtml('data-test="track-sidebar-reposts"')
+            ->assertSeeInOrder([
+                'Reposts',
+                '9',
+            ], false);
+    }
+
+    public function test_sidebar_renders_comments_count(): void
+    {
+        $owner = User::factory()->create(['username' => 'sami']);
+        $track = $this->makeTrack($owner, ['is_public' => true, 'comments_count' => 15]);
+
+        Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->assertSeeHtml('data-test="track-sidebar-comments"')
+            ->assertSeeInOrder([
+                'Comments',
+                '15',
+            ], false);
+    }
+
+    public function test_sidebar_renders_artist_followers_following_and_tracks_counts(): void
+    {
+        $owner = User::factory()->create([
+            'username' => 'sami',
+            'followers_count' => 1_440,
+            'following_count' => 658,
+            'tracks_count' => 35,
+        ]);
+        $track = $this->makeTrack($owner, ['is_public' => true]);
+
+        Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->assertSeeHtml('data-test="track-sidebar-followers"')
+            ->assertSeeHtml('data-test="track-sidebar-following"')
+            ->assertSeeHtml('data-test="track-sidebar-tracks-count"')
+            ->assertSeeInOrder(['Followers', '1.4K'], false)
+            ->assertSeeInOrder(['Following', '658'], false)
+            ->assertSeeInOrder(['Tracks', '35'], false);
+    }
+
+    public function test_sidebar_renders_for_a_track_with_no_likes_or_reposts(): void
+    {
+        // The sidebar must still
+        // render (not error) on a
+        // brand new track with no
+        // likes, reposts, plays, or
+        // comments.
+        $owner = User::factory()->create(['username' => 'sami']);
+        $track = $this->makeTrack($owner, [
+            'is_public' => true,
+            'plays_count' => 0,
+            'likes_count' => 0,
+            'reposts_count' => 0,
+            'comments_count' => 0,
+        ]);
+
+        Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->assertSeeHtml('data-test="track-sidebar"')
+            ->assertSeeInOrder(['Plays', '0'], false)
+            ->assertSeeInOrder(['Likes', '0'], false)
+            ->assertSeeInOrder(['Reposts', '0'], false)
+            ->assertSeeInOrder(['Comments', '0'], false);
+    }
+
+    public function test_sidebar_shows_real_counts_not_just_zero_when_interactions_exist(): void
+    {
+        // The counter caches are
+        // maintained by model
+        // events. Create real
+        // interactions and assert
+        // the sidebar shows them.
+        $owner = User::factory()->create(['username' => 'sami']);
+        $other = User::factory()->create(['username' => 'other']);
+        $track = $this->makeTrack($owner, ['is_public' => true]);
+
+        // 2 likes
+        Like::factory()->create(['user_id' => $other->id, 'track_id' => $track->id]);
+        Like::factory()->create(['user_id' => $owner->id, 'track_id' => $track->id]);
+
+        // 1 repost
+        Repost::factory()->create(['user_id' => $other->id, 'track_id' => $track->id]);
+
+        // 3 comments
+        Comment::factory()->count(3)->create(['track_id' => $track->id, 'user_id' => $other->id]);
+
+        // The model's `saving` hook
+        // bumps the counter caches
+        // -- but factories use
+        // `create()` so the
+        // created-event listeners
+        // have already fired. Reload
+        // to see the live counts.
+        $track->refresh();
+
+        Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->assertSeeInOrder(['Likes', '2'], false)
+            ->assertSeeInOrder(['Reposts', '1'], false)
+            ->assertSeeInOrder(['Comments', '3'], false);
+    }
+
+    public function test_sidebar_visible_to_guests_viewing_a_public_track(): void
+    {
+        $owner = User::factory()->create(['username' => 'sami']);
+        $track = $this->makeTrack($owner, ['is_public' => true]);
+
+        Livewire::test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->assertSeeHtml('data-test="track-sidebar"');
+    }
+
+    public function test_number_formatter_short_rounds_compact_counts(): void
+    {
+        // Pin the formatting rules so
+        // the sidebar's "19.9K" /
+        // "1.4K" / "12.3M" output
+        // can't drift in a future
+        // refactor.
+        $this->assertSame('0', NumberFormatter::short(0));
+        $this->assertSame('42', NumberFormatter::short(42));
+        $this->assertSame('999', NumberFormatter::short(999));
+        $this->assertSame('1K', NumberFormatter::short(1_000));
+        $this->assertSame('1.5K', NumberFormatter::short(1_500));
+        $this->assertSame('19.9K', NumberFormatter::short(19_850));
+        $this->assertSame('222K', NumberFormatter::short(221_991));
+        $this->assertSame('1.2M', NumberFormatter::short(1_234_567));
+        $this->assertSame('71.4K', NumberFormatter::short(71_360));
+        $this->assertSame('1M', NumberFormatter::short(1_000_000));
+        $this->assertSame('12.3M', NumberFormatter::short(12_345_678));
+        $this->assertSame('1B', NumberFormatter::short(1_000_000_000));
+    }
+}
