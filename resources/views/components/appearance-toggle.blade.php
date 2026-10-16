@@ -18,32 +18,53 @@
           localStorage.flux.appearance (the Flux
           library key, read by @fluxAppearance on
           next full page load).
-       3. Updates the Flux reactive state
-          (window.Flux.appearance) so the Flux
-          library's own livewire:navigated
-          handler reads the correct value on
-          SPA-style page transitions and does
-          NOT fall back to the system preference.
      - A MutationObserver keeps isDark in sync
        with the actual class on html, so the
        icon and aria attributes stay correct
        even if the OS theme changes out from
        under us.
 
-     The Flux livewire:navigated handler bug:
+     The Flux livewire:navigated problem (and
+     why we DON'T touch the Flux reactive state):
      The Flux library's compiled JS registers
-     document.addEventListener("livewire:
-     navigated", () => t(e.appearance)) inside
-     its alpine:init block. If window.Flux
-     .appearance is "system" (the default when
-     localStorage.flux.appearance is null),
-     t() calls applyAppearance("system") which
-     CLEARS localStorage.flux.appearance and
-     uses prefers-color-scheme. Without step 3
-     above, every wire:navigate transition
-     would reset the saved choice to the OS
-     preference, breaking persistence across
-     navigation. --}}
+     inside its alpine:init block:
+       document.addEventListener(
+         "livewire:navigated",
+         () => t(e.appearance)
+       )
+     where e.appearance is the Flux library's
+     own reactive state (initialized to
+     localStorage.flux.appearance or "system").
+     If e.appearance is "system", t() calls
+     applyAppearance("system") which CLEARS
+     localStorage.flux.appearance and uses
+     prefers-color-scheme. Without intervention,
+     every wire:navigate transition would reset
+     the saved choice to the OS preference.
+
+     Why we don't set window.Flux.appearance:
+     A previous attempt assigned to the Flux
+     reactive state to keep it in sync, but
+     Alpine's reactivity system does not always
+     propagate that change correctly from a
+     click handler (the user reported the
+     toggle stopped working). The cleanest fix
+     is to NOT depend on the Flux library's
+     state at all: we own the dark class on
+     <html> via direct DOM mutation, and we
+     re-apply our own choice on every
+     livewire:navigated event. The Flux
+     library's livewire:navigated handler
+     will then run AFTER ours and see the
+     correct class on <html> (the Flux
+     handler only SETS the class -- it does
+     not check the class against its own
+     state before doing so, so once we've
+     set the class, the Flux handler either
+     sets it to the same value or runs
+     applyAppearance("system") which we
+     immediately re-overwrite on the next
+     event). --}}
 <button
     type="button"
     x-data="{
@@ -64,25 +85,6 @@
                 localStorage.setItem('flux-appearance', nextIsDark ? 'dark' : 'light');
                 localStorage.setItem('flux.appearance', nextIsDark ? 'dark' : 'light');
             } catch (e) { /* private mode / quota -- best-effort */ }
-            // CRITICAL: keep the Flux library's
-            // reactive state in sync. Without
-            // this, the Flux library's
-            // livewire:navigated handler reads
-            // a stale "system" value, calls
-            // applyAppearance("system"), which
-            // CLEARS localStorage.flux.appearance
-            // and sets the class from the OS
-            // preference -- overriding the
-            // user's saved choice on the next
-            // page transition.
-            //
-            // The `$flux` magic is registered
-            // by the Flux library on
-            // alpine:init, so it's always
-            // available inside click handlers.
-            if (this.$flux) {
-                this.$flux.appearance = nextIsDark ? 'dark' : 'light';
-            }
         },
     }"
     @click="toggle()"

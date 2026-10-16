@@ -133,10 +133,10 @@ class AppearanceToggleTest extends TestCase
             $toggleHtml,
             'Appearance toggle must also write to localStorage[\'flux.appearance\'] (dot form, Flux library key) so the @fluxAppearance script reads the same value and does not fall back to the system preference',
         );
-        $this->assertStringContainsString(
+        $this->assertStringNotContainsString(
             '$flux.appearance =',
             $toggleHtml,
-            'Appearance toggle must update the Flux library\'s reactive state (`$flux.appearance`) so the Flux library\'s `livewire:navigated` handler reads the correct value on SPA-style page transitions and does not fall back to the system preference',
+            'Appearance toggle must NOT mutate the Flux library\'s reactive state (`$flux.appearance`); a previous attempt broke the click handler. Persistence is handled by the anti-flicker script re-applying on livewire:navigated.',
         );
     }
 
@@ -383,10 +383,10 @@ class AppearanceToggleTest extends TestCase
             $html,
             'In-app header toggle must also write to localStorage[\'flux.appearance\'] (Flux library key) so the @fluxAppearance script does not fall back to the system preference',
         );
-        $this->assertStringContainsString(
+        $this->assertStringNotContainsString(
             '$flux.appearance =',
             $html,
-            'In-app header toggle must update the Flux reactive state (`$flux.appearance`) so the Flux library\'s `livewire:navigated` handler reads the correct value on SPA-style page transitions',
+            'In-app header toggle must NOT mutate the Flux reactive state; persistence is handled by the anti-flicker script re-applying on livewire:navigated',
         );
     }
 
@@ -621,6 +621,32 @@ class AppearanceToggleTest extends TestCase
             'catch (e)',
             $headContents,
             'Anti-flicker script must catch localStorage errors and fall back gracefully',
+        );
+    }
+
+    public function test_anti_flicker_script_reapplies_on_livewire_navigated(): void
+    {
+        // The Flux library registers its own
+        // livewire:navigated handler that
+        // calls applyAppearance('system')
+        // (which clears localStorage and
+        // uses prefers-color-scheme) when
+        // its own reactive Flux.appearance
+        // is 'system' (the default). To
+        // keep the user's saved choice on
+        // SPA-style page transitions, the
+        // anti-flicker script must also
+        // listen for livewire:navigated
+        // and re-apply the saved choice
+        // AFTER the Flux handler has run
+        // (so the Flux handler cannot
+        // override it on the same event).
+        $headContents = file_get_contents(resource_path('views/partials/head.blade.php'));
+
+        $this->assertStringContainsString(
+            "addEventListener('livewire:navigated'",
+            $headContents,
+            'Anti-flicker script must register a livewire:navigated listener so the saved choice survives SPA-style page transitions (the Flux library\'s own livewire:navigated handler would otherwise clear it)',
         );
     }
 }

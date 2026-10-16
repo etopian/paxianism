@@ -37,32 +37,55 @@
      matches the OS theme out of the box. --}}
 <script>
     (function () {
-        try {
-            var stored = localStorage.getItem('flux-appearance');
-            var fluxStored = localStorage.getItem('flux.appearance');
-            var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-            // Use the saved choice if either localStorage key
-            // has a value; otherwise fall back to the system
-            // preference. We read BOTH keys so a value written
-            // by the previous implementation (flux.appearance,
-            // the Flux library's key) is also respected.
-            var isDark = stored === 'dark' || fluxStored === 'dark' || (
-                stored === null && fluxStored === null && prefersDark
-            );
+        // Apply the saved choice to the <html> class.
+        // Runs synchronously at the top of <head> so
+        // the dark class is set BEFORE any style
+        // computation that depends on it (no flash).
+        function applyStoredAppearance() {
+            try {
+                var stored = localStorage.getItem('flux-appearance');
+                var fluxStored = localStorage.getItem('flux.appearance');
+                var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+                // Use the saved choice if either localStorage
+                // key has a value; otherwise fall back to the
+                // system preference. We read BOTH keys so a
+                // value written by the previous
+                // implementation (flux.appearance, the Flux
+                // library's key) is also respected.
+                var isDark = stored === 'dark' || fluxStored === 'dark' || (
+                    stored === null && fluxStored === null && prefersDark
+                );
 
-            if (isDark) {
-                document.documentElement.classList.add('dark');
-            } else {
-                document.documentElement.classList.remove('dark');
-            }
-        } catch (e) {
-            // localStorage can throw in private mode or
-            // when storage is disabled -- fall back to
-            // the system preference.
-            if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-                document.documentElement.classList.add('dark');
+                if (isDark) {
+                    document.documentElement.classList.add('dark');
+                } else {
+                    document.documentElement.classList.remove('dark');
+                }
+            } catch (e) {
+                // localStorage can throw in private mode or
+                // when storage is disabled -- fall back to
+                // the system preference.
+                if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+                    document.documentElement.classList.add('dark');
+                }
             }
         }
+
+        // Run on first paint.
+        applyStoredAppearance();
+
+        // Re-run on every Livewire SPA-style page
+        // transition. The Flux library registers
+        // its own livewire:navigated handler that
+        // calls applyAppearance('system') (which
+        // clears localStorage.flux.appearance and
+        // uses prefers-color-scheme) whenever its
+        // own reactive Flux.appearance is 'system'
+        // (the default when localStorage.flux.appearance
+        // is null). We re-apply OUR choice AFTER
+        // the Flux handler so the class ends up
+        // matching the user's saved choice.
+        document.addEventListener('livewire:navigated', applyStoredAppearance);
     })();
 </script>
 
