@@ -286,32 +286,68 @@
               server-render-time handles
               for tests / debugging.
 
-              Opacities: 65% (0xa6) for
-              the top stop, 45% (0x73)
-              for the mid stop. The
-              earlier 30% / 20% values
-              were visible but the
-              *light-variant tints still
-              read as "blended with
-              black" on a dark page and
-              the *dark-variant tints
-              read as "blended with
-              white" on a light page --
-              because at 30% on a near-
-              black bg, even a near-
-              white source color blends
-              to a medium gray. 65% / 45%
-              is high enough that the
-              gradient is unambiguously
+              Opacities: 80% (0xcc) for
+              the top stop, 70% (0xb3)
+              for the mid stop, 65%
+              (0xa6) for the bottom
+              stop. The bottom stop is
+              NOT transparent -- it's a
+              solid *light-variant tint
+              (in dark mode) or
+              *dark-variant tint (in
+              light mode) at 65% alpha,
+              so the gradient stays
+              tinted all the way to the
+              bottom of the hero rather
+              than fading through to the
+              page background.
+
+              The user said: "the
+              gradient color on top is a
+              light color and the color
+              on the bottom is black."
+              The previous gradient
+              ended at `transparent 100%`
+              which let the dark page
+              background (zinc-900 in
+              dark mode, white in light
+              mode) show through at the
+              bottom -- reading as
+              "black" in dark mode and
+              "white" in light mode.
+              Replacing the transparent
+              stop with a 65%-alpha
+              *light-variant tint keeps
+              the bottom clearly
               LIGHT-tinted in dark mode
-              (reads as a soft white
-              wash) and DARK-tinted in
-              light mode (reads as a soft
-              black wash), still
-              subordinate to the
-              foreground content.
+              and clearly DARK-tinted in
+              light mode. The gradient
+              still has a subtle
+              top-to-bottom fade (80% /
+              70% / 65%) so the top is
+              the most intense and the
+              bottom is the most subtle,
+              but neither end of the
+              gradient is ever the page
+              background.
+
+              The 65% bottom floor is
+              the minimum alpha at which
+              a near-white source color
+              (L = 0.92, ~235 RGB)
+              blends to a clearly-light
+              result on a near-black
+              page background (#18181b,
+              24 RGB): 0.65*235 + 0.35*24
+              = 161 -> #a1, which reads
+              as a light gray. Anything
+              below ~60% alpha blends to
+              a medium or medium-dark
+              gray, which is what
+              triggered the user's "the
+              bottom is black" feedback.
             --}}
-            :style="typeof coverColors !== 'undefined' && coverColors ? `background-image: linear-gradient(180deg, ${($flux.dark ? coverColors.color_one_light : coverColors.color_one_dark)}a6 0%, ${($flux.dark ? coverColors.color_two_light : coverColors.color_two_dark)}73 50%, transparent 100%)` : ''"
+            :style="typeof coverColors !== 'undefined' && coverColors ? `background-image: linear-gradient(180deg, ${($flux.dark ? coverColors.color_one_light : coverColors.color_one_dark)}cc 0%, ${($flux.dark ? coverColors.color_two_light : coverColors.color_two_dark)}b3 50%, ${($flux.dark ? coverColors.color_one_light : coverColors.color_one_dark)}a6 100%)` : ''"
             :data-has-cover-tint="typeof coverColors !== 'undefined' && coverColors ? 'true' : 'false'"
             data-test="track-page-hero"
         >

@@ -727,35 +727,70 @@ class TrackPageHeroTest extends TestCase
         // even a near-white source
         // color blends to a medium
         // gray, not a clearly light
-        // gradient.
+        // gradient. Bumping to
+        // 0xa6 (65%) / 0x73 (45%)
+        // fixed the top and middle,
+        // but the bottom stop was
+        // still `transparent 100%`,
+        // which let the dark page
+        // background (zinc-900)
+        // show through at the bottom
+        // of the hero -- the user
+        // described this as "the
+        // color on the bottom is
+        // black" / "blended with
+        // black" still.
         //
         // The current pinned values
         // are therefore:
-        //   - the top stop alpha is
-        //     0xa6 (65%, pinned by
-        //     the rendered HTML) so
-        //     the *light-variant tint
-        //     is unambiguously LIGHT-
-        //     tinted on a dark page.
-        //   - the mid stop alpha is
-        //     0x73 (45%).
+        //   - top stop    : 0xcc (80%)
+        //   - middle stop : 0xb3 (70%)
+        //   - bottom stop : 0xa6 (65%)
+        //     -- a SOLID *light-variant
+        //     tint (in dark mode) or
+        //     *dark-variant tint (in
+        //     light mode), NOT
+        //     transparent. The 65%
+        //     floor is the minimum
+        //     alpha at which a near-
+        //     white source color
+        //     (L=0.92, ~235 RGB)
+        //     blends to a clearly-light
+        //     result on a near-black
+        //     page background
+        //     (0.65*235 + 0.35*24 = 161
+        //     -> #a1, which reads as
+        //     a light gray). Anything
+        //     below ~60% alpha blends
+        //     to a medium or medium-
+        //     dark gray, which is what
+        //     triggered the "the
+        //     bottom is black" feedback.
         //   - the OLD 0x1f / 0x14 /
-        //     0x4d / 0x33 values are
-        //     NOT in the hero's
-        //     gradient so a future
-        //     refactor that reverts
-        //     to a too-subtle version
-        //     fails CI. The user said:
-        //     "the dark mode gradient
-        //     should not be blended
-        //     with black or darkened
-        //     it should be a light
-        //     white tinted gradient.
-        //     the light mode should
+        //     0x4d / 0x33 / 0xa6-100%
+        //     stop / `transparent 100%`
+        //     values are NOT in the
+        //     hero's gradient so a
+        //     future refactor that
+        //     reverts to a too-subtle
+        //     version OR a
+        //     transparent-bottom
+        //     version fails CI. The
+        //     user said: "the dark
+        //     mode gradient should
         //     not be blended with
-        //     white or lightened it
-        //     should be a dark black
-        //     tinted gradient."
+        //     black or darkened it
+        //     should be a light white
+        //     tinted gradient. the
+        //     light mode should not
+        //     be blended with white
+        //     or lightened it should
+        //     be a dark black tinted
+        //     gradient." and then
+        //     "the gradient color on
+        //     top is a light color
+        //     and the color on the
+        //     bottom is black."
         $user = User::factory()->create();
         $track = Track::factory()->for($user)->create([
             'title' => 'Visible gradient',
@@ -772,12 +807,14 @@ class TrackPageHeroTest extends TestCase
         $html = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
             ->html();
 
-        $this->assertStringContainsString('}a6 0%', $html, 'Hero gradient top stop must use 65% alpha (0xa6) so the *light-variant tint is unambiguously LIGHT-tinted on a dark page (the old 30% / 0x4d still read as "blended with black")');
-        $this->assertStringContainsString('}73 50%', $html, 'Hero gradient mid stop must use 45% alpha (0x73) so the *light-variant tint is unambiguously LIGHT-tinted on a dark page (the old 20% / 0x33 still read as "blended with black")');
+        $this->assertStringContainsString('}cc 0%', $html, 'Hero gradient top stop must use 80% alpha (0xcc) so the *light-variant tint is unambiguously LIGHT-tinted on a dark page');
+        $this->assertStringContainsString('}b3 50%', $html, 'Hero gradient mid stop must use 70% alpha (0xb3) so the *light-variant tint is unambiguously LIGHT-tinted on a dark page');
+        $this->assertStringContainsString('}a6 100%', $html, 'Hero gradient bottom stop must be a SOLID *light-variant tint at 65% alpha (0xa6) -- NOT transparent. The user said "the color on the bottom is black" when this stop was transparent 100%, because the dark page background showed through. 65% is the minimum alpha for a clearly-light result on a near-black bg.');
         $this->assertStringNotContainsString('}1f 0%', $html, 'Hero gradient must NOT use the old 0x1f / 12% top stop alpha -- it was too transparent to see on a dark page');
         $this->assertStringNotContainsString('}14 50%', $html, 'Hero gradient must NOT use the old 0x14 / 8% mid stop alpha -- it was too transparent to see on a light page');
         $this->assertStringNotContainsString('}4d 0%', $html, 'Hero gradient must NOT use the old 0x4d / 30% top stop alpha -- 30% was still too transparent to read as light-tinted on a dark page');
         $this->assertStringNotContainsString('}33 50%', $html, 'Hero gradient must NOT use the old 0x33 / 20% mid stop alpha -- 20% was still too transparent to read as light-tinted on a dark page');
+        $this->assertStringNotContainsString('transparent 100%', $html, 'Hero gradient bottom stop must NOT be transparent -- the user said "the color on the bottom is black" when it was, because the dark page background showed through. The bottom must be a solid *light-variant tint (in dark mode) or *dark-variant tint (in light mode) at >= 65% alpha.');
     }
 
     public function test_track_page_hero_omits_cover_tint_binding_when_no_cover(): void

@@ -181,27 +181,50 @@ class TrackSidebarTest extends TestCase
         // white source color blends
         // to a medium gray, not a
         // clearly light gradient.
+        // Bumping to 0xa6 (65%) /
+        // 0x73 (45%) / 0xbf (75%)
+        // fixed the top and middle,
+        // but the bottom stop was
+        // still `transparent 100%`,
+        // which let the page
+        // background show through at
+        // the bottom of the card --
+        // the user described this as
+        // "the color on the bottom
+        // is black" (dark mode) /
+        // "blended with white"
+        // (light mode).
         //
         // The current pinned values
         // are therefore:
-        //   - top stop   : 0xa6 (65%)
-        //   - mid stop   : 0x73 (45%)
-        //   - border tint: 0xbf (75%)
-        // so the gradient +
-        // border are unambiguously
-        // LIGHT-tinted in dark mode
-        // and DARK-tinted in light
-        // mode. The user said:
-        // "the dark mode gradient
-        // should not be blended
-        // with black or darkened it
-        // should be a light white
-        // tinted gradient. the
-        // light mode should not be
-        // blended with white or
-        // lightened it should be a
-        // dark black tinted
-        // gradient."
+        //   - top stop   : 0xcc (80%)
+        //   - mid stop   : 0xb3 (70%)
+        //   - bottom stop: 0xa6 (65%)
+        //     -- a SOLID *light-variant
+        //     tint (in dark mode) or
+        //     *dark-variant tint (in
+        //     light mode), NOT
+        //     transparent.
+        //   - border tint: 0xd9 (85%)
+        // so the gradient + border
+        // are unambiguously LIGHT-
+        // tinted in dark mode and
+        // DARK-tinted in light mode
+        // all the way through. The
+        // user said: "the dark mode
+        // gradient should not be
+        // blended with black or
+        // darkened it should be a
+        // light white tinted
+        // gradient. the light mode
+        // should not be blended with
+        // white or lightened it
+        // should be a dark black
+        // tinted gradient." and
+        // then "the gradient color
+        // on top is a light color
+        // and the color on the
+        // bottom is black."
         $owner = User::factory()->create(['username' => 'sami']);
         $track = $this->makeTrack($owner, [
             'is_public' => true,
@@ -223,9 +246,10 @@ class TrackSidebarTest extends TestCase
         // so a future refactor that
         // reverts to the invisible
         // version fails CI.
-        $this->assertStringContainsString('}a6 0%', $html, 'Sidebar gradient top stop must use 65% alpha (0xa6) so the *light-variant tint is unambiguously LIGHT-tinted on a dark page');
-        $this->assertStringContainsString('}73 50%', $html, 'Sidebar gradient mid stop must use 45% alpha (0x73) so the *light-variant tint is unambiguously LIGHT-tinted on a dark page');
-        $this->assertStringContainsString("'bf'", $html, 'Sidebar border must use 75% alpha (0xbf) so the card edge has a clearly visible hue (the old 35% / 0x59 was still too transparent)');
+        $this->assertStringContainsString('}cc 0%', $html, 'Sidebar gradient top stop must use 80% alpha (0xcc) so the *light-variant tint is unambiguously LIGHT-tinted on a dark page');
+        $this->assertStringContainsString('}b3 50%', $html, 'Sidebar gradient mid stop must use 70% alpha (0xb3) so the *light-variant tint is unambiguously LIGHT-tinted on a dark page');
+        $this->assertStringContainsString('}a6 100%', $html, 'Sidebar gradient bottom stop must be a SOLID *light-variant tint at 65% alpha (0xa6) -- NOT transparent. The user said "the color on the bottom is black" when this stop was transparent 100%, because the dark page background showed through.');
+        $this->assertStringContainsString("'d9'", $html, 'Sidebar border must use 85% alpha (0xd9) so the card edge has a clearly visible hue');
 
         // And the OLD invisible / subtle
         // values must NOT be in the
@@ -235,6 +259,8 @@ class TrackSidebarTest extends TestCase
         $this->assertStringNotContainsString('}4d 0%', $html, 'Sidebar gradient must NOT use the old 0x4d / 30% top stop alpha -- 30% was still too transparent to read as light-tinted on a dark page');
         $this->assertStringNotContainsString('}33 50%', $html, 'Sidebar gradient must NOT use the old 0x33 / 20% mid stop alpha -- 20% was still too transparent to read as light-tinted on a dark page');
         $this->assertStringNotContainsString("'59'", $html, 'Sidebar border must NOT use the old 0x59 / 35% alpha -- 35% was still too transparent for a clearly visible card edge');
+        $this->assertStringNotContainsString("'bf'", $html, 'Sidebar border must NOT use the old 0xbf / 75% alpha -- 75% was visible but the user wanted a clearly visible card edge so we bumped to 85% / 0xd9');
+        $this->assertStringNotContainsString('transparent 100%', $html, 'Sidebar gradient bottom stop must NOT be transparent -- the user said "the color on the bottom is black" when it was, because the dark page background showed through. The bottom must be a solid *light-variant tint (in dark mode) or *dark-variant tint (in light mode) at >= 65% alpha.');
     }
 
     public function test_sidebar_renders_without_cover_color_tint_when_track_has_no_cover_colors(): void
