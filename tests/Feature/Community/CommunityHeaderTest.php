@@ -116,6 +116,74 @@ class CommunityHeaderTest extends TestCase
         $this->assertStringNotContainsString('data-test="community-header-description"', $html);
     }
 
+    public function test_no_banner_header_is_visible_when_banner_path_is_null(): void
+    {
+        // Regression: the no-banner <header> was
+        // previously nested inside an outer
+        // <div x-show="banner_path || previewBannerUrl">
+        // wrapper. When banner_path is null
+        // and no cropper preview is active, the
+        // wrapper's x-show evaluates to false
+        // and Alpine sets display:none on the
+        // wrapper -- which also hid the
+        // no-banner header it contained. The
+        // header markers were still in the HTML
+        // (so the previous tests passed) but
+        // the header was invisible in the
+        // browser. The fix: remove the
+        // wrapper, make the banner-hero and
+        // the no-banner header siblings with
+        // their own independent x-show.
+
+        $community = Community::factory()->create(['banner_path' => null]);
+        $html = $this->get(route('communities.show', ['community' => $community->slug]))
+            ->getContent();
+
+        // Find the no-banner <header> (the one
+        // whose direct parent does NOT carry
+        // data-test="community-banner-hero").
+        $this->assertMatchesRegularExpression(
+            '/<header[^>]*data-test="community-header"[^>]*>/',
+            $html,
+        );
+
+        // The marker must NOT be hidden by a
+        // parent <div style="display: none">.
+        // Walk the markup: the
+        // data-test="community-header" must
+        // appear inside a <div> that is NOT
+        // display:none. The simplest
+        // implementation is to assert the
+        // string "display: none" doesn't appear
+        // between the <div class="...rounded-lg
+        // border..." wrapper and the
+        // data-test="community-header" tag.
+        $headerIdx = strpos($html, 'data-test="community-header"');
+        $this->assertNotFalse($headerIdx, 'header marker not found in HTML');
+
+        // Walk backwards from the header to the
+        // nearest opening <div> that contains
+        // it. The no-banner header sits inside a
+        // <header class="flex flex-col items-center...">
+        // so the nearest <div> ancestor is the
+        // page wrapper. The header MUST NOT be
+        // preceded by a <div ... style="display: none">
+        // or <div x-show="false"...>.
+        $beforeHeader = substr($html, 0, $headerIdx);
+
+        // The wrapper that used to hide the
+        // header looked like:
+        //   <div x-show="false || previewBannerUrl" x-cloak>
+        // After the fix that wrapper is gone,
+        // so x-cloak must not appear before the
+        // no-banner header marker.
+        $this->assertStringNotContainsString(
+            'x-cloak',
+            substr($beforeHeader, max(0, strlen($beforeHeader) - 400)),
+            'no-banner header is wrapped in an x-cloak element (Alpine will hide it)',
+        );
+    }
+
     public function test_header_renders_banner_overlay_hero_when_banner_path_is_set(): void
     {
         Storage::fake('public');

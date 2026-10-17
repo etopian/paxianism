@@ -49,17 +49,18 @@
         },
     }"
 >
-    {{-- Banner-overlay hero (when there's a saved
-         banner OR a fresh crop preview). The
-         no-banner stacked header is the fallback. --}}
-    <div
-        x-show="@js((bool) $community->banner_path) || previewBannerUrl"
-        x-cloak
-    >
+    {{-- Banner-overlay hero (only when there's
+         a saved banner OR a fresh crop preview).
+         The no-banner stacked header is the
+         fallback. Each branch is a sibling with
+         its own x-show so they don't end up
+         nested inside a parent whose x-show would
+         hide the wrong one. --}}
     @if ($community->banner_path)
         <div
             class="relative -mx-4 overflow-hidden sm:mx-0 sm:rounded-lg"
             data-test="community-banner-hero"
+            x-show="@js((bool) $community->banner_path) || previewBannerUrl"
         >
             <img
                 x-bind:src="previewBannerUrl || @js(\App\Support\StorageUrl::public($community->banner_path, $community->bannerVersion()))"
@@ -185,8 +186,6 @@
         </div>
     @else
         <header
-            x-show="!@js((bool) $community->banner_path) && !previewBannerUrl"
-            x-cloak
             class="flex flex-col items-center gap-4 rounded-lg border border-zinc-200 bg-white p-6 dark:border-zinc-700 dark:bg-zinc-800 sm:flex-row sm:items-start sm:gap-6"
             data-test="community-header"
         >
@@ -302,7 +301,6 @@
             </div>
         </header>
     @endif
-    </div>
 
     {{-- Description (only when present). Pulled
          out of the hero so a long description
