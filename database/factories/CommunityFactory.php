@@ -39,6 +39,8 @@ class CommunityFactory extends Factory
             'is_private' => false,
             'settings' => Community::defaultSettings(),
             'subscribers_count' => 0,
+            'avatar_path' => null,
+            'banner_path' => null,
         ];
     }
 

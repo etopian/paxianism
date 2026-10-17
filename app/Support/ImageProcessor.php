@@ -55,7 +55,7 @@ class ImageProcessor
      * the original file's bytes are returned so the
      * upload doesn't get blocked by a processor bug.
      *
-     * @param  'avatar'|'banner'  $slot
+     * @param  'avatar'|'banner'|'community_avatar'|'community_banner'  $slot
      * @return array{bytes: string, extension: string}
      */
     public function process(UploadedFile $file, string $slot): array

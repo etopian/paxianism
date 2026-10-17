@@ -250,6 +250,71 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Community avatar image (used on the public community page header)
+    |--------------------------------------------------------------------------
+    |
+    | Same shape as the user avatar: JPEG / PNG, 1:1
+    | aspect ratio, stored at deterministic paths
+    | (`community-avatars/{id}.{ext}`). The
+    | SoundCloud-style community header renders the
+    | avatar as a small square at the bottom-left
+    | of the banner overlay (or in the no-banner
+    | stacked layout).
+    |
+    */
+    'community_avatar' => [
+        'mimes' => [
+            'image/jpeg',
+            'image/png',
+        ],
+
+        'max_bytes' => 50 * 1024 * 1024,
+        'aspect_ratio' => 1.0,
+
+        'viewport_width' => 250,
+        'viewport_height' => 250,
+        'boundary_width' => 320,
+        'boundary_height' => 320,
+
+        'output_size' => 1024,
+        'output_width' => 1024,
+        'output_height' => 1024,
+        'output_quality' => 85,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Community banner image (used on the public community page hero)
+    |--------------------------------------------------------------------------
+    |
+    | Same shape as the user banner: 6:1, JPEG / PNG,
+    | 2480x413 stored output. Renders as the
+    | background of the community header on the
+    | feed page.
+    |
+    */
+    'community_banner' => [
+        'mimes' => [
+            'image/jpeg',
+            'image/png',
+        ],
+
+        'max_bytes' => 50 * 1024 * 1024,
+        'aspect_ratio' => 6.0,
+
+        'viewport_width' => 432,
+        'viewport_height' => 72,
+        'boundary_width' => 480,
+        'boundary_height' => 96,
+
+        'output_size' => 2480,
+        'output_width' => 2480,
+        'output_height' => 413,
+        'output_quality' => 85,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | ffmpeg / ffprobe
     |--------------------------------------------------------------------------
     |

@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * A community is a Reddit-style container for posts,
@@ -64,6 +65,8 @@ use Illuminate\Support\Carbon;
  * @property bool $is_private
  * @property array<string, mixed> $settings
  * @property int $subscribers_count
+ * @property string|null $avatar_path
+ * @property string|null $banner_path
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read User $owner
@@ -81,6 +84,8 @@ use Illuminate\Support\Carbon;
     'is_private',
     'settings',
     'subscribers_count',
+    'avatar_path',
+    'banner_path',
 ])]
 class Community extends Model
 {
@@ -470,5 +475,56 @@ class Community extends Model
                     CommunityRole::Moderator->value,
                 ]);
         });
+    }
+
+    // ----- Image versioning --------------------------------------------
+
+    /**
+     * Cache-busting version for the avatar image. Mirrors
+     * the `User::avatarVersion()` pattern -- file's
+     * last-modified time, falling back to `updated_at`.
+     * The version is appended as a `?v=...` query string
+     * by `StorageUrl::public(...)` so the browser
+     * re-fetches the file after the user uploads a new
+     * avatar (the deterministic path means the URL
+     * never changes, but the file content does).
+     */
+    public function avatarVersion(): ?int
+    {
+        if (! $this->avatar_path) {
+            return null;
+        }
+
+        $disk = Storage::disk('public');
+        if ($disk->exists($this->avatar_path)) {
+            $mtime = $disk->lastModified($this->avatar_path);
+            if ($mtime) {
+                return (int) $mtime;
+            }
+        }
+
+        return $this->updated_at?->getTimestamp();
+    }
+
+    /**
+     * Cache-busting version for the banner image. Mirrors
+     * `User::bannerVersion()`. See that method for the
+     * full rationale.
+     */
+    public function bannerVersion(): ?int
+    {
+        if (! $this->banner_path) {
+            return null;
+        }
+
+        $disk = Storage::disk('public');
+        if ($disk->exists($this->banner_path)) {
+            $mtime = $disk->lastModified($this->banner_path);
+            if ($mtime) {
+                return (int) $mtime;
+            }
+        }
+
+        return $this->updated_at?->getTimestamp();
     }
 }

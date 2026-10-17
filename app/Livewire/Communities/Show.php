@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Livewire\Communities;
 
 use App\Livewire\Communities\Actions\ToggleSubscription;
+use App\Livewire\Communities\Actions\UpdateCommunityProfile;
 use App\Livewire\Communities\Actions\Vote;
 use App\Models\Community;
 use App\Models\CommunityMember;
 use App\Models\CommunityPost;
+use App\Rules\SupportedImageMime;
 use Illuminate\Contracts\View\View;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
@@ -16,6 +18,7 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 
 /**
@@ -50,6 +53,7 @@ use Livewire\WithPagination;
 #[Layout('layouts.landing')]
 class Show extends Component
 {
+    use WithFileUploads;
     use WithPagination;
 
     /**
@@ -230,6 +234,135 @@ class Show extends Component
         (new Vote)->onPost($post, $value);
     }
 
+    // -----------------------------------------------------------------
+    // Edit community modal (admin / owner only)
+    // -----------------------------------------------------------------
+    //
+    // The owner (and admins) of the community can
+    // open a Flux modal that mirrors the profile
+    // edit modal: name, description, avatar, and
+    // banner. The same cropper UX is used so the
+    // upload / preview pattern is identical to
+    // the profile page.
+    //
+    // The image-cropper Alpine component
+    // dispatches `cropper:*:preview-ready` /
+    // `cropper:*:preview-cleared` events on
+    // commit / cancel, and the modal's
+    // `showEditCommunityModal = false`
+    // transition (set by closeEditCommunityModal
+    // or by saveCommunityEdit) clears the local
+    // preview URL via a $wire.$watch so the
+    // header reverts to the saved image on disk.
+
+    public bool $showEditCommunityModal = false;
+
+    public string $editName = '';
+
+    public string $editDescription = '';
+
+    public mixed $editAvatar = null;
+
+    public mixed $editBanner = null;
+
+    public bool $removeBanner = false;
+
+    /**
+     * Open the edit community modal and pre-fill
+     * the form with the current values. Admin /
+     * owner only -- a non-admin hitting this
+     * method (e.g. via a hand-crafted Livewire
+     * call) is a no-op.
+     */
+    public function openEditCommunityModal(): void
+    {
+        if (! $this->community->userIsAdmin(Auth::user())) {
+            return;
+        }
+
+        $this->editName = $this->community->name;
+        $this->editDescription = $this->community->description ?? '';
+        $this->editAvatar = null;
+        $this->editBanner = null;
+        $this->removeBanner = false;
+        $this->resetErrorBag();
+        $this->showEditCommunityModal = true;
+    }
+
+    /**
+     * Close the modal and clear the form state.
+     * Called on cancel and after a successful
+     * save.
+     */
+    public function closeEditCommunityModal(): void
+    {
+        $this->showEditCommunityModal = false;
+        $this->editName = '';
+        $this->editDescription = '';
+        $this->editAvatar = null;
+        $this->editBanner = null;
+        $this->removeBanner = false;
+        $this->resetErrorBag();
+    }
+
+    /**
+     * Validation rules for the community edit form.
+     * The avatar / banner slots are sized the same
+     * as the user profile slots (1:1 and 6:1
+     * respectively) so the same cropper config can
+     * be reused with just the slot name swapped.
+     *
+     * @return array<string, array<int, mixed>>
+     */
+    public function communityEditRules(): array
+    {
+        $avatarMaxKb = (int) ceil(((int) config('media.community_avatar.max_bytes')) / 1024);
+        $bannerMaxKb = (int) ceil(((int) config('media.community_banner.max_bytes')) / 1024);
+
+        return [
+            'editName' => ['required', 'string', 'min:1', 'max:80'],
+            'editDescription' => ['nullable', 'string', 'max:500'],
+            'editAvatar' => ['nullable', 'file', 'max:'.$avatarMaxKb, new SupportedImageMime],
+            'editBanner' => ['nullable', 'file', 'max:'.$bannerMaxKb, new SupportedImageMime],
+            'removeBanner' => ['boolean'],
+        ];
+    }
+
+    /**
+     * Persist the edit form. Validates, dispatches
+     * to `UpdateCommunityProfile`, refreshes the
+     * in-memory community (so the header re-renders
+     * with the new name / description / avatar /
+     * banner), and closes the modal. Admin / owner
+     * only -- the action also enforces this via the
+     * caller, but a defence-in-depth check at the
+     * entry point keeps the response snappy for
+     * hand-crafted Livewire calls.
+     */
+    public function saveCommunityEdit(): void
+    {
+        if (! $this->community->userIsAdmin(Auth::user())) {
+            return;
+        }
+
+        $validated = $this->validate($this->communityEditRules());
+
+        (new UpdateCommunityProfile)->update($this->community, [
+            'name' => $validated['editName'],
+            'description' => $validated['editDescription'] ?? null,
+            'avatar' => $validated['editAvatar'] ?? null,
+            'banner' => $validated['editBanner'] ?? null,
+            'removeBanner' => (bool) ($validated['removeBanner'] ?? false),
+        ]);
+
+        // Refresh so the page's header reflects
+        // the new values without a full page
+        // reload.
+        $this->community->refresh();
+
+        $this->closeEditCommunityModal();
+    }
+
     public function render(): View
     {
         return view('livewire.communities.show', [
@@ -237,6 +370,7 @@ class Show extends Component
             'viewerMembership' => $this->viewerMembership,
             'viewerIsBanned' => $this->viewerIsBanned,
             'viewerIsMod' => $this->viewerIsMod,
+            'isAdmin' => $this->community->userIsAdmin(Auth::user()),
         ]);
     }
 }

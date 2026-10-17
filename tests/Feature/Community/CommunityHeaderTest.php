@@ -1,0 +1,467 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Community;
+
+use App\Enums\CommunityRole;
+use App\Livewire\Communities\Actions\UpdateCommunityProfile;
+use App\Livewire\Communities\Show;
+use App\Models\Community;
+use App\Models\CommunityBan;
+use App\Models\CommunityMember;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+/**
+ * Tests for the SoundCloud-style community
+ * header on `/c/{community:slug}`.
+ *
+ * The header is a banner-overlay hero
+ * (mirroring the user profile page): when
+ * the community has a saved banner, the
+ * banner is the background, the avatar sits
+ * at the bottom-left, the name / stats are
+ * next to the avatar, and the action button
+ * is at the top-right. When there's no
+ * banner, the header falls back to a
+ * stacked layout (avatar on the left, name
+ * / stats on the right, action button at
+ * the top).
+ *
+ * Behaviour pinned here:
+ *  - the banner, avatar, name, slug,
+ *    subscribers, post count, and created
+ *    label are all rendered
+ *  - guests see the "Sign in to join" link
+ *  - non-admin authed viewers see a Join /
+ *    Joined button
+ *  - admins see an "Edit community" button
+ *    that opens a modal with the avatar +
+ *    banner croppers
+ *  - saving the modal persists name /
+ *    description / avatar / banner on the
+ *    community row
+ *  - the open / close modal methods are
+ *    no-ops for non-admins (defence in
+ *    depth)
+ */
+class CommunityHeaderTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_header_renders_name_slug_and_subscriber_count(): void
+    {
+        $community = Community::factory()->create(['name' => 'Indie Synth']);
+        // Add a few extra members so the count
+        // is meaningful -- the factory creates
+        // the owner, so the count starts at 1.
+        User::factory()->count(4)->create()->each(function (User $user) use ($community): void {
+            CommunityMember::create([
+                'community_id' => $community->id,
+                'user_id' => $user->id,
+                'role' => CommunityRole::Member->value,
+                'joined_at' => now(),
+            ]);
+        });
+        $this->assertSame(5, $community->fresh()->subscribers_count);
+
+        $html = $this->get(route('communities.show', ['community' => $community->slug]))
+            ->getContent();
+
+        $this->assertStringContainsString('data-test="community-header"', $html);
+        $this->assertStringContainsString('data-test="community-header-name"', $html);
+        $this->assertStringContainsString('Indie Synth', $html);
+        $this->assertStringContainsString('data-test="community-header-slug"', $html);
+        $this->assertStringContainsString('c/'.$community->slug, $html);
+        $this->assertStringContainsString('data-test="community-header-subscribers"', $html);
+        $this->assertStringContainsString('5', $html);
+    }
+
+    public function test_header_renders_posts_count_and_created_label(): void
+    {
+        $community = Community::factory()->create();
+
+        $html = $this->get(route('communities.show', ['community' => $community->slug]))
+            ->getContent();
+
+        $this->assertStringContainsString('data-test="community-header-posts-count"', $html);
+        $this->assertStringContainsString('data-test="community-header-created"', $html);
+    }
+
+    public function test_header_renders_description_when_present(): void
+    {
+        $community = Community::factory()->create([
+            'description' => 'A community for fans of independent synthwave music.',
+        ]);
+
+        $html = $this->get(route('communities.show', ['community' => $community->slug]))
+            ->getContent();
+
+        $this->assertStringContainsString('data-test="community-header-description"', $html);
+        $this->assertStringContainsString('A community for fans of independent synthwave music.', $html);
+    }
+
+    public function test_header_omits_description_when_null(): void
+    {
+        $community = Community::factory()->create(['description' => null]);
+
+        $html = $this->get(route('communities.show', ['community' => $community->slug]))
+            ->getContent();
+
+        $this->assertStringNotContainsString('data-test="community-header-description"', $html);
+    }
+
+    public function test_header_renders_banner_overlay_hero_when_banner_path_is_set(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('community-banners/1.jpg', 'fake');
+
+        $community = Community::factory()->create(['banner_path' => 'community-banners/1.jpg']);
+
+        $html = $this->get(route('communities.show', ['community' => $community->slug]))
+            ->getContent();
+
+        $this->assertStringContainsString('data-test="community-banner-hero"', $html);
+        $this->assertStringContainsString('data-test="community-banner"', $html);
+    }
+
+    public function test_header_renders_avatar_when_avatar_path_is_set(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('community-avatars/1.jpg', 'fake');
+
+        $community = Community::factory()->create(['avatar_path' => 'community-avatars/1.jpg']);
+
+        $html = $this->get(route('communities.show', ['community' => $community->slug]))
+            ->getContent();
+
+        $this->assertStringContainsString('data-test="community-avatar"', $html);
+    }
+
+    public function test_guest_sees_sign_in_to_join_link(): void
+    {
+        $community = Community::factory()->create();
+
+        $html = $this->get(route('communities.show', ['community' => $community->slug]))
+            ->getContent();
+
+        $this->assertStringContainsString('data-test="community-header-login-prompt"', $html);
+        $this->assertStringContainsString('Sign in to join', $html);
+        $this->assertStringNotContainsString('data-test="community-header-subscribe"', $html);
+        $this->assertStringNotContainsString('data-test="community-header-edit-button"', $html);
+    }
+
+    public function test_authed_non_member_sees_join_button(): void
+    {
+        $community = Community::factory()->create();
+        $user = User::factory()->create();
+
+        $html = $this->actingAs($user)
+            ->get(route('communities.show', ['community' => $community->slug]))
+            ->getContent();
+
+        $this->assertStringContainsString('data-test="community-header-subscribe"', $html);
+        $this->assertStringContainsString('Join', $html);
+        $this->assertStringNotContainsString('data-test="community-header-edit-button"', $html);
+    }
+
+    public function test_authed_member_sees_joined_button(): void
+    {
+        $community = Community::factory()->create();
+        $user = User::factory()->create();
+        CommunityMember::create([
+            'community_id' => $community->id,
+            'user_id' => $user->id,
+            'role' => CommunityRole::Member->value,
+            'joined_at' => now(),
+        ]);
+
+        $html = $this->actingAs($user)
+            ->get(route('communities.show', ['community' => $community->slug]))
+            ->getContent();
+
+        $this->assertStringContainsString('data-test="community-header-subscribe"', $html);
+        $this->assertStringContainsString('Joined', $html);
+    }
+
+    public function test_admin_sees_edit_community_button(): void
+    {
+        $owner = User::factory()->create();
+        $community = Community::factory()->create(['owner_id' => $owner->id]);
+
+        $html = $this->actingAs($owner)
+            ->get(route('communities.show', ['community' => $community->slug]))
+            ->getContent();
+
+        $this->assertStringContainsString('data-test="community-header-edit-button"', $html);
+        $this->assertStringContainsString('Edit community', $html);
+        $this->assertStringNotContainsString('data-test="community-header-subscribe"', $html);
+    }
+
+    public function test_admin_sees_owner_badge(): void
+    {
+        $owner = User::factory()->create();
+        $community = Community::factory()->create(['owner_id' => $owner->id]);
+
+        $html = $this->actingAs($owner)
+            ->get(route('communities.show', ['community' => $community->slug]))
+            ->getContent();
+
+        $this->assertStringContainsString('data-test="community-header-owner-badge"', $html);
+        $this->assertStringContainsString('Owner', $html);
+    }
+
+    public function test_mod_does_not_see_edit_community_button(): void
+    {
+        $owner = User::factory()->create();
+        $mod = User::factory()->create();
+        $community = Community::factory()->create(['owner_id' => $owner->id]);
+        CommunityMember::create([
+            'community_id' => $community->id,
+            'user_id' => $mod->id,
+            'role' => CommunityRole::Moderator->value,
+            'joined_at' => now(),
+        ]);
+
+        $html = $this->actingAs($mod)
+            ->get(route('communities.show', ['community' => $community->slug]))
+            ->getContent();
+
+        // Mods are not admins, so they should see
+        // the Join / Joined button, not the Edit
+        // button.
+        $this->assertStringNotContainsString('data-test="community-header-edit-button"', $html);
+        $this->assertStringContainsString('data-test="community-header-subscribe"', $html);
+    }
+
+    public function test_banned_viewer_sees_banned_banner(): void
+    {
+        $owner = User::factory()->create();
+        $bannedUser = User::factory()->create();
+        $community = Community::factory()->create(['owner_id' => $owner->id]);
+        CommunityBan::create([
+            'community_id' => $community->id,
+            'user_id' => $bannedUser->id,
+            'banned_by' => $owner->id,
+            'reason' => 'test',
+            'expires_at' => null,
+        ]);
+
+        $html = $this->actingAs($bannedUser)
+            ->get(route('communities.show', ['community' => $community->slug]))
+            ->getContent();
+
+        $this->assertStringContainsString('data-test="community-header-banned-banner"', $html);
+    }
+
+    // -----------------------------------------------------------------
+    // Edit modal behaviour
+    // -----------------------------------------------------------------
+
+    public function test_admin_can_open_edit_community_modal(): void
+    {
+        $owner = User::factory()->create();
+        $community = Community::factory()->create([
+            'owner_id' => $owner->id,
+            'name' => 'Old Name',
+            'description' => 'Old description',
+        ]);
+
+        Livewire::actingAs($owner)
+            ->test(Show::class, ['community' => $community])
+            ->assertSet('showEditCommunityModal', false)
+            ->call('openEditCommunityModal')
+            ->assertSet('showEditCommunityModal', true)
+            ->assertSet('editName', 'Old Name')
+            ->assertSet('editDescription', 'Old description');
+    }
+
+    public function test_non_admin_cannot_open_edit_community_modal(): void
+    {
+        $owner = User::factory()->create();
+        $viewer = User::factory()->create();
+        $community = Community::factory()->create(['owner_id' => $owner->id]);
+        CommunityMember::create([
+            'community_id' => $community->id,
+            'user_id' => $viewer->id,
+            'role' => CommunityRole::Member->value,
+            'joined_at' => now(),
+        ]);
+
+        Livewire::actingAs($viewer)
+            ->test(Show::class, ['community' => $community])
+            ->call('openEditCommunityModal')
+            ->assertSet('showEditCommunityModal', false);
+    }
+
+    public function test_guest_cannot_open_edit_community_modal(): void
+    {
+        $owner = User::factory()->create();
+        $community = Community::factory()->create(['owner_id' => $owner->id]);
+
+        Livewire::test(Show::class, ['community' => $community])
+            ->call('openEditCommunityModal')
+            ->assertSet('showEditCommunityModal', false);
+    }
+
+    public function test_save_community_edit_persists_name_and_description(): void
+    {
+        $owner = User::factory()->create();
+        $community = Community::factory()->create([
+            'owner_id' => $owner->id,
+            'name' => 'Old Name',
+            'description' => 'Old description',
+        ]);
+
+        Livewire::actingAs($owner)
+            ->test(Show::class, ['community' => $community])
+            ->set('editName', 'New Name')
+            ->set('editDescription', 'New description')
+            ->call('saveCommunityEdit')
+            ->assertSet('showEditCommunityModal', false);
+
+        $community->refresh();
+        $this->assertSame('New Name', $community->name);
+        $this->assertSame('New description', $community->description);
+    }
+
+    public function test_save_community_edit_validates_required_name(): void
+    {
+        $owner = User::factory()->create();
+        $community = Community::factory()->create(['owner_id' => $owner->id]);
+
+        Livewire::actingAs($owner)
+            ->test(Show::class, ['community' => $community])
+            ->call('openEditCommunityModal')
+            ->assertSet('showEditCommunityModal', true)
+            ->set('editName', '')
+            ->call('saveCommunityEdit')
+            ->assertHasErrors(['editName'])
+            ->assertSet('showEditCommunityModal', true);
+    }
+
+    public function test_close_edit_community_modal_resets_state(): void
+    {
+        $owner = User::factory()->create();
+        $community = Community::factory()->create(['owner_id' => $owner->id]);
+
+        Livewire::actingAs($owner)
+            ->test(Show::class, ['community' => $community])
+            ->call('openEditCommunityModal')
+            ->set('editName', 'Dirty')
+            ->call('closeEditCommunityModal')
+            ->assertSet('showEditCommunityModal', false)
+            ->assertSet('editName', '');
+    }
+
+    // -----------------------------------------------------------------
+    // Action class (file processing + column writes)
+    // -----------------------------------------------------------------
+
+    public function test_update_community_profile_action_persists_avatar(): void
+    {
+        Storage::fake('public');
+        $community = Community::factory()->create();
+
+        $file = UploadedFile::fake()->image('avatar.jpg', 600, 600);
+        (new UpdateCommunityProfile)->update($community, ['avatar' => $file]);
+
+        $community->refresh();
+        $this->assertNotNull($community->avatar_path);
+        $this->assertStringStartsWith('community-avatars/', $community->avatar_path);
+        Storage::disk('public')->assertExists($community->avatar_path);
+    }
+
+    public function test_update_community_profile_action_persists_banner(): void
+    {
+        Storage::fake('public');
+        $community = Community::factory()->create();
+
+        $file = UploadedFile::fake()->image('banner.jpg', 2400, 400);
+        (new UpdateCommunityProfile)->update($community, ['banner' => $file]);
+
+        $community->refresh();
+        $this->assertNotNull($community->banner_path);
+        $this->assertStringStartsWith('community-banners/', $community->banner_path);
+        Storage::disk('public')->assertExists($community->banner_path);
+    }
+
+    public function test_update_community_profile_remove_banner_clears_path(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('community-banners/1.jpg', 'fake');
+        $community = Community::factory()->create(['banner_path' => 'community-banners/1.jpg']);
+
+        (new UpdateCommunityProfile)->update($community, ['removeBanner' => true]);
+
+        $community->refresh();
+        $this->assertNull($community->banner_path);
+        Storage::disk('public')->assertMissing('community-banners/1.jpg');
+    }
+
+    public function test_update_community_profile_does_not_write_when_nothing_changed(): void
+    {
+        $community = Community::factory()->create([
+            'name' => 'Same Name',
+            'description' => 'Same description',
+        ]);
+        $updatedAt = $community->updated_at;
+
+        (new UpdateCommunityProfile)->update($community, [
+            'name' => 'Same Name',
+            'description' => 'Same description',
+        ]);
+
+        // The community's updated_at should NOT move
+        // when nothing actually changed.
+        $this->assertSame(
+            $updatedAt->toDateTimeString(),
+            $community->fresh()->updated_at->toDateTimeString(),
+        );
+    }
+
+    // -----------------------------------------------------------------
+    // Image-version helpers (cache-busting)
+    // -----------------------------------------------------------------
+
+    public function test_avatar_version_returns_file_mtime_when_present(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('community-avatars/1.jpg', 'fake');
+        $community = Community::factory()->create(['avatar_path' => 'community-avatars/1.jpg']);
+
+        $version = $community->avatarVersion();
+        $this->assertNotNull($version);
+        $this->assertSame(Storage::disk('public')->lastModified('community-avatars/1.jpg'), $version);
+    }
+
+    public function test_avatar_version_returns_null_when_avatar_path_is_null(): void
+    {
+        $community = Community::factory()->create(['avatar_path' => null]);
+
+        $this->assertNull($community->avatarVersion());
+    }
+
+    public function test_banner_version_returns_file_mtime_when_present(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('community-banners/1.jpg', 'fake');
+        $community = Community::factory()->create(['banner_path' => 'community-banners/1.jpg']);
+
+        $version = $community->bannerVersion();
+        $this->assertNotNull($version);
+        $this->assertSame(Storage::disk('public')->lastModified('community-banners/1.jpg'), $version);
+    }
+
+    public function test_banner_version_returns_null_when_banner_path_is_null(): void
+    {
+        $community = Community::factory()->create(['banner_path' => null]);
+
+        $this->assertNull($community->bannerVersion());
+    }
+}
