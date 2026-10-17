@@ -44,7 +44,50 @@
 
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-4">
         <main class="space-y-6 lg:col-span-3">
-            <article class="rounded-lg border border-zinc-200 bg-white p-6 dark:border-zinc-700 dark:bg-zinc-800" data-test="community-post-show-body">
+            <article class="flex gap-4 rounded-lg border border-zinc-200 bg-white p-6 dark:border-zinc-700 dark:bg-zinc-800" data-test="community-post-show-body">
+                @php
+                    // Look up the viewer's existing vote so the
+                    // up/down arrows can be highlighted on first
+                    // render. The relation is small (one row per
+                    // post+user at most) and is also read by
+                    // $post->userVote() in the loop below.
+                    $viewerVote = auth()->user() !== null
+                        ? $post->userVote(auth()->user())
+                        : null;
+                @endphp
+                <div class="flex flex-col items-center gap-1 text-xs" data-test="community-post-show-vote-controls">
+                    @auth
+                        <button
+                            type="button"
+                            wire:click="vote(1)"
+                            @class([
+                                'rounded p-1 hover:bg-zinc-100 dark:hover:bg-zinc-700',
+                                'text-rose-500' => $viewerVote === 1,
+                                'text-zinc-400' => $viewerVote !== 1,
+                            ])
+                            aria-label="Upvote"
+                            data-test="community-post-show-upvote"
+                        >&uarr;</button>
+                    @endauth
+
+                    <span class="font-semibold" data-test="community-post-show-score">{{ $post->score }}</span>
+
+                    @auth
+                        <button
+                            type="button"
+                            wire:click="vote(-1)"
+                            @class([
+                                'rounded p-1 hover:bg-zinc-100 dark:hover:bg-zinc-700',
+                                'text-blue-500' => $viewerVote === -1,
+                                'text-zinc-400' => $viewerVote !== -1,
+                            ])
+                            aria-label="Downvote"
+                            data-test="community-post-show-downvote"
+                        >&darr;</button>
+                    @endauth
+                </div>
+
+                <div class="min-w-0 flex-1">
                 @if ($post->isRemoved())
                     <p class="italic text-zinc-500">[removed]</p>
                 @else
@@ -97,6 +140,7 @@
                         </div>
                     @endif
                 @endauth
+                </div>
             </article>
 
             <section class="space-y-3" data-test="community-post-show-comments">
