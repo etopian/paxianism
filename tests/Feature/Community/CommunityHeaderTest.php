@@ -604,4 +604,95 @@ class CommunityHeaderTest extends TestCase
 
         $this->assertNull($community->bannerVersion());
     }
+
+    // -----------------------------------------------------------------
+    // Sidebar styling (gradient + icons)
+    // -----------------------------------------------------------------
+
+    public function test_sidebar_about_card_has_sky_gradient(): void
+    {
+        $community = Community::factory()->create();
+
+        $html = $this->get(route('communities.show', ['community' => $community->slug]))
+            ->getContent();
+
+        // The ABOUT card uses a sky-blue
+        // gradient: from-sky-50 via-white to-zinc-50
+        // with a sky-coloured icon and a sky
+        // border.
+        $this->assertStringContainsString('community-sidebar-about', $html);
+        $this->assertStringContainsString('from-sky-50', $html);
+        $this->assertStringContainsString('text-sky-700', $html);
+    }
+
+    public function test_sidebar_moderators_card_has_violet_gradient(): void
+    {
+        $community = Community::factory()->create();
+
+        $html = $this->get(route('communities.show', ['community' => $community->slug]))
+            ->getContent();
+
+        // The MODERATORS card uses a violet
+        // gradient: from-violet-50 via-white
+        // to-zinc-50 with a violet-coloured
+        // users icon.
+        $this->assertStringContainsString('community-sidebar-mods', $html);
+        $this->assertStringContainsString('from-violet-50', $html);
+        $this->assertStringContainsString('text-violet-700', $html);
+    }
+
+    public function test_sidebar_mod_tools_card_has_amber_gradient_for_mods(): void
+    {
+        $owner = User::factory()->create();
+        $mod = User::factory()->create();
+        $community = Community::factory()->create(['owner_id' => $owner->id]);
+        CommunityMember::create([
+            'community_id' => $community->id,
+            'user_id' => $mod->id,
+            'role' => CommunityRole::Moderator->value,
+            'joined_at' => now(),
+        ]);
+
+        $html = $this->actingAs($mod)
+            ->get(route('communities.show', ['community' => $community->slug]))
+            ->getContent();
+
+        // The MOD TOOLS card uses an
+        // amber-to-orange gradient with a
+        // shield icon in the heading.
+        $this->assertStringContainsString('community-sidebar-mod-tools', $html);
+        $this->assertStringContainsString('from-amber-100', $html);
+        $this->assertStringContainsString('via-amber-50', $html);
+        $this->assertStringContainsString('to-orange-50', $html);
+        $this->assertStringContainsString('text-amber-700', $html);
+        // Shield SVG path
+        $this->assertStringContainsString('M12 22s8-4 8-10V5', $html);
+    }
+
+    public function test_sidebar_mod_tools_links_have_icons(): void
+    {
+        $owner = User::factory()->create();
+        $admin = User::factory()->create();
+        $community = Community::factory()->create(['owner_id' => $owner->id]);
+        CommunityMember::create([
+            'community_id' => $community->id,
+            'user_id' => $admin->id,
+            'role' => CommunityRole::Admin->value,
+            'joined_at' => now(),
+        ]);
+
+        $html = $this->actingAs($admin)
+            ->get(route('communities.show', ['community' => $community->slug]))
+            ->getContent();
+
+        // Mod log: file-text icon (path starts
+        // M14 2H6).
+        $this->assertStringContainsString('M14 2H6', $html);
+        // Banned users: ban icon (the diagonal
+        // line through a circle).
+        $this->assertStringContainsString('m4.93 4.93 14.14 14.14', $html);
+        // Settings: gear icon (path starts
+        // M12.22 2h).
+        $this->assertStringContainsString('M12.22 2h', $html);
+    }
 }

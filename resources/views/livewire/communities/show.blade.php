@@ -491,8 +491,18 @@
         </main>
 
         <aside class="space-y-4 lg:col-span-1" data-test="community-sidebar">
-            <div class="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-800" data-test="community-sidebar-about">
-                <h2 class="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">About</h2>
+            <div
+                class="rounded-lg border border-sky-200/80 bg-gradient-to-br from-sky-50 via-white to-zinc-50 p-4 shadow-sm dark:border-sky-900/60 dark:from-sky-950/40 dark:via-zinc-800 dark:to-zinc-900"
+                data-test="community-sidebar-about"
+            >
+                <h2 class="flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-sky-700 dark:text-sky-300">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10" />
+                        <path d="M12 16v-4" />
+                        <path d="M12 8h.01" />
+                    </svg>
+                    <span>About</span>
+                </h2>
                 @if ($community->description)
                     <p class="mt-2 text-sm text-zinc-700 dark:text-zinc-300">{{ $community->description }}</p>
                 @else
@@ -510,8 +520,19 @@
                 </dl>
             </div>
 
-            <div class="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-800" data-test="community-sidebar-mods">
-                <h2 class="text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">Moderators</h2>
+            <div
+                class="rounded-lg border border-violet-200/80 bg-gradient-to-br from-violet-50 via-white to-zinc-50 p-4 shadow-sm dark:border-violet-900/60 dark:from-violet-950/40 dark:via-zinc-800 dark:to-zinc-900"
+                data-test="community-sidebar-mods"
+            >
+                <h2 class="flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-violet-700 dark:text-violet-300">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                        <circle cx="9" cy="7" r="4" />
+                        <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                        <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                    </svg>
+                    <span>Moderators</span>
+                </h2>
                 <div class="mt-2 text-sm">
                     <a
                         href="{{ route('profile.show', ['user' => $community->owner->username]) }}"
@@ -529,32 +550,55 @@
             </div>
 
             @if ($viewerIsMod)
-                <div class="rounded-lg border border-amber-300 bg-amber-50 p-4 dark:border-amber-800 dark:bg-amber-900/30" data-test="community-sidebar-mod-tools">
-                    <h2 class="text-sm font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-200">Mod tools</h2>
-                    <ul class="mt-2 space-y-1 text-sm">
+                <div
+                    class="rounded-lg border border-amber-300/80 bg-gradient-to-br from-amber-100 via-amber-50 to-orange-50 p-4 shadow-sm dark:border-amber-700/60 dark:from-amber-900/40 dark:via-amber-900/30 dark:to-orange-900/30"
+                    data-test="community-sidebar-mod-tools"
+                >
+                    <h2 class="flex items-center gap-1.5 text-sm font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-200">
+                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                        </svg>
+                        <span>Mod tools</span>
+                    </h2>
+                    <ul class="mt-3 space-y-1.5 text-sm">
                         <li>
                             <a
                                 href="{{ route('communities.modlog', ['community' => $community->slug]) }}"
-                                class="text-amber-700 hover:underline dark:text-amber-200"
+                                class="flex items-center gap-2 rounded-md bg-white/40 px-2 py-1.5 text-amber-800 transition hover:bg-white/80 hover:text-amber-900 dark:bg-amber-950/30 dark:text-amber-200 dark:hover:bg-amber-950/60 dark:hover:text-amber-100"
                             >
-                                Mod log
+                                <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                    <path d="M14 2v6h6" />
+                                    <path d="M16 13H8" />
+                                    <path d="M16 17H8" />
+                                    <path d="M10 9H8" />
+                                </svg>
+                                <span class="font-medium">Mod log</span>
                             </a>
                         </li>
                         <li>
                             <a
                                 href="{{ route('communities.banned', ['community' => $community->slug]) }}"
-                                class="text-amber-700 hover:underline dark:text-amber-200"
+                                class="flex items-center gap-2 rounded-md bg-white/40 px-2 py-1.5 text-amber-800 transition hover:bg-white/80 hover:text-amber-900 dark:bg-amber-950/30 dark:text-amber-200 dark:hover:bg-amber-950/60 dark:hover:text-amber-100"
                             >
-                                Banned users
+                                <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="10" />
+                                    <path d="m4.93 4.93 14.14 14.14" />
+                                </svg>
+                                <span class="font-medium">Banned users</span>
                             </a>
                         </li>
                         @if ($community->userIsAdmin(auth()->user()))
                             <li>
                                 <a
                                     href="{{ route('communities.settings', ['community' => $community->slug]) }}"
-                                    class="text-amber-700 hover:underline dark:text-amber-200"
+                                    class="flex items-center gap-2 rounded-md bg-white/40 px-2 py-1.5 text-amber-800 transition hover:bg-white/80 hover:text-amber-900 dark:bg-amber-950/30 dark:text-amber-200 dark:hover:bg-amber-950/60 dark:hover:text-amber-100"
                                 >
-                                    Settings
+                                    <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+                                        <circle cx="12" cy="12" r="3" />
+                                    </svg>
+                                    <span class="font-medium">Settings</span>
                                 </a>
                             </li>
                         @endif
