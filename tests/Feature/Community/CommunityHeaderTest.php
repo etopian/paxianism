@@ -232,11 +232,73 @@ class CommunityHeaderTest extends TestCase
             ->get(route('communities.show', ['community' => $community->slug]))
             ->getContent();
 
-        // Mods are not admins, so they should see
-        // the Join / Joined button, not the Edit
+        // Mods can edit the community appearance
+        // (avatar + banner), so they should see
+        // the Edit button, NOT the Join / Joined
         // button.
+        $this->assertStringContainsString('data-test="community-header-edit-button"', $html);
+        $this->assertStringNotContainsString('data-test="community-header-subscribe"', $html);
+    }
+
+    public function test_admin_role_user_sees_edit_community_button(): void
+    {
+        $owner = User::factory()->create();
+        $admin = User::factory()->create();
+        $community = Community::factory()->create(['owner_id' => $owner->id]);
+        CommunityMember::create([
+            'community_id' => $community->id,
+            'user_id' => $admin->id,
+            'role' => CommunityRole::Admin->value,
+            'joined_at' => now(),
+        ]);
+
+        $html = $this->actingAs($admin)
+            ->get(route('communities.show', ['community' => $community->slug]))
+            ->getContent();
+
+        $this->assertStringContainsString('data-test="community-header-edit-button"', $html);
+        $this->assertStringNotContainsString('data-test="community-header-subscribe"', $html);
+    }
+
+    public function test_regular_member_does_not_see_edit_community_button(): void
+    {
+        $owner = User::factory()->create();
+        $member = User::factory()->create();
+        $community = Community::factory()->create(['owner_id' => $owner->id]);
+        CommunityMember::create([
+            'community_id' => $community->id,
+            'user_id' => $member->id,
+            'role' => CommunityRole::Member->value,
+            'joined_at' => now(),
+        ]);
+
+        $html = $this->actingAs($member)
+            ->get(route('communities.show', ['community' => $community->slug]))
+            ->getContent();
+
+        // Regular members (not mod / admin / owner)
+        // see the Join / Joined button, NOT the
+        // Edit button.
         $this->assertStringNotContainsString('data-test="community-header-edit-button"', $html);
         $this->assertStringContainsString('data-test="community-header-subscribe"', $html);
+    }
+
+    public function test_mod_can_open_edit_community_modal(): void
+    {
+        $owner = User::factory()->create();
+        $mod = User::factory()->create();
+        $community = Community::factory()->create(['owner_id' => $owner->id]);
+        CommunityMember::create([
+            'community_id' => $community->id,
+            'user_id' => $mod->id,
+            'role' => CommunityRole::Moderator->value,
+            'joined_at' => now(),
+        ]);
+
+        Livewire::actingAs($mod)
+            ->test(Show::class, ['community' => $community])
+            ->call('openEditCommunityModal')
+            ->assertSet('showEditCommunityModal', true);
     }
 
     public function test_banned_viewer_sees_banned_banner(): void
@@ -299,7 +361,7 @@ class CommunityHeaderTest extends TestCase
         $this->assertStringContainsString('Edit community appearance', $rendered);
     }
 
-    public function test_non_admin_cannot_open_edit_community_modal(): void
+    public function test_regular_member_cannot_open_edit_community_modal(): void
     {
         $owner = User::factory()->create();
         $viewer = User::factory()->create();

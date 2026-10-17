@@ -273,14 +273,14 @@ class Show extends Component
     public bool $removeBanner = false;
 
     /**
-     * Open the edit community modal. Admin /
-     * owner only -- a non-admin hitting this
-     * method (e.g. via a hand-crafted Livewire
-     * call) is a no-op.
+     * Open the edit community modal. Owner /
+     * admin / moderator only -- a regular
+     * member hitting this method (e.g. via a
+     * hand-crafted Livewire call) is a no-op.
      */
     public function openEditCommunityModal(): void
     {
-        if (! $this->community->userIsAdmin(Auth::user())) {
+        if (! $this->community->userIsMod(Auth::user())) {
             return;
         }
 
@@ -331,15 +331,14 @@ class Show extends Component
      * to `UpdateCommunityProfile`, refreshes the
      * in-memory community (so the header re-renders
      * with the new avatar / banner), and closes
-     * the modal. Admin / owner only -- the action
-     * also enforces this via the caller, but a
-     * defence-in-depth check at the entry point
-     * keeps the response snappy for hand-crafted
-     * Livewire calls.
+     * the modal. Owner / admin / moderator only
+     * -- a defence-in-depth check at the entry
+     * point keeps the response snappy for
+     * hand-crafted Livewire calls.
      */
     public function saveCommunityEdit(): void
     {
-        if (! $this->community->userIsAdmin(Auth::user())) {
+        if (! $this->community->userIsMod(Auth::user())) {
             return;
         }
 
@@ -366,7 +365,14 @@ class Show extends Component
             'viewerMembership' => $this->viewerMembership,
             'viewerIsBanned' => $this->viewerIsBanned,
             'viewerIsMod' => $this->viewerIsMod,
-            'isAdmin' => $this->community->userIsAdmin(Auth::user()),
+            // `isAdmin` is the "can edit community
+            // appearance" flag. We use `userIsMod`
+            // (owner + admin + moderator) so that
+            // moderators can also update the
+            // community's avatar + banner. The
+            // admin-only checks (promote / demote
+            // mods, ban users) are elsewhere.
+            'isAdmin' => $this->community->userIsMod(Auth::user()),
         ]);
     }
 }

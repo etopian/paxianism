@@ -322,7 +322,7 @@
         </div>
     @endif
 
-    {{-- Edit community modal (admin / owner only). --}}
+    {{-- Edit community modal (owner / admin / moderator). --}}
     @if ($isAdmin)
         <flux:modal
             wire:model="showEditCommunityModal"
