@@ -10,11 +10,10 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * Updates a community's public profile.
+ * Updates a community's public appearance
+ * (avatar + banner).
  *
  * Editable fields:
- *   - name         display name (community edit modal)
- *   - description  free-form description (community edit modal)
  *   - avatar       optional replacement profile image; the old
  *                  file is deleted from the public disk
  *   - banner       optional replacement community banner; the old
@@ -23,23 +22,27 @@ use Illuminate\Support\Facades\Storage;
  *                  uploading a new one
  *
  * NOT editable here (handled by other surfaces):
+ *   - name, description -- renamed and live in their own flows
+ *     so this action stays scoped to "what the user can change
+ *     in the avatar / banner cropper modal". Editing the name
+ *     would re-slug the URL, which has wider implications
+ *     (broken bookmarks, search engine indexes, mod log
+ *     entries) and deserves its own UI.
  *   - slug, settings, is_private, owner_id, subscribers_count
  *
- * The action mirrors `App\Livewire\Actions\UpdateProfile` so the
- * profile page and the community page share the same
- * "edit modal + image cropper" UX. The avatar + banner are
- * stored at deterministic paths
+ * The action mirrors `App\Livewire\Actions\UpdateProfile` for
+ * the avatar + banner pieces so the profile page and the
+ * community page share the same "cropper modal" UX. The avatar
+ * + banner are stored at deterministic paths
  * (`community-avatars/{community_id}.{ext}` and
- * `community-banners/{community_id}.{ext}`) so the file always
- * matches the row's `avatar_path` / `banner_path` after a save --
- * no orphan files, no stale references.
+ * `community-banners/{community_id}.{ext}`) so the file
+ * always matches the row's `avatar_path` / `banner_path` after
+ * a save -- no orphan files, no stale references.
  */
 class UpdateCommunityProfile
 {
     /**
      * @param  array{
-     *     name?: string,
-     *     description?: string|null,
      *     avatar?: UploadedFile|null,
      *     banner?: UploadedFile|null,
      *     removeBanner?: bool,
@@ -47,31 +50,9 @@ class UpdateCommunityProfile
      */
     public function update(Community $community, array $data): Community
     {
-        $touched = [];
-
-        if (array_key_exists('name', $data) && $data['name'] !== $community->name) {
-            $community->name = $data['name'];
-            $touched[] = 'name';
-        }
-
-        if (array_key_exists('description', $data)) {
-            $description = $data['description'] !== null ? trim((string) $data['description']) : null;
-            if ($description === '') {
-                $description = null;
-            }
-            if ($description !== $community->description) {
-                $community->description = $description;
-                $touched[] = 'description';
-            }
-        }
-
         $avatarUploaded = ($data['avatar'] ?? null) instanceof UploadedFile;
         $bannerUploaded = ($data['banner'] ?? null) instanceof UploadedFile;
         $removeBanner = (bool) ($data['removeBanner'] ?? false);
-
-        if (! empty($touched) || $avatarUploaded || $bannerUploaded || $removeBanner) {
-            $community->save();
-        }
 
         if ($avatarUploaded) {
             $this->replaceAvatar($community, $data['avatar']);

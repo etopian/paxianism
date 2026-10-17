@@ -332,33 +332,9 @@
         >
             <form wire:submit.prevent="saveCommunityEdit" class="space-y-4">
                 <div>
-                    <flux:heading size="lg">{{ __('Edit community') }}</flux:heading>
-                    <flux:subheading>{{ __('Update the community name, description, profile image, and banner.') }}</flux:subheading>
+                    <flux:heading size="lg">{{ __('Edit community appearance') }}</flux:heading>
+                    <flux:subheading>{{ __('Update the community profile image and banner.') }}</flux:subheading>
                 </div>
-
-                <flux:field>
-                    <flux:label>{{ __('Name') }}</flux:label>
-                    <flux:input
-                        wire:model="editName"
-                        required
-                        maxlength="80"
-                        data-test="community-edit-name"
-                    />
-                    <flux:error name="editName" />
-                </flux:field>
-
-                <flux:field>
-                    <flux:label>{{ __('Description') }}</flux:label>
-                    <flux:textarea
-                        wire:model="editDescription"
-                        maxlength="500"
-                        rows="3"
-                        :placeholder="__('What is this community about?')"
-                        data-test="community-edit-description"
-                    />
-                    <flux:description>{{ __('Optional. Up to 500 characters.') }}</flux:description>
-                    <flux:error name="editDescription" />
-                </flux:field>
 
                 <flux:field>
                     <flux:label>{{ __('Profile image') }}</flux:label>

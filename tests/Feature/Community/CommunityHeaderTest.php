@@ -266,19 +266,37 @@ class CommunityHeaderTest extends TestCase
     public function test_admin_can_open_edit_community_modal(): void
     {
         $owner = User::factory()->create();
-        $community = Community::factory()->create([
-            'owner_id' => $owner->id,
-            'name' => 'Old Name',
-            'description' => 'Old description',
-        ]);
+        $community = Community::factory()->create(['owner_id' => $owner->id]);
 
         Livewire::actingAs($owner)
             ->test(Show::class, ['community' => $community])
             ->assertSet('showEditCommunityModal', false)
             ->call('openEditCommunityModal')
-            ->assertSet('showEditCommunityModal', true)
-            ->assertSet('editName', 'Old Name')
-            ->assertSet('editDescription', 'Old description');
+            ->assertSet('showEditCommunityModal', true);
+    }
+
+    public function test_edit_modal_does_not_render_name_or_description_fields(): void
+    {
+        // The edit button only opens the
+        // appearance editor (avatar + banner).
+        // The community name and description
+        // are not editable in this modal -- they
+        // would re-slug the URL and have wider
+        // implications, so they live in their own
+        // flows. The modal must not render an
+        // editName or editDescription input.
+        $owner = User::factory()->create();
+        $community = Community::factory()->create(['owner_id' => $owner->id]);
+
+        $rendered = (string) Livewire::actingAs($owner)
+            ->test(Show::class, ['community' => $community])
+            ->call('openEditCommunityModal')
+            ->html();
+
+        $this->assertStringNotContainsString('data-test="community-edit-name"', $rendered);
+        $this->assertStringNotContainsString('data-test="community-edit-description"', $rendered);
+        $this->assertStringContainsString('data-test="community-edit-modal"', $rendered);
+        $this->assertStringContainsString('Edit community appearance', $rendered);
     }
 
     public function test_non_admin_cannot_open_edit_community_modal(): void
@@ -309,28 +327,7 @@ class CommunityHeaderTest extends TestCase
             ->assertSet('showEditCommunityModal', false);
     }
 
-    public function test_save_community_edit_persists_name_and_description(): void
-    {
-        $owner = User::factory()->create();
-        $community = Community::factory()->create([
-            'owner_id' => $owner->id,
-            'name' => 'Old Name',
-            'description' => 'Old description',
-        ]);
-
-        Livewire::actingAs($owner)
-            ->test(Show::class, ['community' => $community])
-            ->set('editName', 'New Name')
-            ->set('editDescription', 'New description')
-            ->call('saveCommunityEdit')
-            ->assertSet('showEditCommunityModal', false);
-
-        $community->refresh();
-        $this->assertSame('New Name', $community->name);
-        $this->assertSame('New description', $community->description);
-    }
-
-    public function test_save_community_edit_validates_required_name(): void
+    public function test_save_community_edit_closes_the_modal(): void
     {
         $owner = User::factory()->create();
         $community = Community::factory()->create(['owner_id' => $owner->id]);
@@ -339,10 +336,28 @@ class CommunityHeaderTest extends TestCase
             ->test(Show::class, ['community' => $community])
             ->call('openEditCommunityModal')
             ->assertSet('showEditCommunityModal', true)
-            ->set('editName', '')
             ->call('saveCommunityEdit')
-            ->assertHasErrors(['editName'])
-            ->assertSet('showEditCommunityModal', true);
+            ->assertSet('showEditCommunityModal', false);
+    }
+
+    public function test_save_community_edit_does_not_change_name(): void
+    {
+        // The name is no longer editable in the
+        // community appearance modal. Saving
+        // without a name change must not touch
+        // the name column.
+        $owner = User::factory()->create();
+        $community = Community::factory()->create([
+            'owner_id' => $owner->id,
+            'name' => 'Original Name',
+        ]);
+
+        Livewire::actingAs($owner)
+            ->test(Show::class, ['community' => $community])
+            ->call('openEditCommunityModal')
+            ->call('saveCommunityEdit');
+
+        $this->assertSame('Original Name', $community->fresh()->name);
     }
 
     public function test_close_edit_community_modal_resets_state(): void
@@ -353,10 +368,9 @@ class CommunityHeaderTest extends TestCase
         Livewire::actingAs($owner)
             ->test(Show::class, ['community' => $community])
             ->call('openEditCommunityModal')
-            ->set('editName', 'Dirty')
             ->call('closeEditCommunityModal')
             ->assertSet('showEditCommunityModal', false)
-            ->assertSet('editName', '');
+            ->assertSet('removeBanner', false);
     }
 
     // -----------------------------------------------------------------
@@ -406,19 +420,15 @@ class CommunityHeaderTest extends TestCase
 
     public function test_update_community_profile_does_not_write_when_nothing_changed(): void
     {
-        $community = Community::factory()->create([
-            'name' => 'Same Name',
-            'description' => 'Same description',
-        ]);
+        // With no avatar / banner / removeBanner
+        // changes, the action must not touch the
+        // community row at all -- the
+        // updated_at column should not move.
+        $community = Community::factory()->create();
         $updatedAt = $community->updated_at;
 
-        (new UpdateCommunityProfile)->update($community, [
-            'name' => 'Same Name',
-            'description' => 'Same description',
-        ]);
+        (new UpdateCommunityProfile)->update($community, []);
 
-        // The community's updated_at should NOT move
-        // when nothing actually changed.
         $this->assertSame(
             $updatedAt->toDateTimeString(),
             $community->fresh()->updated_at->toDateTimeString(),

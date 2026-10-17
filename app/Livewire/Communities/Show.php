@@ -239,11 +239,20 @@ class Show extends Component
     // -----------------------------------------------------------------
     //
     // The owner (and admins) of the community can
-    // open a Flux modal that mirrors the profile
-    // edit modal: name, description, avatar, and
-    // banner. The same cropper UX is used so the
-    // upload / preview pattern is identical to
-    // the profile page.
+    // open a Flux modal that edits the community's
+    // avatar + banner (the two croppable images).
+    // The same cropper UX is used so the upload /
+    // preview pattern is identical to the profile
+    // page.
+    //
+    // The community name and description are NOT
+    // editable here -- they're handled by their own
+    // flows. Editing the name would re-slug the URL,
+    // which has wider implications (broken
+    // bookmarks, search engine indexes, mod log
+    // entries) and deserves its own UI. The edit
+    // button only opens the appearance editor, not
+    // a full community-rename flow.
     //
     // The image-cropper Alpine component
     // dispatches `cropper:*:preview-ready` /
@@ -257,10 +266,6 @@ class Show extends Component
 
     public bool $showEditCommunityModal = false;
 
-    public string $editName = '';
-
-    public string $editDescription = '';
-
     public mixed $editAvatar = null;
 
     public mixed $editBanner = null;
@@ -268,8 +273,7 @@ class Show extends Component
     public bool $removeBanner = false;
 
     /**
-     * Open the edit community modal and pre-fill
-     * the form with the current values. Admin /
+     * Open the edit community modal. Admin /
      * owner only -- a non-admin hitting this
      * method (e.g. via a hand-crafted Livewire
      * call) is a no-op.
@@ -280,8 +284,6 @@ class Show extends Component
             return;
         }
 
-        $this->editName = $this->community->name;
-        $this->editDescription = $this->community->description ?? '';
         $this->editAvatar = null;
         $this->editBanner = null;
         $this->removeBanner = false;
@@ -297,8 +299,6 @@ class Show extends Component
     public function closeEditCommunityModal(): void
     {
         $this->showEditCommunityModal = false;
-        $this->editName = '';
-        $this->editDescription = '';
         $this->editAvatar = null;
         $this->editBanner = null;
         $this->removeBanner = false;
@@ -320,8 +320,6 @@ class Show extends Component
         $bannerMaxKb = (int) ceil(((int) config('media.community_banner.max_bytes')) / 1024);
 
         return [
-            'editName' => ['required', 'string', 'min:1', 'max:80'],
-            'editDescription' => ['nullable', 'string', 'max:500'],
             'editAvatar' => ['nullable', 'file', 'max:'.$avatarMaxKb, new SupportedImageMime],
             'editBanner' => ['nullable', 'file', 'max:'.$bannerMaxKb, new SupportedImageMime],
             'removeBanner' => ['boolean'],
@@ -332,12 +330,12 @@ class Show extends Component
      * Persist the edit form. Validates, dispatches
      * to `UpdateCommunityProfile`, refreshes the
      * in-memory community (so the header re-renders
-     * with the new name / description / avatar /
-     * banner), and closes the modal. Admin / owner
-     * only -- the action also enforces this via the
-     * caller, but a defence-in-depth check at the
-     * entry point keeps the response snappy for
-     * hand-crafted Livewire calls.
+     * with the new avatar / banner), and closes
+     * the modal. Admin / owner only -- the action
+     * also enforces this via the caller, but a
+     * defence-in-depth check at the entry point
+     * keeps the response snappy for hand-crafted
+     * Livewire calls.
      */
     public function saveCommunityEdit(): void
     {
@@ -348,8 +346,6 @@ class Show extends Component
         $validated = $this->validate($this->communityEditRules());
 
         (new UpdateCommunityProfile)->update($this->community, [
-            'name' => $validated['editName'],
-            'description' => $validated['editDescription'] ?? null,
             'avatar' => $validated['editAvatar'] ?? null,
             'banner' => $validated['editBanner'] ?? null,
             'removeBanner' => (bool) ($validated['removeBanner'] ?? false),
