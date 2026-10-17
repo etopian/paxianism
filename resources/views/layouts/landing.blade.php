@@ -13,7 +13,7 @@
                     {{ config('app.name', 'Laravel') }}
                 </a>
 
-                <nav class="flex items-center gap-1 text-sm">
+                <nav class="flex items-center gap-1 text-sm" data-test="landing-header-nav">
                     {{-- Dark / light mode toggle. The
                          button lives in
                          `resources/views/components/appearance-toggle.blade.php`
@@ -51,31 +51,60 @@
                         />
                     </form>
                     @auth
+                        {{-- Each landing-page nav link gets an
+                             `aria-current="page"` when the current
+                             request matches its target route (or
+                             any of the alt routes for the link
+                             that spans multiple URLs). The CSS in
+                             `resources/css/app.css` (the
+                             `a[aria-current='page']` rule) turns
+                             that semantic mark-up into a
+                             rose-tinted pill so the user can
+                             see at a glance which surface they
+                             are on. Screens readers announce
+                             'current page' for the marked link.
+
+                             The attribute is rendered with a
+                             plain Blade @if/@else rather than
+                             a `:aria-current` Alpine binding
+                             (which would only fire AFTER
+                             Alpine initialised and would
+                             leave a flash of unstyled
+                             content on first paint). --}}
                         <a
                             href="{{ route('stream.index') }}"
                             wire:navigate
+                            @if (request()->routeIs('stream.index', 'home')) aria-current="page" @endif
                             class="rounded-md px-3 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                            data-test="landing-stream-link"
                         >{{ __('Stream') }}</a>
                         <a
                             href="{{ route('communities.discover') }}"
                             wire:navigate
+                            @if (request()->routeIs('communities.discover', 'communities.show', 'communities.submit', 'communities.settings', 'communities.mods', 'communities.modlog', 'communities.banned', 'community_posts.show')) aria-current="page" @endif
                             class="rounded-md px-3 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
                             data-test="landing-communities-link"
                         >{{ __('Communities') }}</a>
                         <a
                             href="{{ route('library.tracks') }}"
                             wire:navigate
+                            @if (request()->routeIs('library.tracks')) aria-current="page" @endif
                             class="rounded-md px-3 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                            data-test="landing-library-link"
                         >{{ __('Library') }}</a>
                         <a
                             href="{{ route('library.playlists') }}"
                             wire:navigate
+                            @if (request()->routeIs('library.playlists', 'playlists.show', 'playlists.edit', 'playlists.create')) aria-current="page" @endif
                             class="rounded-md px-3 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                            data-test="landing-playlists-link"
                         >{{ __('Playlists') }}</a>
                         <a
                             href="{{ route('tracks.upload') }}"
                             wire:navigate
+                            @if (request()->routeIs('tracks.upload')) aria-current="page" @endif
                             class="rounded-md bg-zinc-900 px-3 py-1.5 text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+                            data-test="landing-upload-link"
                         >{{ __('Upload') }}</a>
 
                         <span class="mx-1 hidden h-5 w-px bg-zinc-200 sm:inline-block dark:bg-zinc-700"></span>
@@ -83,12 +112,15 @@
                         <a
                             href="{{ route('profile.show', ['user' => auth()->user()->username]) }}"
                             wire:navigate
+                            @if (request()->routeIs('profile.show') && request()->route('user')?->username === auth()->user()->username) aria-current="page" @endif
                             class="rounded-md px-2 py-1.5 text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                            data-test="landing-profile-link"
                         >{{ auth()->user()->name }}</a>
 
                         <a
                             href="{{ route('notifications.index') }}"
                             wire:navigate
+                            @if (request()->routeIs('notifications.index')) aria-current="page" @endif
                             class="relative inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
                             data-test="notifications-link"
                         >

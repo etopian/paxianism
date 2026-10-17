@@ -87,13 +87,24 @@
                              slot; passing it as a `:label` prop would
                              be dropped into the HTML attribute bag and
                              never rendered (the Flux stub reads the
-                             slot, not `:label`). --}}
+                             slot, not `:label`).
+
+                             The current-page check supports an
+                             optional `routes` array (used by items
+                             like Communities that span multiple
+                             route names). The OR is expanded inline
+                             because request()->routeIs() takes a
+                             variadic list of patterns. --}}
+                        @php
+                            $isCurrent = ! empty($item['routes'])
+                                ? request()->routeIs(...$item['routes'])
+                                : request()->routeIs($item['route']);
+                        @endphp
                         <flux:navbar.item
                             icon="{{ $item['icon'] }}"
                             :href="route($item['route'])"
-                            :current="! empty($item['routes'])
-                                ? request()->routeIs(...$item['routes'])
-                                : request()->routeIs($item['route'])"
+                            :current="$isCurrent"
+                            :aria-current="$isCurrent ? 'page' : null"
                             wire:navigate
                             class="max-lg:hidden"
                         >{{ __($item['label']) }}</flux:navbar.item>

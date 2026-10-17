@@ -81,3 +81,44 @@ select:focus[data-flux-control] {
 /* \[:where(&)\]:size-4 {
     @apply size-4;
 } */
+
+/* Active menu item highlight.
+   ------------------------------------------------------------
+   The Flux `navbar.item` / `sidebar.item` stubs only emit a
+   subtle 2px bottom-bar and a `text-zinc-800` / `text-white`
+   text-color shift on the `data-current` attribute. That's
+   easy to miss against the busy header, so we add a clearly
+   visible pill background and a small left accent strip to
+   make the active page unambiguous. The selectors target the
+   `aria-current="page"` attribute (NOT the Flux `data-current`
+   internal one) so the highlight follows the WAI-ARIA spec
+   for "current page" navigation. Screen readers announce
+   this state; the visual treatment is a progressive
+   enhancement on top of the semantic mark-up.
+
+   The `a[aria-current="page"]` selector covers BOTH the
+   in-app Flux navbar AND the plain HTML <a> links in
+   `resources/views/layouts/landing.blade.php`, so a single
+   rule here drives the active state across every header
+   surface without per-template duplication. The Flux stub
+   also forwards `aria-current` to the rendered <a>, so the
+   same rule applies in both contexts.
+
+   Scoped via `:where(...)` so a future base-style override
+   (e.g. a hover-only background rule) can win the cascade
+   with a plain selector, without raising specificity. --*/
+@layer components {
+    a[aria-current='page']:where(:not([data-test='global-player-toggle'])),
+    a[aria-current='page']:where(:not([data-test='global-player-queue-button'])) {
+        @apply relative bg-rose-50 text-rose-600 dark:bg-rose-500/10 dark:text-rose-400 font-semibold;
+    }
+    /* The 2px accent bar that the Flux stub already draws is
+       too subtle on the rose background -- override the colour
+       to rose so it matches the pill. The `&` (parent selector)
+       is needed because Flux's `data-current:after:` Tailwind
+       variant uses an attribute selector, not a class. */
+    a[aria-current='page']:where(:not([data-test='global-player-toggle'])):after,
+    a[aria-current='page']:where(:not([data-test='global-player-queue-button'])):after {
+        @apply bg-rose-500;
+    }
+}
