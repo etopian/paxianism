@@ -357,4 +357,144 @@ class CommunityTrackCardTest extends TestCase
             'The play button should show the play triangle by default (showPauseIcon is false on initial render).',
         );
     }
+
+    public function test_community_track_card_renders_description_when_present(): void
+    {
+        $user = User::factory()->create();
+        $community = Community::factory()->create();
+        CommunityMember::create([
+            'community_id' => $community->id,
+            'user_id' => $user->id,
+            'role' => CommunityRole::Member->value,
+            'joined_at' => now(),
+        ]);
+        $description = 'A lo-fi beat recorded in my bedroom on a rainy afternoon. Think Boards of Canada meets ambient dub.';
+        $track = Track::factory()->for($user)->create([
+            'is_public' => true,
+            'description' => $description,
+        ]);
+        CommunityPost::factory()->create([
+            'community_id' => $community->id,
+            'user_id' => $user->id,
+            'kind' => CommunityPostKind::Text,
+            'pinned_track_id' => $track->id,
+            'title' => 'Check out this track',
+        ]);
+
+        $html = $this->get(route('communities.show', ['community' => $community->slug]))
+            ->getContent();
+
+        // The description block must be in
+        // the rendered HTML with a stable
+        // data-test marker so this is a
+        // regression test, not a brittle
+        // string match.
+        $this->assertStringContainsString(
+            'data-test="community-track-card-description"',
+            $html,
+            'The community track card should render the description teaser when the track has a non-empty description.',
+        );
+        $this->assertStringContainsString(
+            $description,
+            $html,
+            'The full description text should be present in the rendered HTML (it will be line-clamped to 2 lines client-side).',
+        );
+
+        // The teaser must be inside the
+        // community-track-card element (not
+        // somewhere else on the page like
+        // the track sidebar). A tolerant
+        // regex on the marker works because
+        // Blade preserves the indentation
+        // between the data-test marker and
+        // the inner text.
+        $this->assertMatchesRegularExpression(
+            '/data-test="community-track-card-description"[^>]*>\s*'.preg_quote($description, '/').'\s*</',
+            $html,
+            'The description text must appear INSIDE the data-test="community-track-card-description" element, not somewhere unrelated.',
+        );
+
+        // The teaser must be line-clamped
+        // so a long description does not
+        // make the card balloon in the
+        // community feed.
+        $this->assertStringContainsString(
+            'line-clamp-2',
+            $html,
+            'The description teaser must be line-clamped so the card stays compact on the feed.',
+        );
+    }
+
+    public function test_community_track_card_omits_description_when_null(): void
+    {
+        $user = User::factory()->create();
+        $community = Community::factory()->create();
+        CommunityMember::create([
+            'community_id' => $community->id,
+            'user_id' => $user->id,
+            'role' => CommunityRole::Member->value,
+            'joined_at' => now(),
+        ]);
+        $track = Track::factory()->for($user)->create([
+            'is_public' => true,
+            'description' => null,
+        ]);
+        CommunityPost::factory()->create([
+            'community_id' => $community->id,
+            'user_id' => $user->id,
+            'kind' => CommunityPostKind::Text,
+            'pinned_track_id' => $track->id,
+        ]);
+
+        $html = $this->get(route('communities.show', ['community' => $community->slug]))
+            ->getContent();
+
+        $this->assertStringNotContainsString(
+            'data-test="community-track-card-description"',
+            $html,
+            'The community track card should not render the description teaser when the track has no description.',
+        );
+    }
+
+    public function test_community_track_card_omits_description_when_empty_string(): void
+    {
+        // Edge case: the description is the
+        // empty string rather than null.
+        // The teaser guard is `! empty(...)`
+        // not `! is_null(...)` so the
+        // description is omitted in both
+        // cases. A regression test pins
+        // this so a future refactor that
+        // switches to `! is_null` (which
+        // would render an empty <p> tag
+        // and leave a 2-line clamp of
+        // nothing) is caught.
+        $user = User::factory()->create();
+        $community = Community::factory()->create();
+        CommunityMember::create([
+            'community_id' => $community->id,
+            'user_id' => $user->id,
+            'role' => CommunityRole::Member->value,
+            'joined_at' => now(),
+        ]);
+        $track = Track::factory()->for($user)->create([
+            'is_public' => true,
+            'description' => '',
+        ]);
+        CommunityPost::factory()->create([
+            'community_id' => $community->id,
+            'user_id' => $user->id,
+            'kind' => CommunityPostKind::Text,
+            'pinned_track_id' => $track->id,
+        ]);
+
+        $html = $this->get(route('communities.show', ['community' => $community->slug]))
+            ->getContent();
+
+        $this->assertStringNotContainsString(
+            'data-test="community-track-card-description"',
+            $html,
+            'The community track card should not render the description teaser when the track description is the empty string (the guard is `! empty(...)`, not `! is_null(...)`).',
+        );
+    }
 }
