@@ -32,7 +32,7 @@ class MainMenuTest extends TestCase
         $keys = array_column(MainMenu::appItems(), 'key');
 
         $this->assertSame(
-            ['dashboard', 'stream', 'upload', 'library'],
+            ['dashboard', 'stream', 'upload', 'communities', 'library'],
             $keys,
         );
     }

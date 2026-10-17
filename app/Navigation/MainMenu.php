@@ -85,6 +85,28 @@ final class MainMenu
                 'route' => 'tracks.upload',
             ],
             [
+                'key' => 'communities',
+                'label' => 'Communities',
+                'icon' => 'user-group',
+                'route' => 'communities.discover',
+                // Active on any community sub-page (the
+                // individual community feed, the post
+                // show page, the mods list, etc.) so
+                // the "Communities" navbar item stays
+                // highlighted while the user is
+                // browsing a specific community.
+                'routes' => [
+                    'communities.discover',
+                    'communities.show',
+                    'communities.submit',
+                    'communities.settings',
+                    'communities.mods',
+                    'communities.modlog',
+                    'communities.banned',
+                    'community_posts.show',
+                ],
+            ],
+            [
                 'key' => 'library',
                 'label' => 'Library',
                 'icon' => 'rectangle-stack',

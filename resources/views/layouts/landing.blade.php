@@ -57,6 +57,12 @@
                             class="rounded-md px-3 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
                         >{{ __('Stream') }}</a>
                         <a
+                            href="{{ route('communities.discover') }}"
+                            wire:navigate
+                            class="rounded-md px-3 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                            data-test="landing-communities-link"
+                        >{{ __('Communities') }}</a>
+                        <a
                             href="{{ route('library.tracks') }}"
                             wire:navigate
                             class="rounded-md px-3 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
@@ -104,6 +110,12 @@
                             >{{ __('Log out') }}</button>
                         </form>
                     @else
+                        <a
+                            href="{{ route('communities.discover') }}"
+                            wire:navigate
+                            class="rounded-md px-3 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                            data-test="landing-communities-link-guest"
+                        >{{ __('Communities') }}</a>
                         <a
                             href="{{ route('login') }}"
                             wire:navigate
