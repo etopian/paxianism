@@ -75,6 +75,14 @@ class Show extends Component
             abort(404);
         }
 
+        // Eager-load the pinned track (and its uploader)
+        // so the inline music card in the view doesn't
+        // fire an N+1 query on every render. The view
+        // only renders the card when the post has a
+        // pinned track, but the eager-load is cheap on
+        // a single-row page and avoids the roundtrip.
+        $post->loadMissing(['pinnedTrack.user', 'user']);
+
         $this->community = $community;
         $this->post = $post;
     }

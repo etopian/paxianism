@@ -64,6 +64,22 @@
                     @elseif ($post->body)
                         <p class="text-zinc-700 dark:text-zinc-300">{{ $post->body }}</p>
                     @endif
+
+                    @php
+                        // Inline music card when a track is pinned
+                        // to this post. The relation is eager-loaded
+                        // on the post show page (see Show.php) so
+                        // $post->pinnedTrack is pre-populated and
+                        // this lookup is a no-op.
+                        $pinnedTrack = $post->pinned_track_id
+                            ? ($post->relationLoaded('pinnedTrack')
+                                ? $post->pinnedTrack
+                                : $post->pinnedTrack()->with('user')->first())
+                            : null;
+                    @endphp
+                    @if ($pinnedTrack)
+                        <x-community-track-card :track="$pinnedTrack" />
+                    @endif
                 @endif
 
                 @auth

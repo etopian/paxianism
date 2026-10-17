@@ -138,6 +138,24 @@
                     {{ $post->link_url }}
                 </a>
             @endif
+
+            {{-- Inline music card when a track is pinned to
+                 this post. The `pinnedTrack` relation is
+                 eager-loaded by the feed queries; if it's
+                 somehow missing (e.g. the pinned track was
+                 hard-deleted), `pinnedItem()` falls back to
+                 null and the card is simply not rendered. --}}
+            @php
+                $pinnedTrack = null;
+                if ($post->pinned_track_id) {
+                    $pinnedTrack = $post->relationLoaded('pinnedTrack')
+                        ? $post->pinnedTrack
+                        : $post->pinnedTrack()->with('user')->first();
+                }
+            @endphp
+            @if ($pinnedTrack)
+                <x-community-track-card :track="$pinnedTrack" />
+            @endif
         @endif
 
         <div class="flex items-center gap-3 text-xs text-zinc-500 dark:text-zinc-400">

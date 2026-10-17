@@ -603,6 +603,50 @@
                                 <span>{{ __('Download') }}</span>
                             </a>
                         @endif
+
+                        @auth
+                            {{-- "Post to community" opens the
+                                 top-level
+                                 `PostTrackToCommunityModal`
+                                 (mounted in the layout). The
+                                 modal listens for a
+                                 `post-track-to-community` window
+                                 event and shows itself. We
+                                 dispatch with the track id and a
+                                 few display fields so the
+                                 modal header can preview the
+                                 track without re-querying it.
+
+                                 The dispatch uses `detail:`
+                                 (Alpine's window event) so the
+                                 same payload shape is available
+                                 to non-Livewire listeners too
+                                 (analytics, future features).
+
+                                 `moreOpen = false` is set BEFORE
+                                 the dispatch so the dropdown
+                                 closes first, then the modal
+                                 animation runs on top of the
+                                 clean page. --}}
+                            <button
+                                type="button"
+                                x-on:click="
+                                    moreOpen = false;
+                                    window.dispatchEvent(new CustomEvent('post-track-to-community', { detail: {
+                                        trackId: @js($track->id),
+                                        trackTitle: @js($track->title),
+                                        trackUploaderUsername: @js($track->user->username),
+                                        trackCoverPath: @js($track->cover_image_path),
+                                    }}))
+                                "
+                                role="menuitem"
+                                class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                                data-test="track-card-soundcloud-post-to-community"
+                            >
+                                <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2 4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4Zm2 0v8h8V4H4Zm1.5 4a.5.5 0 0 1 .5-.5h1.25V6.25a.5.5 0 0 1 1 0V7.5H9.5a.5.5 0 0 1 0 1H8.25v1.25a.5.5 0 0 1-1 0V8.5H6a.5.5 0 0 1-.5-.5Z"/></svg>
+                                <span>{{ __('Post to community') }}</span>
+                            </button>
+                        @endauth
                     </div>
                 </div>
             </div>

@@ -91,4 +91,50 @@ class TrackCardMoreMenuTest extends TestCase
         $this->assertStringContainsString('data-track-card-more-trigger', $html);
         $this->assertStringContainsString('data-track-card-more-panel', $html);
     }
+
+    public function test_post_to_community_item_appears_for_authed_users(): void
+    {
+        // The "Post to community" item opens a
+        // top-level modal that posts the track
+        // to one of the user's joined communities.
+        // It should appear in the three-dot menu
+        // for authed users (the modal is auth-
+        // gated, so the menu item is too).
+        $user = User::factory()->create();
+        $owner = User::factory()->create();
+        Track::factory()->for($owner)->create(['is_public' => true]);
+
+        $html = $this->actingAs($user)
+            ->get(route('stream.index'))
+            ->getContent();
+
+        $this->assertStringContainsString(
+            'data-test="track-card-soundcloud-post-to-community"',
+            $html,
+            'The "Post to community" item should appear in the three-dot menu for authed users.',
+        );
+    }
+
+    public function test_post_to_community_item_is_hidden_from_guests(): void
+    {
+        // The action and the modal both require
+        // auth, so the menu item itself should
+        // not be rendered for guests. Showing
+        // it to a guest would let them click it
+        // and see an empty state ("not a member
+        // of any community") which is a poor
+        // UX -- a guest wouldn't expect to be
+        // able to share a track anywhere from
+        // the more menu.
+        $owner = User::factory()->create();
+        Track::factory()->for($owner)->create(['is_public' => true]);
+
+        $html = $this->get(route('stream.index'))->getContent();
+
+        $this->assertStringNotContainsString(
+            'data-test="track-card-soundcloud-post-to-community"',
+            $html,
+            'The "Post to community" item should not appear in the three-dot menu for guests.',
+        );
+    }
 }

@@ -149,6 +149,16 @@
             <livewire:player.global-player />
         @endpersist
 
+        {{-- "Post to community" modal mounted at the
+             layout level so the three-dot menu on any
+             track card (Stream, Profile, Library, etc.)
+             can open it. The component is a top-level
+             Livewire component that listens for a
+             `post-track-to-community` window event
+             dispatched by the track card's "Post to
+             community" item. --}}
+        <livewire:communities.post-track-to-community-modal />
+
         @fluxScripts
     </body>
 </html>
