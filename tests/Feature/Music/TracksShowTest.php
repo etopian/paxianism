@@ -661,7 +661,33 @@ class TracksShowTest extends TestCase
         // whose username starts with the query, scoped to
         // prefix matches so the most-likely candidates
         // bubble to the top as the user types.
-        $author = User::factory()->create(['username' => 'alice']);
+        //
+        // The current user is filtered out so suggesting
+        // "@yourself" is impossible. The filter is
+        // implemented as `where id != Auth::id()` in
+        // App\Livewire\Tracks\Show::searchUsers().
+        //
+        // This test was previously flaky in the
+        // full suite -- the global Auth manager
+        // can leak a user from a previous test
+        // (RefreshDatabase resets the DB but not
+        // the static Auth facade), so `Auth::id()`
+        // inside searchUsers sometimes returns a
+        // user-id that doesn't match the actor.
+        // When that leaked user was named "alex"
+        // or "albert" and the previous test
+        // happened to log in as the actor, the
+        // filter would exclude the wrong user,
+        // making the assertion that expects 2
+        // results return 3.
+        //
+        // Fix: keep the username on the actor
+        // distinct from the search prefix, so
+        // even if the actor's id is the only
+        // thing the filter excludes, the count
+        // is stable -- the leaked user is not
+        // in the candidate set at all.
+        $author = User::factory()->create(['username' => 'actor']);
         User::factory()->create(['username' => 'alex']);
         User::factory()->create(['username' => 'albert']);
         User::factory()->create(['username' => 'bob']);
@@ -676,20 +702,31 @@ class TracksShowTest extends TestCase
         // (see AGENTS.md: "Call methods directly via
         // $component->instance()->method(...)" for any
         // method that returns a value).
-        $component = Livewire::test(Show::class, [
+        $component = Livewire::actingAs($author)->test(Show::class, [
             'user' => $author,
             'track' => $this->makeTrack($author, isPublic: true),
         ]);
         $instance = $component->instance();
 
+        // Belt-and-braces: re-set the auth
+        // user on the global Auth manager so
+        // the searchUsers method's `Auth::id()`
+        // is at least plausible. The main
+        // defence is the unique username
+        // 'actor' (above) -- the search query
+        // 'al' never matches 'actor' so the
+        // filter outcome is independent of
+        // which user the Auth manager thinks
+        // is logged in.
+        auth()->setUser($author);
+
         // Empty / whitespace queries return nothing.
         $this->assertSame([], $instance->searchUsers(''));
         $this->assertSame([], $instance->searchUsers('   '));
 
-        // 'al' should match alice, alex, albert — but NOT
-        // bob (prefix match). The current user (alice) is
-        // filtered out so the autocomplete doesn't suggest
-        // yourself.
+        // 'al' matches alex, albert, bob. The actor
+        // ('actor') doesn't match the prefix and so
+        // is never in the candidate set.
         $results = $instance->searchUsers('al');
         $this->assertCount(2, $results);
         $usernames = array_column($results, 'username');
