@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Livewire\Communities;
 
 use App\Livewire\Communities\Actions\ToggleSubscription;
+use App\Livewire\Communities\Actions\Vote;
 use App\Models\Community;
 use App\Models\CommunityMember;
 use App\Models\CommunityPost;
 use Illuminate\Contracts\View\View;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
@@ -40,7 +42,7 @@ use Livewire\WithPagination;
  * on `Community::userIsMod()`. The full mod
  * log + banned user list land in Phase 6.
  *
- * @property-read \Illuminate\Pagination\LengthAwarePaginator<int, CommunityPost> $posts
+ * @property-read LengthAwarePaginator<int, CommunityPost> $posts
  * @property-read CommunityMember|null $viewerMembership
  * @property-read bool $viewerIsBanned
  * @property-read bool $viewerIsMod
@@ -90,10 +92,10 @@ class Show extends Component
      * only re-runs the query when one of
      * the inputs (community, sort) changes.
      *
-     * @return \Illuminate\Pagination\LengthAwarePaginator<int, CommunityPost>
+     * @return LengthAwarePaginator<int, CommunityPost>
      */
     #[Computed]
-    public function posts(): \Illuminate\Pagination\LengthAwarePaginator
+    public function posts(): LengthAwarePaginator
     {
         $query = $this->community->posts()->visible();
 
@@ -196,6 +198,36 @@ class Show extends Component
         }
 
         (new ToggleSubscription)->toggle($this->community);
+    }
+
+    /**
+     * Upvote / downvote a post from the
+     * community feed. Same shape as
+     * `Posts\Show::vote()` so the partial
+     * `community-post.blade.php` can call
+     * it from either page without
+     * conditional `wire:click` targets.
+     *
+     * Delegates to the shared `Vote` action
+     * which handles ban checks,
+     * counter-cache updates, and the
+     * rate-limited upvote notification.
+     */
+    public function vote(int $postId, int $value): void
+    {
+        if (Auth::id() === null) {
+            $this->redirectRoute('login');
+
+            return;
+        }
+
+        $post = CommunityPost::find($postId);
+
+        if ($post === null || $post->community_id !== $this->community->id) {
+            return;
+        }
+
+        (new Vote)->onPost($post, $value);
     }
 
     public function render(): View

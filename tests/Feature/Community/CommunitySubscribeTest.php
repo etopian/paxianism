@@ -235,4 +235,51 @@ class CommunitySubscribeTest extends TestCase
             'slug' => 'my-cool-community',
         ]);
     }
+
+    public function test_show_page_vote_method_upvotes_a_post_on_the_feed(): void
+    {
+        $community = Community::factory()->create();
+        $post = CommunityPost::factory()->create([
+            'community_id' => $community->id,
+            'score' => 0,
+            'upvotes_count' => 0,
+        ]);
+        $user = User::factory()->create();
+        $this->actingAs($user);
+
+        Livewire::test(CommunityShow::class, ['community' => $community])
+            ->call('vote', $post->id, 1);
+
+        $this->assertSame(1, $post->fresh()->score);
+        $this->assertSame(1, $post->fresh()->upvotes_count);
+    }
+
+    public function test_show_page_vote_method_rejects_a_post_from_another_community(): void
+    {
+        $community = Community::factory()->create();
+        $otherCommunity = Community::factory()->create();
+        $post = CommunityPost::factory()->create([
+            'community_id' => $otherCommunity->id,
+            'score' => 0,
+            'upvotes_count' => 0,
+        ]);
+        $user = User::factory()->create();
+        $this->actingAs($user);
+
+        Livewire::test(CommunityShow::class, ['community' => $community])
+            ->call('vote', $post->id, 1);
+
+        $this->assertSame(0, $post->fresh()->score);
+    }
+
+    public function test_show_page_vote_method_is_a_no_op_for_unknown_post_id(): void
+    {
+        $community = Community::factory()->create();
+        $user = User::factory()->create();
+        $this->actingAs($user);
+
+        Livewire::test(CommunityShow::class, ['community' => $community])
+            ->call('vote', 999999, 1)
+            ->assertHasNoErrors();
+    }
 }
