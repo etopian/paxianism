@@ -4673,4 +4673,183 @@ REGEX;
             'image-cropper must call clearPreview() to release the preview URL',
         );
     }
+
+    public function test_app_js_registers_community_track_card_module(): void
+    {
+        // The community track card
+        // (resources/views/components/
+        // community-track-card.blade.php)
+        // uses a dedicated Alpine data
+        // factory `communityTrackCard`
+        // that knows the track id,
+        // mirrors the global player's
+        // isCurrentTrack / isPlaying
+        // flags from the shared
+        // playerPosition store, and
+        // toggles playback on click --
+        // instead of dispatching
+        // track-selected unconditionally
+        // (which would re-load the
+        // same track from position 0
+        // when the user clicked the
+        // play button on a track that
+        // was already playing, making
+        // the "pause button doesn't
+        // work" bug visible).
+        $appJs = file_get_contents(base_path('resources/js/app.js'));
+        $this->assertNotFalse($appJs);
+
+        $this->assertStringContainsString(
+            "import { registerCommunityTrackCard } from './player/community-track-card.js'",
+            $appJs,
+            'app.js must import the communityTrackCard factory so Vite bundles it',
+        );
+        $this->assertStringContainsString(
+            'registerCommunityTrackCard(window.Alpine)',
+            $appJs,
+            'app.js must register the communityTrackCard factory on the alpine:init hook',
+        );
+    }
+
+    public function test_community_track_card_module_exposes_register_function(): void
+    {
+        // The communityTrackCard factory
+        // is a standard Alpine data
+        // factory: a module-scoped
+        // `registerCommunityTrackCard`
+        // function that calls
+        // `Alpine.data('communityTrackCard', ...)`.
+        // The data factory must read
+        // `config.trackId` (the track
+        // the card represents) so the
+        // Blade template's
+        // `x-data="communityTrackCard(
+        // { trackId: <id> })"` call
+        // resolves without throwing.
+        $module = file_get_contents(
+            base_path('resources/js/player/community-track-card.js'),
+        );
+        $this->assertNotFalse($module);
+
+        $this->assertStringContainsString(
+            'export function registerCommunityTrackCard(Alpine)',
+            $module,
+            'community-track-card.js must export a registerCommunityTrackCard function',
+        );
+        $this->assertStringContainsString(
+            "Alpine.data('communityTrackCard'",
+            $module,
+            "community-track-card.js must register the 'communityTrackCard' data factory on Alpine",
+        );
+        $this->assertStringContainsString(
+            'config.trackId',
+            $module,
+            'communityTrackCard must read trackId from the config object',
+        );
+    }
+
+    public function test_community_track_card_factory_exposes_now_playing_state_and_click_handlers(): void
+    {
+        // The community track card's
+        // play button must:
+        //   1. Mirror the global
+        //      player's
+        //      isCurrentTrack / isPlaying
+        //      state from the shared
+        //      playerPosition store.
+        //   2. Expose a `showPauseIcon`
+        //      getter that combines
+        //      them (same shape as
+        //      card-waveform.js so
+        //      the visual language
+        //      is consistent).
+        //   3. Expose an `onPlayClick`
+        //      method that:
+        //      - calls the global
+        //        player's togglePlay()
+        //        directly when this
+        //        card's track is the
+        //        current track (so
+        //        clicking pause
+        //        actually pauses,
+        //        not re-loads), and
+        //      - dispatches
+        //        `track-selected`
+        //        when it isn't.
+        //
+        // The direct-call shape (no
+        // window CustomEvent for
+        // pause) is the fix for the
+        // "play works, pause doesn't"
+        // bug: a window event would
+        // be caught by every Alpine
+        // instance (current and stale)
+        // and the pause click would
+        // race against the just-
+        // dispatched track-selected
+        // event.
+        $module = file_get_contents(
+            base_path('resources/js/player/community-track-card.js'),
+        );
+        $this->assertNotFalse($module);
+
+        // Reactive state.
+        $this->assertStringContainsString(
+            'isCurrentTrack: false',
+            $module,
+            'communityTrackCard must declare `isCurrentTrack: false` as a reactive flag',
+        );
+        $this->assertStringContainsString(
+            'isPlaying: false',
+            $module,
+            'communityTrackCard must declare `isPlaying: false` as a reactive flag',
+        );
+        $this->assertStringContainsString(
+            'get showPauseIcon()',
+            $module,
+            'communityTrackCard must expose a `showPauseIcon` getter for the Blade icon swap',
+        );
+        $this->assertStringContainsString(
+            'store.trackId === this.trackId',
+            $module,
+            'communityTrackCard must compare store.trackId to its own trackId to determine isCurrentTrack',
+        );
+        $this->assertStringContainsString(
+            'store.isPlaying',
+            $module,
+            'communityTrackCard must read store.isPlaying for its isPlaying flag',
+        );
+        $this->assertStringContainsString(
+            'Alpine.effect(',
+            $module,
+            'communityTrackCard must subscribe to the store via Alpine.effect for reactive updates',
+        );
+
+        // Click handler.
+        $this->assertStringContainsString(
+            'onPlayClick(',
+            $module,
+            'communityTrackCard must expose an onPlayClick method for the play button',
+        );
+        $this->assertStringContainsString(
+            'Alpine.$data(',
+            $module,
+            'communityTrackCard must use Alpine.$data() to resolve a direct reference to the global player\'s Alpine instance (so onPlayClick can call player.togglePlay() without going through a window event)',
+        );
+        $this->assertStringContainsString(
+            'player.togglePlay()',
+            $module,
+            'onPlayClick must call player.togglePlay() on the directly-resolved global player instance (not dispatch a window event) so one card click results in exactly one togglePlay call',
+        );
+        $this->assertStringContainsString(
+            "CustomEvent('track-selected'",
+            $module,
+            'onPlayClick must dispatch track-selected when switching to this track',
+        );
+        $this->assertStringContainsString(
+            'data-test="global-player-root"',
+            $module,
+            'communityTrackCard must locate the global player via the `data-test="global-player-root"` attribute (same pattern as card-waveform.js, decoupled from Alpine internals)',
+        );
+    }
 }

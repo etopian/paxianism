@@ -5,6 +5,7 @@ import { registerCommentComposer } from './player/comment-composer.js';
 import { registerCardWaveform } from './player/card-waveform.js';
 import { registerImageCropper } from './player/image-cropper.js';
 import { registerArticleGallery } from './player/article-gallery.js';
+import { registerCommunityTrackCard } from './player/community-track-card.js';
 
 // Cropt is the image cropper used by the
 // profile edit modal. The library ships its
@@ -40,5 +41,6 @@ document.addEventListener('alpine:init', () => {
         registerCardWaveform(window.Alpine);
         registerImageCropper(window.Alpine);
         registerArticleGallery();
+        registerCommunityTrackCard(window.Alpine);
     }
 });

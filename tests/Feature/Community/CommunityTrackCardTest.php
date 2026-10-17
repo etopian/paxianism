@@ -183,4 +183,178 @@ class CommunityTrackCardTest extends TestCase
             'The play button should include the track id in the dispatched event payload.',
         );
     }
+
+    public function test_community_track_card_uses_community_track_card_alpine_factory(): void
+    {
+        $user = User::factory()->create();
+        $community = Community::factory()->create();
+        CommunityMember::create([
+            'community_id' => $community->id,
+            'user_id' => $user->id,
+            'role' => CommunityRole::Member->value,
+            'joined_at' => now(),
+        ]);
+        $track = Track::factory()->for($user)->create(['is_public' => true]);
+        CommunityPost::factory()->create([
+            'community_id' => $community->id,
+            'user_id' => $user->id,
+            'kind' => CommunityPostKind::Text,
+            'pinned_track_id' => $track->id,
+        ]);
+
+        $html = $this->get(route('communities.show', ['community' => $community->slug]))
+            ->getContent();
+
+        // The card MUST use the
+        // communityTrackCard Alpine data
+        // factory so its play button can
+        // distinguish between "start
+        // playback" (dispatch track-selected)
+        // and "pause the currently playing
+        // track" (toggle the global player).
+        // Without this factory the play
+        // button dispatches track-selected
+        // on every click, which reloads the
+        // track from position 0 instead of
+        // pausing it -- the user-visible
+        // "play works, pause doesn't" bug.
+        $this->assertStringContainsString(
+            'communityTrackCard(',
+            $html,
+            'The community track card should be wired to the communityTrackCard Alpine data factory.',
+        );
+    }
+
+    public function test_community_track_card_play_button_calls_on_play_click_not_dispatch_directly(): void
+    {
+        $user = User::factory()->create();
+        $community = Community::factory()->create();
+        CommunityMember::create([
+            'community_id' => $community->id,
+            'user_id' => $user->id,
+            'role' => CommunityRole::Member->value,
+            'joined_at' => now(),
+        ]);
+        $track = Track::factory()->for($user)->create(['is_public' => true]);
+        CommunityPost::factory()->create([
+            'community_id' => $community->id,
+            'user_id' => $user->id,
+            'kind' => CommunityPostKind::Text,
+            'pinned_track_id' => $track->id,
+        ]);
+
+        $html = $this->get(route('communities.show', ['community' => $community->slug]))
+            ->getContent();
+
+        // The play button MUST call
+        // onPlayClick() (not dispatch
+        // track-selected directly). The
+        // factory decides whether to toggle
+        // playback (if the global player is
+        // already showing this track) or
+        // dispatch track-selected (if it's
+        // a different track).
+        // The data-test attribute and the
+        // @click attribute are on different
+        // lines (Blade splits them for
+        // readability), so we use a relaxed
+        // regex that tolerates arbitrary
+        // whitespace + attribute noise
+        // between them. The contract is
+        // simple: the play button element
+        // must call onPlayClick() (NOT
+        // dispatch track-selected directly).
+        $this->assertStringContainsString(
+            'data-test="community-track-card-play"',
+            $html,
+            'The play button must exist in the rendered HTML.',
+        );
+        $this->assertStringContainsString(
+            '@click="onPlayClick(',
+            $html,
+            'The play button must delegate to onPlayClick() so the factory can decide play vs pause.',
+        );
+    }
+
+    public function test_community_track_card_has_pause_icon_for_show_pause_icon_true(): void
+    {
+        $user = User::factory()->create();
+        $community = Community::factory()->create();
+        CommunityMember::create([
+            'community_id' => $community->id,
+            'user_id' => $user->id,
+            'role' => CommunityRole::Member->value,
+            'joined_at' => now(),
+        ]);
+        $track = Track::factory()->for($user)->create(['is_public' => true]);
+        CommunityPost::factory()->create([
+            'community_id' => $community->id,
+            'user_id' => $user->id,
+            'kind' => CommunityPostKind::Text,
+            'pinned_track_id' => $track->id,
+        ]);
+
+        $html = $this->get(route('communities.show', ['community' => $community->slug]))
+            ->getContent();
+
+        // When the card's track is the
+        // global player's current track
+        // AND the global player is
+        // actively playing, the icon
+        // should swap to the pause
+        // bars (M6 5h4v14H6zM14 5h4v14h-4z
+        // is the standard pause path).
+        // This matches the SoundCloud
+        // track card behaviour: the
+        // icon you see matches the
+        // action a click will perform.
+        $this->assertStringContainsString(
+            'showPauseIcon',
+            $html,
+            'The play button should use the showPauseIcon getter to swap the play/pause icon based on the global player state.',
+        );
+    }
+
+    public function test_community_track_card_initial_render_shows_play_icon(): void
+    {
+        $user = User::factory()->create();
+        $community = Community::factory()->create();
+        CommunityMember::create([
+            'community_id' => $community->id,
+            'user_id' => $user->id,
+            'role' => CommunityRole::Member->value,
+            'joined_at' => now(),
+        ]);
+        $track = Track::factory()->for($user)->create(['is_public' => true]);
+        CommunityPost::factory()->create([
+            'community_id' => $community->id,
+            'user_id' => $user->id,
+            'kind' => CommunityPostKind::Text,
+            'pinned_track_id' => $track->id,
+        ]);
+
+        $html = $this->get(route('communities.show', ['community' => $community->slug]))
+            ->getContent();
+
+        // The play triangle (M8 5v14l11-7z)
+        // is the default icon -- shown
+        // when the card is rendered before
+        // the global player has confirmed
+        // the track is playing. The
+        // pause icon (M6 5h4v14H6z...) is
+        // only shown after the
+        // `showPauseIcon` getter flips to
+        // true (i.e. isCurrentTrack &&
+        // isPlaying).
+        $this->assertStringContainsString(
+            'x-if="! showPauseIcon"',
+            $html,
+            'The play button should have a template that renders when showPauseIcon is false (the play icon)',
+        );
+        $this->assertStringContainsString(
+            'M8 5v14l11-7z',
+            $html,
+            'The play button should show the play triangle by default (showPauseIcon is false on initial render).',
+        );
+    }
 }

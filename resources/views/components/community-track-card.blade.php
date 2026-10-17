@@ -37,6 +37,7 @@
     class="flex items-center gap-3 rounded-md border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-700 dark:bg-zinc-800/50"
     data-test="community-track-card"
     data-track-id="{{ $track->id }}"
+    x-data="communityTrackCard({ trackId: @js($track->id) })"
 >
     @if ($track->cover_image_path)
         <img
@@ -83,19 +84,38 @@
 
     <button
         type="button"
-        @click="window.dispatchEvent(new CustomEvent('track-selected', { detail: {
+        @click="onPlayClick({
             id: @js($track->id),
             slug: @js($track->slug),
             title: @js($track->title),
             artist: @js($track->user->name),
             duration_ms: @js($track->duration_ms),
-        }}))"
+        })"
         class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+        :aria-label="showPauseIcon ? @js(__('Pause :title', ['title' => $track->title])) : @js(__('Play :title', ['title' => $track->title]))"
+        :aria-pressed="showPauseIcon ? 'true' : 'false'"
         aria-label="{{ __('Play :title', ['title' => $track->title]) }}"
         data-test="community-track-card-play"
     >
-        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M8 5v14l11-7z"/>
-        </svg>
+        {{-- The button shows ONE icon at a
+             time: the play triangle when the
+             card's track is not the global
+             player's current track (or the
+             global player is paused), the
+             pause bars when it IS the current
+             track AND the global player is
+             actively playing. Mirrors the
+             SoundCloud track card's play
+             button. --}}
+        <template x-if="! showPauseIcon">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M8 5v14l11-7z"/>
+            </svg>
+        </template>
+        <template x-if="showPauseIcon">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M6 5h4v14H6zm8 0h4v14h-4z"/>
+            </svg>
+        </template>
     </button>
 </div>
