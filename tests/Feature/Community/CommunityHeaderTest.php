@@ -82,15 +82,28 @@ class CommunityHeaderTest extends TestCase
         $this->assertStringContainsString('5', $html);
     }
 
-    public function test_header_renders_posts_count_and_created_label(): void
+    public function test_header_renders_posts_count_label(): void
     {
+        // The "Created" stat was removed from the
+        // community header banner (the user wanted
+        // the relative timestamp gone -- "23hr ago",
+        // "3hr ago" -- from the prominent banner
+        // area). Only the Posts and Subscribers
+        // counts remain in the header stats <dl>.
+        // The "Created" timestamp is still on the
+        // sidebar's About card if a user wants to
+        // look it up there.
         $community = Community::factory()->create();
 
         $html = $this->get(route('communities.show', ['community' => $community->slug]))
             ->getContent();
 
         $this->assertStringContainsString('data-test="community-header-posts-count"', $html);
-        $this->assertStringContainsString('data-test="community-header-created"', $html);
+        $this->assertStringNotContainsString(
+            'data-test="community-header-created"',
+            $html,
+            'The "Created" timestamp must be removed from the community header banner.',
+        );
     }
 
     public function test_header_renders_description_when_present(): void
@@ -694,5 +707,49 @@ class CommunityHeaderTest extends TestCase
         // Settings: gear icon (path starts
         // M12.22 2h).
         $this->assertStringContainsString('M12.22 2h', $html);
+    }
+
+    public function test_header_does_not_render_created_label_in_banner(): void
+    {
+        // Regression test: the user explicitly
+        // asked for the relative-creation
+        // timestamp ("23hr ago", "3hr ago",
+        // etc.) to be removed from the community
+        // banner. This test pins the contract so
+        // a future refactor that re-adds it (or
+        // any other "diffForHumans" call in the
+        // header banner area) fails CI before
+        // the change reaches production.
+        $community = Community::factory()->create();
+
+        $html = $this->get(route('communities.show', ['community' => $community->slug]))
+            ->getContent();
+
+        // 1. The dedicated banner stat marker
+        //    must not be present.
+        $this->assertStringNotContainsString(
+            'data-test="community-header-created"',
+            $html,
+            'The "Created" stat must be removed from the banner overlay header.',
+        );
+
+        // 2. The "Created" text label must not
+        //    appear inside the banner (it can
+        //    still appear in the sidebar's About
+        //    card -- that's a different region).
+        //    We slice the rendered <header>
+        //    element and assert the slice has no
+        //    "Created" label.
+        preg_match('/<header\b[^>]*>.*?<\/header>/s', $html, $headerMatches);
+        $this->assertNotEmpty(
+            $headerMatches,
+            'A <header> element must be present in the community page so the "Created" stat can be scoped.',
+        );
+        $headerHtml = $headerMatches[0];
+        $this->assertStringNotContainsString(
+            '>Created<',
+            $headerHtml,
+            'The banner <header> must not contain a "Created" label.',
+        );
     }
 }

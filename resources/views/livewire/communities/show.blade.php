@@ -133,12 +133,6 @@
                                 data-test="community-header-posts-count"
                             >{{ number_format($community->posts()->count()) }}</dd>
                         </div>
-                        <div class="flex items-baseline gap-1.5">
-                            <dt class="opacity-80">{{ __('Created') }}</dt>
-                            <dd class="font-semibold tabular-nums" data-test="community-header-created">
-                                {{ $community->created_at?->diffForHumans() }}
-                            </dd>
-                        </div>
                     </dl>
                 </div>
 
@@ -289,13 +283,6 @@
                             class="font-semibold tabular-nums text-zinc-900 dark:text-zinc-100"
                             data-test="community-header-posts-count"
                         >{{ number_format($community->posts()->count()) }}</dd>
-                    </div>
-                    <div class="flex items-baseline gap-1.5">
-                        <dt class="text-zinc-500 dark:text-zinc-400">{{ __('Created') }}</dt>
-                        <dd
-                            class="font-semibold tabular-nums text-zinc-900 dark:text-zinc-100"
-                            data-test="community-header-created"
-                        >{{ $community->created_at?->diffForHumans() }}</dd>
                     </div>
                 </dl>
             </div>
