@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace App\Livewire\Communities;
 
+use App\Concerns\InteractsWithTrackLikesAndReposts;
 use App\Livewire\Communities\Actions\ToggleSubscription;
 use App\Livewire\Communities\Actions\UpdateCommunityProfile;
 use App\Livewire\Communities\Actions\Vote;
 use App\Models\Community;
 use App\Models\CommunityMember;
 use App\Models\CommunityPost;
+use App\Models\Track;
 use App\Rules\SupportedImageMime;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
@@ -46,6 +50,7 @@ use Livewire\WithPagination;
  * log + banned user list land in Phase 6.
  *
  * @property-read LengthAwarePaginator<int, CommunityPost> $posts
+ * @property-read Collection<int, Track> $topTracks
  * @property-read CommunityMember|null $viewerMembership
  * @property-read bool $viewerIsBanned
  * @property-read bool $viewerIsMod
@@ -53,6 +58,7 @@ use Livewire\WithPagination;
 #[Layout('layouts.landing')]
 class Show extends Component
 {
+    use InteractsWithTrackLikesAndReposts;
     use WithFileUploads;
     use WithPagination;
 
@@ -71,22 +77,52 @@ class Show extends Component
      * `?sort=` query string via `#[Url]`
      * so the URL is shareable. Defaults to
      * `hot` (pinned first, then by score).
+     * Only meaningful when `$view = 'posts'`
+     * (the default).
      */
     #[Url(as: 'sort', except: 'hot')]
     public string $sort = 'hot';
 
     /**
+     * Which feed surface to render. Values:
+     *   - 'posts'  (default) -- the post
+     *                feed, sorted by
+     *                `$sort`. The
+     *                historical behavior.
+     *   - 'tracks'          -- the top
+     *                liked tracks that
+     *                have been shared
+     *                (pinned) in this
+     *                community. The
+     *                `$sort` parameter
+     *                is ignored in this
+     *                view; the sort is
+     *                always "most likes
+     *                first".
+     *
+     * The view is bound to the `?view=`
+     * query string so the URL is shareable
+     * (e.g. `/c/{slug}?view=tracks` is
+     * a stable link to the tracks tab).
+     */
+    #[Url(as: 'view', except: 'posts')]
+    public string $view = 'posts';
+
+    /**
      * Disable the URL `?page=N` query string
-     * for the page number. Sort is preserved
-     * in the URL (so `?sort=new` is
-     * shareable), but the page number is
-     * transient -- reloading the page resets
-     * to page 1. This matches the existing
-     * Stream index behaviour.
+     * for the page number. Sort and view are
+     * preserved in the URL (so `?sort=new`
+     * and `?view=tracks` are shareable), but
+     * the page number is transient -- reloading
+     * the page resets to page 1. This matches
+     * the existing Stream index behaviour.
      *
      * @var array<string, array<string, mixed>>
      */
-    protected $queryString = ['sort' => ['except' => 'hot']];
+    protected $queryString = [
+        'sort' => ['except' => 'hot'],
+        'view' => ['except' => 'posts'],
+    ];
 
     /**
      * The currently-paginated posts. Wrapped
@@ -161,6 +197,71 @@ class Show extends Component
         return $this->community->memberships()
             ->where('user_id', $userId)
             ->first();
+    }
+
+    /**
+     * The top-rated tracks that have been
+     * shared in this community, ranked by
+     * `likes_count DESC`. A track qualifies
+     * if it has at least one post in this
+     * community with `pinned_track_id =
+     * tracks.id` (the same relation that
+     * drives the inline `community-track-card`
+     * on a post page).
+     *
+     * The cap is 20 (no pagination -- the
+     * "Top Tracks" tab is meant to be a quick
+     * glance at what's hot, not an exhaustive
+     * leaderboard). If we ever want a
+     * paginated leaderboard, the right next
+     * step is a dedicated route
+     * (e.g. `/c/{slug}/tracks`) rather than
+     * turning the tab into a paginator.
+     *
+     * Why `is_public = true` is enforced: a
+     * private track is only streamable by its
+     * owner, so listing it in a public
+     * "top tracks" feed would leak the
+     * existence of a private URL. The
+     * counter caches are still maintained on
+     * private tracks (so the owner can see
+     * their own stats), but they don't
+     * surface here.
+     *
+     * The query uses a sub-select
+     * (`whereIn`) to find the track ids
+     * referenced by posts in this community.
+     * We don't `distinct` the track ids --
+     * the same track can be pinned to
+     * multiple posts (the model allows it),
+     * and `whereIn` deduplicates implicitly
+     * (SQLite's `IN` is a set membership
+     * test, not a row-level filter).
+     *
+     * @return EloquentCollection<int, Track>
+     */
+    #[Computed]
+    public function topTracks(): EloquentCollection
+    {
+        $pinnedTrackIds = $this->community->posts()
+            ->visible()
+            ->whereNotNull('pinned_track_id')
+            ->pluck('pinned_track_id')
+            ->unique()
+            ->values();
+
+        if ($pinnedTrackIds->isEmpty()) {
+            return Track::query()->whereRaw('0 = 1')->get();
+        }
+
+        return Track::query()
+            ->whereIn('id', $pinnedTrackIds)
+            ->where('is_public', true)
+            ->with('user')
+            ->orderByDesc('likes_count')
+            ->orderByDesc('created_at')
+            ->limit(20)
+            ->get();
     }
 
     /**
@@ -362,6 +463,7 @@ class Show extends Component
     {
         return view('livewire.communities.show', [
             'posts' => $this->posts,
+            'topTracks' => $this->topTracks,
             'viewerMembership' => $this->viewerMembership,
             'viewerIsBanned' => $this->viewerIsBanned,
             'viewerIsMod' => $this->viewerIsMod,

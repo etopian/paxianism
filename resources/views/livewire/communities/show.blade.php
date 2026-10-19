@@ -429,8 +429,8 @@
                             href="{{ route('communities.show', ['community' => $community->slug, 'sort' => $key]) }}"
                             @class([
                                 'rounded-md px-3 py-1',
-                                'bg-rose-500 text-white' => $sort === $key,
-                                'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-700' => $sort !== $key,
+                                'bg-rose-500 text-white' => $view === 'posts' && $sort === $key,
+                                'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-700' => ! ($view === 'posts' && $sort === $key),
                             ])
                             data-test="community-sort-tab"
                             data-sort="{{ $key }}"
@@ -438,6 +438,29 @@
                             {{ $label }}
                         </a>
                     @endforeach
+                    {{-- Top Tracks tab: a DIFFERENT
+                         surface (not a sort of the
+                         post feed). Toggling it
+                         switches the main column
+                         from posts to the top-liked
+                         tracks that have been
+                         shared in this community.
+                         The "Top" post-sort tab is
+                         not affected -- they're
+                         two separate URLs and two
+                         separate active states. --}}
+                    <a
+                        href="{{ route('communities.show', ['community' => $community->slug, 'view' => 'tracks']) }}"
+                        @class([
+                            'ml-1 rounded-md px-3 py-1',
+                            'bg-rose-500 text-white' => $view === 'tracks',
+                            'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-700' => $view !== 'tracks',
+                        ])
+                        data-test="community-sort-tab"
+                        data-view="tracks"
+                    >
+                        {{ __('Top Tracks') }}
+                    </a>
                 </div>
 
                 @auth
@@ -453,7 +476,44 @@
                 @endauth
             </div>
 
-            @if ($posts->isEmpty())
+            @if ($view === 'tracks')
+                {{-- Top Tracks surface: the
+                     most-liked tracks that
+                     have been pinned to a
+                     post in this community.
+                     No pagination -- the cap
+                     is 20 (see Show::topTracks)
+                     which is plenty for a
+                     quick leaderboard. The
+                     list uses the SoundCloud
+                     track card so the layout
+                     matches the rest of the
+                     site's listing pages
+                     (stream, profile, library). --}}
+                @if ($topTracks->isEmpty())
+                    <div
+                        class="rounded-lg border border-dashed border-zinc-300 p-12 text-center dark:border-zinc-700"
+                        data-test="community-top-tracks-empty"
+                    >
+                        <p class="text-zinc-600 dark:text-zinc-400">
+                            {{ __('No tracks have been shared in this community yet.') }}
+                            @auth
+                                @if ($community->userCan(auth()->user(), \App\Enums\CommunityPermission::Post))
+                                    <a href="{{ route('communities.submit', ['community' => $community->slug]) }}" class="text-rose-500 hover:text-rose-600">
+                                        {{ __('Share the first one.') }}
+                                    </a>
+                                @endif
+                            @endauth
+                        </p>
+                    </div>
+                @else
+                    <div class="space-y-3" data-test="community-top-tracks">
+                        @foreach ($topTracks as $track)
+                            <x-track-card-soundcloud :track="$track" />
+                        @endforeach
+                    </div>
+                @endif
+            @elseif ($posts->isEmpty())
                 <div class="rounded-lg border border-dashed border-zinc-300 p-12 text-center dark:border-zinc-700" data-test="community-feed-empty">
                     <p class="text-zinc-600 dark:text-zinc-400">
                         No posts yet.
@@ -465,7 +525,7 @@
                     </p>
                 </div>
             @else
-                <div class="space-y-3">
+                <div class="space-y-3" data-test="community-post-list">
                     @foreach ($posts as $post)
                         <x-community-post :post="$post" :community="$community" />
                     @endforeach
