@@ -102,7 +102,7 @@
                     type="file"
                     wire:model="image"
                     accept="image/jpeg,image/png"
-                    class="block w-full rounded-md border border-zinc-200 bg-white text-sm file:mr-3 file:rounded file:border-0 file:bg-rose-500 file:px-3 file:py-1.5 file:text-white hover:file:bg-rose-600 dark:border-zinc-700 dark:bg-zinc-800"
+                    class="block w-full text-sm text-zinc-900 file:mr-4 file:rounded-md file:border-0 file:bg-zinc-900 file:px-3 file:py-2 file:text-sm file:font-medium file:text-white hover:file:bg-zinc-800 dark:text-zinc-100 dark:file:bg-white dark:file:text-zinc-900 dark:hover:file:bg-zinc-200"
                     data-test="community-submit-image-input"
                 >
                 <p class="text-xs text-zinc-500 dark:text-zinc-400">

@@ -7,6 +7,7 @@ namespace Tests\Feature\Community;
 use App\Enums\CommunityPostKind;
 use App\Enums\CommunityRole;
 use App\Livewire\Communities\Actions\DeletePost;
+use App\Livewire\Communities\Submit;
 use App\Livewire\Communities\Submit as CommunitySubmit;
 use App\Models\Community;
 use App\Models\CommunityMember;
@@ -506,5 +507,46 @@ class CommunityImagePostTest extends TestCase
         ]))->getContent();
 
         $this->assertStringNotContainsString('data-test="community-post-show-image-caption"', $html);
+    }
+
+    public function test_image_input_button_uses_dark_zinc_styling(): void
+    {
+        // Regression: the file input button on the
+        // community post submit form must look the
+        // same as the file input on the community
+        // edit page (e.g. /c/pop-music uses it for
+        // the avatar / banner upload). Both use the
+        // zinc-900 / white "Choose file" button
+        // style -- a solid black button in light
+        // mode, white button in dark mode, with
+        // a 4px gap between the button and the
+        // selected filename.
+        //
+        // The earlier version used `bg-rose-500`
+        // (a pink button) which was inconsistent
+        // with the rest of the form. This test
+        // pins the zinc-900 contract so a future
+        // refactor doesn't accidentally revert
+        // to the rose color.
+        $community = Community::factory()->create();
+        $user = User::factory()->create();
+        $this->actingAs($user);
+
+        $html = (string) Livewire::test(Submit::class, ['community' => $community])
+            ->set('kind', 'image')
+            ->html();
+
+        $this->assertStringContainsString('community-submit-image-input', $html);
+        $this->assertStringContainsString('file:bg-zinc-900', $html);
+        $this->assertStringContainsString('hover:file:bg-zinc-800', $html);
+        $this->assertStringContainsString('file:px-3', $html);
+        $this->assertStringContainsString('file:py-2', $html);
+        $this->assertStringContainsString('dark:file:bg-white', $html);
+        $this->assertStringContainsString('dark:hover:file:bg-zinc-200', $html);
+        $this->assertStringNotContainsString(
+            'file:bg-rose-500',
+            $html,
+            'The file input button must use the zinc-900 styling, not the rose-500 button color.',
+        );
     }
 }
