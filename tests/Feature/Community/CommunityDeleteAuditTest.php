@@ -48,11 +48,18 @@ class CommunityDeleteAuditTest extends TestCase
      * ONLY after a code review of
      * the new path.
      *
+     * Paths are RELATIVE to the
+     * `app/Livewire/Communities/`
+     * directory (the base the
+     * scanner walks) -- same
+     * format the `relativePath()`
+     * helper produces.
+     *
      * @var array<int, string>
      */
     private const ALLOWED_DELETERS = [
-        'app/Livewire/Communities/Actions/DeletePost.php',
-        'app/Livewire/Communities/Actions/ModAction.php',
+        'Actions/DeletePost.php',
+        'Actions/ModAction.php',
     ];
 
     public function test_no_community_code_can_bulk_delete_files(): void

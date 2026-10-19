@@ -8,6 +8,7 @@ use App\Enums\CommunityModAction;
 use App\Models\CommunityModLog;
 use App\Models\CommunityPost;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Delete a community post. Used by both
@@ -55,6 +56,14 @@ class DeletePost
             // log the action. The row
             // stays so the comment thread
             // is preserved.
+            //
+            // We delete the image file too
+            // -- a removed post is not
+            // restorable in the MVP, so the
+            // file would otherwise sit on
+            // disk forever as an orphan.
+            $this->deleteImageIfPresent($post);
+
             $post->update([
                 'removed_at' => now(),
                 'removed_by' => $user->id,
@@ -76,11 +85,51 @@ class DeletePost
             // Author hard delete: the row
             // is gone. The cascade FKs
             // remove votes and comments.
+            // We delete the image file
+            // BEFORE the row goes away so
+            // the cleanup is symmetric with
+            // the mod-remove flow (the file
+            // is never orphaned, even if the
+            // disk delete fails partway --
+            // in which case the row's
+            // `image_path` is also gone, so
+            // no caller can still reference
+            // it).
+            $this->deleteImageIfPresent($post);
             $post->delete();
 
             return true;
         }
 
         return false;
+    }
+
+    /**
+     * Delete the post's image file from the
+     * public disk if one is attached. Called
+     * from BOTH the author-delete and
+     * mod-remove paths so an image is never
+     * orphaned on disk after the post is
+     * gone.
+     *
+     * The check is `Storage::exists($path)`,
+     * not `$post->image_path` -- the row
+     * could have an `image_path` set while
+     * the file is missing (e.g. a manual
+     * disk cleanup), and we don't want to
+     * throw a Storage exception in that
+     * case. `Storage::delete()` is
+     * idempotent on a missing file.
+     */
+    private function deleteImageIfPresent(CommunityPost $post): void
+    {
+        if (! $post->hasImage()) {
+            return;
+        }
+
+        $path = (string) $post->image_path;
+        if (Storage::disk('public')->exists($path)) {
+            Storage::disk('public')->delete($path);
+        }
     }
 }

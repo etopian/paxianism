@@ -69,6 +69,15 @@ class UploadAuditTest extends TestCase
         $allowedCallers = [
             'app/Livewire/Actions/DeleteTrack.php',
             'app/Livewire/Actions/UpdateProfile.php',
+            // Community post delete: the only path
+            // that can wipe a community-post
+            // image. Bounded to a single
+            // `image_path` per call -- the test
+            // CommunityDeleteAuditTest's
+            // `test_no_community_code_can_bulk_delete_files`
+            // also walks community-specific code
+            // and pins the same invariant.
+            'app/Livewire/Communities/Actions/DeletePost.php',
         ];
 
         $suspicious = [];

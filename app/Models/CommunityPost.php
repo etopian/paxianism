@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Enums\CommunityPostKind;
+use App\Support\StorageUrl;
 use Database\Factories\CommunityPostFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -65,6 +66,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $body
  * @property string $kind
  * @property string|null $link_url
+ * @property string|null $image_path
  * @property int|null $pinned_track_id
  * @property int|null $pinned_article_id
  * @property string|null $flair
@@ -93,6 +95,7 @@ use Illuminate\Support\Carbon;
     'body',
     'kind',
     'link_url',
+    'image_path',
     'pinned_track_id',
     'pinned_article_id',
     'flair',
@@ -252,6 +255,44 @@ class CommunityPost extends Model
         }
 
         return null;
+    }
+
+    /**
+     * Whether this post has an image attached. The image
+     * is stored on the public disk at
+     * `community-post-images/{post_id}.{ext}`; a non-null
+     * `image_path` means the row was created, but the file
+     * might still be missing on disk (a transient state
+     * during a delete -- callers should be defensive).
+     */
+    public function hasImage(): bool
+    {
+        return $this->image_path !== null && $this->image_path !== '';
+    }
+
+    /**
+     * Path-relative public URL for the post image (or
+     * empty string when no image is attached).
+     *
+     * The `?v=` query string is the model's `updated_at`
+     * timestamp so the browser cache invalidates when the
+     * post is updated (most commonly: the image was
+     * replaced). We fall back to `updated_at` rather than
+     * a file `lastModified` check because the file might
+     * not exist on disk for a brief moment between delete
+     * and re-create -- we don't want the URL to collapse
+     * to a different shape mid-flight.
+     */
+    public function imageUrl(): string
+    {
+        if (! $this->hasImage()) {
+            return '';
+        }
+
+        $version = $this->updated_at?->timestamp;
+        $version = $version === null ? null : (int) $version;
+
+        return StorageUrl::public((string) $this->image_path, $version);
     }
 
     /**

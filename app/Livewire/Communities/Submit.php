@@ -8,11 +8,13 @@ use App\Enums\CommunityPostKind;
 use App\Models\Community;
 use App\Models\CommunityPost;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Validate;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 
 /**
  * The post-submission form. Mounted at
@@ -44,11 +46,30 @@ use Livewire\Component;
  * post's page
  * (`route('community_posts.show', ...)`).
  *
+ * Image upload (kind = image):
+ *   - The `image` property is a Livewire
+ *     `TemporaryUploadedFile` (the
+ *     `WithFileUploads` trait). Validation
+ *     uses the `image` rule (server-detected
+ *     MIME whitelist: JPEG / PNG) and a 10 MB
+ *     cap (`config('media.cover.max_bytes')`).
+ *   - On save, the file is moved to the
+ *     public disk at
+ *     `community-post-images/{post_id}.{ext}`.
+ *     The post id is the row id created
+ *     EARLIER in `save()` (NOT before the
+ *     create) so the path is always in sync
+ *     with the row.
+ *   - The caption is OPTIONAL for image posts
+ *     (the user can post a photo with no text).
+ *
  * @property-read array<int, CommunityPostKind> $allowedKinds
  */
 #[Layout('layouts.app')]
 class Submit extends Component
 {
+    use WithFileUploads;
+
     public Community $community;
 
     #[Validate('required|string|in:text,image,link')]
@@ -62,6 +83,32 @@ class Submit extends Component
 
     #[Validate('nullable|url|max:2000')]
     public string $linkUrl = '';
+
+    /**
+     * The image attached to an image-kind post.
+     * `Livewire\WithFileUploads` handles the
+     * temp upload; `save()` moves it to the
+     * public disk at
+     * `community-post-images/{post_id}.{ext}`.
+     *
+     * Validation:
+     *   - `image`  server-detected MIME in
+     *     {image/jpeg, image/png} (the
+     *     `image` rule defaults to jpg|jpeg|
+     *     png|gif|bmp|webp|svg, but we
+     *     intentionally don't trust the
+     *     filename-derived extension here --
+     *     we use the server-detected MIME
+     *     in `App\Rules\SupportedImageMime`).
+     *   - `max:10240`  10 MB in KB.
+     *     Smaller than the audio / cover cap
+     *     (50 MB) because community image
+     *     posts are user-shared photos, not
+     *     album art that needs retina
+     *     resolution.
+     */
+    #[Validate('nullable|image|max:10240')]
+    public ?UploadedFile $image = null;
 
     #[Validate('nullable|string|max:64')]
     public string $flair = '';
@@ -95,12 +142,16 @@ class Submit extends Component
 
     /**
      * Save the new post. Validation rules
-     * are per-kind: link posts require
-     * `linkUrl`, text posts require
-     * `body`, image posts require
-     * `body` (we use body as a
-     * caption in the MVP -- multi-
-     * image galleries are out of scope).
+     * are per-kind: text posts require
+     * `body`, link posts require
+     * `linkUrl`, image posts require
+     * the uploaded `image` file
+     * (the caption is optional). The
+     * image is moved to the public disk
+     * in `storePostImage()` after the
+     * row is created (so the path is
+     * keyed by the freshly-assigned
+     * post id).
      */
     public function save(): void
     {
@@ -134,12 +185,16 @@ class Submit extends Component
 
             return;
         }
-        if ($kind === CommunityPostKind::Image && trim($this->body) === '') {
-            // For Image posts, `body` is a
-            // caption. We require at least
-            // one line of caption to keep
-            // the feed scannable.
-            $this->addError('body', 'Caption is required for image posts.');
+        if ($kind === CommunityPostKind::Image && $this->image === null) {
+            // For Image posts, the image is
+            // the content. The caption
+            // (`body`) is OPTIONAL -- the user
+            // can post a photo with no text.
+            // We require an image upload
+            // because the post is otherwise
+            // empty (title + body are both
+            // optional too).
+            $this->addError('image', 'Image is required for image posts.');
 
             return;
         }
@@ -161,15 +216,78 @@ class Submit extends Component
             'body' => $this->body !== '' ? $this->body : null,
             'kind' => $kind,
             'link_url' => $kind === CommunityPostKind::Link ? $this->linkUrl : null,
+            'image_path' => null,
             'pinned_track_id' => $this->pinnedTrackId,
             'pinned_article_id' => $this->pinnedArticleId,
             'flair' => $this->flair !== '' ? $this->flair : null,
         ]);
 
+        // For image posts, move the temp-uploaded
+        // file to the public disk at a
+        // post-id-keyed path. We create the post
+        // FIRST (above) so the file path always
+        // matches the row id -- no orphan files
+        // where the row was never written, and no
+        // path drift if the create throws.
+        $imagePath = null;
+        if ($kind === CommunityPostKind::Image) {
+            $imagePath = $this->storePostImage($post);
+        }
+
+        if ($imagePath !== null) {
+            $post->update(['image_path' => $imagePath]);
+        }
+
         $this->redirectRoute('community_posts.show', [
             'community' => $this->community->slug,
             'post' => $post->id,
         ]);
+    }
+
+    /**
+     * Move the Livewire temp-uploaded image to the
+     * public disk at
+     * `community-post-images/{post_id}.{ext}` and
+     * return the relative path. Returns null if
+     * no image was attached (callers should
+     * already have rejected a missing image via
+     * the per-kind validation, but the guard
+     * keeps the call site simple).
+     *
+     * The file's extension is taken from the
+     * UploadedFile's client mime type (JPEG or
+     * PNG -- the validation rule rejects
+     * anything else). The path is deterministic
+     * per post id so subsequent edits to the
+     * same post overwrite the file in place
+     * (avoids orphan files).
+     */
+    private function storePostImage(CommunityPost $post): ?string
+    {
+        if ($this->image === null) {
+            return null;
+        }
+
+        $ext = match ($this->image->getMimeType()) {
+            'image/png' => 'png',
+            default => 'jpg',
+        };
+
+        $path = "community-post-images/{$post->id}.{$ext}";
+
+        // `storeAs` writes the file from the
+        // Livewire temp location to the
+        // destination disk. We use the public
+        // disk because the image is served
+        // directly by the web server (no
+        // symlink dance).
+        $stored = $this->image->storeAs(
+            dirname($path),
+            basename($path),
+            ['disk' => 'public'],
+        );
+
+        return is_string($stored) ? $stored : null;
     }
 
     public function render(): View

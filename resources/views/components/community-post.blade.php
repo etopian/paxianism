@@ -124,6 +124,32 @@
                 </a>
             </h3>
 
+            {{-- Image-kind posts get a small
+                 thumbnail in the feed card so
+                 the user can tell at a glance
+                 that the post is an image
+                 (vs. a long text post). The
+                 image links to the post page
+                 so the click target is the
+                 whole card. We do NOT show the
+                 caption preview in the feed
+                 -- the post show page is
+                 where the caption belongs. --}}
+            @if ($post->kind === \App\Enums\CommunityPostKind::Image && $post->hasImage())
+                <a
+                    href="{{ route('community_posts.show', ['community' => $community->slug, 'post' => $post->id]) }}"
+                    class="block"
+                    data-test="community-post-image-link"
+                >
+                    <img
+                        src="{{ $post->imageUrl() }}"
+                        alt="{{ $post->title ?? 'Post image' }}"
+                        class="max-h-48 rounded-md object-cover"
+                        data-test="community-post-image"
+                    >
+                </a>
+            @endif
+
             @if ($post->body && $post->kind === \App\Enums\CommunityPostKind::Text)
                 <p class="line-clamp-3 text-sm text-zinc-600 dark:text-zinc-300">
                     {{ \Illuminate\Support\Str::limit(strip_tags($post->body), 200) }}

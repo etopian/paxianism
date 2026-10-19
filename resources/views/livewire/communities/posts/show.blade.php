@@ -91,7 +91,34 @@
                 @if ($post->isRemoved())
                     <p class="italic text-zinc-500">[removed]</p>
                 @else
-                    @if ($post->body && $post->kind === \App\Enums\CommunityPostKind::Text)
+                    @if ($post->kind === \App\Enums\CommunityPostKind::Image && $post->hasImage())
+                        {{-- Image-kind post: render the
+                             uploaded image above the
+                             caption. The image is the
+                             focus of the post, so it gets
+                             a larger size than a typical
+                             inline image; the caption
+                             (if any) is rendered below.
+                             `imageUrl()` returns a
+                             path-relative URL with a
+                             cache-busting `?v=` query
+                             so replacing the image in a
+                             future edit invalidates the
+                             browser cache. --}}
+                        <figure class="space-y-2" data-test="community-post-show-image-figure">
+                            <img
+                                src="{{ $post->imageUrl() }}"
+                                alt="{{ $post->title ?? 'Post image' }}"
+                                class="max-h-[640px] w-full rounded-md object-contain"
+                                data-test="community-post-show-image"
+                            >
+                            @if ($post->body)
+                                <figcaption class="text-sm text-zinc-700 dark:text-zinc-300" data-test="community-post-show-image-caption">
+                                    {{ $post->body }}
+                                </figcaption>
+                            @endif
+                        </figure>
+                    @elseif ($post->body && $post->kind === \App\Enums\CommunityPostKind::Text)
                         <div class="prose dark:prose-invert max-w-none">
                             {!! \Illuminate\Support\Str::markdown($post->body) !!}
                         </div>

@@ -85,8 +85,50 @@
                 @enderror
             </div>
         @elseif ($kind === 'image')
+            {{-- Image upload field. Livewire's
+                 WithFileUploads moves the file
+                 to a temp location on the
+                 client request; the actual
+                 `storeAs()` to the public disk
+                 happens in Submit::save(). The
+                 field shows a preview area when
+                 a file is selected so the user
+                 can confirm they picked the
+                 right one before submitting. --}}
             <div class="space-y-2">
-                <label for="post-caption" class="block text-sm font-medium">Caption <span class="text-red-500">*</span></label>
+                <label for="post-image" class="block text-sm font-medium">Image <span class="text-red-500">*</span></label>
+                <input
+                    id="post-image"
+                    type="file"
+                    wire:model="image"
+                    accept="image/jpeg,image/png"
+                    class="block w-full rounded-md border border-zinc-200 bg-white text-sm file:mr-3 file:rounded file:border-0 file:bg-rose-500 file:px-3 file:py-1.5 file:text-white hover:file:bg-rose-600 dark:border-zinc-700 dark:bg-zinc-800"
+                    data-test="community-submit-image-input"
+                >
+                <p class="text-xs text-zinc-500 dark:text-zinc-400">
+                    JPEG or PNG, up to 10 MB.
+                </p>
+                <div
+                    wire:loading
+                    wire:target="image"
+                    class="text-xs text-zinc-500 dark:text-zinc-400"
+                >Uploading…</div>
+                @if ($image)
+                    <div class="mt-2" data-test="community-submit-image-preview">
+                        <img
+                            src="{{ $image->temporaryUrl() }}"
+                            alt="Image preview"
+                            class="max-h-64 rounded-md border border-zinc-200 dark:border-zinc-700"
+                        >
+                    </div>
+                @endif
+                @error('image')
+                    <p class="text-sm text-red-600" data-test="community-submit-image-error">{{ $message }}</p>
+                @enderror
+            </div>
+
+            <div class="space-y-2">
+                <label for="post-caption" class="block text-sm font-medium">Caption <span class="text-zinc-400">(optional)</span></label>
                 <textarea
                     id="post-caption"
                     wire:model="body"
@@ -94,9 +136,6 @@
                     class="block w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-base sm:text-sm dark:border-zinc-700 dark:bg-zinc-800"
                     data-test="community-submit-caption-input"
                 ></textarea>
-                <p class="text-xs text-zinc-500 dark:text-zinc-400">
-                    Image upload coming in a follow-up. For now, paste an image URL in the caption (e.g. <code>![alt](https://...)</code>).
-                </p>
                 @error('body')
                     <p class="text-sm text-red-600">{{ $message }}</p>
                 @enderror
