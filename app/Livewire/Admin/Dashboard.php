@@ -48,7 +48,11 @@ class Dashboard extends Component
                 ->whereHasRole([UserRole::Admin->value, UserRole::SuperAdmin->value])
                 ->count(),
             'disabled' => User::query()->whereNotNull('disabled_at')->count(),
-            'tracks' => Track::query()->count(),
+            // Every track -- the overview counts the whole
+            // catalogue, not just the tracks that are visible in
+            // the feeds (the `processed` global scope hides the
+            // ones that are still being processed).
+            'tracks' => Track::withoutGlobalScope('processed')->count(),
             'playlists' => Playlist::query()->count(),
         ];
     }

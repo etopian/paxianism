@@ -123,7 +123,12 @@ class PlayQueue
                 return [];
             }
 
-            $tracks = Track::query()
+            // The `processed` global scope hides the tracks whose
+            // waveform is not ready. A queued track was visible when
+            // it was queued, and the audio file is on disk even
+            // before the waveform is -- so the scope is dropped here
+            // (the queue's own visibility filter still applies).
+            $tracks = Track::withoutGlobalScope('processed')
                 ->with('user:id,name')
                 ->whereIn('id', $ids)
                 ->get()
@@ -147,9 +152,14 @@ class PlayQueue
 
         return array_values(auth()->user()
             ->queueItems()
-            ->with('track.user:id,name')
+            // The `processed` global scope is dropped for the
+            // relation: a track that was queued while it was visible
+            // stays in the queue (the owner's own upload may still
+            // be waiting for its waveform).
+            ->with(['track' => fn ($query) => $query->withoutGlobalScope('processed')->with('user:id,name')])
             ->get()
             ->map(fn (PlayQueueItem $item): array => $this->row($item->track, (int) $item->id))
+            ->values()
             ->all());
     }
 
@@ -159,7 +169,9 @@ class PlayQueue
      */
     public function add(int $trackId): void
     {
-        $track = Track::find($trackId);
+        // The scope is dropped: the owner may queue their own track
+        // right after the upload, before the waveform is ready.
+        $track = Track::withoutGlobalScope('processed')->find($trackId);
 
         if ($track === null) {
             return;

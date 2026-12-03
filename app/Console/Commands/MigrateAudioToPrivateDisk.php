@@ -56,7 +56,9 @@ class MigrateAudioToPrivateDisk extends Command
     {
         $execute = (bool) $this->option('execute');
 
-        $tracks = Track::query()->orderBy('id')->get();
+        // Every track -- including the ones that are still being
+        // processed (the `processed` global scope hides them).
+        $tracks = Track::withoutGlobalScope('processed')->orderBy('id')->get();
 
         if ($tracks->isEmpty()) {
             $this->info('No tracks in the database.');

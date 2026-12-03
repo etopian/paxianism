@@ -173,6 +173,19 @@ A suspended account keeps its data but can no longer sign in (with a
 password or a passkey), and an open session is ended on the next
 request.
 
+### Tracks that are still processing
+
+A track appears in the feeds only once its waveform is ready -- an
+upload that is still being processed would render an empty
+waveform. The uploads are not lost:
+
+- **your own** are on `/library/processing` (the "Processing" entry
+  in the account menu, the top-right dropdown),
+- **all of them** are on `/admin/processing` for an administrator,
+  with the diagnostics: how long the upload has been waiting,
+  whether the audio file is still on disk, and whether the
+  background job failed (with the error) or is still queued.
+
 ### Uploading a track
 
 `/upload` is modelled on SoundCloud's upload form: the artwork

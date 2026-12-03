@@ -26,7 +26,12 @@ class TrackFactory extends Factory
             'mime_type' => 'audio/mpeg',
             'size_bytes' => fake()->numberBetween(500_000, 8_000_000),
             'duration_ms' => fake()->numberBetween(30_000, 360_000),
-            'waveform_path' => null,
+            // A track is PROCESSED by default: the `processed` global
+            // scope hides the tracks whose waveform is not ready, so
+            // an unprocessed track would be invisible to every
+            // query. Use the `processing()` state for the tests
+            // that need one.
+            'waveform_path' => 'tracks/sample.peaks.json',
             'cover_image_path' => null,
             'is_public' => true,
             'is_downloadable' => true,
@@ -104,11 +109,30 @@ class TrackFactory extends Factory
 
     /**
      * Indicate that the track has already been processed (waveform ready).
+     *
+     * That is the factory's DEFAULT state -- the method is kept for
+     * the tests that spell it out.
      */
     public function processed(): static
     {
         return $this->state(fn (): array => [
             'waveform_path' => 'tracks/sample.peaks.json',
+        ]);
+    }
+
+    /**
+     * Indicate that the track is STILL BEING PROCESSED (no waveform
+     * yet).
+     *
+     * The `processed` global scope hides those tracks from every
+     * feed; they show up on the owner's "Processing" page and on
+     * the admin's `/admin/processing` page.
+     */
+    public function processing(): static
+    {
+        return $this->state(fn (): array => [
+            'waveform_path' => null,
+            'duration_ms' => null,
         ]);
     }
 

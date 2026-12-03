@@ -82,6 +82,20 @@
 
         <flux:menu.separator />
 
+        {{-- The uploads that are still being processed. A track
+             whose waveform is not ready is hidden from every feed,
+             so this is where the owner finds theirs. --}}
+        <flux:menu.item
+            icon="clock"
+            :href="route('library.processing')"
+            :current="request()->routeIs('library.processing')"
+            :aria-current="request()->routeIs('library.processing') ? 'page' : null"
+            wire:navigate
+            data-test="overflow-processing"
+        >
+            {{ __('Processing') }}
+        </flux:menu.item>
+
         {{-- The admin panel. Only for the accounts that hold the
              `view-admin` permission -- see
              `App\Enums\UserPermission` and the `view-admin` gate in

@@ -44,7 +44,9 @@ class CheckAudioIntegrity extends Command
         $delete = (bool) $this->option('delete');
         $force = (bool) $this->option('force');
 
-        $tracks = Track::query()->orderBy('id')->get();
+        // Every track -- including the ones that are still being
+        // processed (the `processed` global scope hides them).
+        $tracks = Track::withoutGlobalScope('processed')->orderBy('id')->get();
         $total = $tracks->count();
 
         if ($total === 0) {

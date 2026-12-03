@@ -49,7 +49,11 @@ class ProcessTrackAudio implements ShouldQueue
 
     public function handle(): void
     {
-        $track = Track::find($this->trackId);
+        // The `processed` global scope hides the tracks whose
+        // waveform is not ready -- and this track is exactly one
+        // of them (the job is what makes it ready). The scope is
+        // dropped so the job can find it.
+        $track = Track::withoutGlobalScope('processed')->find($this->trackId);
 
         // The track was deleted between upload and processing. Quietly exit
         // — nothing to do.

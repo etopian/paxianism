@@ -173,7 +173,7 @@ class TrackUploadFormTest extends TestCase
             ->call('save')
             ->assertHasNoErrors();
 
-        $track = Track::firstOrFail();
+        $track = Track::withoutGlobalScope('processed')->firstOrFail();
 
         $this->assertSame('Blue Notes', $track->title);
         $this->assertSame(['Miles Davis', 'John Coltrane'], $track->artistNames());
@@ -237,7 +237,7 @@ class TrackUploadFormTest extends TestCase
             ->call('save')
             ->assertHasNoErrors();
 
-        $track = Track::firstOrFail();
+        $track = Track::withoutGlobalScope('processed')->firstOrFail();
 
         $this->assertFalse($track->is_public);
         $this->assertNull($track->scheduled_release_at);
@@ -260,7 +260,7 @@ class TrackUploadFormTest extends TestCase
             ->call('save')
             ->assertHasNoErrors();
 
-        $track = Track::firstOrFail();
+        $track = Track::withoutGlobalScope('processed')->firstOrFail();
 
         // A scheduled track is stored as PRIVATE so it cannot leak
         // through the `where('is_public', true)` queries.
@@ -417,7 +417,7 @@ class TrackUploadFormTest extends TestCase
             ->call('save')
             ->assertHasNoErrors();
 
-        $track = Track::firstOrFail();
+        $track = Track::withoutGlobalScope('processed')->firstOrFail();
 
         $this->assertNull($track->primary_genre_id);
     }

@@ -78,6 +78,16 @@
                 >
                     {{ __('Roles') }}
                 </flux:sidebar.item>
+
+                <flux:sidebar.item
+                    icon="clock"
+                    :href="route('admin.processing')"
+                    :current="request()->routeIs('admin.processing')"
+                    wire:navigate
+                    data-test="admin-nav-processing"
+                >
+                    {{ __('Processing tracks') }}
+                </flux:sidebar.item>
             </flux:sidebar.group>
         </flux:sidebar.nav>
 

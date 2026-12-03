@@ -33,7 +33,10 @@ class PublishScheduledTracks extends Command
 
     public function handle(): int
     {
-        $due = Track::query()
+        // A scheduled track that is still being processed has to be
+        // published as well, so the `processed` global scope is
+        // dropped here.
+        $due = Track::withoutGlobalScope('processed')
             ->where('is_public', false)
             ->whereNotNull('scheduled_release_at')
             ->where('scheduled_release_at', '<=', now())

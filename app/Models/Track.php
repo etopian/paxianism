@@ -138,6 +138,47 @@ class Track extends Model
         static::deleted(function (self $track): void {
             $track->user()->decrement('tracks_count');
         });
+
+        // Hide the tracks whose waveform is not ready yet.
+        //
+        // A track row is created the moment the upload finishes; the
+        // `ProcessTrackAudio` job fills in `duration_ms` and
+        // `waveform_path` once ffmpeg has read the audio. Until
+        // then the track has NO waveform, so its card renders an
+        // empty waveform -- it looks broken. The scope keeps those
+        // tracks out of every feed, for everybody.
+        //
+        // The tracks are not lost: their owner finds them on the
+        // "Processing" page (the account menu) and an administrator
+        // sees all of them on `/admin/processing`.
+        //
+        // The places that legitimately need a processing track opt
+        // out explicitly:
+        //   - `resolveRouteBinding()` (the track page must resolve
+        //     the track the owner was just redirected to; the
+        //     visibility rules live in the component / controller),
+        //   - the audio stream (the owner can play their own file
+        //     while the queue catches up),
+        //   - the background job and the maintenance commands,
+        //   - `Track::processing()` (the two diagnostics pages).
+        static::addGlobalScope('processed', function (Builder $query): void {
+            $query->whereNotNull('waveform_path');
+        });
+    }
+
+    /**
+     * Limit the query to the tracks that are STILL being processed
+     * (their waveform is not ready yet).
+     *
+     * The global `processed` scope hides them, so this scope has
+     * to opt out of it first -- that is what makes it the
+     * counterpart of the global scope.
+     *
+     * @param  Builder<Track>  $query
+     */
+    public function scopeProcessing(Builder $query): void
+    {
+        $query->withoutGlobalScope('processed')->whereNull('waveform_path');
     }
 
     /**
@@ -279,6 +320,40 @@ class Track extends Model
     public function getRouteKeyName(): string
     {
         return 'slug';
+    }
+
+    /**
+     * Build the query that resolves a track from a route parameter.
+     *
+     * The `processed` global scope hides the tracks whose waveform
+     * is not ready. The track PAGE must still resolve them -- the
+     * owner is redirected to it right after the upload, and the
+     * page carries the "still processing" banner with the retry
+     * button -- so the scope is dropped here.
+     *
+     * This hook (rather than `resolveRouteBinding()`) is the right
+     * place: Laravel resolves a route parameter either directly
+     * (`Track::resolveRouteBinding()`) or as a SCOPED CHILD of the
+     * owner (`$user->resolveChildRouteBinding('track', ...)` --
+     * which is what the `/u/{username}/track/{slug}` URL uses), and
+     * both paths end up here.
+     *
+     * The visibility rules are NOT relaxed by this: the component
+     * (`App\Livewire\Tracks\Show::mount()`) and the controllers
+     * (`AudioStreamController`, `EmbedController`) apply the
+     * "only the owner sees a track that is still processing" rule
+     * themselves.
+     *
+     * @param  \Illuminate\Contracts\Database\Eloquent\Builder  $query
+     * @param  mixed  $value
+     * @param  string|null  $field
+     * @return \Illuminate\Contracts\Database\Eloquent\Builder
+     */
+    public function resolveRouteBindingQuery($query, $value, $field = null)
+    {
+        return $query
+            ->withoutGlobalScope('processed')
+            ->where($field ?? $this->getRouteKeyName(), $value);
     }
 
     /**

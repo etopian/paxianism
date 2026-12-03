@@ -1589,10 +1589,12 @@ class TracksShowTest extends TestCase
         Storage::disk('public')->makeDirectory(dirname($track->audio_path));
         AudioFixture::sineWav(Storage::disk('public')->path($track->audio_path));
 
+        // A track that is still being processed is hidden from
+        // everybody but its owner, so the page 404s for a visitor
+        // -- they never get the chance to press "Retry".
         $this->actingAs($visitor);
         Livewire::test(TracksShow::class, ['user' => $owner, 'track' => $track])
-            ->call('retryProcessing')
-            ->assertHasNoErrors();
+            ->assertNotFound();
 
         Bus::assertNotDispatched(ProcessTrackAudio::class);
     }
@@ -1612,9 +1614,10 @@ class TracksShowTest extends TestCase
         Storage::disk('public')->makeDirectory(dirname($track->audio_path));
         AudioFixture::sineWav(Storage::disk('public')->path($track->audio_path));
 
+        // A guest is not the owner either, so the page of a track
+        // that is still being processed is a 404 for them too.
         Livewire::test(TracksShow::class, ['user' => $owner, 'track' => $track])
-            ->call('retryProcessing')
-            ->assertHasNoErrors();
+            ->assertNotFound();
 
         Bus::assertNotDispatched(ProcessTrackAudio::class);
     }

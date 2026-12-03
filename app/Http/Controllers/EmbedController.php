@@ -51,6 +51,13 @@ class EmbedController extends Controller
             abort(404);
         }
 
+        // A track that is still being processed has no waveform
+        // yet and is hidden from everybody -- only its owner may
+        // preview it.
+        if (! $track->isProcessed() && Auth::id() !== $track->user_id) {
+            abort(404);
+        }
+
         $track->loadMissing('user:id,name,username');
 
         return view('embed.track', [

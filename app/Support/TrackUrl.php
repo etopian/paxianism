@@ -42,7 +42,10 @@ final class TrackUrl
         $trackId = (int) $trackId;
 
         if (! array_key_exists($trackId, $this->cache)) {
-            $track = Track::query()->with('user')->find($trackId);
+            // The track page resolves a track that is still being
+            // processed (the `processed` global scope is dropped
+            // there), so the URL helper has to find it too.
+            $track = Track::withoutGlobalScope('processed')->with('user')->find($trackId);
 
             $this->cache[$trackId] = $track === null
                 ? null

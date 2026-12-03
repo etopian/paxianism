@@ -253,6 +253,15 @@ class AudioStreamController
 
     private function canAccess(Track $track): bool
     {
+        // A track whose waveform is not ready yet is hidden from
+        // everybody (the `processed` global scope keeps it out of
+        // every feed). Its owner may still stream it: the audio
+        // file is on disk as soon as the upload finishes, only the
+        // waveform is missing.
+        if (! $track->isProcessed() && Auth::id() !== $track->user_id) {
+            return false;
+        }
+
         if ($track->is_public) {
             return true;
         }

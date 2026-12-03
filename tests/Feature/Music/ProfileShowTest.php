@@ -983,21 +983,15 @@ class ProfileShowTest extends TestCase
 
     public function test_profile_track_card_renders_waveform_for_track_without_peaks(): void
     {
-        // The waveform is optional. When
-        // `waveform_path` is null (the
-        // ProcessTrackAudio job hasn't run
-        // yet, or it failed), the card still
-        // renders the wrapper with a null
-        // peaksUrl. The Alpine factory sees
-        // the null URL, sets `loadFailed =
-        // true`, and the placeholder strip
-        // shows up via x-show.
+        // A track whose waveform is not ready yet (the
+        // ProcessTrackAudio job hasn't run, or it failed) is
+        // HIDDEN from the feeds -- the `processed` global scope
+        // keeps it out of every query. The card would render an
+        // empty waveform, which looks broken.
         //
-        // The card's data-test selector is
-        // still present so the layout is
-        // stable -- we don't drop the whole
-        // waveform row when the peaks
-        // aren't available.
+        // The owner finds those tracks on the "Processing" page
+        // (the account menu); an administrator sees all of them on
+        // `/admin/processing`.
         $user = User::factory()->create();
         Track::factory()->for($user)->create([
             'title' => 'Without waveform',
@@ -1006,15 +1000,8 @@ class ProfileShowTest extends TestCase
 
         Livewire::actingAs(User::factory()->create())
             ->test(ProfileShow::class, ['user' => $user, 'tab' => 'tracks'])
-            // The wrapper is rendered.
-            ->assertSeeHtml('data-test="track-card-soundcloud-waveform"')
-            // The Alpine factory is called with
-            // peaksUrl: null. The exact
-            // rendering of null in JS is
-            // `null` (the literal JS keyword),
-            // not the string "null" -- Blade
-            // serialises PHP null as JS null.
-            ->assertSeeHtml('peaksUrl: null');
+            ->assertDontSeeHtml('data-test="track-card-soundcloud"')
+            ->assertDontSeeHtml('Without waveform');
     }
 
     public function test_profile_track_card_play_button_dispatches_track_selected_event_not_livewire(): void
@@ -1168,9 +1155,10 @@ class ProfileShowTest extends TestCase
         //      Livewire re-renders of the
         //      surrounding card).
         $user = User::factory()->create();
-        Track::factory()->for($user)->create([
-            'waveform_path' => null,
-        ]);
+        // A PROCESSED track: a track whose waveform is not ready is
+        // hidden from the feed (the `processed` global scope), so
+        // the card would not be rendered at all.
+        Track::factory()->for($user)->create();
 
         $response = $this->actingAs(User::factory()->create())
             ->get(route('profile.show', [$user, 'tracks']));

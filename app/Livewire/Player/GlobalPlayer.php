@@ -232,7 +232,9 @@ class GlobalPlayer extends Component
      */
     public function recordPlay(int $trackId): void
     {
-        $track = Track::find($trackId);
+        // The scope is dropped: the owner may listen to their own
+        // track before the waveform is ready.
+        $track = Track::withoutGlobalScope('processed')->find($trackId);
 
         if ($track === null) {
             return;
@@ -426,7 +428,10 @@ class GlobalPlayer extends Component
         // Keep the queue's order.
         $trackIds = array_map(fn (array $item): int => (int) $item['id'], $this->queue);
 
-        $tracks = Track::query()
+        // The `processed` global scope is dropped: the queued tracks
+        // were visible when they were queued, and the owner's own
+        // track may still be waiting for its waveform.
+        $tracks = Track::withoutGlobalScope('processed')
             ->whereIn('id', $trackIds)
             ->get()
             ->keyBy('id');
@@ -649,7 +654,10 @@ class GlobalPlayer extends Component
         $viewerId = Auth::id();
         $visible = [];
 
-        foreach (Track::query()->whereIn('id', $ids)->get() as $track) {
+        // The scope is dropped for the same reason as in the queue
+        // rows: a track that was queued while it was visible stays
+        // in the queue.
+        foreach (Track::withoutGlobalScope('processed')->whereIn('id', $ids)->get() as $track) {
             if ($track->is_public || $track->user_id === $viewerId) {
                 $visible[(int) $track->id] = $track;
             }

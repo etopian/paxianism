@@ -6,6 +6,7 @@ use App\Http\Middleware\AllowEmbedding;
 use App\Http\Middleware\EnsureTeamMembership;
 use App\Http\Middleware\EnsureUserCanAccessAdmin;
 use App\Livewire\Admin\Dashboard as AdminDashboard;
+use App\Livewire\Admin\ProcessingTracks as AdminProcessingTracks;
 use App\Livewire\Admin\Roles as AdminRoles;
 use App\Livewire\Admin\Users as AdminUsers;
 use App\Livewire\Articles\Editor as ArticleEditor;
@@ -21,6 +22,7 @@ use App\Livewire\Communities\Settings as CommunitySettings;
 use App\Livewire\Communities\Show as CommunityShow;
 use App\Livewire\Communities\Submit as CommunitySubmit;
 use App\Livewire\Library\Likes as LibraryLikes;
+use App\Livewire\Library\Processing as LibraryProcessing;
 use App\Livewire\Library\Tracks as LibraryTracks;
 use App\Livewire\Messages\Create as MessagesCreate;
 use App\Livewire\Messages\Index as MessagesIndex;
@@ -149,6 +151,12 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('/library/tracks', LibraryTracks::class)->name('library.tracks');
     Route::get('/library/likes', LibraryLikes::class)->name('library.likes');
     Route::get('/library/playlists', PlaylistIndex::class)->name('library.playlists');
+
+    // The uploads that are still being processed. A track whose
+    // waveform is not ready is hidden from every feed (the
+    // `processed` global scope on the Track model), so this is
+    // where the owner finds theirs.
+    Route::get('/library/processing', LibraryProcessing::class)->name('library.processing');
     Route::get('/notifications', NotificationsIndex::class)->name('notifications.index');
 
     // Messaging (cmgmyr/messenger). The inbox, the composer and
@@ -196,6 +204,10 @@ Route::middleware(['auth', 'verified', EnsureUserCanAccessAdmin::class])
         Route::get('/', AdminDashboard::class)->name('dashboard');
         Route::get('/users', AdminUsers::class)->name('users');
         Route::get('/roles', AdminRoles::class)->name('roles');
+
+        // The uploads that are stuck waiting for their waveform --
+        // the diagnostic view for the admin panel.
+        Route::get('/processing', AdminProcessingTracks::class)->name('processing');
     });
 
 // Public playlist page at `/u/{user:username}/playlist/{playlist:slug}`

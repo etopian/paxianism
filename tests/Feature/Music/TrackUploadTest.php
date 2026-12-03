@@ -567,7 +567,7 @@ class TrackUploadTest extends TestCase
             ->assertHasNoErrors()
             ->assertRedirect(route('tracks.show', ['user' => $user->username, 'track' => 'sunset-drive']));
 
-        $track = Track::first();
+        $track = Track::withoutGlobalScope('processed')->first();
         $this->assertNotNull($track);
         $this->assertSame('Sunset Drive', $track->title);
         $this->assertSame('A warm lo-fi cut.', $track->description);
@@ -637,7 +637,7 @@ class TrackUploadTest extends TestCase
             ->call('save');
 
         Bus::assertDispatched(ProcessTrackAudio::class, function (ProcessTrackAudio $job): bool {
-            return $job->trackId === Track::first()->id;
+            return $job->trackId === Track::withoutGlobalScope('processed')->first()->id;
         });
     }
 
@@ -734,7 +734,7 @@ class TrackUploadTest extends TestCase
             ->call('save')
             ->assertHasNoErrors();
 
-        $track = Track::first();
+        $track = Track::withoutGlobalScope('processed')->first();
         $this->assertNull($track->cover_image_path);
     }
 
@@ -755,7 +755,7 @@ class TrackUploadTest extends TestCase
             ->call('save')
             ->assertHasNoErrors();
 
-        $track = Track::first();
+        $track = Track::withoutGlobalScope('processed')->first();
         $this->assertNull($track->description);
         $this->assertSame([], $track->tags);
     }
@@ -829,7 +829,7 @@ class TrackUploadTest extends TestCase
             ->call('save')
             ->assertHasNoErrors();
 
-        $track = Track::first();
+        $track = Track::withoutGlobalScope('processed')->first();
         $this->assertNotSame($existing, $track->audio_path);
         $this->assertTrue(
             Storage::disk('public')->exists($existing),
@@ -919,7 +919,9 @@ class TrackUploadTest extends TestCase
             ->call('save')
             ->assertHasNoErrors(['cover']);
 
-        $this->assertSame(1, Track::count());
+        // The track was just uploaded, so it is still being
+        // processed -- the `processed` global scope hides it.
+        $this->assertSame(1, Track::withoutGlobalScope('processed')->count());
     }
 
     public function test_cover_rule_uses_a_kilobyte_value_matching_50_mb(): void

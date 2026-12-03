@@ -126,7 +126,7 @@ class LyricsTest extends TestCase
             ->call('save')
             ->assertHasNoErrors();
 
-        $this->assertSame("Verse one\nVerse two", Track::firstOrFail()->lyrics);
+        $this->assertSame("Verse one\nVerse two", Track::withoutGlobalScope('processed')->firstOrFail()->lyrics);
     }
 
     public function test_empty_lyrics_are_stored_as_null(): void
@@ -144,7 +144,7 @@ class LyricsTest extends TestCase
             ->call('save')
             ->assertHasNoErrors();
 
-        $this->assertNull(Track::firstOrFail()->lyrics);
+        $this->assertNull(Track::withoutGlobalScope('processed')->firstOrFail()->lyrics);
     }
 
     public function test_a_track_can_hold_lyrics(): void

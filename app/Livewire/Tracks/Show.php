@@ -153,6 +153,15 @@ class Show extends Component
             abort(404);
         }
 
+        // Visibility: a track whose waveform is not ready yet is
+        // hidden from everybody (the `processed` global scope keeps
+        // it out of every feed). The owner still gets the page --
+        // the upload redirects here, and the page carries the
+        // "still processing" banner with the retry button.
+        if (! $track->isProcessed() && $track->user_id !== Auth::id()) {
+            abort(404);
+        }
+
         // The genre is shown next to the artist on the page, so
         // it is eager-loaded (one query, not one per track).
         $track->loadMissing('primaryGenre');
