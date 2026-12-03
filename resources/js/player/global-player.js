@@ -132,6 +132,18 @@ export function registerGlobalPlayer(Alpine) {
         // false, so the track resumes where the user left it.
         _startFromZero: false,
 
+        // The queue item that is being dragged (the drag source),
+        // the row it would land on, and whether it lands BEFORE or
+        // AFTER that row. `null` means "no drag in progress".
+        //
+        // The list itself is rendered by the SERVER, so a drop does
+        // not move a row on its own: the new order is sent to the
+        // server (`reorderQueue`), which persists it and re-renders
+        // the list.
+        queueDragId: null,
+        queueDropTargetId: null,
+        queueDropPosition: 'before',
+
         // True after the "previous" button has already sent the
         // playhead back to the beginning of the track that is
         // playing. The NEXT press goes to the previous track.
@@ -1488,6 +1500,131 @@ export function registerGlobalPlayer(Alpine) {
                 duration_ms: item.duration_ms,
                 cover_url: item.cover_url ?? null,
             }, { fromQueue: true });
+        },
+
+        // ----------------------------------------------------------------
+        // The queue panel's play button.
+        //
+        // The button sits ON the cover -- pressing the row's text does
+        // not play anything. When the row IS the track that is
+        // playing, the button pauses (and resumes) the music instead
+        // of starting the track over.
+        // ----------------------------------------------------------------
+        onQueueItemPlay(trackId) {
+            if (this.isCurrent(trackId)) {
+                this.togglePlay();
+
+                return;
+            }
+
+            // A different track: ask the server to play it. The
+            // server dispatches the `track-selected` event with the
+            // full payload (the player needs more than the id).
+            //
+            // The id is passed as a SCALAR, not wrapped in an array:
+            // `$wire.call('method', [id])` would hand the method a
+            // single ARRAY argument, which the
+            // `playFromQueue(int $trackId)` signature rejects with a
+            // TypeError.
+            this.$wire.call('playFromQueue', trackId);
+        },
+
+        // ----------------------------------------------------------------
+        // Drag & drop re-ordering of the queue panel.
+        //
+        // The rows are rendered by the server, so the drop does not
+        // move anything on its own -- the new order is sent to the
+        // server, which persists it and re-renders the list.
+        //
+        // Native HTML5 drag and drop is used (no library): the row is
+        // the drag source, the row under the pointer is the drop
+        // target, and the pointer's position inside the target
+        // decides whether the item lands BEFORE or AFTER it.
+        // ----------------------------------------------------------------
+        onQueueDragStart(event, queueItemId) {
+            if (queueItemId === null || queueItemId === undefined) {
+                return;
+            }
+
+            this.queueDragId = queueItemId;
+            this.queueDropTargetId = null;
+            this.queueDropPosition = 'before';
+
+            if (event.dataTransfer) {
+                event.dataTransfer.effectAllowed = 'move';
+
+                // Firefox refuses to start a drag without a payload.
+                event.dataTransfer.setData('text/plain', String(queueItemId));
+            }
+        },
+
+        onQueueDragOver(event, queueItemId) {
+            if (this.queueDragId === null || this.queueDragId === queueItemId) {
+                return;
+            }
+
+            // Allow the drop.
+            event.preventDefault();
+
+            if (event.dataTransfer) {
+                event.dataTransfer.dropEffect = 'move';
+            }
+
+            // The pointer's half of the row decides whether the
+            // dragged item lands before or after it.
+            const rect = event.currentTarget.getBoundingClientRect();
+            const offset = event.clientY - rect.top;
+
+            this.queueDropTargetId = queueItemId;
+            this.queueDropPosition = offset > rect.height / 2 ? 'after' : 'before';
+        },
+
+        onQueueDrop(event, queueItemId) {
+            event.preventDefault();
+
+            const from = this.queueDragId;
+            const position = this.queueDropPosition;
+
+            this.onQueueDragEnd();
+
+            if (from === null || from === queueItemId) {
+                return;
+            }
+
+            // The queue item ids, in their current order.
+            const ids = (this.queue ?? []).map((item) => item.queue_item_id);
+            const fromIndex = ids.indexOf(from);
+
+            if (fromIndex === -1) {
+                return;
+            }
+
+            // Take the dragged item out...
+            ids.splice(fromIndex, 1);
+
+            let targetIndex = ids.indexOf(queueItemId);
+
+            if (targetIndex === -1) {
+                return;
+            }
+
+            if (position === 'after') {
+                targetIndex += 1;
+            }
+
+            // ...and drop it back in at its new place.
+            ids.splice(targetIndex, 0, from);
+
+            // Persist the new order on the server. The list is
+            // re-rendered from the server's answer, so the rows move
+            // with it.
+            this.$wire.call('reorderQueue', ids);
+        },
+
+        onQueueDragEnd() {
+            this.queueDragId = null;
+            this.queueDropTargetId = null;
+            this.queueDropPosition = 'before';
         },
 
         togglePlay() {

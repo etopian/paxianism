@@ -309,8 +309,12 @@ class JsModulesTest extends TestCase
             base_path('resources/views/livewire/player/global-player.blade.php'),
         );
 
-        $this->assertStringContainsString('x-bind:class="isCurrent(', $view);
+        // The row's classes are bound as an ARRAY: the "now
+        // playing" styling plus the drag & drop state (the dragged
+        // row is dimmed).
+        $this->assertStringContainsString('isCurrent({{ $item[\'id\'] }}) ?', $view);
         $this->assertStringContainsString('x-bind:aria-current="isCurrent(', $view);
+        $this->assertStringContainsString('queueDragId === ', $view);
         // The strip is hidden when the queue is EMPTY: that is
         // what the "Clear" button means -- the panel shows nothing
         // but its empty state.

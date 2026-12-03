@@ -248,6 +248,57 @@ class PlayQueue
     }
 
     /**
+     * Re-order the queue: the given queue item ids, in the order
+     * they should be in.
+     *
+     * This is what the drag-and-drop in the queue panel calls. The
+     * ids are the "queue item ids" -- the `play_queue_items.id`
+     * for a signed-in user, the TRACK id for a guest (see the
+     * class docblock).
+     *
+     * Ids that are not part of the queue are ignored, and the
+     * items that were not mentioned keep their relative order at
+     * the end.
+     *
+     * @param  array<int, mixed>  $queueItemIds
+     */
+    public function reorder(array $queueItemIds): void
+    {
+        $ids = array_values(array_unique(array_map('intval', $queueItemIds)));
+
+        if ($ids === []) {
+            return;
+        }
+
+        if ($this->isGuest()) {
+            $current = $this->trackIds();
+
+            // The guest's queue item id IS the track id.
+            $ordered = [];
+
+            foreach ($ids as $id) {
+                if (in_array($id, $current, true)) {
+                    $ordered[] = $id;
+                }
+            }
+
+            // The tracks that were not part of the new order keep
+            // their relative order, after the ones that were.
+            foreach ($current as $id) {
+                if (! in_array($id, $ordered, true)) {
+                    $ordered[] = $id;
+                }
+            }
+
+            session([self::SESSION_KEY => $ordered]);
+
+            return;
+        }
+
+        (new ReorderQueue)->reorder((int) Auth::id(), $ids);
+    }
+
+    /**
      * Move an item up by one position. Bounded at the top.
      */
     public function moveUp(int $queueItemId): void

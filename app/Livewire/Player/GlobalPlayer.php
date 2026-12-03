@@ -523,6 +523,35 @@ class GlobalPlayer extends Component
     }
 
     /**
+     * Re-order the queue -- this is what the drag-and-drop in the
+     * queue panel calls.
+     *
+     * The client sends the WHOLE list of queue item ids in their
+     * new order. The ids are untrusted input: they are cast to
+     * integers, and the action layer only ever touches the rows of
+     * the current user (a guest's queue lives in their session).
+     *
+     * @param  array<int, mixed>  $order
+     */
+    public function reorderQueue(array $order): void
+    {
+        $ids = [];
+
+        foreach ($order as $id) {
+            if (is_numeric($id)) {
+                $ids[] = (int) $id;
+            }
+        }
+
+        if ($ids === []) {
+            return;
+        }
+
+        $this->playQueue()->reorder($ids);
+        $this->refreshQueue();
+    }
+
+    /**
      * Move a queue item up by one position. Bounded at the top.
      */
     public function moveQueueItemUp(int $queueItemId): void

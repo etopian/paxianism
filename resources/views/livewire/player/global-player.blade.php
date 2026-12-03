@@ -368,46 +368,100 @@
                 @foreach ($queue as $index => $item)
                     <li
                         wire:key="queue-item-{{ $item['queue_item_id'] ?? $item['id'] }}"
-                        class="group mx-2 my-1 flex items-center gap-2 rounded-md p-2"
-                        x-bind:class="isCurrent({{ $item['id'] }}) ? 'bg-rose-50 ring-1 ring-rose-200 hover:bg-rose-100 dark:bg-rose-950/40 dark:ring-rose-900 dark:hover:bg-rose-950/60' : 'hover:bg-zinc-50 dark:hover:bg-zinc-800/50'"
+                        class="group relative mx-2 my-1 flex cursor-grab items-center gap-2 rounded-md p-2 active:cursor-grabbing"
+                        x-bind:class="[
+                            isCurrent({{ $item['id'] }}) ? 'bg-rose-50 ring-1 ring-rose-200 hover:bg-rose-100 dark:bg-rose-950/40 dark:ring-rose-900 dark:hover:bg-rose-950/60' : 'hover:bg-zinc-50 dark:hover:bg-zinc-800/50',
+                            queueDragId === {{ $item['queue_item_id'] ?? $item['id'] }} ? 'opacity-40' : '',
+                        ]"
                         x-bind:aria-current="isCurrent({{ $item['id'] }}) ? 'true' : null"
                         data-test="queue-panel-item"
                         data-track-id="{{ $item['id'] }}"
+                        {{-- Drag & drop re-ordering. The row is the drag
+                             source; the drop is handled in JavaScript
+                             and the new order is persisted by the
+                             server (`reorderQueue`). --}}
+                        draggable="true"
+                        @dragstart="onQueueDragStart($event, {{ $item['queue_item_id'] ?? $item['id'] }})"
+                        @dragover.prevent="onQueueDragOver($event, {{ $item['queue_item_id'] ?? $item['id'] }})"
+                        @drop.prevent="onQueueDrop($event, {{ $item['queue_item_id'] ?? $item['id'] }})"
+                        @dragend="onQueueDragEnd()"
                     >
+                        {{-- The drop indicator: a rose line above or
+                             below the row the dragged item would land
+                             on. --}}
+                        <span
+                            aria-hidden="true"
+                            x-show="queueDropTargetId === {{ $item['queue_item_id'] ?? $item['id'] }} && queueDropPosition === 'before'"
+                            class="pointer-events-none absolute -top-1 left-0 right-0 h-0.5 rounded-full bg-rose-500"
+                        ></span>
+                        <span
+                            aria-hidden="true"
+                            x-show="queueDropTargetId === {{ $item['queue_item_id'] ?? $item['id'] }} && queueDropPosition === 'after'"
+                            class="pointer-events-none absolute -bottom-1 left-0 right-0 h-0.5 rounded-full bg-rose-500"
+                        ></span>
+
+                        {{-- The play button sits ON the cover: pressing
+                             the row's text does not play anything. When
+                             the row IS the track that is playing, the
+                             button turns into a pause button (and
+                             pauses the music) instead of starting the
+                             track over. --}}
                         <button
                             type="button"
-                            wire:click="playFromQueue({{ $item['id'] }})"
-                            class="flex min-w-0 flex-1 items-center gap-3 text-left"
+                            @click="onQueueItemPlay({{ $item['id'] }})"
+                            class="relative flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                            :aria-label="(isCurrent({{ $item['id'] }}) && isPlaying) ? @js(__('Pause :title', ['title' => $item['title']])) : @js(__('Play :title', ['title' => $item['title']]))"
                             data-test="queue-panel-item-play"
                         >
                             @if (! empty($item['cover_image_path']))
                                 <img
                                     src="{{ \App\Support\StorageUrl::public($item['cover_image_path']) }}"
-                                    alt="{{ $item['title'] }}"
-                                    class="h-10 w-10 shrink-0 rounded object-cover"
+                                    alt=""
+                                    class="h-10 w-10 object-cover"
+                                    draggable="false"
                                     loading="lazy"
                                 />
                             @else
-                                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-zinc-200 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
+                                <span class="flex h-10 w-10 items-center justify-center bg-zinc-200 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
                                     <flux:icon.musical-note class="h-5 w-5" />
                                 </span>
                             @endif
 
-                            <span class="min-w-0 flex-1">
-                                <span class="block truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                                    {{ $item['title'] }}
-                                </span>
-                                <span class="block truncate text-xs text-zinc-500 dark:text-zinc-400">
-                                    <span
-                                        class="font-semibold uppercase tracking-wide text-rose-600 dark:text-rose-400"
-                                        x-show="isCurrent({{ $item['id'] }})"
-                                        data-test="queue-panel-item-now-playing"
-                                    >{{ __('Now playing') }}</span>
-                                    <span x-show="isCurrent({{ $item['id'] }})" aria-hidden="true">·</span>
-                                    <span>{{ $item['artist'] }}</span>
+                            <span class="absolute inset-0 flex items-center justify-center bg-zinc-900/30">
+                                <span class="flex h-6 w-6 items-center justify-center rounded-full bg-rose-500 text-white shadow-md">
+                                    {{-- ONE icon at a time: the pause bars
+                                         while the track is playing, the
+                                         play triangle otherwise. `<template
+                                         x-if>` (not `x-show`) keeps the
+                                         inactive icon out of the DOM. --}}
+                                    <template x-if="isCurrent({{ $item['id'] }}) && isPlaying">
+                                        <svg class="h-3 w-3" viewBox="0 0 24 24" fill="currentColor">
+                                            <path d="M6 5h4v14H6zm8 0h4v14h-4z"/>
+                                        </svg>
+                                    </template>
+                                    <template x-if="! (isCurrent({{ $item['id'] }}) && isPlaying)">
+                                        <svg class="h-3 w-3 translate-x-px" viewBox="0 0 24 24" fill="currentColor">
+                                            <path d="M8 5v14l11-7z"/>
+                                        </svg>
+                                    </template>
                                 </span>
                             </span>
                         </button>
+
+                        <span class="min-w-0 flex-1">
+                            <span class="block truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                                {{ $item['title'] }}
+                            </span>
+                            <span class="block truncate text-xs text-zinc-500 dark:text-zinc-400">
+                                <span
+                                    class="font-semibold uppercase tracking-wide text-rose-600 dark:text-rose-400"
+                                    x-show="isCurrent({{ $item['id'] }})"
+                                    data-test="queue-panel-item-now-playing"
+                                >{{ __('Now playing') }}</span>
+                                <span x-show="isCurrent({{ $item['id'] }})" aria-hidden="true">·</span>
+                                <span>{{ $item['artist'] }}</span>
+                            </span>
+                        </span>
 
                         <span class="flex shrink-0 items-center gap-1">
                             <span class="flex h-3 items-end gap-0.5" x-show="isCurrent({{ $item['id'] }})" aria-hidden="true">
@@ -422,7 +476,7 @@
                             >{{ $this->durationLabel($item['duration_ms']) }}</span>
                         </span>
 
-                        <div class="flex shrink-0 items-center gap-0.5 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
+                        <div class="flex shrink-0 cursor-pointer items-center gap-0.5 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
                             <button
                                 type="button"
                                 wire:click="moveQueueItemUp({{ $item['queue_item_id'] ?? $item['id'] }})"

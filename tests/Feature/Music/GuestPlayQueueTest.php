@@ -143,6 +143,28 @@ class GuestPlayQueueTest extends TestCase
                 && $queue[1]['id'] === $first->id);
     }
 
+    public function test_a_guest_can_reorder_the_queue(): void
+    {
+        $trackA = Track::factory()->create();
+        $trackB = Track::factory()->create();
+        $trackC = Track::factory()->create();
+
+        // The guest queue lives in the session: the queue item id
+        // IS the track id.
+        Livewire::test(GlobalPlayer::class)
+            ->call('addToQueue', $trackA->id)
+            ->call('addToQueue', $trackB->id)
+            ->call('addToQueue', $trackC->id);
+
+        Livewire::test(GlobalPlayer::class)
+            ->call('reorderQueue', [$trackC->id, $trackA->id, $trackB->id])
+            ->assertSet('queue', fn (array $queue): bool => array_column($queue, 'id') === [
+                $trackC->id,
+                $trackA->id,
+                $trackB->id,
+            ]);
+    }
+
     public function test_moving_the_first_track_up_is_a_no_op(): void
     {
         $first = Track::factory()->create();

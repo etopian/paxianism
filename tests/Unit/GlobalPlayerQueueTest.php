@@ -195,6 +195,77 @@ class GlobalPlayerQueueTest extends TestCase
         );
     }
 
+    public function test_the_queue_can_be_reordered_by_dragging_and_dropping(): void
+    {
+        $module = $this->module();
+
+        foreach ([
+            'onQueueDragStart(event, queueItemId)',
+            'onQueueDragOver(event, queueItemId)',
+            'onQueueDrop(event, queueItemId)',
+            'onQueueDragEnd()',
+        ] as $method) {
+            $this->assertStringContainsString(
+                $method,
+                $module,
+                'The player must expose '.$method.' for the drag & drop re-ordering',
+            );
+        }
+
+        // The drop is persisted on the SERVER: the list is rendered
+        // by the server, so the new order has to be sent to it.
+        $this->assertStringContainsString(
+            'this.$wire.call(\'reorderQueue\', ids);',
+            $module,
+            'A drop must send the new order to the server',
+        );
+
+        // The dragged row is remembered while the drag is running.
+        $this->assertStringContainsString(
+            'queueDragId: null,',
+            $module,
+            'The player must keep the id of the row that is being dragged',
+        );
+
+        $this->assertStringContainsString(
+            'this.queueDropPosition = offset > rect.height / 2 ? \'after\' : \'before\';',
+            $module,
+            'The pointer position inside the target row decides whether the item lands before or after it',
+        );
+    }
+
+    public function test_the_queue_items_play_button_toggles_the_playback(): void
+    {
+        $module = $this->module();
+
+        $this->assertStringContainsString(
+            'onQueueItemPlay(trackId)',
+            $module,
+            'The queue panel must expose a play button handler',
+        );
+
+        $this->assertStringContainsString(
+            'if (this.isCurrent(trackId)) {',
+            $module,
+            'The play button must check whether the row is the track that is playing',
+        );
+
+        $this->assertStringContainsString(
+            'this.togglePlay();',
+            $module,
+            'The play button of the track that is playing must pause (and resume) it',
+        );
+
+        // A DIFFERENT track is played through the server: the
+        // server dispatches the `track-selected` event with the
+        // full payload the player needs.
+        $this->assertStringContainsString(
+            'this.$wire.call(\'playFromQueue\', trackId);',
+            $module,
+            'The play button of another track must ask the server to play it',
+        );
+    }
+
     public function test_the_queue_panel_shows_no_tracks_after_clear(): void
     {
         $view = file_get_contents(resource_path('views/livewire/player/global-player.blade.php'));

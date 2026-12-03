@@ -27,6 +27,75 @@ class ReorderQueue
 
     public const DIRECTION_DOWN = 'down';
 
+    /**
+     * Persist a brand-new order for the whole queue.
+     *
+     * The drag-and-drop in the queue panel sends the complete list
+     * of queue item ids in their new order -- a single "move to
+     * position N" would have to agree with the client's idea of
+     * the positions, and the two would drift apart as soon as one
+     * of them is stale. The whole order is unambiguous.
+     *
+     * Ids that do not belong to the user are ignored (the rows of
+     * other users are never touched), and the rows that are NOT
+     * part of the new order keep their relative order at the end
+     * of the queue.
+     *
+     * @param  list<int>  $queueItemIds
+     */
+    public function reorder(int $userId, array $queueItemIds): void
+    {
+        $ids = array_values(array_unique(array_map('intval', $queueItemIds)));
+
+        if ($ids === []) {
+            return;
+        }
+
+        DB::transaction(function () use ($userId, $ids): void {
+            $items = PlayQueueItem::query()
+                ->where('user_id', $userId)
+                ->orderBy('position')
+                ->get();
+
+            if ($items->isEmpty()) {
+                return;
+            }
+
+            // The position column is unique per user, so the rows
+            // cannot be swapped in place -- they all move out of
+            // the way first (negative positions) and are then put
+            // back in their new order.
+            foreach ($items as $item) {
+                $item->update(['position' => -1]);
+            }
+
+            $byId = $items->keyBy('id');
+            $placed = [];
+            $position = 1;
+
+            foreach ($ids as $id) {
+                $item = $byId->get($id);
+
+                if ($item === null) {
+                    continue; // not this user's row -- ignore it
+                }
+
+                $item->update(['position' => $position++]);
+                $placed[] = (int) $item->id;
+            }
+
+            // The rows that were not part of the new order keep
+            // their relative order, after the ones that were.
+            foreach ($items as $item) {
+                if (in_array((int) $item->id, $placed, true)) {
+                    continue;
+                }
+
+                $item->update(['position' => $position++]);
+            }
+        });
+    }
+
     public function execute(int $userId, int $queueItemId, string $direction): void
     {
         if (! in_array($direction, [self::DIRECTION_UP, self::DIRECTION_DOWN], true)) {

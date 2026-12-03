@@ -196,6 +196,126 @@ class PlayQueueTest extends TestCase
         );
     }
 
+    public function test_reorder_persists_a_whole_new_order(): void
+    {
+        $user = User::factory()->create();
+        $trackA = Track::factory()->for($user)->create();
+        $trackB = Track::factory()->for($user)->create();
+        $trackC = Track::factory()->for($user)->create();
+
+        (new AddToQueue)->execute($user->id, $trackA);
+        (new AddToQueue)->execute($user->id, $trackB);
+        (new AddToQueue)->execute($user->id, $trackC);
+
+        $items = $user->queueItems()->get();
+
+        // The drag-and-drop sends the whole list of queue item ids
+        // in their new order.
+        (new ReorderQueue)->reorder($user->id, [
+            (int) $items[2]->id,
+            (int) $items[0]->id,
+            (int) $items[1]->id,
+        ]);
+
+        $this->assertSame(
+            [$trackC->id, $trackA->id, $trackB->id],
+            $user->queueItems()->get()->pluck('track_id')->all(),
+        );
+
+        // The positions stay dense (1..N) so the player's
+        // currentIndex math keeps working.
+        $this->assertSame(
+            [1, 2, 3],
+            $user->queueItems()->get()->pluck('position')->all(),
+        );
+    }
+
+    public function test_reorder_ignores_the_items_of_other_users(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+
+        $trackA = Track::factory()->for($user)->create();
+        $trackB = Track::factory()->for($user)->create();
+        $trackC = Track::factory()->for($other)->create();
+
+        (new AddToQueue)->execute($user->id, $trackA);
+        (new AddToQueue)->execute($user->id, $trackB);
+        (new AddToQueue)->execute($other->id, $trackC);
+
+        $items = $user->queueItems()->get();
+        $foreign = $other->queueItems()->first();
+
+        // The foreign queue item id is in the list, but it belongs
+        // to somebody else: it must not be moved, and it must not
+        // end up in the caller's queue.
+        (new ReorderQueue)->reorder($user->id, [
+            (int) $foreign->id,
+            (int) $items[1]->id,
+            (int) $items[0]->id,
+        ]);
+
+        $this->assertSame(
+            [$trackB->id, $trackA->id],
+            $user->queueItems()->get()->pluck('track_id')->all(),
+        );
+
+        $this->assertSame(
+            [$trackC->id],
+            $other->queueItems()->get()->pluck('track_id')->all(),
+        );
+    }
+
+    public function test_the_reorder_queue_livewire_action_persists_the_new_order(): void
+    {
+        $user = User::factory()->create();
+        $trackA = Track::factory()->for($user)->create();
+        $trackB = Track::factory()->for($user)->create();
+        $trackC = Track::factory()->for($user)->create();
+
+        (new AddToQueue)->execute($user->id, $trackA);
+        (new AddToQueue)->execute($user->id, $trackB);
+        (new AddToQueue)->execute($user->id, $trackC);
+
+        $items = $user->queueItems()->get();
+
+        Livewire::actingAs($user)
+            ->test(GlobalPlayer::class)
+            ->call('reorderQueue', [
+                (int) $items[1]->id,
+                (int) $items[2]->id,
+                (int) $items[0]->id,
+            ])
+            ->assertSet('queue', fn (array $queue): bool => array_column($queue, 'id') === [
+                $trackB->id,
+                $trackC->id,
+                $trackA->id,
+            ]);
+
+        $this->assertSame(
+            [$trackB->id, $trackC->id, $trackA->id],
+            $user->queueItems()->get()->pluck('track_id')->all(),
+        );
+    }
+
+    public function test_the_reorder_queue_livewire_action_ignores_garbage(): void
+    {
+        $user = User::factory()->create();
+        $track = Track::factory()->for($user)->create();
+
+        (new AddToQueue)->execute($user->id, $track);
+
+        Livewire::actingAs($user)
+            ->test(GlobalPlayer::class)
+            ->call('reorderQueue', ['not-an-id', null, []])
+            ->assertSet('queue', fn (array $queue): bool => count($queue) === 1);
+
+        $this->assertSame(
+            [$track->id],
+            $user->queueItems()->get()->pluck('track_id')->all(),
+        );
+    }
+
     public function test_reorder_at_top_is_no_op(): void
     {
         $user = User::factory()->create();
@@ -472,6 +592,30 @@ class PlayQueueTest extends TestCase
 
         $this->assertStringContainsString('data-test="queue-panel-duration"', $html);
         $this->assertStringContainsString('7 minutes', $html, '225 s + 195 s is 7 minutes.');
+    }
+
+    public function test_the_queue_panel_puts_the_play_button_on_the_cover(): void
+    {
+        $user = User::factory()->create();
+        $track = Track::factory()->for($user)->create();
+
+        (new AddToQueue)->execute($user->id, $track);
+
+        $html = Livewire::actingAs($user)
+            ->test(GlobalPlayer::class)
+            ->html();
+
+        // The play button is a sibling of the title (it sits ON the
+        // cover), so pressing the row's text does not play anything.
+        $this->assertStringContainsString('data-test="queue-panel-item-play"', $html);
+        $this->assertStringContainsString('@click="onQueueItemPlay(', $html);
+
+        // The title is plain text -- it is NOT inside a button.
+        $this->assertStringNotContainsString(
+            'wire:click="playFromQueue(',
+            $html,
+            'The queue row must not play the track when the row itself is pressed',
+        );
     }
 
     public function test_the_queue_panel_shows_the_duration_of_every_row(): void
