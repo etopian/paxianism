@@ -8,6 +8,7 @@ use App\Livewire\Tracks\Upload as UploadComponent;
 use App\Models\Track;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 
@@ -32,6 +33,10 @@ use Illuminate\Support\Facades\Storage;
  *   - cover_image_path (optional replacement; pass null explicitly
  *     with $removeCover = true to delete the current cover without
  *     uploading a new one)
+ *   - the metadata the upload form collects: the main artist(s),
+ *     the genre, the license, the explicit flag, and the advanced
+ *     details (buy link, label, release, publisher, composer,
+ *     ISRC, P line).
  *
  * NOT editable here (would require re-processing):
  *   - audio_path, mime_type, size_bytes, duration_ms, waveform_path
@@ -45,7 +50,7 @@ use Illuminate\Support\Facades\Storage;
 class UpdateTrack
 {
     /**
-     * @param  array{title:string,description:?string,lyrics:?string,tags:array<int,string>,slug:string,is_public:bool,is_downloadable:bool}  $data
+     * @param  array{title:string,description:?string,lyrics:?string,tags:array<int,string>,slug:string,is_public:bool,is_downloadable:bool,artists?:array<int,string>,primary_genre_id?:?int,license?:string,is_explicit?:bool,contains_music?:bool,purchase_url?:?string,label_name?:?string,release_title?:?string,release_date?:?string,publisher?:?string,composer?:?string,isrc?:?string,p_line?:?string}  $data
      */
     public function update(
         Track $track,
@@ -81,6 +86,55 @@ class UpdateTrack
             'is_downloadable' => $data['is_downloadable'],
         ]);
 
+        // The metadata the upload form collects. Every key is
+        // optional, so a caller that only wants to change the
+        // title leaves the rest untouched.
+        if (array_key_exists('artists', $data)) {
+            $track->artists = $data['artists'] !== [] ? $data['artists'] : null;
+        }
+
+        if (array_key_exists('primary_genre_id', $data)) {
+            $track->primary_genre_id = $data['primary_genre_id'];
+        }
+
+        if (array_key_exists('license', $data)) {
+            $track->license = $data['license'];
+        }
+
+        if (array_key_exists('is_explicit', $data)) {
+            $track->is_explicit = (bool) $data['is_explicit'];
+        }
+
+        if (array_key_exists('contains_music', $data)) {
+            $track->contains_music = (bool) $data['contains_music'];
+        }
+
+        foreach ([
+            'purchase_url',
+            'label_name',
+            'release_title',
+            'publisher',
+            'composer',
+            'isrc',
+            'p_line',
+        ] as $column) {
+            if (! array_key_exists($column, $data)) {
+                continue;
+            }
+
+            $value = $data[$column];
+            $track->{$column} = ($value !== null && $value !== '') ? $value : null;
+        }
+
+        // The release date is cast to a date, so it takes a
+        // Carbon instance (an empty value means "no date").
+        if (array_key_exists('release_date', $data)) {
+            $releaseDate = $data['release_date'];
+            $track->release_date = ($releaseDate !== null && $releaseDate !== '')
+                ? Carbon::parse($releaseDate)
+                : null;
+        }
+
         if ($removeCover) {
             $track->cover_image_path = null;
         } elseif ($cover !== null) {
@@ -105,6 +159,13 @@ class UpdateTrack
         }
 
         $track->save();
+
+        // The genre pivot mirrors the primary genre, so the
+        // "tracks in this genre" queries work without a join on
+        // `primary_genre_id`.
+        if (array_key_exists('primary_genre_id', $data)) {
+            $track->genres()->sync(array_filter([$track->primary_genre_id]));
+        }
 
         // Only after the DB commit do we delete the old cover file.
         // If a new cover was uploaded, $oldCoverPath is the

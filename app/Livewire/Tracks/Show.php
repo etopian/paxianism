@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Livewire\Tracks;
 
+use App\Enums\TrackLicense;
 use App\Jobs\ProcessTrackAudio;
 use App\Livewire\Actions\DeleteTrack;
 use App\Livewire\Actions\PostComment;
@@ -12,6 +13,7 @@ use App\Livewire\Actions\ToggleRepost;
 use App\Livewire\Actions\ToggleTrackLike;
 use App\Livewire\Actions\UpdateTrack;
 use App\Models\Comment;
+use App\Models\Genre;
 use App\Models\Track;
 use App\Models\User;
 use App\Rules\SupportedImageMime;
@@ -104,6 +106,37 @@ class Show extends Component
     /** Livewire temporary upload slot; null means "keep current cover". */
     public mixed $editCover = null;
 
+    // --- The metadata the upload form collects ---
+
+    /** "Main Artist(s)", comma separated. */
+    public string $editArtists = '';
+
+    /** The id of the primary genre; 0 means "no genre". */
+    public int $editGenreId = 0;
+
+    /** The licensing choice (see App\Enums\TrackLicense). */
+    public string $editLicense = 'all-rights-reserved';
+
+    public bool $editIsExplicit = false;
+
+    public bool $editContainsMusic = true;
+
+    public string $editPurchaseUrl = '';
+
+    public string $editLabelName = '';
+
+    public string $editReleaseTitle = '';
+
+    public string $editReleaseDate = '';
+
+    public string $editPublisher = '';
+
+    public string $editComposer = '';
+
+    public string $editIsrc = '';
+
+    public string $editPLine = '';
+
     public function mount(User $user, Track $track): void
     {
         // The URL shape is `/u/{user:username}/track/{track:slug}`
@@ -119,6 +152,10 @@ class Show extends Component
         if (! $track->is_public && $track->user_id !== Auth::id()) {
             abort(404);
         }
+
+        // The genre is shown next to the artist on the page, so
+        // it is eager-loaded (one query, not one per track).
+        $track->loadMissing('primaryGenre');
 
         $this->track = $track;
 
@@ -590,6 +627,19 @@ class Show extends Component
         $this->editIsDownloadable = (bool) $this->track->is_downloadable;
         $this->editRemoveCover = false;
         $this->editCover = null;
+        $this->editArtists = implode(', ', $this->track->artistNames());
+        $this->editGenreId = (int) ($this->track->primary_genre_id ?? 0);
+        $this->editLicense = $this->track->trackLicense()->value;
+        $this->editIsExplicit = (bool) $this->track->is_explicit;
+        $this->editContainsMusic = (bool) $this->track->contains_music;
+        $this->editPurchaseUrl = $this->track->purchase_url ?? '';
+        $this->editLabelName = $this->track->label_name ?? '';
+        $this->editReleaseTitle = $this->track->release_title ?? '';
+        $this->editReleaseDate = $this->track->release_date?->format('Y-m-d') ?? '';
+        $this->editPublisher = $this->track->publisher ?? '';
+        $this->editComposer = $this->track->composer ?? '';
+        $this->editIsrc = $this->track->isrc ?? '';
+        $this->editPLine = $this->track->p_line ?? '';
         $this->resetErrorBag();
 
         $this->showEditModal = true;
@@ -611,6 +661,19 @@ class Show extends Component
         $this->editIsDownloadable = true;
         $this->editRemoveCover = false;
         $this->editCover = null;
+        $this->editArtists = '';
+        $this->editGenreId = 0;
+        $this->editLicense = 'all-rights-reserved';
+        $this->editIsExplicit = false;
+        $this->editContainsMusic = true;
+        $this->editPurchaseUrl = '';
+        $this->editLabelName = '';
+        $this->editReleaseTitle = '';
+        $this->editReleaseDate = '';
+        $this->editPublisher = '';
+        $this->editComposer = '';
+        $this->editIsrc = '';
+        $this->editPLine = '';
         $this->resetErrorBag();
     }
 
@@ -620,6 +683,11 @@ class Show extends Component
     public function rules(): array
     {
         $coverMaxKb = (int) ceil(((int) config('media.cover.max_bytes')) / 1024);
+
+        $editGenreRules = ['nullable', 'integer', 'min:0'];
+        if ($this->editGenreId > 0) {
+            $editGenreRules[] = 'exists:genres,id';
+        }
 
         return [
             'editTitle' => ['required', 'string', 'min:1', 'max:255'],
@@ -655,6 +723,22 @@ class Show extends Component
             'editIsPublic' => ['boolean'],
             'editIsDownloadable' => ['boolean'],
             'editCover' => ['nullable', 'file', 'max:'.$coverMaxKb, new SupportedImageMime],
+            'editArtists' => ['nullable', 'string', 'max:255'],
+            // The genre is optional: the select uses 0 for "no
+            // genre", so the `exists` rule only applies to a real
+            // id.
+            'editGenreId' => $editGenreRules,
+            'editLicense' => ['required', 'string', Rule::in(array_column(TrackLicense::cases(), 'value'))],
+            'editIsExplicit' => ['boolean'],
+            'editContainsMusic' => ['boolean'],
+            'editPurchaseUrl' => ['nullable', 'string', 'url', 'max:2048'],
+            'editLabelName' => ['nullable', 'string', 'max:255'],
+            'editReleaseTitle' => ['nullable', 'string', 'max:255'],
+            'editReleaseDate' => ['nullable', 'date_format:Y-m-d'],
+            'editPublisher' => ['nullable', 'string', 'max:255'],
+            'editComposer' => ['nullable', 'string', 'max:255'],
+            'editIsrc' => ['nullable', 'string', 'max:20', 'regex:/^[A-Z]{2}[A-Z0-9]{3}\d{7}$/'],
+            'editPLine' => ['nullable', 'string', 'max:255'],
         ];
     }
 
@@ -672,6 +756,15 @@ class Show extends Component
             'editIsPublic' => 'visibility',
             'editIsDownloadable' => 'download permission',
             'editCover' => 'cover image',
+            'editArtists' => 'main artist',
+            'editGenreId' => 'genre',
+            'editLicense' => 'license',
+            'editPurchaseUrl' => 'buy link',
+            'editLabelName' => 'record label',
+            'editReleaseTitle' => 'release title',
+            'editReleaseDate' => 'release date',
+            'editIsrc' => 'ISRC',
+            'editPLine' => 'P line',
         ];
     }
 
@@ -723,6 +816,19 @@ class Show extends Component
                     'slug' => $validated['editSlug'],
                     'is_public' => (bool) $validated['editIsPublic'],
                     'is_downloadable' => (bool) $validated['editIsDownloadable'],
+                    'artists' => $this->normaliseTags($validated['editArtists'] ?? ''),
+                    'primary_genre_id' => (int) $validated['editGenreId'] > 0 ? (int) $validated['editGenreId'] : null,
+                    'license' => $validated['editLicense'],
+                    'is_explicit' => (bool) $validated['editIsExplicit'],
+                    'contains_music' => (bool) $validated['editContainsMusic'],
+                    'purchase_url' => $validated['editPurchaseUrl'] ?? null,
+                    'label_name' => $validated['editLabelName'] ?? null,
+                    'release_title' => $validated['editReleaseTitle'] ?? null,
+                    'release_date' => $validated['editReleaseDate'] ?? null,
+                    'publisher' => $validated['editPublisher'] ?? null,
+                    'composer' => $validated['editComposer'] ?? null,
+                    'isrc' => $validated['editIsrc'] ?? null,
+                    'p_line' => $validated['editPLine'] ?? null,
                 ],
                 $this->editCover,
                 $this->editRemoveCover,
@@ -800,6 +906,10 @@ class Show extends Component
                     PHP_URL_PATH,
                 ) ?: null
                 : null,
+            // The genre catalogue for the edit modal's "Genre"
+            // select. The list is short (a few dozen rows), so
+            // it is loaded once per render.
+            'genres' => Genre::query()->orderBy('name')->get(),
         ]);
     }
 }

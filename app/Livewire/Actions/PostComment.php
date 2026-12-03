@@ -51,6 +51,17 @@ class PostComment
             ]);
         }
 
+        // The owner can close the comments on their track (the
+        // "Allow people to comment on your track" switch in the
+        // upload form). The check lives in the ACTION, not in the
+        // view: hiding the composer is not an authorization
+        // check -- a crafted request could still call the action.
+        if (! $track->commentable) {
+            throw ValidationException::withMessages([
+                'body' => [__('Comments are closed on this track.')],
+            ]);
+        }
+
         // Rate limit: 10 comments a minute per user. Livewire
         // actions have no per-route throttle middleware, so the
         // check has to live in the action.

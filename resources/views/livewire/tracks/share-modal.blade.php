@@ -113,17 +113,22 @@
                 >
                     {{ __('Share') }}
                 </button>
-                <button
-                    type="button"
-                    role="tab"
-                    x-on:click="tab = 'embed'"
-                    x-bind:aria-selected="tab === 'embed' ? 'true' : 'false'"
-                    x-bind:class="tab === 'embed' ? 'bg-white text-zinc-900 shadow-sm dark:bg-zinc-900 dark:text-zinc-100' : 'text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100'"
-                    class="flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition"
-                    data-test="share-modal-tab-embed"
-                >
-                    {{ __('Embed') }}
-                </button>
+                @if ($embedUrl !== null)
+                    {{-- The "Display embed code" switch from the upload
+                         form decides whether the embed snippet is
+                         handed out at all. --}}
+                    <button
+                        type="button"
+                        role="tab"
+                        x-on:click="tab = 'embed'"
+                        x-bind:aria-selected="tab === 'embed' ? 'true' : 'false'"
+                        x-bind:class="tab === 'embed' ? 'bg-white text-zinc-900 shadow-sm dark:bg-zinc-900 dark:text-zinc-100' : 'text-zinc-500 hover:text-zinc-800 dark:text-zinc-300'"
+                        class="flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition"
+                        data-test="share-modal-tab-embed"
+                    >
+                        {{ __('Embed') }}
+                    </button>
+                @endif
             </div>
 
             {{-- ---------------------------------------------- --}}
@@ -225,6 +230,7 @@
             {{-- ---------------------------------------------- --}}
             {{-- TAB: EMBED                                     --}}
             {{-- ---------------------------------------------- --}}
+            @if ($embedUrl !== null)
             <div x-show="tab === 'embed'" class="space-y-5" x-cloak data-test="share-modal-panel-embed">
                 <div class="space-y-2">
                     <p class="text-sm font-medium">{{ __('Embed this track') }}</p>
@@ -278,6 +284,7 @@
                     </ol>
                 </div>
             </div>
+            @endif
 
             <div class="flex justify-end">
                 <flux:button

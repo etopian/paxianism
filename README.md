@@ -173,6 +173,28 @@ A suspended account keeps its data but can no longer sign in (with a
 password or a passkey), and an open session is ended on the next
 request.
 
+### Uploading a track
+
+`/upload` is modelled on SoundCloud's upload form: the artwork
+picker next to the title, the **track link** (the permalink), the
+**main artist(s)**, the **genre**, the tags and the description,
+then the visibility (public / private / scheduled), the permission
+switches (downloads, offline listening, RSS, embed code, app
+playback, comments), the advanced details (buy link, record label,
+release title and date, publisher, composer, ISRC, P line), the
+20 second preview clip and the licensing choice (all rights
+reserved or one of the Creative Commons licences).
+
+The **genres** are a seeded catalogue (`genres` table, 44 entries),
+so the vocabulary is the same everywhere; the **tags** are free
+form and live in a JSON column on the track. A scheduled track is
+stored as private and goes public on its own
+(`php artisan tracks:publish-scheduled`, run every minute).
+
+```bash
+php artisan db:seed --class=GenreSeeder    # the genre catalogue
+```
+
 ### The front page a visitor sees
 
 The front page shows **different feeds** depending on the visitor:

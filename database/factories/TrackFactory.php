@@ -36,7 +36,47 @@ class TrackFactory extends Factory
             'reposts_count' => 0,
             'comments_count' => 0,
             'tags' => [],
+            // The metadata the upload form collects. Eloquent does
+            // not read the column defaults back after an INSERT, so
+            // the factory has to set them explicitly -- otherwise a
+            // freshly created track would report `commentable` as
+            // null (and so "closed").
+            'artists' => null,
+            'primary_genre_id' => null,
+            'purchase_url' => null,
+            'label_name' => null,
+            'release_title' => null,
+            'release_date' => null,
+            'publisher' => null,
+            'composer' => null,
+            'isrc' => null,
+            'p_line' => null,
+            'contains_music' => true,
+            'is_explicit' => false,
+            'license' => 'all-rights-reserved',
+            'scheduled_release_at' => null,
+            'offline_listening' => true,
+            'feedable' => true,
+            'embeddable' => true,
+            'api_streamable' => true,
+            'commentable' => true,
+            'reveal_comments' => true,
+            'reveal_stats' => true,
+            'clip_start_ms' => null,
+            'clip_end_ms' => null,
         ];
+    }
+
+    /**
+     * Indicate that the comments are closed on the track (the
+     * "Allow people to comment on your track" switch in the
+     * upload form).
+     */
+    public function commentsClosed(): static
+    {
+        return $this->state(fn (): array => [
+            'commentable' => false,
+        ]);
     }
 
     /**

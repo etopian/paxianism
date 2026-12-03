@@ -81,10 +81,14 @@ class ShareModal extends Component
             'user' => $track->user->username,
             'track' => $track->slug,
         ]);
-        $this->embedUrl = route('tracks.embed', [
-            'user' => $track->user->username,
-            'track' => $track->slug,
-        ]);
+        // The "Display embed code" switch from the upload form
+        // decides whether the embed snippet is handed out at all.
+        $this->embedUrl = $track->embeddable
+            ? route('tracks.embed', [
+                'user' => $track->user->username,
+                'track' => $track->slug,
+            ])
+            : null;
         $this->coverUrl = $track->cover_image_path !== null
             ? StorageUrl::public($track->cover_image_path)
             : null;

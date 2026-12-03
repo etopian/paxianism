@@ -22,6 +22,9 @@ class DatabaseSeeder extends Seeder
         // demo user below is given a role.
         $this->call(LaratrustSeeder::class);
 
+        // The genre catalogue the upload form offers.
+        $this->call(GenreSeeder::class);
+
         // User::factory(10)->create();
 
         User::factory()->create([

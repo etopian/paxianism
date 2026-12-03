@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Concerns\GeneratesUniqueTrackSlugs;
+use App\Enums\TrackLicense;
 use App\Support\CoverColorExtractor;
 use Database\Factories\TrackFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -32,14 +33,39 @@ use Illuminate\Support\Carbon;
  * @property bool $is_public
  * @property bool $is_downloadable
  * @property bool $is_promoted
+ * @property bool $contains_music
+ * @property bool $is_explicit
+ * @property bool $offline_listening
+ * @property bool $feedable
+ * @property bool $embeddable
+ * @property bool $api_streamable
+ * @property bool $commentable
+ * @property bool $reveal_comments
+ * @property bool $reveal_stats
+ * @property string $license
  * @property int $plays_count
  * @property int $likes_count
  * @property int $reposts_count
  * @property int $comments_count
  * @property array<int, string>|null $tags
+ * @property array<int, string>|null $artists
+ * @property int|null $primary_genre_id
+ * @property string|null $purchase_url
+ * @property string|null $label_name
+ * @property string|null $release_title
+ * @property Carbon|null $release_date
+ * @property string|null $publisher
+ * @property string|null $composer
+ * @property string|null $isrc
+ * @property string|null $p_line
+ * @property Carbon|null $scheduled_release_at
+ * @property int|null $clip_start_ms
+ * @property int|null $clip_end_ms
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read User $user
+ * @property-read Genre|null $primaryGenre
+ * @property-read Collection<int, Genre> $genres
  * @property-read Collection<int, Like> $likes
  * @property-read Collection<int, Comment> $comments
  * @property-read Collection<int, Playlist> $playlists
@@ -61,6 +87,29 @@ use Illuminate\Support\Carbon;
     'is_promoted',
     'tags',
     'lyrics',
+    'artists',
+    'primary_genre_id',
+    'purchase_url',
+    'label_name',
+    'release_title',
+    'release_date',
+    'publisher',
+    'composer',
+    'isrc',
+    'p_line',
+    'contains_music',
+    'is_explicit',
+    'license',
+    'scheduled_release_at',
+    'offline_listening',
+    'feedable',
+    'embeddable',
+    'api_streamable',
+    'commentable',
+    'reveal_comments',
+    'reveal_stats',
+    'clip_start_ms',
+    'clip_end_ms',
 ])]
 class Track extends Model
 {
@@ -102,10 +151,25 @@ class Track extends Model
             'is_public' => 'boolean',
             'is_downloadable' => 'boolean',
             'is_promoted' => 'boolean',
+            'contains_music' => 'boolean',
+            'is_explicit' => 'boolean',
+            'offline_listening' => 'boolean',
+            'feedable' => 'boolean',
+            'embeddable' => 'boolean',
+            'api_streamable' => 'boolean',
+            'commentable' => 'boolean',
+            'reveal_comments' => 'boolean',
+            'reveal_stats' => 'boolean',
             'tags' => 'array',
+            'artists' => 'array',
             'cover_colors' => 'array',
+            'license' => 'string',
+            'release_date' => 'date',
+            'scheduled_release_at' => 'datetime',
             'size_bytes' => 'integer',
             'duration_ms' => 'integer',
+            'clip_start_ms' => 'integer',
+            'clip_end_ms' => 'integer',
             'plays_count' => 'integer',
             'likes_count' => 'integer',
             'reposts_count' => 'integer',
@@ -121,6 +185,28 @@ class Track extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * The main genre of the track -- the "Genre" the upload form
+     * asks for. Null when the artist did not pick one.
+     *
+     * @return BelongsTo<Genre, $this>
+     */
+    public function primaryGenre(): BelongsTo
+    {
+        return $this->belongsTo(Genre::class, 'primary_genre_id');
+    }
+
+    /**
+     * The extra genres attached to the track (beyond the primary
+     * one).
+     *
+     * @return BelongsToMany<Genre, $this>
+     */
+    public function genres(): BelongsToMany
+    {
+        return $this->belongsToMany(Genre::class, 'genre_track')->withTimestamps();
     }
 
     /**
@@ -203,6 +289,126 @@ class Track extends Model
     public function isProcessed(): bool
     {
         return $this->waveform_path !== null;
+    }
+
+    /**
+     * The "Main Artist(s)" of the track.
+     *
+     * The upload form lets an artist publish on behalf of a band,
+     * so the performing artist(s) are stored on the track itself
+     * and fall back to the account's name.
+     *
+     * @return array<int, string>
+     */
+    public function artistNames(): array
+    {
+        $artists = $this->artists;
+
+        if (! is_array($artists)) {
+            return [];
+        }
+
+        $names = [];
+
+        foreach ($artists as $artist) {
+            $name = trim($artist);
+
+            if ($name !== '') {
+                $names[] = $name;
+            }
+        }
+
+        return $names;
+    }
+
+    /**
+     * The name shown as the track's artist on the cards and the
+     * track page: the first "Main Artist(s)" entry, or the owner's
+     * name when the track has none.
+     */
+    public function displayArtist(): string
+    {
+        $artists = $this->artistNames();
+
+        if ($artists !== []) {
+            return $artists[0];
+        }
+
+        return $this->user->name;
+    }
+
+    /**
+     * The licensing of the track.
+     *
+     * The column holds the enum's value. An unknown value (a row
+     * written by an older version, or by hand) falls back to "All
+     * rights reserved" instead of blowing up.
+     */
+    public function trackLicense(): TrackLicense
+    {
+        return TrackLicense::tryFrom($this->license) ?? TrackLicense::AllRightsReserved;
+    }
+
+    /**
+     * The preview clip of the track, in milliseconds from the start.
+     *
+     * The upload form lets the artist pick a 20 second window. A
+     * track without a clip previews from the beginning.
+     *
+     * @return array{0: int, 1: int}
+     */
+    public function clipRange(): array
+    {
+        $duration = (int) ($this->duration_ms ?? 0);
+        $start = max(0, (int) ($this->clip_start_ms ?? 0));
+        $end = (int) ($this->clip_end_ms ?? 0);
+
+        if ($end <= $start) {
+            $end = $duration > 0 ? min($duration, $start + 20_000) : 0;
+        }
+
+        if ($duration > 0) {
+            $start = min($start, max(0, $duration - 1));
+            $end = min($end, $duration);
+        }
+
+        return [$start, $end];
+    }
+
+    /**
+     * True when the track carries an explicit-content badge.
+     */
+    public function isExplicit(): bool
+    {
+        return (bool) $this->is_explicit;
+    }
+
+    /**
+     * True when the track's visibility is "scheduled" -- it stays
+     * private until `scheduled_release_at` arrives.
+     */
+    public function isScheduled(): bool
+    {
+        return $this->scheduled_release_at !== null;
+    }
+
+    /**
+     * True when the track should be visible to everybody RIGHT NOW.
+     *
+     * A scheduled track is stored as private and flips to public
+     * when its release time arrives.
+     */
+    public function isVisibleToEveryone(): bool
+    {
+        if (! $this->is_public) {
+            return false;
+        }
+
+        if ($this->scheduled_release_at !== null && $this->scheduled_release_at->isFuture()) {
+            return false;
+        }
+
+        return true;
     }
 
     /**

@@ -505,7 +505,15 @@
                         </button>
 
                         <div class="min-w-0 flex-1">
-                            <h1 class="truncate text-2xl font-semibold leading-tight sm:text-3xl" title="{{ $track->title }}">{{ $track->title }}</h1>
+                            <div class="flex items-center gap-2">
+                                <h1 class="truncate text-2xl font-semibold leading-tight sm:text-3xl" title="{{ $track->title }}">{{ $track->title }}</h1>
+                                @if ($track->is_explicit)
+                                    <span
+                                        class="shrink-0 rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white dark:bg-zinc-200 dark:text-zinc-900"
+                                        data-test="track-explicit-badge"
+                                    >{{ __('Explicit') }}</span>
+                                @endif
+                            </div>
 
                             {{--
                               Artist row: the artist's
@@ -546,7 +554,11 @@
                                     @endif
                                 </a>
                                 <p class="min-w-0 truncate text-sm text-zinc-500 dark:text-zinc-400">
-                                    <a href="/u/{{ $track->user->username }}" class="font-medium text-zinc-900 underline dark:text-zinc-100" wire:navigate>{{ $track->user->name }}</a>
+                                    <a href="/u/{{ $track->user->username }}" class="font-medium text-zinc-900 underline dark:text-zinc-100" wire:navigate>{{ $track->displayArtist() }}</a>
+                                    @if ($track->primaryGenre)
+                                        ·
+                                        <span data-test="track-genre">{{ $track->primaryGenre->name }}</span>
+                                    @endif
                                     @if (! empty($track->tags))
                                         ·
                                         <a href="/tags/{{ $track->tags[0] }}" class="underline" wire:navigate>{{ $track->tags[0] }}</a>
@@ -566,6 +578,23 @@
                             @foreach ($track->tags as $tag)
                                 <span class="rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">#{{ $tag }}</span>
                             @endforeach
+                        </div>
+                    @endif
+
+                    @if ($track->trackLicense()->isCreativeCommons() || $track->purchase_url)
+                        <div class="mt-3 flex flex-wrap items-center gap-3 text-xs text-zinc-500 dark:text-zinc-400" data-test="track-license-row">
+                            @if ($track->trackLicense()->isCreativeCommons())
+                                <span data-test="track-license">{{ $track->trackLicense()->label() }}</span>
+                            @endif
+                            @if ($track->purchase_url)
+                                <a
+                                    href="{{ $track->purchase_url }}"
+                                    rel="noopener noreferrer nofollow"
+                                    target="_blank"
+                                    class="font-medium text-rose-600 underline dark:text-rose-400"
+                                    data-test="track-purchase-link"
+                                >{{ __('Buy this track') }}</a>
+                            @endif
                         </div>
                     @endif
 
@@ -988,7 +1017,20 @@
             <section class="space-y-2 pt-2" data-test="track-page-comment-composer-section">
                 <h2 class="text-lg font-medium">{{ __('Comments') }} <span class="text-zinc-500">·</span> <span class="text-zinc-500">{{ $track->comments_count }}</span></h2>
 
+                @if (! $track->commentable)
+                    {{-- The owner closed the comments on this track
+                         (the "Allow people to comment on your track"
+                         switch in the upload form). --}}
+                    <p
+                        class="rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-sm text-zinc-500 dark:border-zinc-700 dark:bg-zinc-800/50 dark:text-zinc-400"
+                        data-test="track-comments-closed"
+                    >
+                        {{ __('Comments are closed on this track.') }}
+                    </p>
+                @endif
+
                 @auth
+                    @if ($track->commentable)
                     {{--
                       Comment composer (Phase 7 — timestamp capture).
 
@@ -1276,6 +1318,7 @@
                             {{ __('for a new line') }}
                         </span>
                     </p>
+                    @endif
                 @endauth
             </section>
             </div>
@@ -1681,6 +1724,24 @@
                     </flux:field>
 
                     <flux:field>
+                        <flux:label>{{ __('Main Artist(s)') }}</flux:label>
+                        <flux:input wire:model="editArtists" maxlength="255" placeholder="{{ __('Your artist name') }}" data-test="edit-artists" />
+                        <flux:description>{{ __('Tip: Use commas to add multiple artist names.') }}</flux:description>
+                        <flux:error name="editArtists" />
+                    </flux:field>
+
+                    <flux:field>
+                        <flux:label>{{ __('Genre') }}</flux:label>
+                        <flux:select wire:model="editGenreId" data-test="edit-genre">
+                            <option value="0">{{ __('No genre') }}</option>
+                            @foreach ($genres as $genre)
+                                <option value="{{ $genre->id }}">{{ $genre->name }}</option>
+                            @endforeach
+                        </flux:select>
+                        <flux:error name="editGenreId" />
+                    </flux:field>
+
+                    <flux:field>
                         <flux:label>{{ __('Tags') }}</flux:label>
                         <flux:input wire:model="editTags" maxlength="255" placeholder="{{ __('Comma-separated, e.g. ambient, lofi, instrumental') }}" data-test="edit-tags" />
                         <flux:description>{{ __('Optional. Up to 255 characters.') }}</flux:description>
@@ -1775,6 +1836,71 @@
                             <flux:description>
                                 {{ __('When enabled, the track card’s "More" menu shows a "Download" entry that saves the audio file to disk. Streaming is always available for public tracks regardless of this flag.') }}
                             </flux:description>
+                        </flux:field>
+
+                        <flux:field variant="inline">
+                            <flux:checkbox wire:model="editIsExplicit" :checked="$editIsExplicit" data-test="edit-is-explicit" />
+                            <flux:label>{{ __('Contains explicit content') }}</flux:label>
+                            <flux:description>{{ __('The badge is displayed next to the track title.') }}</flux:description>
+                        </flux:field>
+
+                        <flux:field>
+                            <flux:label>{{ __('License') }}</flux:label>
+                            <flux:select wire:model="editLicense" data-test="edit-license">
+                                @foreach (\App\Enums\TrackLicense::options() as $license)
+                                    <option value="{{ $license->value }}">{{ $license->label() }}</option>
+                                @endforeach
+                            </flux:select>
+                            <flux:description>{{ __('Creative Commons licences let other people reuse your track under certain conditions.') }}</flux:description>
+                            <flux:error name="editLicense" />
+                        </flux:field>
+
+                        <flux:field>
+                            <flux:label>{{ __('Buy link') }}</flux:label>
+                            <flux:input wire:model="editPurchaseUrl" type="url" maxlength="2048" placeholder="{{ __('https://') }}" data-test="edit-purchase-url" />
+                            <flux:error name="editPurchaseUrl" />
+                        </flux:field>
+
+                        <flux:field>
+                            <flux:label>{{ __('Record label') }}</flux:label>
+                            <flux:input wire:model="editLabelName" maxlength="255" data-test="edit-label-name" />
+                            <flux:error name="editLabelName" />
+                        </flux:field>
+
+                        <flux:field>
+                            <flux:label>{{ __('Release title') }}</flux:label>
+                            <flux:input wire:model="editReleaseTitle" maxlength="255" data-test="edit-release-title" />
+                            <flux:error name="editReleaseTitle" />
+                        </flux:field>
+
+                        <flux:field>
+                            <flux:label>{{ __('Release date') }}</flux:label>
+                            <flux:input wire:model="editReleaseDate" type="date" data-test="edit-release-date" />
+                            <flux:error name="editReleaseDate" />
+                        </flux:field>
+
+                        <flux:field>
+                            <flux:label>{{ __('Publisher') }}</flux:label>
+                            <flux:input wire:model="editPublisher" maxlength="255" data-test="edit-publisher" />
+                            <flux:error name="editPublisher" />
+                        </flux:field>
+
+                        <flux:field>
+                            <flux:label>{{ __('Composer') }}</flux:label>
+                            <flux:input wire:model="editComposer" maxlength="255" data-test="edit-composer" />
+                            <flux:error name="editComposer" />
+                        </flux:field>
+
+                        <flux:field>
+                            <flux:label>{{ __('ISRC') }}</flux:label>
+                            <flux:input wire:model="editIsrc" maxlength="20" placeholder="ABCDE12345" data-test="edit-isrc" />
+                            <flux:error name="editIsrc" />
+                        </flux:field>
+
+                        <flux:field>
+                            <flux:label>{{ __('P line') }}</flux:label>
+                            <flux:input wire:model="editPLine" maxlength="255" data-test="edit-p-line" />
+                            <flux:error name="editPLine" />
                         </flux:field>
                     </div>
 

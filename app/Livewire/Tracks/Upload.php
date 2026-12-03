@@ -4,16 +4,23 @@ declare(strict_types=1);
 
 namespace App\Livewire\Tracks;
 
+use App\Enums\TrackLicense;
 use App\Jobs\ProcessTrackAudio;
+use App\Models\Genre;
 use App\Models\Track;
 use App\Rules\SupportedAudioMime;
 use App\Rules\SupportedImageMime;
 use App\Support\Throttle;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -23,6 +30,17 @@ use RuntimeException;
  * Full-page upload form. Validates input, persists the audio + optional
  * cover to the public disk, creates a Track row, dispatches the background
  * processing job, and redirects to the track page.
+ *
+ * The form mirrors the SoundCloud upload form:
+ *
+ *   - artwork (the cover image)
+ *   - title, permalink ("track link"), main artist(s)
+ *   - genre (the catalogue), tags, description
+ *   - visibility (public / private / scheduled)
+ *   - the permissions switches (downloads, comments, RSS, embed, ...)
+ *   - the advanced details (buy link, label, release date, ISRC, ...)
+ *   - the preview clip
+ *   - the licensing choice
  *
  * Validation rules are pulled from `config/media.php` so changing caps or
  * allowed MIMEs does not touch this class.
@@ -44,11 +62,109 @@ class Upload extends Component
 
     public string $title = '';
 
-    public string $description = '';
+    /**
+     * The permalink part of the track's URL. Filled from the title
+     * until the artist edits it by hand.
+     */
+    public string $slug = '';
 
+    /**
+     * "Main Artist(s)" -- comma separated.
+     */
+    public string $artists = '';
+
+    /**
+     * The id of the primary genre. Zero means "no genre" -- the
+     * select uses a numeric value so the property never receives
+     * an empty string (which a typed property cannot hold).
+     */
+    public int $genreId = 0;
+
+    /**
+     * Comma separated tags: mood, style, keywords.
+     */
     public string $tags = '';
 
-    public bool $isPublic = true;
+    public string $description = '';
+
+    /**
+     * "public", "private" or "scheduled".
+     */
+    public string $visibility = 'public';
+
+    /**
+     * When a scheduled track goes live (Y-m-d\TH:i).
+     */
+    public string $scheduledReleaseAt = '';
+
+    // -- Advanced details -------------------------------------------------
+
+    public string $purchaseUrl = '';
+
+    public string $labelName = '';
+
+    public string $releaseTitle = '';
+
+    public string $releaseDate = '';
+
+    public string $publisher = '';
+
+    public string $composer = '';
+
+    public string $isrc = '';
+
+    public string $pLine = '';
+
+    public bool $containsMusic = true;
+
+    public bool $isExplicit = false;
+
+    /**
+     * The licensing choice (see App\Enums\TrackLicense).
+     */
+    public string $license = 'all-rights-reserved';
+
+    // -- Permissions ------------------------------------------------------
+
+    public bool $isDownloadable = false;
+
+    public bool $offlineListening = true;
+
+    public bool $feedable = true;
+
+    public bool $embeddable = true;
+
+    public bool $apiStreamable = true;
+
+    public bool $commentable = true;
+
+    public bool $revealComments = true;
+
+    public bool $revealStats = true;
+
+    // -- The preview clip -------------------------------------------------
+
+    /**
+     * The clip window, as "M:SS" strings.
+     */
+    public string $clipStart = '0:00';
+
+    public string $clipEnd = '0:20';
+
+    /**
+     * Keep the permalink in sync with the title until the artist
+     * edits it by hand. Once they touch it, the field belongs to
+     * them.
+     */
+    public bool $slugIsCustom = false;
+
+    /**
+     * The title the current slug was generated from. Locked: it is
+     * bookkeeping for the "the slug follows the title until the
+     * artist edits it" rule, never user input.
+     */
+    #[Locked]
+    public ?string $previousTitle = null;
 
     /**
      * @return array<string, array<int, mixed>>
@@ -57,6 +173,13 @@ class Upload extends Component
     {
         $audioMaxKb = (int) ceil(((int) config('media.audio.max_bytes')) / 1024);
         $coverMaxKb = (int) ceil(((int) config('media.cover.max_bytes')) / 1024);
+
+        // The genre is optional: the select uses 0 for "no genre",
+        // so the `exists` rule only applies to a real id.
+        $genreRules = ['nullable', 'integer', 'min:0'];
+        if ($this->genreId > 0) {
+            $genreRules[] = 'exists:genres,id';
+        }
 
         return [
             'audio' => [
@@ -72,9 +195,38 @@ class Upload extends Component
                 new SupportedImageMime,
             ],
             'title' => ['required', 'string', 'min:1', 'max:255'],
-            'description' => ['nullable', 'string', 'max:5000'],
+            'slug' => ['nullable', 'string', 'max:120', 'alpha_dash'],
+            'artists' => ['nullable', 'string', 'max:255'],
+            'genreId' => $genreRules,
             'tags' => ['nullable', 'string', 'max:255'],
-            'isPublic' => ['boolean'],
+            'description' => ['nullable', 'string', 'max:5000'],
+            'visibility' => ['required', 'string', 'in:public,private,scheduled'],
+            'scheduledReleaseAt' => [
+                'nullable',
+                'required_if:visibility,scheduled',
+                'date_format:Y-m-d\TH:i',
+            ],
+            'purchaseUrl' => ['nullable', 'string', 'url', 'max:2048'],
+            'labelName' => ['nullable', 'string', 'max:255'],
+            'releaseTitle' => ['nullable', 'string', 'max:255'],
+            'releaseDate' => ['nullable', 'date_format:Y-m-d'],
+            'publisher' => ['nullable', 'string', 'max:255'],
+            'composer' => ['nullable', 'string', 'max:255'],
+            'isrc' => ['nullable', 'string', 'max:20', 'regex:/^[A-Z]{2}[A-Z0-9]{3}\d{7}$/'],
+            'pLine' => ['nullable', 'string', 'max:255'],
+            'containsMusic' => ['boolean'],
+            'isExplicit' => ['boolean'],
+            'license' => ['required', 'string', Rule::in(array_column(TrackLicense::cases(), 'value'))],
+            'isDownloadable' => ['boolean'],
+            'offlineListening' => ['boolean'],
+            'feedable' => ['boolean'],
+            'embeddable' => ['boolean'],
+            'apiStreamable' => ['boolean'],
+            'commentable' => ['boolean'],
+            'revealComments' => ['boolean'],
+            'revealStats' => ['boolean'],
+            'clipStart' => ['nullable', 'string', 'max:10'],
+            'clipEnd' => ['nullable', 'string', 'max:10'],
         ];
     }
 
@@ -87,7 +239,69 @@ class Upload extends Component
             'audio' => 'audio file',
             'cover' => 'cover image',
             'isPublic' => 'visibility',
+            'visibility' => 'visibility',
+            'genreId' => 'genre',
+            'artists' => 'main artist',
+            'slug' => 'track link',
+            'isrc' => 'ISRC',
+            'pLine' => 'P line',
+            'purchaseUrl' => 'buy link',
+            'labelName' => 'record label',
+            'releaseTitle' => 'release title',
+            'releaseDate' => 'release date',
+            'clipStart' => 'clip start',
+            'clipEnd' => 'clip end',
         ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function validationMessages(): array
+    {
+        return [
+            'slug.alpha_dash' => __('The track link may only contain letters, numbers, dashes and underscores.'),
+            'purchaseUrl.url' => __('The buy link must be a valid URL (including https://).'),
+            'isrc.regex' => __('An ISRC is 12 characters: two letters, three letters or digits, then seven digits (for example USUM15900001).'),
+            'scheduledReleaseAt.required_if' => __('Pick the date and time the track should go live.'),
+            'scheduledReleaseAt.date_format' => __('The release date and time are not valid.'),
+            'genreId.exists' => __('Pick a genre from the list.'),
+        ];
+    }
+
+    /**
+     * The permalink follows the title until the artist edits it.
+     *
+     * The slug is regenerated only while it still matches the slug
+     * of the PREVIOUS title -- once the artist has typed a slug of
+     * their own it no longer matches, and the field belongs to
+     * them.
+     */
+    public function updatedTitle(): void
+    {
+        $previousSlug = Str::slug((string) $this->previousTitle);
+
+        if ($this->slug === '' || $this->slug === $previousSlug) {
+            $this->slug = Str::slug($this->title);
+        }
+
+        $this->previousTitle = $this->title;
+    }
+
+    public function mount(): void
+    {
+        $this->previousTitle = $this->title;
+    }
+
+    /**
+     * A "public" track with a release date in the future is a
+     * scheduled track: it stays private until the moment arrives.
+     */
+    public function updatedVisibility(): void
+    {
+        if ($this->visibility !== 'scheduled') {
+            $this->scheduledReleaseAt = '';
+        }
     }
 
     public function save(): mixed
@@ -128,18 +342,66 @@ class Upload extends Component
         }
 
         $tags = $this->normaliseTags($this->tags);
+        $artists = $this->normaliseTags($this->artists);
+
+        $scheduledReleaseAt = $this->scheduledReleaseAt !== ''
+            ? Carbon::createFromFormat('Y-m-d\TH:i', $this->scheduledReleaseAt)
+            : null;
+
+        // A scheduled track is stored as PRIVATE: it flips to public
+        // when its release time arrives (see the
+        // `tracks:publish-scheduled` command). Storing it as public
+        // would leak it through every `where('is_public', true)`
+        // query in the app.
+        $isPublic = $this->visibility === 'public'
+            && ! ($scheduledReleaseAt !== null && $scheduledReleaseAt->isFuture());
+
+        [$clipStartMs, $clipEndMs] = $this->clipRange();
 
         $track = Track::create([
             'user_id' => Auth::id(),
             'title' => $this->title,
+            'slug' => $this->slug !== '' ? $this->slug : null,
             'description' => $this->description !== '' ? $this->description : null,
             'audio_path' => $audioPath,
             'mime_type' => $this->audio->getMimeType(),
             'size_bytes' => $this->audio->getSize(),
             'cover_image_path' => $coverPath,
-            'is_public' => $this->isPublic,
+            'is_public' => $isPublic,
             'tags' => $tags,
+            'artists' => $artists !== [] ? $artists : null,
+            'primary_genre_id' => $this->genreId > 0 ? $this->genreId : null,
+            'purchase_url' => $this->purchaseUrl !== '' ? $this->purchaseUrl : null,
+            'label_name' => $this->labelName !== '' ? $this->labelName : null,
+            'release_title' => $this->releaseTitle !== '' ? $this->releaseTitle : null,
+            'release_date' => $this->releaseDate !== '' ? $this->releaseDate : null,
+            'publisher' => $this->publisher !== '' ? $this->publisher : null,
+            'composer' => $this->composer !== '' ? $this->composer : null,
+            'isrc' => $this->isrc !== '' ? strtoupper($this->isrc) : null,
+            'p_line' => $this->pLine !== '' ? $this->pLine : null,
+            'contains_music' => $this->containsMusic,
+            'is_explicit' => $this->isExplicit,
+            'license' => $this->license,
+            'scheduled_release_at' => $scheduledReleaseAt,
+            'is_downloadable' => $this->isDownloadable,
+            'offline_listening' => $this->offlineListening,
+            'feedable' => $this->feedable,
+            'embeddable' => $this->embeddable,
+            'api_streamable' => $this->apiStreamable,
+            'commentable' => $this->commentable,
+            'reveal_comments' => $this->revealComments,
+            'reveal_stats' => $this->revealStats,
+            'clip_start_ms' => $clipStartMs,
+            'clip_end_ms' => $clipEndMs,
         ]);
+
+        // The extra genres of the track (beyond the primary one)
+        // are attached through the pivot. The form only asks for
+        // one genre, so this is normally empty -- but the pivot
+        // makes the "more like this" queries possible later.
+        if ($this->genreId > 0) {
+            $track->genres()->syncWithoutDetaching([$this->genreId]);
+        }
 
         // Extract the dominant / light / dark
         // colors from the cover image and save
@@ -158,8 +420,8 @@ class Upload extends Component
         // is best-effort (failure is logged and
         // the track row is left with null color
         // columns, which the Blade view's :style
-        // binding handles by falling through to
-        // the empty string).
+        // binding handles by falling through
+        // to the empty string).
         $track->extractAndSaveCoverColors();
 
         ProcessTrackAudio::dispatch($track->id);
@@ -210,7 +472,7 @@ class Upload extends Component
                 $label,
                 $path,
                 (int) $actualSize,
-                $expectedSize,
+                (int) $expectedSize,
             ));
         }
     }
@@ -236,9 +498,65 @@ class Upload extends Component
         return array_values(array_unique($parts));
     }
 
+    /**
+     * The preview clip as milliseconds.
+     *
+     * A malformed time falls back to the start of the track, so a
+     * typo in the form cannot produce a broken clip.
+     *
+     * @return array{0: int, 1: int}
+     */
+    private function clipRange(): array
+    {
+        $start = $this->parseTime($this->clipStart);
+        $end = $this->parseTime($this->clipEnd);
+
+        if ($end <= $start) {
+            $end = $start + 20_000;
+        }
+
+        return [$start, $end];
+    }
+
+    /**
+     * Parse "M:SS" (or "MM:SS", or a plain number of seconds)
+     * into milliseconds.
+     */
+    private function parseTime(string $value): int
+    {
+        $value = trim($value);
+
+        if ($value === '') {
+            return 0;
+        }
+
+        if (str_contains($value, ':')) {
+            $parts = explode(':', $value);
+            $minutes = (int) $parts[0];
+            $seconds = (int) ($parts[1] ?? 0);
+
+            return max(0, ($minutes * 60 + $seconds) * 1000);
+        }
+
+        return max(0, ((int) $value) * 1000);
+    }
+
+    /**
+     * The genre catalogue for the select box.
+     *
+     * @return array<int, Genre>
+     */
+    #[Computed]
+    public function genres(): array
+    {
+        return Genre::query()->orderBy('name')->get()->all();
+    }
+
     public function render(): View
     {
-        return view('livewire.tracks.upload');
+        return view('livewire.tracks.upload', [
+            'genres' => $this->genres(),
+        ]);
     }
 
     /**
@@ -253,6 +571,7 @@ class Upload extends Component
         $this->dispatch('upload:errored', name: $name)->self();
 
         $messages = [];
+
         if (is_string($errorsInJson) && $errorsInJson !== '') {
             $decoded = json_decode($errorsInJson, true);
             if (is_array($decoded) && isset($decoded['errors']) && is_array($decoded['errors'])) {

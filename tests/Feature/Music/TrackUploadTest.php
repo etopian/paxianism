@@ -562,7 +562,7 @@ class TrackUploadTest extends TestCase
             ->set('title', 'Sunset Drive')
             ->set('description', 'A warm lo-fi cut.')
             ->set('tags', 'lofi, chill, sunset, chill') // intentional dup + whitespace
-            ->set('isPublic', true)
+            ->set('visibility', 'public')
             ->call('save')
             ->assertHasNoErrors()
             ->assertRedirect(route('tracks.show', ['user' => $user->username, 'track' => 'sunset-drive']));
