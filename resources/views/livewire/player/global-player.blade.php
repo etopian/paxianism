@@ -359,11 +359,16 @@
                 Your queue is empty. Hit <span class="font-medium">Add to queue</span> on any track to start building one.
             </p>
         @else
-            <ol class="max-h-96 space-y-1 overflow-y-auto pr-1" data-test="queue-panel-list">
+            {{-- The items carry a margin (`mx-2 my-1`): the list is a
+                 scroll container, so an item flush against its edge
+                 has its ring clipped -- the current item's rose
+                 border used to lose its left edge. The margin moves
+                 the items away from the clip edge. --}}
+            <ol class="max-h-96 space-y-1 overflow-y-auto" data-test="queue-panel-list">
                 @foreach ($queue as $index => $item)
                     <li
                         wire:key="queue-item-{{ $item['queue_item_id'] ?? $item['id'] }}"
-                        class="group flex items-center gap-2 rounded-md p-2"
+                        class="group mx-2 my-1 flex items-center gap-2 rounded-md p-2"
                         x-bind:class="isCurrent({{ $item['id'] }}) ? 'bg-rose-50 ring-1 ring-rose-200 hover:bg-rose-100 dark:bg-rose-950/40 dark:ring-rose-900 dark:hover:bg-rose-950/60' : 'hover:bg-zinc-50 dark:hover:bg-zinc-800/50'"
                         x-bind:aria-current="isCurrent({{ $item['id'] }}) ? 'true' : null"
                         data-test="queue-panel-item"
