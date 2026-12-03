@@ -65,7 +65,7 @@ class GlobalPlayerQueueTest extends TestCase
         $module = $this->module();
 
         $this->assertStringContainsString(
-            'const stored = startFromZero ? 0 : this._loadPosition();',
+            'const stored = startFromZero ? 0 : this._loadPosition(trackId);',
             $module,
             "The wavesurfer's 'ready' handler must skip the saved resume position for a queue advance",
         );
@@ -77,7 +77,7 @@ class GlobalPlayerQueueTest extends TestCase
         );
 
         $this->assertStringContainsString(
-            'this._clearPosition();',
+            'this._clearPosition(trackId);',
             $module,
             'A queue advance must clear the saved resume position, so the track does not jump back to the old point later',
         );

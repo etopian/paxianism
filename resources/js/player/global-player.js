@@ -676,18 +676,31 @@ export function registerGlobalPlayer(Alpine) {
             return this.positionKeyPrefix + trackId;
         },
 
-        _loadPosition() {
-            if (! this.currentTrack) return 0;
-            const trackId = this.currentTrack.id;
+        // The track id is an ARGUMENT, not `this.currentTrack.id`.
+        //
+        // The position belongs to the track a given wavesurfer is
+        // playing -- not to whatever happens to be the current track
+        // when the event fires. The old wavesurfer keeps emitting
+        // events for a moment after a track switch (it is torn down
+        // in the next tick), and `this.currentTrack` has already
+        // moved on by then: saving under `this.currentTrack.id`
+        // wrote the PREVIOUS track's position under the NEW
+        // track's key, so the new track resumed from the old
+        // track's position ("pressing play on a card starts the
+        // previous track's position"). The track id is captured
+        // when the wavesurfer is created and passed in here.
+        _loadPosition(trackId) {
+            if (trackId === null || trackId === undefined) return 0;
+
             const value = parseFloat(
                 localStorage.getItem(this._positionKey(trackId)) || '0',
             );
             return Number.isFinite(value) && value > 0 ? value : 0;
         },
 
-        _savePosition(seconds) {
-            if (! this.currentTrack) return;
-            const trackId = this.currentTrack.id;
+        _savePosition(seconds, trackId) {
+            if (trackId === null || trackId === undefined) return;
+
             try {
                 localStorage.setItem(
                     this._positionKey(trackId),
@@ -705,9 +718,9 @@ export function registerGlobalPlayer(Alpine) {
             this._touchPositionOrder(trackId);
         },
 
-        _clearPosition() {
-            if (! this.currentTrack) return;
-            const trackId = this.currentTrack.id;
+        _clearPosition(trackId) {
+            if (trackId === null || trackId === undefined) return;
+
             try {
                 localStorage.removeItem(this._positionKey(trackId));
             } catch (e) {
@@ -1040,8 +1053,45 @@ export function registerGlobalPlayer(Alpine) {
             // reports 'ready'.
             const startFromZero = this._startFromZero;
 
+            // The track this wavesurfer plays, and the wavesurfer
+            // itself. Both are CAPTURED here: the event handlers
+            // below must not read `this.currentTrack` /
+            // `this.wavesurfer`, because by the time they fire the
+            // player may already have moved on to another track
+            // (the old wavesurfer keeps emitting events until it is
+            // torn down in the next tick).
+            //
+            // Reading `this.currentTrack` in the 'timeupdate'
+            // handler was the "play a card and the track starts at
+            // the PREVIOUS track's position" bug: the old
+            // wavesurfer's last 'timeupdate' wrote the old track's
+            // position under the NEW track's key, and the new
+            // track's 'ready' handler then read it back and seeked
+            // there. The stale guard below stops the old
+            // wavesurfer's events from touching the new track at
+            // all, and the captured id makes sure a position is
+            // always stored under the track it belongs to.
+            const trackId = this.currentTrack.id;
+            const wavesurfer = this.wavesurfer;
+
+            // True when the event came from the wavesurfer that is
+            // still playing THIS track. A torn-down wavesurfer keeps
+            // emitting 'timeupdate' (and can fire a late 'finish')
+            // for a moment -- those events belong to the OLD track
+            // and must not touch the new one.
+            //
+            // Both halves matter: the wavesurfer is replaced in the
+            // next tick, but `this.currentTrack` has already moved
+            // on by then, so between the switch and the teardown
+            // the old wavesurfer is still `this.wavesurfer` while
+            // the current track is already the new one.
+            const isCurrent = () => this.wavesurfer === wavesurfer
+                && this.currentTrack?.id === trackId;
+
             this.wavesurfer.on('ready', () => {
-                this.duration = this.wavesurfer.getDuration();
+                if (! isCurrent()) return;
+
+                this.duration = wavesurfer.getDuration();
                 this._updateProgressBar();
                 // Read the per-track resume position
                 // from localStorage. If the user has
@@ -1055,12 +1105,12 @@ export function registerGlobalPlayer(Alpine) {
                 // position is skipped AND cleared, so the track
                 // does not jump back to the old point the next
                 // time it is loaded either.
-                const stored = startFromZero ? 0 : this._loadPosition();
+                const stored = startFromZero ? 0 : this._loadPosition(trackId);
                 if (stored > 0 && stored < this.duration) {
-                    this.wavesurfer.setTime(stored);
+                    wavesurfer.setTime(stored);
                 }
                 if (startFromZero) {
-                    this._clearPosition();
+                    this._clearPosition(trackId);
                 }
                 // Publish the freshly-loaded
                 // position to the shared store
@@ -1100,11 +1150,13 @@ export function registerGlobalPlayer(Alpine) {
                     return;
                 }
                 if (autoPlay) {
-                    this.wavesurfer.play();
+                    wavesurfer.play();
                 }
             });
 
             this.wavesurfer.on('play',  () => {
+                if (! isCurrent()) return;
+
                 this.isPlaying = true;
                 // Publish the playing state into the
                 // shared Alpine store so other
@@ -1126,6 +1178,8 @@ export function registerGlobalPlayer(Alpine) {
                 }));
             });
             this.wavesurfer.on('pause', () => {
+                if (! isCurrent()) return;
+
                 this.isPlaying = false;
                 this._publishPlayingState();
                 // Publish the exact pause point
@@ -1138,6 +1192,8 @@ export function registerGlobalPlayer(Alpine) {
                 this._publishPosition();
             });
             this.wavesurfer.on('finish', () => {
+                if (! isCurrent()) return;
+
                 this.isPlaying = false;
                 this._publishPlayingState();
                 this.progressPercent = 0;
@@ -1155,7 +1211,11 @@ export function registerGlobalPlayer(Alpine) {
                 // position AND the MRU order entry
                 // so the slot is freed for the next
                 // track the user touches.
-                this._clearPosition();
+                //
+                // The position belongs to the track THIS
+                // wavesurfer played -- not to whatever is
+                // current now.
+                this._clearPosition(trackId);
                 // Auto-advance to the next item in the queue.
                 // If there's no next item (or the current
                 // track was removed from the queue), just
@@ -1165,6 +1225,13 @@ export function registerGlobalPlayer(Alpine) {
                 this._advance();
             });
             this.wavesurfer.on('timeupdate', (t) => {
+                // A torn-down wavesurfer can still emit a
+                // 'timeupdate' after a track switch. Its value
+                // belongs to the OLD track: applying it would
+                // move the new track's playhead to the old
+                // track's position.
+                if (! isCurrent()) return;
+
                 this.position = t;
                 this._updateProgressBar();
                 // Save the position under a per-track
@@ -1175,7 +1242,15 @@ export function registerGlobalPlayer(Alpine) {
                 // also enforces `maxStoredPositions`
                 // by evicting the least-recently-touched
                 // entries' position keys.
-                this._savePosition(t);
+                //
+                // The position is stored under the track this
+                // wavesurfer plays (the captured id), NOT under
+                // `this.currentTrack.id` -- the two differ for the
+                // few milliseconds between a track switch and the
+                // old wavesurfer's teardown, and writing the old
+                // track's position under the new track's key made
+                // the new track resume from the old position.
+                this._savePosition(t, trackId);
                 // Publish position into the shared Alpine
                 // store so other components (the comment
                 // composer on the track page, the card

@@ -1030,11 +1030,14 @@ class JsModulesTest extends TestCase
             $module,
             'ready',
         );
-        $seekOffset = strpos($readyHandler, 'this.wavesurfer.setTime(stored)');
+        // The seek uses the CAPTURED wavesurfer instance (not
+        // `this.wavesurfer`): a stale 'ready' from a torn-down
+        // wavesurfer must not seek the new one.
+        $seekOffset = strpos($readyHandler, 'wavesurfer.setTime(stored)');
         $publishOffset = strpos($readyHandler, '_publishPosition()');
         $this->assertNotFalse(
             $seekOffset,
-            'the wavesurfer \'ready\' handler must call this.wavesurfer.setTime(stored) to seek to the resume position',
+            'the wavesurfer \'ready\' handler must call wavesurfer.setTime(stored) to seek to the resume position',
         );
         $this->assertNotFalse(
             $publishOffset,
@@ -1473,6 +1476,83 @@ class JsModulesTest extends TestCase
         );
     }
 
+    public function test_a_new_track_never_resumes_from_the_previous_track_s_position(): void
+    {
+        // Regression test for "pressing the play button on a card
+        // starts the track at the PREVIOUSLY PLAYED track's
+        // position".
+        //
+        // The old wavesurfer keeps emitting 'timeupdate' events
+        // for a moment after a track switch (it is torn down in
+        // the next tick), and `this.currentTrack` has already
+        // moved on to the new track by then. The handler used to
+        // save that stale position under `this.currentTrack.id`
+        // -- the NEW track's key -- so the new track's 'ready'
+        // handler read it back and seeked to the old track's
+        // position.
+        //
+        // The fix: the track id is CAPTURED when the wavesurfer
+        // is created, and the handlers ignore the events of a
+        // wavesurfer that is no longer playing the current track.
+        $module = file_get_contents(
+            base_path('resources/js/player/global-player.js'),
+        );
+        $this->assertNotFalse($module);
+
+        $setupMethod = $this->extractMethod($module, '_setupWaveSurfer(autoPlay)');
+
+        // 1. The track id is captured when the wavesurfer is
+        //    created -- it is NOT read from `this.currentTrack`
+        //    inside the handlers.
+        $this->assertStringContainsString(
+            'const trackId = this.currentTrack.id;',
+            $setupMethod,
+            'the wavesurfer setup must capture the track id it plays',
+        );
+
+        $this->assertStringContainsString(
+            'const isCurrent = () => this.wavesurfer === wavesurfer',
+            $setupMethod,
+            'the wavesurfer handlers must ignore the events of a wavesurfer that is no longer the current one',
+        );
+
+        $this->assertStringContainsString(
+            '&& this.currentTrack?.id === trackId;',
+            $setupMethod,
+            "the stale guard must also compare the CURRENT track's id: between a track switch and the old wavesurfer's teardown the old wavesurfer is still `this.wavesurfer` while the current track has already moved on",
+        );
+
+        // 2. The position helpers take the track id as an argument
+        //    and never read `this.currentTrack.id` themselves.
+        foreach (['_loadPosition', '_savePosition', '_clearPosition'] as $helper) {
+            $body = $this->extractMethod($module, $helper.'(');
+
+            $this->assertStringNotContainsString(
+                'this.currentTrack.id',
+                $body,
+                $helper.'() must not read the current track id: a position belongs to the track the wavesurfer plays, and `this.currentTrack` has already moved on when a stale event fires',
+            );
+        }
+
+        // 3. The 'timeupdate' handler bails out on a stale event.
+        $this->assertStringContainsString(
+            "this.wavesurfer.on('timeupdate', (t) => {",
+            $setupMethod,
+            'the timeupdate handler must exist',
+        );
+
+        $timeupdate = substr(
+            $setupMethod,
+            strpos($setupMethod, "this.wavesurfer.on('timeupdate'"),
+        );
+
+        $this->assertStringContainsString(
+            'if (! isCurrent()) return;',
+            $timeupdate,
+            "the 'timeupdate' handler must ignore the events of a stale wavesurfer, or the old track's position is written under the new track's key",
+        );
+    }
+
     public function test_global_player_persists_resume_position_per_track_with_lru_eviction(): void
     {
         // Each card's play button should resume
@@ -1527,26 +1607,26 @@ class JsModulesTest extends TestCase
         //    (not the legacy single key).
         $setupMethod = $this->extractMethod($module, '_setupWaveSurfer(autoPlay)');
         $this->assertStringContainsString(
-            'this._loadPosition()',
+            'this._loadPosition(trackId)',
             $setupMethod,
-            "the wavesurfer 'ready' handler must call this._loadPosition() so the freshly-loaded track seeks to the user's last position for THAT track (not the previous track's position)",
+            "the wavesurfer 'ready' handler must call this._loadPosition(trackId) so the freshly-loaded track seeks to the user's last position for THAT track (not the previous track's position)",
         );
 
         // 3. The 'timeupdate' handler must write
         //    the per-track position via a helper.
         $this->assertStringContainsString(
-            'this._savePosition(t)',
+            'this._savePosition(t, trackId)',
             $setupMethod,
-            "the wavesurfer 'timeupdate' handler must call this._savePosition(t) so the resume point is keyed by the CURRENT track's id, not a shared global key",
+            "the wavesurfer 'timeupdate' handler must call this._savePosition(t, trackId) so the resume point is keyed by the track THIS wavesurfer plays, not a shared global key",
         );
 
         // 4. The 'finish' handler must clear the
         //    per-track position so a finished
         //    track restarts from 0 next time.
         $this->assertStringContainsString(
-            'this._clearPosition()',
+            'this._clearPosition(trackId)',
             $setupMethod,
-            "the wavesurfer 'finish' handler must call this._clearPosition() so a completed track starts from 0 next time (without this, the resume would be at the last fraction-of-a-second before 'finish' and 'ready' would seek there only for 'finish' to fire immediately)",
+            "the wavesurfer 'finish' handler must call this._clearPosition(trackId) so a completed track starts from 0 next time (without this, the resume would be at the last fraction-of-a-second before 'finish' and 'ready' would seek there only for 'finish' to fire immediately)",
         );
 
         // 5. The LRU machinery: a
