@@ -1,15 +1,31 @@
 <!DOCTYPE html>
-{{-- No `class="dark"` here. The inline
-     @fluxAppearance script in
+{{-- The `class` attribute is rendered from the
+     `paxianism-appearance` cookie (a mirror of the
+     visitor's saved choice, see
+     `App\Support\Appearance`), NOT hardcoded:
+     hardcoding `class="dark"` would force dark
+     mode for users who picked light.
+
+     It has to be server-rendered at all: Livewire's
+     `wire:navigate` swap syncs the <html> element's
+     attributes from the page it fetches, and the
+     `dark` class is added by JavaScript at runtime
+     -- so the fetched page's <html> tag would carry
+     no class attribute and Livewire would REMOVE
+     the live `dark` class for the duration of the
+     swap. The new content is inserted (and
+     style-computed) inside that window, so it
+     briefly paints in light mode: a white flash
+     over the page and the cards' borders animating
+     back to dark.
+
+     The inline @fluxAppearance script in
      `resources/views/partials/head.blade.php`
-     sets the class from
-     `localStorage['flux.appearance']` (or the
-     system preference for first-time visitors)
-     BEFORE the body paints, so there is no
-     flash. Hardcoding `class="dark"` would
-     force dark mode for users who picked
-     light. --}}
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+     still sets the class BEFORE the body paints
+     (from `localStorage['flux.appearance']`, or the
+     system preference for first-time visitors), so
+     there is no flash on a full page load. --}}
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="{{ \App\Support\Appearance::htmlClass() }}">
     <head>
         @include('partials.head')
     </head>

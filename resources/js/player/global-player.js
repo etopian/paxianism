@@ -97,7 +97,9 @@ export function registerGlobalPlayer(Alpine) {
         // position. Sourced from the Livewire GlobalPlayer's
         // `$wire.queue` (read directly via `$wire.queue` in
         // `init()` and kept in sync via `$watch` on later
-        // updates). Empty for guests.
+        // updates). A guest has a queue too -- it lives in the
+        // session, so it survives the navigation just like a
+        // signed-in user's (database-backed) one.
         //
         // We deliberately do NOT pass the queue through the
         // `x-data` parameter (e.g. `globalPlayer({ queue:

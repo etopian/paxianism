@@ -209,6 +209,14 @@ layout (`resources/views/layouts/landing.blade.php`). Playback
 state (current track + position) is persisted in `localStorage`
 so it survives page navigation and layout transitions.
 
+The **queue** ("Add to queue" on a track card, "Add to play queue"
+on a playlist page) works for signed-in users AND for visitors: a
+signed-in user's queue lives in the database (`play_queue_items`),
+a guest's in their session. Only tracks the viewer may see can be
+queued, so a private track never leaks its title through the queue
+panel. "Save as playlist" needs an account, so it is only offered
+to signed-in users.
+
 ## Conventions
 
 See `AGENTS.md` (gitignored, agent-local) for the full list. In

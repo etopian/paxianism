@@ -196,13 +196,19 @@
 
                 @if (count($queue) > 0)
                     {{-- Save the queue as a playlist. The form
-                         unfolds right below the header. --}}
-                    <button
-                        type="button"
-                        wire:click="openSavePlaylistForm"
-                        class="rounded-md border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-600 transition hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                        data-test="queue-panel-save-as-playlist"
-                    >{{ __('Save as playlist') }}</button>
+                         unfolds right below the header.
+
+                         Only for signed-in visitors: a playlist
+                         belongs to an account, and a guest's
+                         queue lives in the session. --}}
+                    @auth
+                        <button
+                            type="button"
+                            wire:click="openSavePlaylistForm"
+                            class="rounded-md border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-600 transition hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                            data-test="queue-panel-save-as-playlist"
+                        >{{ __('Save as playlist') }}</button>
+                    @endauth
 
                     <button
                         type="button"

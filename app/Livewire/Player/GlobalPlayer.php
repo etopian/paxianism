@@ -4,15 +4,12 @@ declare(strict_types=1);
 
 namespace App\Livewire\Player;
 
-use App\Livewire\Actions\AddToQueue;
 use App\Livewire\Actions\CreatePlaylist;
 use App\Livewire\Actions\ManagePlaylistTracks;
 use App\Livewire\Actions\RecordListen;
-use App\Livewire\Actions\RemoveFromQueue;
-use App\Livewire\Actions\ReorderQueue;
 use App\Models\Playlist;
-use App\Models\PlayQueueItem;
 use App\Models\Track;
+use App\Player\PlayQueue;
 use App\Support\StorageUrl;
 use App\Support\Throttle;
 use Flux\Flux;
@@ -245,7 +242,9 @@ class GlobalPlayer extends Component
     }
 
     /**
-     * Hydrate the queue from the DB on mount. Guests have no queue.
+     * Hydrate the queue on mount. A signed-in user's queue lives in
+     * the database, a guest's in the session -- the service picks
+     * the right backend.
      */
     public function mount(): void
     {
@@ -253,64 +252,49 @@ class GlobalPlayer extends Component
     }
 
     /**
-     * Reload the queue from the DB. Called after any mutation
+     * The queue service. It picks the backend: the database for a
+     * signed-in user, the session for a guest.
+     */
+    private function playQueue(): PlayQueue
+    {
+        return app(PlayQueue::class);
+    }
+
+    /**
+     * Reload the queue. Called after any mutation
      * (add/remove/reorder) so the panel re-renders with the
      * new state.
      */
     public function refreshQueue(): void
     {
-        if (! auth()->check()) {
-            $this->queue = [];
+        $queue = $this->playQueue();
 
-            return;
+        // A signed-in user's queue lives in the database. Whatever
+        // they had queued as a guest is a leftover -- drop it, so it
+        // cannot come back when they sign out again.
+        if (! $queue->isGuest()) {
+            $queue->forgetSessionQueue();
         }
 
-        $this->queue = array_values(auth()->user()
-            ->queueItems()
-            ->with('track.user:id,name')
-            ->get()
-            ->map(fn ($item) => [
-                'id' => (int) $item->track->id,
-                'queue_item_id' => (int) $item->id,
-                'slug' => $item->track->slug,
-                'title' => $item->track->title,
-                'artist' => $item->track->user->name,
-                'cover_image_path' => $item->track->cover_image_path,
-                // The path-relative URL of the cover, so the
-                // queue panel can show the artwork of the
-                // track that is currently playing without
-                // building the URL in JavaScript.
-                'cover_url' => $item->track->cover_image_path
-                    ? StorageUrl::public($item->track->cover_image_path)
-                    : null,
-                'duration_ms' => $item->track->duration_ms,
-                // The queue can hold the owner's own private
-                // tracks. The "save as playlist" form needs to
-                // know, because a public playlist would leak
-                // them.
-                'is_public' => (bool) $item->track->is_public,
-            ])
-            ->all());
+        $this->queue = $queue->rows();
     }
 
     /**
      * Append a track to the queue. Idempotent on the action layer
-     * (re-adding is a no-op). Guests are silently ignored — the
-     * "Add to queue" button on track cards isn't shown to guests.
+     * (re-adding is a no-op).
+     *
+     * Guests are supported: their queue lives in the session (see
+     * `App\Player\PlayQueue`).
      */
     public function addToQueue(int $trackId): void
     {
-        if (! auth()->check()) {
-            return;
-        }
-
-        $track = Track::find($trackId);
+        $track = $this->visibleTrack($trackId);
 
         if ($track === null) {
             return;
         }
 
-        (new AddToQueue)->execute((int) auth()->id(), $track);
+        $this->playQueue()->add((int) $track->id);
         $this->refreshQueue();
     }
 
@@ -318,10 +302,9 @@ class GlobalPlayer extends Component
      * Replace the entire queue with the given list of track IDs,
      * in order.
      *
-     * Existing positions are removed first; new positions start
-     * at 1 and are dense. Any tracks in the old queue that the
-     * caller didn't pass in are gone (the caller is the source
-     * of truth for "what's in the queue now").
+     * Any tracks in the old queue that the caller didn't pass in
+     * are gone (the caller is the source of truth for "what's in
+     * the queue now").
      *
      * Used by `playTrackInQueue()` -- playing a track re-orders
      * the queue, it never empties it.
@@ -330,85 +313,46 @@ class GlobalPlayer extends Component
      */
     public function replaceQueue(array $trackIds): void
     {
-        if (! auth()->check()) {
-            return;
-        }
-
-        $userId = (int) auth()->id();
-
-        // Resolve + dedupe + filter to tracks that exist and
-        // are visible to this user. We don't enforce visibility
-        // here because queue items are private to the user and
-        // the public-track check is the only "visibility" rule
-        // we have; private tracks can still be queued.
-        $validIds = Track::query()
-            ->whereIn('id', array_values(array_unique($trackIds)))
-            ->pluck('id')
-            ->all();
+        $ids = array_values(array_unique(array_map('intval', $trackIds)));
+        $visible = $this->visibleTracks($ids);
 
         // Preserve the caller's order rather than the natural DB
         // order — if the caller says [3, 1, 2], the queue should
         // be 3, 1, 2.
-        $orderedIds = array_filter(
-            array_unique($trackIds),
-            fn ($id) => in_array((int) $id, $validIds, true),
-        );
+        $orderedIds = array_values(array_filter(
+            $ids,
+            fn (int $id): bool => isset($visible[$id]),
+        ));
 
-        \DB::transaction(function () use ($userId, $orderedIds): void {
-            PlayQueueItem::query()
-                ->where('user_id', $userId)
-                ->delete();
-
-            foreach (array_values($orderedIds) as $i => $trackId) {
-                PlayQueueItem::query()->create([
-                    'user_id' => $userId,
-                    'track_id' => (int) $trackId,
-                    'position' => $i + 1,
-                ]);
-            }
-        });
+        $this->playQueue()->replace($orderedIds);
 
         $this->refreshQueue();
     }
 
     /**
-     * Append a list of tracks to the user's queue.
+     * Append a list of tracks to the queue.
      *
      * Used by the playlist page's "Add to play queue" button: every
      * track of the playlist joins the queue, in the playlist's
-     * order, at the END of the queue (the user's existing
-     * "now playing / up next" order is preserved).
+     * order, at the END of the queue (the existing "now playing /
+     * up next" order is preserved).
      *
-     * Tracks that are already queued are skipped (the
-     * `AddToQueue` action is idempotent), so the button is safe
-     * to click twice.
+     * Tracks that are already queued are skipped (the queue is
+     * idempotent), so the button is safe to click twice.
      *
      * @param  list<int>  $trackIds
      */
     public function addTracksToQueue(array $trackIds): void
     {
-        if (! auth()->check()) {
-            return;
-        }
+        $ids = array_values(array_unique(array_map('intval', $trackIds)));
+        $visible = $this->visibleTracks($ids);
 
-        $userId = (int) auth()->id();
-
-        // Key the tracks by id so the CALLER's order is kept --
-        // a `whereIn` query returns them in the database's order,
-        // which would shuffle the playlist.
-        $tracks = Track::query()
-            ->whereIn('id', array_map('intval', $trackIds))
-            ->get()
-            ->keyBy('id');
-
-        foreach ($trackIds as $trackId) {
-            $track = $tracks->get((int) $trackId);
-
-            if ($track === null) {
+        foreach ($ids as $trackId) {
+            if (! isset($visible[$trackId])) {
                 continue;
             }
 
-            (new AddToQueue)->execute($userId, $track);
+            $this->playQueue()->add($trackId);
         }
 
         $this->refreshQueue();
@@ -546,24 +490,13 @@ class GlobalPlayer extends Component
      */
     public function playTrackInQueue(int $trackId): void
     {
-        if (! auth()->check()) {
-            return;
-        }
-
-        $track = Track::find($trackId);
+        $track = $this->visibleTrack($trackId);
 
         if ($track === null) {
             return;
         }
 
-        $userId = (int) auth()->id();
-
-        $queued = PlayQueueItem::query()
-            ->where('user_id', $userId)
-            ->orderBy('position')
-            ->pluck('track_id')
-            ->map(fn ($id): int => (int) $id)
-            ->all();
+        $queued = $this->playQueue()->trackIds();
 
         // The track that is playing goes first, the rest keep
         // their order after it. Nothing is dropped, and a track
@@ -580,11 +513,7 @@ class GlobalPlayer extends Component
      */
     public function removeFromQueue(int $queueItemId): void
     {
-        if (! auth()->check()) {
-            return;
-        }
-
-        (new RemoveFromQueue)->execute((int) auth()->id(), $queueItemId);
+        $this->playQueue()->remove($queueItemId);
         $this->refreshQueue();
     }
 
@@ -593,15 +522,7 @@ class GlobalPlayer extends Component
      */
     public function moveQueueItemUp(int $queueItemId): void
     {
-        if (! auth()->check()) {
-            return;
-        }
-
-        (new ReorderQueue)->execute(
-            (int) auth()->id(),
-            $queueItemId,
-            ReorderQueue::DIRECTION_UP,
-        );
+        $this->playQueue()->moveUp($queueItemId);
         $this->refreshQueue();
     }
 
@@ -610,15 +531,7 @@ class GlobalPlayer extends Component
      */
     public function moveQueueItemDown(int $queueItemId): void
     {
-        if (! auth()->check()) {
-            return;
-        }
-
-        (new ReorderQueue)->execute(
-            (int) auth()->id(),
-            $queueItemId,
-            ReorderQueue::DIRECTION_DOWN,
-        );
+        $this->playQueue()->moveDown($queueItemId);
         $this->refreshQueue();
     }
 
@@ -628,14 +541,7 @@ class GlobalPlayer extends Component
      */
     public function clearQueue(): void
     {
-        if (! auth()->check()) {
-            return;
-        }
-
-        PlayQueueItem::query()
-            ->where('user_id', (int) auth()->id())
-            ->delete();
-
+        $this->playQueue()->clear();
         $this->refreshQueue();
     }
 
@@ -669,11 +575,11 @@ class GlobalPlayer extends Component
      */
     public function playFromQueue(int $trackId): void
     {
-        if (! auth()->check()) {
+        $item = collect($this->queue)->firstWhere('id', $trackId);
+
+        if ($item === null) {
             return;
         }
-
-        $item = collect($this->queue)->firstWhere('id', $trackId);
 
         // The FULL track payload, not just the id: dispatching
         // only the id left the player bar without a title and
@@ -682,11 +588,11 @@ class GlobalPlayer extends Component
         // URL itself).
         $payload = [
             'id' => $trackId,
-            'slug' => $item['slug'] ?? null,
-            'title' => $item['title'] ?? '',
-            'artist' => $item['artist'] ?? '',
-            'duration_ms' => $item['duration_ms'] ?? null,
-            'cover_url' => $item['cover_url'] ?? null,
+            'slug' => $item['slug'],
+            'title' => $item['title'],
+            'artist' => $item['artist'],
+            'duration_ms' => $item['duration_ms'],
+            'cover_url' => $item['cover_url'],
             'keepQueue' => true,
         ];
 
@@ -719,6 +625,37 @@ class GlobalPlayer extends Component
         }
 
         return $track;
+    }
+
+    /**
+     * The tracks from the given ids that the current viewer may see,
+     * keyed by id.
+     *
+     * ONE query for the whole batch -- the queue can hold dozens of
+     * tracks (a playlist is added in one go), so checking them one
+     * by one would be a query per track.
+     *
+     * @param  list<int>  $trackIds
+     * @return array<int, Track>
+     */
+    private function visibleTracks(array $trackIds): array
+    {
+        $ids = array_values(array_unique(array_map('intval', $trackIds)));
+
+        if ($ids === []) {
+            return [];
+        }
+
+        $viewerId = Auth::id();
+        $visible = [];
+
+        foreach (Track::query()->whereIn('id', $ids)->get() as $track) {
+            if ($track->is_public || $track->user_id === $viewerId) {
+                $visible[(int) $track->id] = $track;
+            }
+        }
+
+        return $visible;
     }
 
     public function render(): View

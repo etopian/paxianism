@@ -64,7 +64,9 @@
      The order is what matters, not the
      assignment itself:
        1. flip the class (immediate feedback),
-       2. persist to localStorage,
+       2. persist to localStorage (and mirror it into a
+          cookie, so the server can render the class on
+          <html> -- see App\Support\Appearance),
        3. sync the reactive state.
      Step 3 is wrapped in try/catch and runs
      last, so it can never stop the toggle from
@@ -120,6 +122,19 @@
                 localStorage.setItem('flux-appearance', value);
                 localStorage.setItem('flux.appearance', value);
             } catch (e) { /* private mode / quota -- best-effort */ }
+
+            // 2b. Mirror the choice into a cookie. The SERVER
+            //     renders the `class` attribute on <html> from it
+            //     (see App\Support\Appearance), because Livewire's
+            //     `wire:navigate` swap strips the class attribute
+            //     off <html> -- the new page is inserted and
+            //     style-computed before the class is back, so it
+            //     briefly paints in light mode.
+            try {
+                const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+                document.cookie = 'paxianism-appearance=' + value
+                    + '; path=/; max-age=31536000; SameSite=Lax' + secure;
+            } catch (e) { /* cookies disabled -- best-effort */ }
 
             // 3. Keep the Flux library's reactive state in sync.
             //

@@ -1,0 +1,343 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Player;
+
+use App\Livewire\Actions\AddToQueue;
+use App\Livewire\Actions\RemoveFromQueue;
+use App\Livewire\Actions\ReorderQueue;
+use App\Models\PlayQueueItem;
+use App\Models\Track;
+use App\Support\StorageUrl;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * The "now playing / up next" queue that backs the global player.
+ *
+ * The queue has TWO storage backends:
+ *
+ *  - a SIGNED-IN user's queue lives in the `play_queue_items`
+ *    table (one row per user-track, ordered by `position`). It
+ *    survives hard refreshes and follows the user across
+ *    devices.
+ *  - a GUEST's queue lives in the SESSION, as an ordered list of
+ *    track ids. A guest has no account, so there is nothing to
+ *    key a database row on -- but a visitor who builds a queue
+ *    expects it to survive the navigation (and a refresh) while
+ *    they browse, which the session gives us for free.
+ *
+ * Both backends expose the SAME contract, so `GlobalPlayer` (and
+ * anything else that touches the queue) does not have to care who
+ * is listening.
+ *
+ * THE QUEUE ITEM ID
+ * -----------------
+ * The panel's remove / move-up / move-down buttons send the
+ * "queue item id" back to the server. For a signed-in user that
+ * is the `play_queue_items.id`; for a guest it is the TRACK id
+ * (the session list is keyed by track id). The two id spaces
+ * never mix -- a guest's queue lives entirely in the session --
+ * so the id is unambiguous in both cases.
+ */
+class PlayQueue
+{
+    /**
+     * The session key that holds a guest's queue: an ordered list
+     * of track ids.
+     */
+    public const SESSION_KEY = 'play_queue.track_ids';
+
+    /**
+     * Whether the queue belongs to a guest (session-backed) rather
+     * than to a signed-in user (database-backed).
+     */
+    public function isGuest(): bool
+    {
+        return ! Auth::check();
+    }
+
+    /**
+     * Drop the session-backed (guest) queue.
+     *
+     * A signed-in user's queue lives in the database, so the
+     * session copy is a leftover from their guest session. It is
+     * forgotten as soon as the database queue is read, so it
+     * cannot come back when they sign out again.
+     */
+    public function forgetSessionQueue(): void
+    {
+        if (session()->has(self::SESSION_KEY)) {
+            session()->forget(self::SESSION_KEY);
+        }
+    }
+
+    /**
+     * The track ids in the queue, in order.
+     *
+     * @return list<int>
+     */
+    public function trackIds(): array
+    {
+        if ($this->isGuest()) {
+            $ids = session(self::SESSION_KEY, []);
+
+            return is_array($ids)
+                ? array_values(array_map('intval', $ids))
+                : [];
+        }
+
+        return array_values(PlayQueueItem::query()
+            ->where('user_id', (int) Auth::id())
+            ->orderBy('position')
+            ->pluck('track_id')
+            ->map(fn (mixed $id): int => (int) $id)
+            ->all());
+    }
+
+    /**
+     * The queue rows, ready to be rendered by the queue panel.
+     *
+     * Each row carries the track fields the panel needs (no
+     * audio URL -- the panel does not play, only the bar does).
+     *
+     * @return list<array{
+     *     id: int,
+     *     queue_item_id: int,
+     *     slug: string,
+     *     title: string,
+     *     artist: string,
+     *     cover_image_path: ?string,
+     *     cover_url: ?string,
+     *     duration_ms: ?int,
+     *     is_public: bool,
+     * }>
+     */
+    public function rows(): array
+    {
+        if ($this->isGuest()) {
+            $ids = $this->trackIds();
+
+            if ($ids === []) {
+                return [];
+            }
+
+            $tracks = Track::query()
+                ->with('user:id,name')
+                ->whereIn('id', $ids)
+                ->get()
+                ->keyBy('id');
+
+            $rows = [];
+
+            foreach ($ids as $id) {
+                $track = $tracks->get($id);
+
+                if ($track === null) {
+                    // The track was deleted since it was queued.
+                    continue;
+                }
+
+                $rows[] = $this->row($track, $id);
+            }
+
+            return $rows;
+        }
+
+        return array_values(auth()->user()
+            ->queueItems()
+            ->with('track.user:id,name')
+            ->get()
+            ->map(fn (PlayQueueItem $item): array => $this->row($item->track, (int) $item->id))
+            ->all());
+    }
+
+    /**
+     * Append a track to the queue. Idempotent: a track that is
+     * already queued is not added twice.
+     */
+    public function add(int $trackId): void
+    {
+        $track = Track::find($trackId);
+
+        if ($track === null) {
+            return;
+        }
+
+        if ($this->isGuest()) {
+            $ids = $this->trackIds();
+
+            if (! in_array($track->id, $ids, true)) {
+                $ids[] = (int) $track->id;
+
+                session([self::SESSION_KEY => $ids]);
+            }
+
+            return;
+        }
+
+        (new AddToQueue)->execute((int) Auth::id(), $track);
+    }
+
+    /**
+     * Replace the whole queue with the given track ids, in order.
+     *
+     * The caller is the source of truth: the tracks that are not
+     * passed in are gone. Playing a track re-orders the queue
+     * through this method -- it never empties it.
+     *
+     * @param  list<int>  $trackIds
+     */
+    public function replace(array $trackIds): void
+    {
+        $ids = array_values(array_unique(array_map('intval', $trackIds)));
+
+        if ($this->isGuest()) {
+            session([self::SESSION_KEY => $ids]);
+
+            return;
+        }
+
+        $userId = (int) Auth::id();
+
+        DB::transaction(function () use ($userId, $ids): void {
+            PlayQueueItem::query()
+                ->where('user_id', $userId)
+                ->delete();
+
+            foreach ($ids as $i => $trackId) {
+                PlayQueueItem::query()->create([
+                    'user_id' => $userId,
+                    'track_id' => $trackId,
+                    'position' => $i + 1,
+                ]);
+            }
+        });
+    }
+
+    /**
+     * Remove an item from the queue by its queue-item id.
+     */
+    public function remove(int $queueItemId): void
+    {
+        if ($this->isGuest()) {
+            $ids = array_values(array_filter(
+                $this->trackIds(),
+                fn (int $id): bool => $id !== $queueItemId,
+            ));
+
+            session([self::SESSION_KEY => $ids]);
+
+            return;
+        }
+
+        (new RemoveFromQueue)->execute((int) Auth::id(), $queueItemId);
+    }
+
+    /**
+     * Move an item up by one position. Bounded at the top.
+     */
+    public function moveUp(int $queueItemId): void
+    {
+        $this->move($queueItemId, ReorderQueue::DIRECTION_UP);
+    }
+
+    /**
+     * Move an item down by one position. Bounded at the bottom.
+     */
+    public function moveDown(int $queueItemId): void
+    {
+        $this->move($queueItemId, ReorderQueue::DIRECTION_DOWN);
+    }
+
+    /**
+     * Empty the queue.
+     */
+    public function clear(): void
+    {
+        if ($this->isGuest()) {
+            session([self::SESSION_KEY => []]);
+
+            return;
+        }
+
+        PlayQueueItem::query()
+            ->where('user_id', (int) Auth::id())
+            ->delete();
+    }
+
+    /**
+     * Move an item one step in the given direction.
+     */
+    private function move(int $queueItemId, string $direction): void
+    {
+        if ($this->isGuest()) {
+            $ids = $this->trackIds();
+            $index = array_search($queueItemId, $ids, true);
+
+            if ($index === false) {
+                return;
+            }
+
+            $target = $direction === ReorderQueue::DIRECTION_UP
+                ? $index - 1
+                : $index + 1;
+
+            if ($target < 0 || $target >= count($ids)) {
+                return; // already at the top / bottom
+            }
+
+            [$ids[$index], $ids[$target]] = [$ids[$target], $ids[$index]];
+
+            session([self::SESSION_KEY => array_values($ids)]);
+
+            return;
+        }
+
+        (new ReorderQueue)->execute(
+            (int) Auth::id(),
+            $queueItemId,
+            $direction,
+        );
+    }
+
+    /**
+     * Build one row of the queue panel.
+     *
+     * @return array{
+     *     id: int,
+     *     queue_item_id: int,
+     *     slug: string,
+     *     title: string,
+     *     artist: string,
+     *     cover_image_path: ?string,
+     *     cover_url: ?string,
+     *     duration_ms: ?int,
+     *     is_public: bool,
+     * }
+     */
+    private function row(Track $track, int $queueItemId): array
+    {
+        return [
+            'id' => (int) $track->id,
+            'queue_item_id' => $queueItemId,
+            'slug' => $track->slug,
+            'title' => $track->title,
+            'artist' => $track->user->name ?? '',
+            'cover_image_path' => $track->cover_image_path,
+            // The path-relative URL of the cover, so the queue
+            // panel can show the artwork of the track that is
+            // currently playing without building the URL in
+            // JavaScript.
+            'cover_url' => $track->cover_image_path
+                ? StorageUrl::public($track->cover_image_path)
+                : null,
+            'duration_ms' => $track->duration_ms,
+            // The queue can hold the owner's own private tracks.
+            // The "save as playlist" form needs to know, because a
+            // public playlist would leak them.
+            'is_public' => (bool) $track->is_public,
+        ];
+    }
+}

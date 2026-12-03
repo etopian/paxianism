@@ -11,7 +11,7 @@
      light (or who land on the auth pages
      without a saved preference and want the
      OS-driven mode). --}}
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="{{ \App\Support\Appearance::htmlClass() }}">
     <head>
         @include('partials.head')
     </head>

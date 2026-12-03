@@ -37,6 +37,33 @@
      matches the OS theme out of the box. --}}
 <script>
     (function () {
+        // Mirror the resolved appearance into a cookie.
+        //
+        // The SERVER has to know the mode: Livewire's
+        // `wire:navigate` swap syncs the <html> element's
+        // attributes from the page it fetches, and the `dark`
+        // class is added by JavaScript at runtime -- so the
+        // fetched page's <html> tag carries no class attribute
+        // and Livewire REMOVES the live `dark` class for the
+        // duration of the swap. The new content is inserted
+        // (and style-computed) inside that window, so it briefly
+        // paints in light mode: a white flash over the page and
+        // the cards' borders animating back to dark.
+        //
+        // The server renders the class from this cookie (see
+        // `App\Support\Appearance`), so the fetched page carries
+        // `class="dark"` and Livewire keeps it. The cookie is a
+        // MIRROR -- localStorage stays the source of truth and
+        // the script below still sets the class before the first
+        // paint.
+        function persistAppearance(isDark) {
+            try {
+                var secure = window.location.protocol === 'https:' ? '; Secure' : '';
+                document.cookie = 'paxianism-appearance=' + (isDark ? 'dark' : 'light')
+                    + '; path=/; max-age=31536000; SameSite=Lax' + secure;
+            } catch (e) { /* cookies disabled -- best-effort */ }
+        }
+
         // Apply the saved choice to the <html> class.
         // Runs synchronously at the top of <head> so
         // the dark class is set BEFORE any style
@@ -61,18 +88,32 @@
                 } else {
                     document.documentElement.classList.remove('dark');
                 }
+
+                persistAppearance(isDark);
             } catch (e) {
                 // localStorage can throw in private mode or
                 // when storage is disabled -- fall back to
                 // the system preference.
-                if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+                var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+                if (prefersDark) {
                     document.documentElement.classList.add('dark');
                 }
+                persistAppearance(prefersDark);
             }
         }
 
         // Run on first paint.
         applyStoredAppearance();
+
+        // Keep the mirrored cookie in sync when the OS theme
+        // changes. In the "system" mode the page follows the OS,
+        // so the cookie has to follow it too -- otherwise the
+        // server would render the OLD class on the next
+        // `wire:navigate` and the page would flash again.
+        try {
+            window.matchMedia('(prefers-color-scheme: dark)')
+                .addEventListener('change', function () { applyStoredAppearance(); });
+        } catch (e) { /* older browsers -- best-effort */ }
 
         // Safety net: a MutationObserver on the
         // `dark` class on <html> that fires in a

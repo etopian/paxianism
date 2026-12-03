@@ -313,12 +313,16 @@ class AppearanceToggleTest extends TestCase
         // until the @fluxAppearance script
         // ran and overrode it (causing a
         // flash of dark mode for users who
-        // had picked light). The fix is to
-        // leave the html class empty and let
-        // the inline @fluxAppearance script
-        // (which runs early in <head>) set
-        // the right class from localStorage
-        // before the body paints.
+        // had picked light).
+        //
+        // The class is rendered from the
+        // appearance cookie now
+        // (`App\Support\Appearance::htmlClass()`), so
+        // without the cookie it is EMPTY and the
+        // inline @fluxAppearance script (which
+        // runs early in <head>) sets the right
+        // class from localStorage before the
+        // body paints.
         $html = $this->get(route('home'))->assertOk()->getContent();
 
         $this->assertStringNotContainsString(
@@ -504,6 +508,16 @@ class AppearanceToggleTest extends TestCase
         // `class="dark"` in prose are not
         // affected (they don't include the
         // angle brackets).
+        //
+        // A layout must render the class FROM the
+        // appearance cookie
+        // (`App\Support\Appearance::htmlClass()`), not
+        // leave the `<html>` tag bare: Livewire's
+        // `wire:navigate` swap syncs the `<html>`
+        // attributes from the page it fetches, so a
+        // bare `<html>` tag makes Livewire strip the
+        // live `dark` class and the new content
+        // flashes white.
         $layoutFiles = glob(resource_path('views/layouts/**/*.blade.php'));
 
         $this->assertNotEmpty($layoutFiles, 'Expected to find at least one layout file');
@@ -514,7 +528,13 @@ class AppearanceToggleTest extends TestCase
             $this->assertStringNotContainsString(
                 '<html lang="'.str_replace('_', '-', app()->getLocale()).'" class="dark">',
                 $contents,
-                basename($file).' hardcodes class="dark" on <html> -- the @fluxAppearance script must be the only source of the dark class, otherwise users who picked light see a flash of dark on first paint',
+                basename($file).' hardcodes class="dark" on <html> -- the class must come from the appearance cookie, otherwise users who picked light see a flash of dark on first paint',
+            );
+
+            $this->assertStringContainsString(
+                'Appearance::htmlClass()',
+                $contents,
+                basename($file).' must render the appearance class on <html> from the cookie (App\Support\Appearance::htmlClass()) -- a bare <html> tag lets Livewire\'s navigate swap strip the dark class and flash the page white',
             );
         }
     }

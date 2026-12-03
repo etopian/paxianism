@@ -165,24 +165,23 @@
                      pattern the track cards use for their "Add to
                      queue" button.
 
-                     Guests have no queue, so the button is only
-                     shown to signed-in visitors. --}}
-                @auth
-                    @if (! $this->tracks->isEmpty())
-                        <button
-                            type="button"
-                            x-data="{ added: false }"
-                            @click="window.dispatchEvent(new CustomEvent('playlist-queued', { detail: { ids: @js($this->tracks->pluck('id')->all()) } })); added = true; setTimeout(() => { added = false }, 2500)"
-                            class="inline-flex items-center gap-1.5 rounded-md bg-rose-500 px-3 py-1.5 text-sm font-medium text-white shadow-sm transition hover:bg-rose-600 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:ring-offset-2 dark:focus:ring-offset-zinc-900"
-                            data-test="playlist-add-to-player"
-                        >
-                            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                                <path d="M3 10h11v2H3zm0-4h11v2H3zm0 8h7v2H3zm14-1.5l5 3-5 3z"/>
-                            </svg>
-                            <span x-text="added ? @js(__('Added to queue')) : @js(__('Add to play queue'))">{{ __('Add to play queue') }}</span>
-                        </button>
-                    @endif
-                @endauth
+                     Guests can use it too: their queue lives in
+                     the session, so it survives the navigation
+                     just like a signed-in user's queue does. --}}
+                @if (! $this->tracks->isEmpty())
+                    <button
+                        type="button"
+                        x-data="{ added: false }"
+                        @click="window.dispatchEvent(new CustomEvent('playlist-queued', { detail: { ids: @js($this->tracks->pluck('id')->all()) } })); added = true; setTimeout(() => { added = false }, 2500)"
+                        class="inline-flex items-center gap-1.5 rounded-md bg-rose-500 px-3 py-1.5 text-sm font-medium text-white shadow-sm transition hover:bg-rose-600 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:ring-offset-2 dark:focus:ring-offset-zinc-900"
+                        data-test="playlist-add-to-player"
+                    >
+                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <path d="M3 10h11v2H3zm0-4h11v2H3zm0 8h7v2H3zm14-1.5l5 3-5 3z"/>
+                        </svg>
+                        <span x-text="added ? @js(__('Added to queue')) : @js(__('Add to play queue'))">{{ __('Add to play queue') }}</span>
+                    </button>
+                @endif
 
                 {{-- Add track (owner only) --}}
                 @if ($isOwner)

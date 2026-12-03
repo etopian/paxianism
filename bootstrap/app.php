@@ -3,6 +3,7 @@
 use App\Http\Middleware\EnsureUserIsEnabled;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetTeamUrlDefaults;
+use App\Support\Appearance;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -15,6 +16,19 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // The appearance cookie is written by JavaScript (the
+        // anti-flicker script in `resources/views/partials/head.blade.php`
+        // and the appearance toggle), so it is NOT encrypted by
+        // Laravel's `EncryptCookies` middleware. Excluding it keeps
+        // the value readable on the server -- the server renders the
+        // `class` attribute on <html> from it, which is what stops
+        // Livewire's `wire:navigate` swap from stripping the `dark`
+        // class and flashing the page in light mode.
+        // See `App\Support\Appearance`.
+        $middleware->encryptCookies(except: [
+            Appearance::COOKIE,
+        ]);
+
         $middleware->web(append: [
             SetTeamUrlDefaults::class,
             // Ends the session of an account an administrator has
