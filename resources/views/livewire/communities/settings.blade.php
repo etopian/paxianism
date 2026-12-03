@@ -118,10 +118,11 @@
         <div class="flex items-center gap-3">
             <button
                 type="submit"
-                class="rounded-md bg-rose-500 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-rose-600"
+                class="inline-flex items-center gap-1.5 rounded-md bg-rose-500 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-rose-600"
                 data-test="community-settings-save"
             >
-                Save settings
+                <flux:icon.check class="h-4 w-4" />
+                {{ __('Save settings') }}
             </button>
             <a
                 href="{{ route('communities.show', ['community' => $community->slug]) }}"

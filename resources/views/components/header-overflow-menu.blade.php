@@ -27,11 +27,12 @@
 <flux:dropdown position="bottom" align="end">
     <button
         type="button"
-        class="flex items-center rounded-full p-0.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+        class="flex items-center gap-1 rounded-full p-0.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
         aria-label="{{ __('Account menu') }}"
         data-test="header-overflow-trigger"
     >
         <flux:avatar :initials="auth()->user()->initials()" size="sm" />
+        <flux:icon.chevron-down class="h-3.5 w-3.5 text-zinc-500 dark:text-zinc-400" />
     </button>
 
     <flux:menu>

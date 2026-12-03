@@ -98,6 +98,7 @@
             <div class="flex gap-2">
                 <flux:button
                     variant="primary"
+                    icon="finger-print"
                     x-on:click="register()"
                     x-bind:disabled="loading || !name.trim()"
                 >
@@ -106,6 +107,7 @@
                 </flux:button>
                 <flux:button
                     variant="ghost"
+                    icon="x-mark"
                     x-on:click="cancel()"
                 >
                     {{ __('Cancel') }}

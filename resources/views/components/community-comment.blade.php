@@ -45,7 +45,7 @@
                     ])
                     aria-label="Upvote comment"
                     data-test="community-comment-upvote"
-                >&uarr;</button>
+                ><flux:icon.arrow-up class="h-4 w-4" /></button>
             @endauth
 
             <span class="font-semibold" data-test="community-comment-score">{{ $comment->score }}</span>
@@ -61,7 +61,7 @@
                     ])
                     aria-label="Downvote comment"
                     data-test="community-comment-downvote"
-                >&darr;</button>
+                ><flux:icon.arrow-down class="h-4 w-4" /></button>
             @endauth
         </div>
 
@@ -87,9 +87,12 @@
                         <button
                             type="button"
                             wire:click="startReply({{ $comment->id }})"
-                            class="text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-200"
+                            class="inline-flex items-center gap-1 text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-200"
                             data-test="community-comment-reply"
-                        >Reply</button>
+                        >
+                            <flux:icon.chat-bubble-left class="h-3.5 w-3.5" />
+                            {{ __('Reply') }}
+                        </button>
                     @endif
                 @endauth
             </div>
@@ -110,13 +113,19 @@
                         <button
                             type="button"
                             wire:click="cancelReply"
-                            class="text-xs text-zinc-500 hover:text-zinc-700"
-                        >Cancel</button>
+                            class="inline-flex items-center gap-1 text-xs text-zinc-500 hover:text-zinc-700"
+                        >
+                            <flux:icon.x-mark class="h-3.5 w-3.5" />
+                            {{ __('Cancel') }}
+                        </button>
                         <button
                             type="submit"
-                            class="rounded-md bg-rose-500 px-3 py-1 text-xs font-semibold text-white hover:bg-rose-600"
+                            class="inline-flex items-center gap-1 rounded-md bg-rose-500 px-3 py-1 text-xs font-semibold text-white hover:bg-rose-600"
                             data-test="community-comment-reply-submit"
-                        >Reply</button>
+                        >
+                            <flux:icon.paper-airplane class="h-3.5 w-3.5" />
+                            {{ __('Reply') }}
+                        </button>
                     </div>
                 </form>
             @endif

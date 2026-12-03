@@ -164,9 +164,12 @@ new #[Title('Profile settings')] class extends Component {
                             type="button"
                             wire:click="deleteAvatar"
                             wire:confirm="{{ __('Remove your avatar?') }}"
-                            class="text-xs text-rose-600 hover:underline"
+                            class="inline-flex items-center gap-1 text-xs text-rose-600 hover:underline"
                             data-test="remove-avatar-button"
-                        >{{ __('Remove avatar') }}</button>
+                        >
+                            <flux:icon.trash class="h-3.5 w-3.5" />
+                            {{ __('Remove avatar') }}
+                        </button>
                     @endif
                 </div>
             </div>
@@ -205,7 +208,7 @@ new #[Title('Profile settings')] class extends Component {
 
             <div class="flex items-center gap-4">
                 <div class="flex items-center justify-end">
-                    <flux:button variant="primary" type="submit" class="w-full" data-test="update-profile-button">
+                    <flux:button icon="check" variant="primary" type="submit" class="w-full" data-test="update-profile-button">
                         {{ __('Save') }}
                     </flux:button>
                 </div>

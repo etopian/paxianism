@@ -201,7 +201,7 @@ new #[Title('Security settings')] class extends Component {
             />
 
             <div class="flex items-center gap-4">
-                <flux:button variant="primary" type="submit" data-test="update-password-button">
+                <flux:button icon="check" variant="primary" type="submit" data-test="update-password-button">
                     {{ __('Save') }}
                 </flux:button>
             </div>
@@ -220,7 +220,7 @@ new #[Title('Security settings')] class extends Component {
                             </flux:text>
 
                             <div class="flex justify-start">
-                                <flux:button
+                                <flux:button icon="no-symbol"
                                     variant="danger"
                                     wire:click="disable"
                                 >
@@ -237,7 +237,7 @@ new #[Title('Security settings')] class extends Component {
                             </flux:text>
 
                             <flux:modal.trigger name="two-factor-setup-modal">
-                                <flux:button
+                                <flux:button icon="shield-check"
                                     variant="primary"
                                     wire:click="$dispatch('start-two-factor-setup')"
                                 >
@@ -325,12 +325,14 @@ new #[Title('Security settings')] class extends Component {
             <div class="flex gap-3 justify-end">
                 <flux:button
                     variant="outline"
+                    icon="x-mark"
                     wire:click="closeDeleteModal"
                 >
                     {{ __('Cancel') }}
                 </flux:button>
                 <flux:button
                     variant="danger"
+                    icon="trash"
                     wire:click="deletePasskey"
                 >
                     {{ __('Remove passkey') }}

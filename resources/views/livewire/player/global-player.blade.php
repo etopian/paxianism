@@ -205,17 +205,23 @@
                         <button
                             type="button"
                             wire:click="openSavePlaylistForm"
-                            class="rounded-md border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-600 transition hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                            class="inline-flex items-center gap-1 rounded-md border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-600 transition hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
                             data-test="queue-panel-save-as-playlist"
-                        >{{ __('Save as playlist') }}</button>
+                        >
+                            <flux:icon.bookmark class="h-3.5 w-3.5" />
+                            {{ __('Save as playlist') }}
+                        </button>
                     @endauth
 
                     <button
                         type="button"
                         wire:click="clearQueue"
-                        class="rounded-md border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-600 transition hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                        class="inline-flex items-center gap-1 rounded-md border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-600 transition hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
                         data-test="queue-panel-clear"
-                    >{{ __('Clear') }}</button>
+                    >
+                        <flux:icon.trash class="h-3.5 w-3.5" />
+                        {{ __('Clear') }}
+                    </button>
                 @endif
             </div>
         </div>
@@ -291,15 +297,21 @@
                     <button
                         type="button"
                         wire:click="cancelSavePlaylist"
-                        class="rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium text-zinc-600 transition hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                        class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium text-zinc-600 transition hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
                         data-test="queue-panel-save-playlist-cancel-button"
-                    >{{ __('Cancel') }}</button>
+                    >
+                        <flux:icon.x-mark class="h-4 w-4" />
+                        {{ __('Cancel') }}
+                    </button>
                     <button
                         type="button"
                         wire:click="saveQueueAsPlaylist"
-                        class="rounded-md bg-rose-500 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-rose-600 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                        class="inline-flex items-center gap-1.5 rounded-md bg-rose-500 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-rose-600 focus:outline-none focus:ring-2 focus:ring-rose-500"
                         data-test="queue-panel-save-playlist-submit"
-                    >{{ __('Save playlist') }}</button>
+                    >
+                        <flux:icon.check class="h-4 w-4" />
+                        {{ __('Save playlist') }}
+                    </button>
                 </div>
             </div>
         @endif

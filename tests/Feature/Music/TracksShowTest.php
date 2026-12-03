@@ -246,7 +246,7 @@ class TracksShowTest extends TestCase
             // class attribute in one shot so a future
             // rename of any individual class is caught.
             ->assertSeeHtml(
-                'class="self-start rounded px-1.5 py-0.5 text-xs font-medium text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"',
+                'class="inline-flex self-start items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"',
             );
     }
 

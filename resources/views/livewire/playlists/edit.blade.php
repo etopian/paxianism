@@ -42,7 +42,7 @@
                 >{{ __('Cancel') }}</a>
             @endif
 
-            <flux:button variant="primary" type="submit" data-test="playlist-save">
+            <flux:button icon="check" variant="primary" type="submit" data-test="playlist-save">
                 {{ $playlist ? __('Save changes') : __('Create playlist') }}
             </flux:button>
         </div>

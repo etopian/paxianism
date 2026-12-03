@@ -79,7 +79,7 @@
                         @enderror
                     </div>
 
-                    <flux:button
+                    <flux:button icon="arrow-right"
                         variant="primary"
                         type="submit"
                         class="w-full"

@@ -61,14 +61,14 @@
             </flux:field>
 
             <div class="flex justify-end gap-2">
-                <flux:button
+                <flux:button icon="x-mark"
                     type="button"
                     variant="ghost"
                     x-on:click="$wire.close()"
                     data-test="lyrics-modal-cancel"
                 >{{ __('Cancel') }}</flux:button>
 
-                <flux:button
+                <flux:button icon="check"
                     type="button"
                     variant="primary"
                     x-on:click="$wire.applyLyrics()"
@@ -103,7 +103,7 @@
             @endif
 
             <div class="flex justify-end">
-                <flux:button
+                <flux:button icon="x-mark"
                     type="button"
                     variant="filled"
                     x-on:click="$wire.close()"

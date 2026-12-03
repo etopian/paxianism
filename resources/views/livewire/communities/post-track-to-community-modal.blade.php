@@ -134,13 +134,13 @@
                     </flux:field>
 
                     <div class="flex items-center justify-end gap-2">
-                        <flux:button
+                        <flux:button icon="x-mark"
                             type="button"
                             variant="ghost"
                             x-on:click="$wire.open = false"
                             data-test="post-track-to-community-modal-cancel"
                         >{{ __('Cancel') }}</flux:button>
-                        <flux:button
+                        <flux:button icon="paper-airplane"
                             type="submit"
                             variant="primary"
                             data-test="post-track-to-community-modal-submit"

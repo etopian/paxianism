@@ -138,10 +138,10 @@ new #[Title('Teams')] class extends Component {
 
                             <div class="flex justify-end space-x-2 rtl:space-x-reverse">
                                 <flux:modal.close>
-                                    <flux:button variant="filled">{{ __('Cancel') }}</flux:button>
+                                    <flux:button variant="filled" icon="x-mark">{{ __('Cancel') }}</flux:button>
                                 </flux:modal.close>
 
-                                <flux:button variant="danger" type="submit" data-test="leave-team-confirm">
+                                <flux:button variant="danger" icon="arrow-right-start-on-rectangle" type="submit" data-test="leave-team-confirm">
                                     {{ __('Leave team') }}
                                 </flux:button>
                             </div>
@@ -167,10 +167,10 @@ new #[Title('Teams')] class extends Component {
 
             <div class="flex justify-end space-x-2 rtl:space-x-reverse">
                 <flux:modal.close>
-                    <flux:button variant="filled">{{ __('Cancel') }}</flux:button>
+                    <flux:button variant="filled" icon="x-mark">{{ __('Cancel') }}</flux:button>
                 </flux:modal.close>
 
-                <flux:button variant="primary" type="submit" data-test="create-team-submit">
+                <flux:button variant="primary" icon="plus" type="submit" data-test="create-team-submit">
                     {{ __('Create team') }}
                 </flux:button>
             </div>

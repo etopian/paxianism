@@ -501,8 +501,8 @@
             </flux:card>
 
             <div class="flex items-center justify-end gap-3">
-                <flux:button variant="ghost" :href="route('home')" wire:navigate>{{ __('Cancel') }}</flux:button>
-                <flux:button variant="primary" type="submit" wire:loading.attr="disabled" data-test="upload-submit">
+                <flux:button icon="x-mark" variant="ghost" :href="route('home')" wire:navigate>{{ __('Cancel') }}</flux:button>
+                <flux:button icon="paper-airplane" variant="primary" type="submit" wire:loading.attr="disabled" data-test="upload-submit">
                     <span wire:loading.remove>{{ __('Upload') }}</span>
                     <span wire:loading>{{ __('Uploading…') }}</span>
                 </flux:button>

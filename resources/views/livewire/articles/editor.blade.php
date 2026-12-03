@@ -82,12 +82,13 @@
                         x-on:click="activeTab = 'write'"
                         x-bind:aria-selected="activeTab === 'write' ? 'true' : 'false'"
                         data-test="article-editor-tab-write"
-                        class="-mb-px border-b-2 px-4 py-2 text-sm font-medium transition"
+                        class="-mb-px inline-flex items-center gap-1.5 border-b-2 px-4 py-2 text-sm font-medium transition"
                         x-bind:class="activeTab === 'write'
                             ? 'border-rose-500 text-rose-600 dark:text-rose-400'
                             : 'border-transparent text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200'"
                     >
-                        Write
+                        <flux:icon.pencil-square class="h-4 w-4" />
+                        {{ __('Write') }}
                     </button>
                     <button
                         type="button"
@@ -95,12 +96,13 @@
                         x-on:click="activeTab = 'preview'"
                         x-bind:aria-selected="activeTab === 'preview' ? 'true' : 'false'"
                         data-test="article-editor-tab-preview"
-                        class="-mb-px border-b-2 px-4 py-2 text-sm font-medium transition"
+                        class="-mb-px inline-flex items-center gap-1.5 border-b-2 px-4 py-2 text-sm font-medium transition"
                         x-bind:class="activeTab === 'preview'
                             ? 'border-rose-500 text-rose-600 dark:text-rose-400'
                             : 'border-transparent text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200'"
                     >
-                        Preview
+                        <flux:icon.eye class="h-4 w-4" />
+                        {{ __('Preview') }}
                     </button>
                 </div>
 
@@ -193,11 +195,12 @@
             </a>
             <button
                 type="submit"
-                class="inline-flex items-center rounded-md bg-rose-500 px-4 py-2 text-sm font-medium text-white hover:bg-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2"
+                class="inline-flex items-center gap-1.5 rounded-md bg-rose-500 px-4 py-2 text-sm font-medium text-white hover:bg-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2"
                 wire:loading.attr="disabled"
                 wire:target="save"
                 data-test="article-editor-save"
             >
+                <flux:icon.check class="h-4 w-4" wire:loading.remove wire:target="save" />
                 <span wire:loading.remove wire:target="save">Save</span>
                 <span wire:loading wire:target="save">Saving…</span>
             </button>

@@ -61,7 +61,7 @@
                 ])
                 aria-label="Upvote"
                 data-test="community-post-upvote"
-            >&uarr;</button>
+            ><flux:icon.arrow-up class="h-4 w-4" /></button>
         @endauth
 
         <span class="font-semibold" data-test="community-post-score">{{ $post->score }}</span>
@@ -77,7 +77,7 @@
                 ])
                 aria-label="Downvote"
                 data-test="community-post-downvote"
-            >&darr;</button>
+            ><flux:icon.arrow-down class="h-4 w-4" /></button>
         @endauth
     </div>
 

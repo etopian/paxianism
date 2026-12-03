@@ -46,7 +46,9 @@
                             <span
                                 class="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-zinc-200 font-semibold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"
                                 aria-hidden="true"
-                            >{{ \Illuminate\Support\Str::substr($result->name, 0, 1) }}</span>
+                            >
+                                <flux:icon.user class="h-4 w-4" />
+                            </span>
                             <span class="min-w-0">
                                 <span class="block truncate font-medium text-zinc-800 dark:text-zinc-100">{{ $result->name }}</span>
                                 <span class="block truncate text-xs text-zinc-500 dark:text-zinc-400">{{ '@'.$result->username }}</span>

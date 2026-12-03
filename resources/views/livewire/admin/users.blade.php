@@ -74,9 +74,10 @@
         <button
             type="button"
             wire:click="resetFilters"
-            class="rounded-md border border-zinc-200 px-3 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
             data-test="admin-users-reset"
         >
+            <flux:icon.x-circle class="h-4 w-4" />
             {{ __('Reset') }}
         </button>
     </div>
@@ -148,9 +149,10 @@
                                     <button
                                         type="button"
                                         wire:click="editAccount({{ $user->id }})"
-                                        class="rounded-md border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                                        class="inline-flex items-center gap-1 rounded-md border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
                                         data-test="admin-user-edit-account"
                                     >
+                                        <flux:icon.pencil-square class="h-3.5 w-3.5" />
                                         {{ __('Edit') }}
                                     </button>
                                 @endif
@@ -159,9 +161,10 @@
                                     <button
                                         type="button"
                                         wire:click="editRoles({{ $user->id }})"
-                                        class="rounded-md border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                                        class="inline-flex items-center gap-1 rounded-md border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
                                         data-test="admin-user-edit-roles"
                                     >
+                                        <flux:icon.user-group class="h-3.5 w-3.5" />
                                         {{ __('Roles') }}
                                     </button>
                                 @endif
@@ -171,12 +174,17 @@
                                         type="button"
                                         wire:click="toggleDisabled({{ $user->id }})"
                                         @class([
-                                            'rounded-md px-2.5 py-1 text-xs font-medium',
+                                            'inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium',
                                             'bg-rose-600 text-white hover:bg-rose-500' => $user->isDisabled() === false,
                                             'border border-zinc-200 text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800' => $user->isDisabled(),
                                         ])
                                         data-test="admin-user-toggle-disabled"
                                     >
+                                        @if ($user->isDisabled())
+                                            <flux:icon.arrow-path class="h-3.5 w-3.5" />
+                                        @else
+                                            <flux:icon.no-symbol class="h-3.5 w-3.5" />
+                                        @endif
                                         {{ $user->isDisabled() ? __('Restore') : __('Suspend') }}
                                     </button>
                                 @endif
@@ -238,11 +246,11 @@
             @endif
 
             <div class="flex justify-end gap-2">
-                <flux:button variant="ghost" type="button" wire:click="closeRoles" data-test="admin-roles-cancel">
+                <flux:button icon="x-mark" variant="ghost" type="button" wire:click="closeRoles" data-test="admin-roles-cancel">
                     {{ __('Cancel') }}
                 </flux:button>
 
-                <flux:button variant="primary" type="button" wire:click="saveRoles" data-test="admin-roles-save">
+                <flux:button icon="check" variant="primary" type="button" wire:click="saveRoles" data-test="admin-roles-save">
                     {{ __('Save') }}
                 </flux:button>
             </div>
@@ -348,11 +356,11 @@
             </div>
 
             <div class="flex justify-end gap-2">
-                <flux:button variant="ghost" type="button" wire:click="closeAccount" data-test="admin-account-cancel">
+                <flux:button icon="x-mark" variant="ghost" type="button" wire:click="closeAccount" data-test="admin-account-cancel">
                     {{ __('Cancel') }}
                 </flux:button>
 
-                <flux:button variant="primary" type="submit" data-test="admin-account-save">
+                <flux:button icon="check" variant="primary" type="submit" data-test="admin-account-save">
                     {{ __('Save') }}
                 </flux:button>
             </div>

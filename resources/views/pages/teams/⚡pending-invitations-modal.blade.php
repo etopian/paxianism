@@ -119,7 +119,7 @@ new class extends Component {
                             </div>
 
                             <div class="mt-4 flex justify-end gap-2">
-                                <flux:button
+                                <flux:button icon="x-mark"
                                     variant="filled"
                                     wire:click="declineInvitation('{{ $invitation['code'] }}')"
                                     wire:loading.attr="disabled"
@@ -128,7 +128,7 @@ new class extends Component {
                                     {{ __('Decline') }}
                                 </flux:button>
 
-                                <flux:button
+                                <flux:button icon="check"
                                     variant="primary"
                                     wire:click="acceptInvitation('{{ $invitation['code'] }}')"
                                     wire:loading.attr="disabled"

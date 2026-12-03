@@ -163,6 +163,11 @@
                                 class="inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium shadow {{ $viewerMembership ? 'bg-white/20 text-white ring-1 ring-white/40 hover:bg-white/30' : 'bg-rose-500 text-white hover:bg-rose-600' }}"
                                 data-test="community-header-subscribe"
                             >
+                                @if ($viewerMembership)
+                                    <flux:icon.check class="h-4 w-4" />
+                                @else
+                                    <flux:icon.plus class="h-4 w-4" />
+                                @endif
                                 <span>{{ $viewerMembership ? __('Joined') : __('Join') }}</span>
                             </button>
                         @endif
@@ -251,6 +256,11 @@
                                     class="inline-flex items-center gap-1.5 rounded-md px-4 py-1.5 text-sm font-medium {{ $viewerMembership ? 'border border-zinc-200 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800' : 'bg-rose-500 text-white hover:bg-rose-600' }}"
                                     data-test="community-header-subscribe"
                                 >
+                                    @if ($viewerMembership)
+                                        <flux:icon.check class="h-4 w-4" />
+                                    @else
+                                        <flux:icon.plus class="h-4 w-4" />
+                                    @endif
                                     <span>{{ $viewerMembership ? __('Joined') : __('Join') }}</span>
                                 </button>
                             @endif
@@ -397,7 +407,7 @@
                 </flux:field>
 
                 <div class="flex justify-end gap-2">
-                    <flux:button
+                    <flux:button icon="x-mark"
                         variant="filled"
                         type="button"
                         wire:click="closeEditCommunityModal"
@@ -405,7 +415,7 @@
                     >
                         {{ __('Cancel') }}
                     </flux:button>
-                    <flux:button
+                    <flux:button icon="check"
                         variant="primary"
                         type="submit"
                         data-test="community-edit-save"

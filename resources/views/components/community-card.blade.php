@@ -81,9 +81,14 @@
                 <button
                     type="button"
                     wire:click="toggleSubscription({{ $community->id }})"
-                    class="rounded px-3 py-1 text-xs font-semibold {{ $subscribed ? 'bg-zinc-200 text-zinc-700 dark:bg-zinc-600 dark:text-zinc-100' : 'bg-rose-500 text-white hover:bg-rose-600' }}"
+                    class="inline-flex items-center gap-1 rounded px-3 py-1 text-xs font-semibold {{ $subscribed ? 'bg-zinc-200 text-zinc-700 dark:bg-zinc-600 dark:text-zinc-100' : 'bg-rose-500 text-white hover:bg-rose-600' }}"
                     data-test="community-card-subscribe"
                 >
+                    @if ($subscribed)
+                        <flux:icon.check class="h-3.5 w-3.5" />
+                    @else
+                        <flux:icon.plus class="h-3.5 w-3.5" />
+                    @endif
                     {{ $subscribed ? 'Joined' : 'Join' }}
                 </button>
             @endif

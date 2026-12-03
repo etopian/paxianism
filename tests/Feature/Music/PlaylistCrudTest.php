@@ -886,14 +886,17 @@ class PlaylistCrudTest extends TestCase
         // the text "Close" and assert it has the sm size
         // classes (h-8 rounded-md) and NOT the old base size
         // (h-10 rounded-lg).
+        // The button carries an icon (every button in the app
+        // does), so the label is wrapped in a span and the pattern
+        // allows markup between the opening tag and the label.
         $this->assertMatchesRegularExpression(
-            '/<ui-close[^>]*>\s*<button[^>]*>\s*Close\s*<\/button>/s',
+            '/<ui-close[^>]*>\s*<button[^>]*>.*?Close.*?<\/button>/s',
             $html,
             'playlist show page must render a <flux:modal.close> wrapping a Close button',
         );
 
         preg_match(
-            '/<ui-close[^>]*>\s*<button([^>]*)>\s*Close\s*<\/button>/s',
+            '/<ui-close[^>]*>\s*<button([^>]*)>.*?Close.*?<\/button>/s',
             $html,
             $m,
         );

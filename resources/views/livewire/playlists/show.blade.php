@@ -355,9 +355,12 @@
                     x-on:click="tab = 'basic'"
                     x-bind:aria-selected="tab === 'basic' ? 'true' : 'false'"
                     x-bind:class="tab === 'basic' ? 'border-rose-500 text-zinc-900 dark:text-zinc-100' : 'border-transparent text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200'"
-                    class="border-b-2 px-3 py-2 text-sm font-medium transition"
+                    class="inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition"
                     data-test="edit-playlist-tab-basic"
-                >{{ __('Basic info') }}</button>
+                >
+                    <flux:icon.information-circle class="h-4 w-4" />
+                    {{ __('Basic info') }}
+                </button>
 
                 <button
                     type="button"
@@ -365,9 +368,12 @@
                     x-on:click="tab = 'tracks'"
                     x-bind:aria-selected="tab === 'tracks' ? 'true' : 'false'"
                     x-bind:class="tab === 'tracks' ? 'border-rose-500 text-zinc-900 dark:text-zinc-100' : 'border-transparent text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200'"
-                    class="border-b-2 px-3 py-2 text-sm font-medium transition"
+                    class="inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition"
                     data-test="edit-playlist-tab-tracks"
-                >{{ __('Tracks') }}</button>
+                >
+                    <flux:icon.musical-note class="h-4 w-4" />
+                    {{ __('Tracks') }}
+                </button>
 
                 <button
                     type="button"
@@ -375,9 +381,12 @@
                     x-on:click="tab = 'metadata'"
                     x-bind:aria-selected="tab === 'metadata' ? 'true' : 'false'"
                     x-bind:class="tab === 'metadata' ? 'border-rose-500 text-zinc-900 dark:text-zinc-100' : 'border-transparent text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200'"
-                    class="border-b-2 px-3 py-2 text-sm font-medium transition"
+                    class="inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition"
                     data-test="edit-playlist-tab-metadata"
-                >{{ __('Metadata') }}</button>
+                >
+                    <flux:icon.tag class="h-4 w-4" />
+                    {{ __('Metadata') }}
+                </button>
             </div>
 
             {{-- TAB: BASIC INFO --}}
@@ -579,9 +588,12 @@
                         x-on:click="$wire.saveTrackOrder(order)"
                         x-bind:disabled="! dirty"
                         x-bind:class="dirty ? 'bg-rose-500 text-white hover:bg-rose-600' : 'cursor-not-allowed bg-zinc-200 text-zinc-400 dark:bg-zinc-800 dark:text-zinc-600'"
-                        class="rounded-md px-3 py-1.5 text-sm font-medium transition"
+                        class="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition"
                         data-test="edit-playlist-save-order"
-                    >{{ __('Save changes') }}</button>
+                    >
+                        <flux:icon.check class="h-4 w-4" />
+                        {{ __('Save changes') }}
+                    </button>
                 </div>
             </div>
 
@@ -601,9 +613,12 @@
                         <button
                             type="button"
                             x-on:click="navigator.clipboard?.writeText($el.previousElementSibling.value)"
-                            class="shrink-0 rounded-md border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                            class="inline-flex shrink-0 items-center gap-1 rounded-md border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
                             data-test="edit-playlist-copy-permalink"
-                        >{{ __('Copy') }}</button>
+                        >
+                            <flux:icon.clipboard class="h-3.5 w-3.5" />
+                            {{ __('Copy') }}
+                        </button>
                     </div>
                     <p class="text-xs text-zinc-500 dark:text-zinc-400">
                         {{ __('The permalink follows the owner and the playlist slug.') }}
@@ -635,16 +650,22 @@
                 <button
                     type="button"
                     x-on:click="$wire.closeEditModal()"
-                    class="rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium text-zinc-600 transition hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                    class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium text-zinc-600 transition hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
                     data-test="edit-playlist-cancel"
-                >{{ __('Cancel') }}</button>
+                >
+                    <flux:icon.x-mark class="h-4 w-4" />
+                    {{ __('Cancel') }}
+                </button>
 
                 <button
                     type="button"
                     wire:click="saveEdit"
-                    class="rounded-md bg-rose-500 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-rose-600 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                    class="inline-flex items-center gap-1.5 rounded-md bg-rose-500 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-rose-600 focus:outline-none focus:ring-2 focus:ring-rose-500"
                     data-test="edit-playlist-save"
-                >{{ __('Save changes') }}</button>
+                >
+                    <flux:icon.check class="h-4 w-4" />
+                    {{ __('Save changes') }}
+                </button>
             </div>
         </div>
     </flux:modal>
@@ -660,7 +681,7 @@
         {{-- Close button stays in the top-right corner --}}
         <div class="absolute right-4 top-4 z-20">
             <flux:modal.close>
-                <flux:button
+                <flux:button icon="x-mark"
                     variant="filled"
                     type="button"
                     size="sm"
@@ -719,9 +740,10 @@
                             <button
                                 type="button"
                                 wire:click="addTrack({{ $track->id }})"
-                                class="shrink-0 rounded-md bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+                                class="inline-flex shrink-0 items-center gap-1 rounded-md bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
                                 data-test="add-track-result-add"
                             >
+                                <flux:icon.plus class="h-3.5 w-3.5" />
                                 {{ __('Add') }}
                             </button>
                         </li>

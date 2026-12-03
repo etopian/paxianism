@@ -22,9 +22,10 @@
             <button
                 type="button"
                 wire:click="openCreateForm"
-                class="rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+                class="inline-flex items-center gap-1.5 rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
                 data-test="admin-roles-new"
             >
+                <flux:icon.plus class="h-4 w-4" />
                 {{ __('New role') }}
             </button>
         @endif
@@ -80,11 +81,11 @@
             </div>
 
             <div class="flex justify-end gap-2">
-                <flux:button variant="ghost" type="button" wire:click="closeCreateForm" data-test="admin-role-create-cancel">
+                <flux:button icon="x-mark" variant="ghost" type="button" wire:click="closeCreateForm" data-test="admin-role-create-cancel">
                     {{ __('Cancel') }}
                 </flux:button>
 
-                <flux:button variant="primary" type="button" wire:click="createRole" data-test="admin-role-create-save">
+                <flux:button icon="check" variant="primary" type="button" wire:click="createRole" data-test="admin-role-create-save">
                     {{ __('Create') }}
                 </flux:button>
             </div>
@@ -143,9 +144,10 @@
                                     <button
                                         type="button"
                                         wire:click="editPermissions({{ $role->id }})"
-                                        class="rounded-md border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                                        class="inline-flex items-center gap-1 rounded-md border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
                                         data-test="admin-role-edit-permissions"
                                     >
+                                        <flux:icon.key class="h-3.5 w-3.5" />
                                         {{ __('Permissions') }}
                                     </button>
                                 @endif
@@ -155,9 +157,10 @@
                                         type="button"
                                         wire:click="deleteRole({{ $role->id }})"
                                         wire:confirm="{{ __('Delete this role?') }}"
-                                        class="rounded-md bg-rose-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-rose-500"
+                                        class="inline-flex items-center gap-1 rounded-md bg-rose-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-rose-500"
                                         data-test="admin-role-delete"
                                     >
+                                        <flux:icon.trash class="h-3.5 w-3.5" />
                                         {{ __('Delete') }}
                                     </button>
                                 @endif
@@ -210,11 +213,11 @@
             </fieldset>
 
             <div class="flex justify-end gap-2">
-                <flux:button variant="ghost" type="button" wire:click="closePermissions" data-test="admin-permissions-cancel">
+                <flux:button icon="x-mark" variant="ghost" type="button" wire:click="closePermissions" data-test="admin-permissions-cancel">
                     {{ __('Cancel') }}
                 </flux:button>
 
-                <flux:button variant="primary" type="button" wire:click="savePermissions" data-test="admin-permissions-save">
+                <flux:button icon="check" variant="primary" type="button" wire:click="savePermissions" data-test="admin-permissions-save">
                     {{ __('Save') }}
                 </flux:button>
             </div>

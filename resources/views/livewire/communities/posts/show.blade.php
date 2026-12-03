@@ -67,7 +67,7 @@
                             ])
                             aria-label="Upvote"
                             data-test="community-post-show-upvote"
-                        >&uarr;</button>
+                        ><flux:icon.arrow-up class="h-4 w-4" /></button>
                     @endauth
 
                     <span class="font-semibold" data-test="community-post-show-score">{{ $post->score }}</span>
@@ -83,7 +83,7 @@
                             ])
                             aria-label="Downvote"
                             data-test="community-post-show-downvote"
-                        >&darr;</button>
+                        ><flux:icon.arrow-down class="h-4 w-4" /></button>
                     @endauth
                 </div>
 
@@ -170,10 +170,11 @@
                                 type="button"
                                 wire:click="deletePost"
                                 wire:confirm="Delete this post? This cannot be undone."
-                                class="text-xs text-red-500 hover:text-red-600"
+                                class="inline-flex items-center gap-1 text-xs text-red-500 hover:text-red-600"
                                 data-test="community-post-show-delete"
                             >
-                                Delete
+                                <flux:icon.trash class="h-3.5 w-3.5" />
+                                {{ __('Delete') }}
                             </button>
                         </div>
                     @endif
@@ -203,10 +204,11 @@
                             <div class="flex justify-end">
                                 <button
                                     type="submit"
-                                    class="rounded-md bg-rose-500 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-600"
+                                    class="inline-flex items-center gap-1.5 rounded-md bg-rose-500 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-600"
                                     data-test="community-post-show-comment-submit"
                                 >
-                                    Comment
+                                    <flux:icon.chat-bubble-left class="h-4 w-4" />
+                                    {{ __('Comment') }}
                                 </button>
                             </div>
                         </form>

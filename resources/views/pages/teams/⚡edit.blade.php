@@ -150,7 +150,7 @@ new class extends Component
                         <form wire:submit="updateTeam" class="space-y-6">
                             <flux:input wire:model="teamName" :label="__('Team name')" required data-test="team-name-input" />
 
-                            <flux:button variant="primary" type="submit" data-test="team-save-button">
+                            <flux:button variant="primary" icon="check" type="submit" data-test="team-save-button">
                                 {{ __('Save') }}
                             </flux:button>
                         </form>
@@ -303,7 +303,7 @@ new class extends Component
                         </div>
 
                         <flux:modal.trigger name="delete-team">
-                            <flux:button variant="danger" data-test="delete-team-button">
+                            <flux:button variant="danger" icon="trash" data-test="delete-team-button">
                                 {{ __('Delete team') }}
                             </flux:button>
                         </flux:modal.trigger>

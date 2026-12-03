@@ -64,9 +64,9 @@ new class extends Component {
         </div>
         <div class="flex justify-end space-x-2 rtl:space-x-reverse">
             <flux:modal.close>
-                <flux:button variant="filled">{{ __('Cancel') }}</flux:button>
+                <flux:button icon="x-mark" variant="filled">{{ __('Cancel') }}</flux:button>
             </flux:modal.close>
-            <flux:button variant="danger" type="submit" data-test="remove-member-confirm">{{ __('Remove member') }}</flux:button>
+            <flux:button icon="trash" variant="danger" type="submit" data-test="remove-member-confirm">{{ __('Remove member') }}</flux:button>
         </div>
     </form>
 </flux:modal>

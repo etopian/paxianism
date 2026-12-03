@@ -108,9 +108,10 @@
                     x-on:click="tab = 'share'"
                     x-bind:aria-selected="tab === 'share' ? 'true' : 'false'"
                     x-bind:class="tab === 'share' ? 'bg-white text-zinc-900 shadow-sm dark:bg-zinc-900 dark:text-zinc-100' : 'text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100'"
-                    class="flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition"
+                    class="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition"
                     data-test="share-modal-tab-share"
                 >
+                    <flux:icon.share class="h-4 w-4" />
                     {{ __('Share') }}
                 </button>
                 @if ($embedUrl !== null)
@@ -123,9 +124,10 @@
                         x-on:click="tab = 'embed'"
                         x-bind:aria-selected="tab === 'embed' ? 'true' : 'false'"
                         x-bind:class="tab === 'embed' ? 'bg-white text-zinc-900 shadow-sm dark:bg-zinc-900 dark:text-zinc-100' : 'text-zinc-500 hover:text-zinc-800 dark:text-zinc-300'"
-                        class="flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition"
+                        class="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition"
                         data-test="share-modal-tab-embed"
                     >
+                        <flux:icon.code-bracket-square class="h-4 w-4" />
                         {{ __('Embed') }}
                     </button>
                 @endif
@@ -287,7 +289,7 @@
             @endif
 
             <div class="flex justify-end">
-                <flux:button
+                <flux:button icon="x-mark"
                     type="button"
                     variant="ghost"
                     x-on:click="$wire.close()"

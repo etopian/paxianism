@@ -5,9 +5,12 @@
             <button
                 type="button"
                 wire:click="markAllRead"
-                class="text-sm text-zinc-500 hover:underline"
+                class="inline-flex items-center gap-1 text-sm text-zinc-500 hover:underline"
                 data-test="mark-all-read"
-            >{{ __('Mark all as read') }}</button>
+            >
+                <flux:icon.check class="h-4 w-4" />
+                {{ __('Mark all as read') }}
+            </button>
         @endif
     </header>
 
@@ -34,9 +37,12 @@
                         <button
                             type="button"
                             wire:click="markAsRead('{{ $notification->id }}')"
-                            class="shrink-0 text-xs text-zinc-500 hover:underline"
+                            class="inline-flex shrink-0 items-center gap-1 text-xs text-zinc-500 hover:underline"
                             aria-label="{{ __('Mark as read') }}"
-                        >{{ __('Mark read') }}</button>
+                        >
+                            <flux:icon.check class="h-3.5 w-3.5" />
+                            {{ __('Mark read') }}
+                        </button>
                     @endif
                 </li>
             @endforeach

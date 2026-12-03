@@ -38,10 +38,10 @@ new class extends Component {
 
         <div class="flex justify-end space-x-2 rtl:space-x-reverse">
             <flux:modal.close>
-                <flux:button variant="filled">{{ __('Cancel') }}</flux:button>
+                <flux:button variant="filled" icon="x-mark">{{ __('Cancel') }}</flux:button>
             </flux:modal.close>
 
-            <flux:button variant="primary" type="submit" data-test="switcher-create-team-submit">
+            <flux:button variant="primary" icon="plus" type="submit" data-test="switcher-create-team-submit">
                 {{ __('Create team') }}
             </flux:button>
         </div>

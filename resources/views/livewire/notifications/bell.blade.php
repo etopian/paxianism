@@ -74,9 +74,12 @@
                 <button
                     type="button"
                     wire:click="markAllRead"
-                    class="text-xs text-zinc-500 hover:underline"
+                    class="inline-flex items-center gap-1 text-xs text-zinc-500 hover:underline"
                     data-test="notifications-dropdown-mark-all"
-                >{{ __('Mark all as read') }}</button>
+                >
+                    <flux:icon.check class="h-3.5 w-3.5" />
+                    {{ __('Mark all as read') }}
+                </button>
             @endif
         </div>
 

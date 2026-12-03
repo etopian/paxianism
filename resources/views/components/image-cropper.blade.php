@@ -187,6 +187,7 @@
             <div class="flex gap-2">
                 <flux:button
                     variant="filled"
+                    icon="x-mark"
                     type="button"
                     @click="cancel"
                     x-bind:disabled="state === 'uploading'"
@@ -196,6 +197,7 @@
                 </flux:button>
                 <flux:button
                     variant="primary"
+                    icon="check"
                     type="button"
                     @click="save"
                     x-bind:disabled="state === 'uploading'"

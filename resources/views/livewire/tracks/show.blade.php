@@ -665,7 +665,7 @@
                     @php
                         $liked = $authId !== null && $track->likes()->where('user_id', $authId)->exists();
                     @endphp
-                    <span class="text-rose-500">{{ $liked ? '♥' : '♡' }}</span>
+                    <flux:icon.heart class="h-4 w-4 {{ $liked ? 'text-rose-500' : 'text-zinc-400' }}" />
                     <span>{{ $track->likes_count }}</span>
                 </button>
 
@@ -681,6 +681,11 @@
                             $following = $authId !== null
                                 && $track->user->followers()->where('follower_id', $authId)->exists();
                         @endphp
+                        @if ($following)
+                            <flux:icon.check class="h-4 w-4" />
+                        @else
+                            <flux:icon.plus class="h-4 w-4" />
+                        @endif
                         <span>{{ $following ? __('Following') : __('Follow') }}</span>
                         <span class="text-zinc-500">·</span>
                         <span>{{ $track->user->followers_count }}</span>
@@ -744,6 +749,7 @@
                         class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
                         data-test="edit-track-button"
                     >
+                        <flux:icon.pencil-square class="h-4 w-4" />
                         {{ __('Edit') }}
                     </button>
 
@@ -754,6 +760,7 @@
                         class="inline-flex items-center gap-1.5 rounded-md border border-rose-200 px-3 py-1.5 text-sm font-medium text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950"
                         data-test="delete-track-button"
                     >
+                        <flux:icon.trash class="h-4 w-4" />
                         {{ __('Delete') }}
                     </button>
                 @endif
@@ -983,6 +990,7 @@
                                     wire:loading.attr="disabled"
                                     wire:target="retryProcessing"
                                 >
+                                    <flux:icon.arrow-path class="h-3.5 w-3.5" wire:loading.remove wire:target="retryProcessing" />
                                     <span wire:loading.remove wire:target="retryProcessing">{{ __('Retry processing') }}</span>
                                     <span wire:loading wire:target="retryProcessing">{{ __('Retrying…') }}</span>
                                 </button>
@@ -994,6 +1002,7 @@
                                 class="inline-flex items-center gap-1.5 rounded-md border border-rose-300 bg-white px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100 dark:border-rose-700 dark:bg-rose-950 dark:text-rose-300 dark:hover:bg-rose-900"
                                 data-test="banner-delete-track-button"
                             >
+                                <flux:icon.trash class="h-3.5 w-3.5" />
                                 {{ __('Delete this track') }}
                             </button>
                         </div>
@@ -1120,9 +1129,10 @@
                                 <button
                                     type="button"
                                     wire:click="cancelReply"
-                                    class="rounded px-1.5 py-0.5 font-medium text-zinc-500 hover:bg-zinc-200 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-white"
+                                    class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium text-zinc-500 hover:bg-zinc-200 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-white"
                                     data-test="comment-reply-cancel"
                                 >
+                                    <flux:icon.x-mark class="h-3 w-3" />
                                     {{ __('Cancel') }}
                                 </button>
                             </div>
@@ -1513,9 +1523,10 @@
                                     <button
                                         type="button"
                                         wire:click="startReply({{ $comment->id }})"
-                                        class="rounded px-1.5 py-0.5 font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                                        class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
                                         data-test="comment-reply"
                                     >
+                                        <flux:icon.arrow-uturn-left class="h-3 w-3" />
                                         {{ __('Reply') }}
                                     </button>
                                 @endauth
@@ -1573,9 +1584,10 @@
                                                         <button
                                                             type="button"
                                                             wire:click="startReply({{ $reply->id }})"
-                                                            class="rounded px-1.5 py-0.5 font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                                                            class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
                                                             data-test="comment-reply"
                                                         >
+                                                            <flux:icon.arrow-uturn-left class="h-3 w-3" />
                                                             {{ __('Reply') }}
                                                         </button>
                                                     @endauth
@@ -1584,10 +1596,11 @@
                                                             type="button"
                                                             wire:click="deleteComment({{ $reply->id }})"
                                                             wire:confirm="{{ __('Delete this comment?') }}"
-                                                            class="rounded px-1.5 py-0.5 font-medium text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"
+                                                            class="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"
                                                             aria-label="{{ __('Delete comment') }}"
                                                             data-test="comment-delete"
                                                         >
+                                                            <flux:icon.trash class="h-3 w-3" />
                                                             {{ __('Delete') }}
                                                         </button>
                                                     @endif
@@ -1630,10 +1643,11 @@
                                 type="button"
                                 wire:click="deleteComment({{ $comment->id }})"
                                 wire:confirm="{{ __('Delete this comment?') }}"
-                                class="self-start rounded px-1.5 py-0.5 text-xs font-medium text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"
+                                class="inline-flex self-start items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:text-rose-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"
                                 aria-label="{{ __('Delete comment') }}"
                                 data-test="comment-delete"
                             >
+                                <flux:icon.trash class="h-3 w-3" />
                                 {{ __('Delete') }}
                             </button>
                         @endif
@@ -1675,33 +1689,42 @@
                             x-on:click="tab = 'details'"
                             x-bind:aria-selected="tab === 'details' ? 'true' : 'false'"
                             data-test="edit-tab-details"
-                            class="-mb-px border-b-2 px-4 py-2 text-sm font-medium transition"
+                            class="-mb-px inline-flex items-center gap-1.5 border-b-2 px-4 py-2 text-sm font-medium transition"
                             x-bind:class="tab === 'details'
                                 ? 'border-rose-500 text-rose-600 dark:text-rose-400'
                                 : 'border-transparent text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200'"
-                        >{{ __('Details') }}</button>
+                        >
+                            <flux:icon.information-circle class="h-4 w-4" />
+                            {{ __('Details') }}
+                        </button>
                         <button
                             type="button"
                             role="tab"
                             x-on:click="tab = 'lyrics'"
                             x-bind:aria-selected="tab === 'lyrics' ? 'true' : 'false'"
                             data-test="edit-tab-lyrics"
-                            class="-mb-px border-b-2 px-4 py-2 text-sm font-medium transition"
+                            class="-mb-px inline-flex items-center gap-1.5 border-b-2 px-4 py-2 text-sm font-medium transition"
                             x-bind:class="tab === 'lyrics'
                                 ? 'border-rose-500 text-rose-600 dark:text-rose-400'
                                 : 'border-transparent text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200'"
-                        >{{ __('Lyrics') }}</button>
+                        >
+                            <flux:icon.document-text class="h-4 w-4" />
+                            {{ __('Lyrics') }}
+                        </button>
                         <button
                             type="button"
                             role="tab"
                             x-on:click="tab = 'advanced'"
                             x-bind:aria-selected="tab === 'advanced' ? 'true' : 'false'"
                             data-test="edit-tab-advanced"
-                            class="-mb-px border-b-2 px-4 py-2 text-sm font-medium transition"
+                            class="-mb-px inline-flex items-center gap-1.5 border-b-2 px-4 py-2 text-sm font-medium transition"
                             x-bind:class="tab === 'advanced'
                                 ? 'border-rose-500 text-rose-600 dark:text-rose-400'
                                 : 'border-transparent text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200'"
-                        >{{ __('Advanced') }}</button>
+                        >
+                            <flux:icon.adjustments-horizontal class="h-4 w-4" />
+                            {{ __('Advanced') }}
+                        </button>
                     </div>
 
                     <div
@@ -1905,10 +1928,10 @@
                     </div>
 
                     <div class="flex justify-end gap-2">
-                        <flux:button variant="filled" type="button" wire:click="closeEditModal" data-test="edit-cancel">
+                        <flux:button icon="x-mark" variant="filled" type="button" wire:click="closeEditModal" data-test="edit-cancel">
                             {{ __('Cancel') }}
                         </flux:button>
-                        <flux:button variant="primary" type="submit" data-test="edit-save" wire:loading.attr="disabled" wire:target="saveEdit">
+                        <flux:button icon="check" variant="primary" type="submit" data-test="edit-save" wire:loading.attr="disabled" wire:target="saveEdit">
                             <span wire:loading.remove wire:target="saveEdit">{{ __('Save changes') }}</span>
                             <span wire:loading wire:target="saveEdit">{{ __('Saving…') }}</span>
                         </flux:button>

@@ -56,10 +56,13 @@
         ></textarea>
         <button
             type="submit"
-            class="shrink-0 rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-50 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+            class="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-50 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
             wire:loading.attr="disabled"
             data-test="message-send"
-        >{{ __('Send') }}</button>
+        >
+            <flux:icon.paper-airplane class="h-4 w-4" />
+            {{ __('Send') }}
+        </button>
     </form>
 
     @error('body')

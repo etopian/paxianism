@@ -52,6 +52,11 @@
                         data-test="article-show-repost-button"
                         data-reposted="{{ $this->viewerHasReposted ? 'true' : 'false' }}"
                     >
+                        @if ($this->viewerHasReposted)
+                            <flux:icon.check class="h-4 w-4" />
+                        @else
+                            <flux:icon.arrow-path-rounded-square class="h-4 w-4" />
+                        @endif
                         {{ $this->viewerHasReposted ? 'Reposted' : 'Repost' }}
                     </button>
                 @endif
