@@ -124,6 +124,14 @@ export function registerGlobalPlayer(Alpine) {
         queue: [],
         currentIndex: -1,
 
+        // True while the track that is loading is being loaded as
+        // part of a QUEUE ADVANCE (the next / previous buttons, the
+        // auto-advance on 'finish'). Such a track starts from 0 --
+        // the per-track resume position is skipped and cleared.
+        // A deliberate play (a track card's play button) leaves it
+        // false, so the track resumes where the user left it.
+        _startFromZero: false,
+
         // Playback preferences.
         //
         // `shuffle` picks the next track at random from the
@@ -196,6 +204,10 @@ export function registerGlobalPlayer(Alpine) {
                 this.queue = value ?? [];
                 this._reconcileIndex();
                 this._publishQueue();
+                // The queue always starts with the track that is
+                // playing. Keep it that way -- see
+                // _restoreQueueInvariant().
+                this._restoreQueueInvariant();
             });
 
             // Keep the layout's bottom padding in sync with the
@@ -414,9 +426,20 @@ export function registerGlobalPlayer(Alpine) {
             await this.load(track);
         },
 
-        async load(track) {
+        async load(track, options) {
             if (! track) return;
             this.currentTrack = track;
+
+            // A QUEUE ADVANCE (the next / previous buttons, the
+            // auto-advance on 'finish') starts the track from the
+            // beginning. The per-track resume position is skipped
+            // AND cleared: the track is being played as part of the
+            // queue, not as a deliberate re-listen, so jumping
+            // back to the old point would fight the user.
+            //
+            // A deliberate play (a track card's play button, the
+            // "now playing" strip) keeps the resume behaviour.
+            this._startFromZero = Boolean(options?.fromQueue);
             localStorage.setItem(this.storageKey, JSON.stringify(track.id));
             // Position is now stored per-track under
             // `soundcloud.position.<trackId>` (see the
@@ -561,6 +584,38 @@ export function registerGlobalPlayer(Alpine) {
             if (store && this.currentTrack) {
                 store.trackId = this.currentTrack.id;
             }
+        },
+
+        // The queue is ordered "now playing, then up next", so
+        // the track that is playing is always the FIRST entry.
+        //
+        // That invariant can break in two ways:
+        //
+        //  - the user pressed "Clear" (the queue is emptied --
+        //    that is what the button means),
+        //  - the user removed the now-playing entry from the
+        //    queue.
+        //
+        // When the queue is NOT empty but the now-playing track
+        // is missing from it, the next / previous buttons have
+        // nothing to walk: `currentIndex` is -1 and both of them
+        // become no-ops. So the now-playing track is put back at
+        // the front (the server re-orders the queue through
+        // `playTrackInQueue()`).
+        //
+        // An EMPTY queue is left alone -- that is what "Clear"
+        // means, and there is nothing to advance to anyway.
+        _restoreQueueInvariant() {
+            if (! this.currentTrack) return;
+            if (this.queue.length === 0) return;
+            if (this.isQueued(this.currentTrack.id)) return;
+
+            // NOTE: the id is passed as a SCALAR, not wrapped in
+            // an array -- `$wire.call('method', [id])` would hand
+            // the method a single ARRAY argument, which the
+            // `playTrackInQueue(int $trackId)` signature rejects
+            // with a TypeError.
+            this.$wire.call('playTrackInQueue', this.currentTrack.id);
         },
 
         // Realign this.currentIndex with the current track. The
@@ -953,6 +1008,11 @@ export function registerGlobalPlayer(Alpine) {
                 normalize: true,
             });
 
+            // Captured BEFORE the listener is attached: a second
+            // `load()` could flip the flag before this wavesurfer
+            // reports 'ready'.
+            const startFromZero = this._startFromZero;
+
             this.wavesurfer.on('ready', () => {
                 this.duration = this.wavesurfer.getDuration();
                 this._updateProgressBar();
@@ -963,9 +1023,17 @@ export function registerGlobalPlayer(Alpine) {
                 // policy in `_touchPositionOrder()`,
                 // `stored` is 0 and the track starts
                 // from the beginning.
-                const stored = this._loadPosition();
+                //
+                // A queue advance starts from 0: the saved
+                // position is skipped AND cleared, so the track
+                // does not jump back to the old point the next
+                // time it is loaded either.
+                const stored = startFromZero ? 0 : this._loadPosition();
                 if (stored > 0 && stored < this.duration) {
                     this.wavesurfer.setTime(stored);
+                }
+                if (startFromZero) {
+                    this._clearPosition();
                 }
                 // Publish the freshly-loaded
                 // position to the shared store
@@ -1208,6 +1276,9 @@ export function registerGlobalPlayer(Alpine) {
             const next = this._nextInQueue();
             if (! next) return;
             // Wrap into a track summary shape for `load()`.
+            //
+            // `fromQueue: true` -- the track starts from 0, not
+            // from its saved resume position.
             await this.load({
                 id: next.id,
                 slug: next.slug,
@@ -1215,7 +1286,7 @@ export function registerGlobalPlayer(Alpine) {
                 artist: next.artist,
                 duration_ms: next.duration_ms,
                 cover_url: next.cover_url ?? null,
-            });
+            }, { fromQueue: true });
         },
 
         // Turn shuffle on / off. The preference is remembered
@@ -1313,6 +1384,8 @@ export function registerGlobalPlayer(Alpine) {
 
             const item = this._nextInQueue();
             if (! item) return;
+            // `fromQueue: true` -- the next track starts from 0,
+            // not from the position it was left at the last time.
             await this.load({
                 id: item.id,
                 slug: item.slug,
@@ -1320,7 +1393,7 @@ export function registerGlobalPlayer(Alpine) {
                 artist: item.artist,
                 duration_ms: item.duration_ms,
                 cover_url: item.cover_url ?? null,
-            });
+            }, { fromQueue: true });
         },
 
         async previous() {
@@ -1346,13 +1419,15 @@ export function registerGlobalPlayer(Alpine) {
                         artist: item.artist,
                         duration_ms: item.duration_ms,
                         cover_url: item.cover_url ?? null,
-                    });
+                    }, { fromQueue: true });
                     return;
                 }
             }
 
             const item = this.queue[this.currentIndex - 1];
             if (! item) return;
+            // `fromQueue: true` -- the previous track starts from
+            // 0 as well.
             await this.load({
                 id: item.id,
                 slug: item.slug,
@@ -1360,7 +1435,7 @@ export function registerGlobalPlayer(Alpine) {
                 artist: item.artist,
                 duration_ms: item.duration_ms,
                 cover_url: item.cover_url ?? null,
-            });
+            }, { fromQueue: true });
         },
 
         togglePlay() {

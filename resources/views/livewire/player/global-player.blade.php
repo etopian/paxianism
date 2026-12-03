@@ -304,8 +304,17 @@
             </div>
         @endif
 
+        {{-- The "now playing" strip.
+
+             It appears when the track that is playing is NOT in
+             the queue -- the queue was cleared, or its entry was
+             removed -- so the user still sees what is playing.
+
+             An EMPTY queue is the exception: that is what the
+             "Clear" button means, and the panel then shows
+             nothing but its empty state. --}}
         <div
-            x-show="currentTrack && ! isQueued(currentTrack.id)"
+            x-show="currentTrack && ! isQueued(currentTrack.id) && queue.length > 0"
             x-cloak
             class="mb-3 flex items-center gap-3 rounded-lg border border-rose-200 bg-rose-50/70 p-2 dark:border-rose-900 dark:bg-rose-950/40"
             data-test="queue-panel-now-playing"

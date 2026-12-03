@@ -452,9 +452,9 @@ class PlayQueueTest extends TestCase
 
         $this->assertStringContainsString('data-test="queue-panel-now-playing"', $html);
         $this->assertStringContainsString(
-            'x-show="currentTrack && ! isQueued(currentTrack.id)"',
+            'x-show="currentTrack && ! isQueued(currentTrack.id) && queue.length > 0"',
             $html,
-            'The strip must only show when the playing track is not part of the queue.',
+            'The strip must only show when the playing track is not part of the queue AND the queue is not empty (an emptied queue is what the "Clear" button means -- the panel then shows nothing but its empty state).',
         );
     }
 

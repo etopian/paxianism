@@ -311,7 +311,10 @@ class JsModulesTest extends TestCase
 
         $this->assertStringContainsString('x-bind:class="isCurrent(', $view);
         $this->assertStringContainsString('x-bind:aria-current="isCurrent(', $view);
-        $this->assertStringContainsString('x-show="currentTrack && ! isQueued(currentTrack.id)"', $view);
+        // The strip is hidden when the queue is EMPTY: that is
+        // what the "Clear" button means -- the panel shows nothing
+        // but its empty state.
+        $this->assertStringContainsString('x-show="currentTrack && ! isQueued(currentTrack.id) && queue.length > 0"', $view);
         $this->assertStringContainsString('data-test="queue-panel-item-now-playing"', $view);
         $this->assertStringContainsString('data-test="queue-panel-now-playing"', $view);
         $this->assertStringContainsString('data-test="queue-panel-clear"', $view);
@@ -886,7 +889,7 @@ class JsModulesTest extends TestCase
 
         $load = $this->extractMethod(
             $module,
-            'async load(track) {',
+            'async load(track',
         );
         $this->assertNotEmpty(
             $load,
@@ -1669,7 +1672,7 @@ class JsModulesTest extends TestCase
      */
     private function extractLoadMethod(string $module): string
     {
-        $start = strpos($module, 'async load(track)');
+        $start = strpos($module, 'async load(track');
         if ($start === false) {
             return '';
         }
