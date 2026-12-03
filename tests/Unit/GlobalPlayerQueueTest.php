@@ -128,6 +128,73 @@ class GlobalPlayerQueueTest extends TestCase
         );
     }
 
+    public function test_the_previous_button_restarts_the_track_first_and_goes_back_on_the_second_press(): void
+    {
+        $module = $this->module();
+
+        // The two-step "previous" button: the FIRST press sends the
+        // playhead back to the beginning of the track that is
+        // playing, the SECOND press goes to the previous track.
+        $this->assertStringContainsString(
+            '_previousRestarted: false,',
+            $module,
+            'The player must keep a flag that remembers that the previous button already restarted the track',
+        );
+
+        $this->assertStringContainsString(
+            'if (! this._previousRestarted) {',
+            $module,
+            'The first press of the previous button must restart the track that is playing',
+        );
+
+        $this->assertStringContainsString(
+            'this._seekToStart();',
+            $module,
+            'The first press of the previous button must move the playhead back to the beginning',
+        );
+
+        $this->assertStringContainsString(
+            'const item = this.queue[this.currentIndex - 1];',
+            $module,
+            'The second press of the previous button must go to the previous track in the queue',
+        );
+
+        // The flag is reset when a new track is loaded, so every
+        // track starts the two-step cycle over.
+        $this->assertStringContainsString(
+            'this._previousRestarted = false;',
+            $module,
+            'The flag must be reset when a new track is loaded',
+        );
+
+        // The restart must NOT resume a paused track.
+        $this->assertStringContainsString(
+            '_seekToStart() {',
+            $module,
+            'The player must expose a _seekToStart() helper',
+        );
+
+        // The restart must NOT resume a paused track: the helper
+        // only moves the playhead.
+        $start = strpos($module, '_seekToStart() {');
+        $this->assertNotFalse($start, 'The _seekToStart() helper must exist');
+        $end = strpos($module, '},', $start);
+        $this->assertNotFalse($end, 'The _seekToStart() helper must end');
+        $body = substr($module, $start, $end - $start);
+
+        $this->assertStringContainsString(
+            'this.wavesurfer.setTime(0);',
+            $body,
+            '_seekToStart() must move the playhead to the beginning',
+        );
+
+        $this->assertStringNotContainsString(
+            '.play()',
+            $body,
+            '_seekToStart() must not resume a paused track -- it only moves the playhead',
+        );
+    }
+
     public function test_the_queue_panel_shows_no_tracks_after_clear(): void
     {
         $view = file_get_contents(resource_path('views/livewire/player/global-player.blade.php'));

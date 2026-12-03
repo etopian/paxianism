@@ -132,6 +132,16 @@ export function registerGlobalPlayer(Alpine) {
         // false, so the track resumes where the user left it.
         _startFromZero: false,
 
+        // True after the "previous" button has already sent the
+        // playhead back to the beginning of the track that is
+        // playing. The NEXT press goes to the previous track.
+        //
+        // This is the classic two-step "previous" button: the
+        // first press restarts the track, the second one goes
+        // back. The flag is reset whenever a new track is loaded
+        // (see load()).
+        _previousRestarted: false,
+
         // Playback preferences.
         //
         // `shuffle` picks the next track at random from the
@@ -440,6 +450,11 @@ export function registerGlobalPlayer(Alpine) {
             // A deliberate play (a track card's play button, the
             // "now playing" strip) keeps the resume behaviour.
             this._startFromZero = Boolean(options?.fromQueue);
+
+            // A new track starts the two-step "previous" cycle
+            // over: the first press restarts IT, the second one
+            // goes to the track before it.
+            this._previousRestarted = false;
             localStorage.setItem(this.storageKey, JSON.stringify(track.id));
             // Position is now stored per-track under
             // `soundcloud.position.<trackId>` (see the
@@ -1361,6 +1376,22 @@ export function registerGlobalPlayer(Alpine) {
             return null;
         },
 
+        // Move the playhead back to the beginning of the track
+        // that is playing.
+        //
+        // The playback state is NOT touched: a paused track stays
+        // paused, a playing track keeps playing (from 0). This is
+        // the first half of the "previous" button.
+        _seekToStart() {
+            if (this.wavesurfer) {
+                this.wavesurfer.setTime(0);
+            }
+
+            this.position = 0;
+            this.progressPercent = 0;
+            this._publishPosition();
+        },
+
         // Restart the track that is playing (from the start).
         // Used by "repeat one" -- the track keeps playing.
         _restartCurrent() {
@@ -1397,12 +1428,21 @@ export function registerGlobalPlayer(Alpine) {
         },
 
         async previous() {
-            if (this.currentIndex <= 0) {
-                // Restart the current track instead of going
-                // back further — standard player UX.
-                if (this.wavesurfer) {
-                    this.wavesurfer.setTime(0);
-                }
+            // TWO-STEP "PREVIOUS" BUTTON.
+            //
+            // The FIRST press sends the playhead back to the
+            // beginning of the track that is playing; the SECOND
+            // press goes to the previous track in the queue.
+            //
+            // The flag is what makes the second press different
+            // from the first one -- without it, every press would
+            // restart the track and the user could never go back.
+            // It is reset in load(), so a new track starts the
+            // two-step cycle over.
+            if (! this._previousRestarted) {
+                this._previousRestarted = true;
+                this._seekToStart();
+
                 return;
             }
 
@@ -1412,6 +1452,7 @@ export function registerGlobalPlayer(Alpine) {
 
                 if (candidates.length > 0) {
                     const item = candidates[Math.floor(Math.random() * candidates.length)];
+                    this._previousRestarted = false;
                     await this.load({
                         id: item.id,
                         slug: item.slug,
@@ -1420,12 +1461,23 @@ export function registerGlobalPlayer(Alpine) {
                         duration_ms: item.duration_ms,
                         cover_url: item.cover_url ?? null,
                     }, { fromQueue: true });
+
                     return;
                 }
             }
 
             const item = this.queue[this.currentIndex - 1];
-            if (! item) return;
+
+            if (! item) {
+                // There is no previous track (the current one is
+                // the first in the queue) -- restart it again
+                // rather than doing nothing.
+                this._seekToStart();
+
+                return;
+            }
+
+            this._previousRestarted = false;
             // `fromQueue: true` -- the previous track starts from
             // 0 as well.
             await this.load({

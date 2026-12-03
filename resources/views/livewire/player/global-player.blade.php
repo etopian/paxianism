@@ -55,7 +55,7 @@
                 <button
                     type="button"
                     @click="previous()"
-                    :disabled="currentIndex <= 0 && ! wavesurfer"
+                    :disabled="! currentTrack"
                     class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-zinc-700 transition hover:bg-zinc-100 disabled:opacity-30 disabled:hover:bg-transparent dark:text-zinc-300 dark:hover:bg-zinc-800"
                     aria-label="Previous track"
                     data-test="global-player-previous"
