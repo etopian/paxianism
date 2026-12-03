@@ -7,9 +7,13 @@ namespace Tests\Feature\Music;
 use App\Livewire\Stream\Index as StreamIndex;
 use App\Livewire\Tracks\LyricsModal;
 use App\Livewire\Tracks\Show as TracksShow;
+use App\Livewire\Tracks\Upload as TrackUpload;
 use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -25,6 +29,123 @@ use Tests\TestCase;
 class LyricsTest extends TestCase
 {
     use RefreshDatabase;
+
+    private function fakeAudio(string $audioName = 'beat.mp3', int $sizeKb = 100, string $mime = 'audio/mpeg'): UploadedFile
+    {
+        $file = UploadedFile::fake()->create($audioName, $sizeKb, $mime);
+        file_put_contents($file->getRealPath(), str_repeat('a', $sizeKb * 1024));
+
+        return $file;
+    }
+
+    public function test_the_upload_form_offers_the_lyrics_modal(): void
+    {
+        $user = User::factory()->create();
+
+        $html = Livewire::actingAs($user)
+            ->test(TrackUpload::class)
+            ->assertOk()
+            ->html();
+
+        $this->assertStringContainsString(
+            'data-test="upload-lyrics-open"',
+            $html,
+            'The upload form must offer the lyrics modal',
+        );
+
+        $this->assertStringContainsString(
+            'show-track-lyrics-compose',
+            $html,
+            'The "Add lyrics" button must dispatch the compose event the lyrics modal listens for',
+        );
+    }
+
+    public function test_the_lyrics_modal_opens_in_compose_mode(): void
+    {
+        $user = User::factory()->create();
+
+        Livewire::actingAs($user)
+            ->test(LyricsModal::class)
+            ->call('openComposer', 'Half written')
+            ->assertSet('open', true)
+            ->assertSet('composing', true)
+            ->assertSet('draft', 'Half written');
+    }
+
+    public function test_the_lyrics_modal_hands_the_composed_lyrics_back(): void
+    {
+        $user = User::factory()->create();
+
+        Livewire::actingAs($user)
+            ->test(LyricsModal::class)
+            ->call('openComposer')
+            ->set('draft', "Verse one\nVerse two")
+            ->call('applyLyrics')
+            ->assertDispatched('lyrics-composed', lyrics: "Verse one\nVerse two")
+            ->assertSet('open', false)
+            ->assertSet('composing', false);
+    }
+
+    public function test_cancelling_the_composer_keeps_the_lyrics_untouched(): void
+    {
+        $user = User::factory()->create();
+
+        Livewire::actingAs($user)
+            ->test(LyricsModal::class)
+            ->call('openComposer', 'Something')
+            ->set('draft', 'Something else')
+            ->call('close')
+            ->assertNotDispatched('lyrics-composed')
+            ->assertSet('open', false)
+            ->assertSet('draft', '');
+    }
+
+    public function test_the_upload_form_takes_the_composed_lyrics(): void
+    {
+        $user = User::factory()->create();
+
+        Livewire::actingAs($user)
+            ->test(TrackUpload::class)
+            ->dispatch('lyrics-composed', lyrics: "Verse one\nVerse two")
+            ->assertSet('lyrics', "Verse one\nVerse two");
+    }
+
+    public function test_the_upload_form_saves_the_lyrics_with_the_track(): void
+    {
+        Storage::fake('public');
+        Storage::fake('tracks');
+        Bus::fake();
+
+        $user = User::factory()->create();
+
+        Livewire::actingAs($user)
+            ->test(TrackUpload::class)
+            ->set('audio', $this->fakeAudio())
+            ->set('title', 'Lyrics Test')
+            ->dispatch('lyrics-composed', lyrics: "Verse one\nVerse two")
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertSame("Verse one\nVerse two", Track::firstOrFail()->lyrics);
+    }
+
+    public function test_empty_lyrics_are_stored_as_null(): void
+    {
+        Storage::fake('public');
+        Storage::fake('tracks');
+        Bus::fake();
+
+        $user = User::factory()->create();
+
+        Livewire::actingAs($user)
+            ->test(TrackUpload::class)
+            ->set('audio', $this->fakeAudio())
+            ->set('title', 'No Lyrics')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertNull(Track::firstOrFail()->lyrics);
+    }
 
     public function test_a_track_can_hold_lyrics(): void
     {

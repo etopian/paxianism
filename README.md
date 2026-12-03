@@ -185,6 +185,10 @@ release title and date, publisher, composer, ISRC, P line), the
 20 second preview clip and the licensing choice (all rights
 reserved or one of the Creative Commons licences).
 
+The **lyrics** are pasted in the lyrics modal (the same one the
+track page uses to show them) -- the "Add lyrics" button on the
+form opens it as an editor.
+
 The **genres** are a seeded catalogue (`genres` table, 44 entries),
 so the vocabulary is the same everywhere; the **tags** are free
 form and live in a JSON column on the track. A scheduled track is

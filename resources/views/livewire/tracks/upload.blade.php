@@ -183,6 +183,38 @@
                         <flux:error name="description" />
                     </flux:field>
 
+                    {{-- The lyrics are typed in the lyrics MODAL (the
+                         same one the track page uses to show them).
+                         The button dispatches a window event; the
+                         modal's Alpine listener opens it in compose
+                         mode, and the text comes back through the
+                         Livewire event `lyrics-composed`. --}}
+                    <flux:field>
+                        <flux:label>{{ __('Lyrics') }}</flux:label>
+                        <div class="flex flex-wrap items-center gap-3">
+                            <flux:button
+                                type="button"
+                                variant="filled"
+                                x-on:click="window.dispatchEvent(new CustomEvent('show-track-lyrics-compose', { detail: { lyrics: @js($lyrics) } }))"
+                                data-test="upload-lyrics-open"
+                            >
+                                <flux:icon.document-text class="h-4 w-4" />
+                                <span>{{ $lyrics !== '' ? __('Edit lyrics') : __('Add lyrics') }}</span>
+                            </flux:button>
+
+                            @if ($lyrics !== '')
+                                <span
+                                    class="text-xs text-zinc-500 dark:text-zinc-400"
+                                    data-test="upload-lyrics-summary"
+                                >
+                                    {{ __(':count characters pasted', ['count' => mb_strlen($lyrics)]) }}
+                                </span>
+                            @endif
+                        </div>
+                        <flux:error name="lyrics" />
+                        <flux:description>{{ __('Optional. The lyrics are shown to everyone on the track page.') }}</flux:description>
+                    </flux:field>
+
                     {{-- The visibility --}}
                     <flux:field>
                         <flux:label>{{ __('Visibility') }}</flux:label>

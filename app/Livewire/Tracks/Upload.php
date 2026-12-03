@@ -21,6 +21,7 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -86,6 +87,15 @@ class Upload extends Component
     public string $tags = '';
 
     public string $description = '';
+
+    /**
+     * The lyrics of the track.
+     *
+     * They are typed in the lyrics MODAL (the same one the track
+     * page uses to show them), which hands the text back with the
+     * Livewire event `lyrics-composed` -- see `applyLyrics()`.
+     */
+    public string $lyrics = '';
 
     /**
      * "public", "private" or "scheduled".
@@ -200,6 +210,7 @@ class Upload extends Component
             'genreId' => $genreRules,
             'tags' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'],
+            'lyrics' => ['nullable', 'string', 'max:20000'],
             'visibility' => ['required', 'string', 'in:public,private,scheduled'],
             'scheduledReleaseAt' => [
                 'nullable',
@@ -267,6 +278,21 @@ class Upload extends Component
             'scheduledReleaseAt.date_format' => __('The release date and time are not valid.'),
             'genreId.exists' => __('Pick a genre from the list.'),
         ];
+    }
+
+    /**
+     * Take the lyrics the lyrics modal composed.
+     *
+     * The modal is a different Livewire component (it is mounted
+     * in the layout), so it hands the text back with a Livewire
+     * event. A Livewire event is the right tool for this leg:
+     * it is dispatched by one component and received by another
+     * one on the same page.
+     */
+    #[On('lyrics-composed')]
+    public function applyLyrics(string $lyrics): void
+    {
+        $this->lyrics = $lyrics;
     }
 
     /**
@@ -363,6 +389,9 @@ class Upload extends Component
             'title' => $this->title,
             'slug' => $this->slug !== '' ? $this->slug : null,
             'description' => $this->description !== '' ? $this->description : null,
+            // Empty lyrics are stored as NULL, so "no lyrics" is
+            // one state and not two.
+            'lyrics' => trim($this->lyrics) !== '' ? $this->lyrics : null,
             'audio_path' => $audioPath,
             'mime_type' => $this->audio->getMimeType(),
             'size_bytes' => $this->audio->getSize(),

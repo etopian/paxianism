@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
 
 /**
- * Top-level modal that shows a track's lyrics.
+ * Top-level modal that shows a track's lyrics -- and, in
+ * "compose" mode, WRITES them.
  *
  * Mounted once in `layouts/app/header.blade.php` AND
  * `layouts/landing.blade.php`, so the "Lyrics" button on the
@@ -34,6 +35,14 @@ use Livewire\Component;
  *  - The modal loads the track and shows its lyrics. A track
  *    without lyrics says so instead of showing an empty box.
  *
+ *  - COMPOSE MODE: the upload form has no track yet, so it
+ *    dispatches `show-track-lyrics-compose` instead. The modal
+ *    then shows an editor and hands the text back with the
+ *    Livewire event `lyrics-composed`, which the upload form
+ *    listens for (`#[On('lyrics-composed')]`). A Livewire event
+ *    IS the right tool for that leg: it is dispatched by one
+ *    component and received by another one on the same page.
+ *
  * The lyrics are public: they are part of the track's metadata
  * and are shown to everyone (the same way the description is).
  */
@@ -48,6 +57,20 @@ class LyricsModal extends Component
     public ?string $trackArtist = null;
 
     public ?string $lyrics = null;
+
+    /**
+     * True while the modal is used as an EDITOR (the upload
+     * form) rather than as a viewer (the track page).
+     */
+    public bool $composing = false;
+
+    /**
+     * The lyrics being composed -- the working copy. It starts
+     * as whatever the caller already had (so the upload form can
+     * re-open the editor without losing the text) and is handed
+     * back when the user saves.
+     */
+    public string $draft = '';
 
     /**
      * Open the modal for the given track.
@@ -72,6 +95,8 @@ class LyricsModal extends Component
             return;
         }
 
+        $this->composing = false;
+        $this->draft = '';
         $this->trackId = (int) $track->id;
         $this->trackTitle = $track->title;
         $this->trackArtist = $track->user->name;
@@ -80,11 +105,46 @@ class LyricsModal extends Component
     }
 
     /**
+     * Open the modal as an editor.
+     *
+     * The caller passes whatever it already has (the upload
+     * form's current lyrics), so re-opening the editor does not
+     * lose the text.
+     */
+    public function openComposer(string $lyrics = ''): void
+    {
+        $this->composing = true;
+        $this->draft = $lyrics;
+        $this->trackId = null;
+        $this->trackTitle = null;
+        $this->trackArtist = null;
+        $this->lyrics = null;
+        $this->open = true;
+    }
+
+    /**
+     * Hand the composed lyrics to whoever asked for them and
+     * close the modal.
+     *
+     * The event is a Livewire one (not a window event): it is
+     * dispatched by THIS component and received by the upload
+     * form, which is a different component on the same page.
+     */
+    public function applyLyrics(): void
+    {
+        $this->dispatch('lyrics-composed', lyrics: $this->draft);
+
+        $this->close();
+    }
+
+    /**
      * Close the modal and forget the track it was showing.
      */
     public function close(): void
     {
         $this->open = false;
+        $this->composing = false;
+        $this->draft = '';
         $this->trackId = null;
         $this->trackTitle = null;
         $this->trackArtist = null;
