@@ -82,6 +82,56 @@ select:focus[data-flux-control] {
     @apply size-4;
 } */
 
+/* Now-playing equalizer.
+   ------------------------------------------------------------
+   Three little bars that bounce while a track is playing. Used
+   by the queue panel to mark the row that is currently
+   playing (the panel cannot use the Flux `data-current`
+   attribute, because "currently playing" is client-side
+   state -- the server only knows the queue, not which item
+   the player is on).
+
+   The bars are scaled on the Y axis with `transform-origin:
+   bottom`, so they grow upwards from the baseline like a real
+   VU meter. The delays make them bounce out of sync, which
+   is what makes the animation read as "playing" rather than
+   as a single pulsing block.
+
+   `prefers-reduced-motion` turns the animation off: the bars
+   stay at their resting height instead of moving. --*/
+@keyframes paxianism-equalizer {
+    0%,
+    100% {
+        transform: scaleY(0.3);
+    }
+
+    50% {
+        transform: scaleY(1);
+    }
+}
+
+@layer components {
+    .equalizer-bar {
+        transform-origin: bottom;
+        animation: paxianism-equalizer 0.9s ease-in-out infinite;
+    }
+
+    .equalizer-bar:nth-child(2) {
+        animation-delay: 0.15s;
+    }
+
+    .equalizer-bar:nth-child(3) {
+        animation-delay: 0.3s;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .equalizer-bar {
+        animation: none;
+        transform: scaleY(0.6);
+    }
+}
+
 /* Active menu item highlight.
    ------------------------------------------------------------
    The Flux `navbar.item` / `sidebar.item` stubs only emit a
@@ -121,4 +171,23 @@ select:focus[data-flux-control] {
     a[aria-current='page']:where(:not([data-test='global-player-queue-button'])):after {
         @apply bg-rose-500;
     }
+}
+
+/* The playlist banner hero.
+   The playlist page shows the OWNER's banner as its hero
+   background (the same banner the profile page uses). The
+   toolbar's icon buttons then sit on the image, so they need a
+   light, translucent surface to stay readable on any banner --
+   the same trick the profile hero uses for its action button
+   (a solid white pill). The rose "Add to play queue" button
+   keeps its own colour and is excluded. */
+.playlist-banner-hero .playlist-toolbar button:not([data-test='playlist-add-to-player']),
+.playlist-banner-hero .playlist-toolbar a {
+    color: rgba(255, 255, 255, 0.92);
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+.playlist-banner-hero .playlist-toolbar button:not([data-test='playlist-add-to-player']):hover,
+.playlist-banner-hero .playlist-toolbar a:hover {
+    background-color: rgba(255, 255, 255, 0.24);
 }

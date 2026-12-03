@@ -36,6 +36,11 @@ class MainMenuRenderTest extends TestCase
         // requires a team. The User factory auto-creates a
         // personal team on registration (see App\Models\User::
         // boot), so $user->currentTeam is populated.
+        //
+        // There is now ONE header surface, not two. The bar
+        // carries the `primary` items and the overflow popup
+        // carries the rest, so every item renders EXACTLY once --
+        // there is no duplicate mobile drawer to keep in sync.
         $user = User::factory()->create();
         $team = $user->currentTeam;
 
@@ -45,39 +50,52 @@ class MainMenuRenderTest extends TestCase
         $response->assertOk();
         $html = (string) $response->getContent();
 
-        // Every leaf item (non-children, non-external) renders
-        // BOTH a desktop flux:navbar.item AND a mobile
-        // flux:sidebar.item. We don't pin the exact Flux
-        // component names (the project doesn't have a test
-        // asserting them); instead we assert each label
-        // appears in the HTML in a context that suggests
-        // a navbar / sidebar item. This is robust against
-        // minor Flux markup changes.
-        $leafItems = array_filter(
-            MainMenu::appItems(),
-            fn (array $item): bool => empty($item['children']),
-        );
-
-        foreach ($leafItems as $item) {
-            $this->assertGreaterThanOrEqual(
-                2,
-                substr_count($html, $item['label']),
-                "Menu item '{$item['key']}' ({$item['label']}) should appear at least twice in the dashboard HTML -- once in the desktop navbar, once in the mobile sidebar. The spec / render path may be misaligned.",
+        foreach (MainMenu::primaryItems() as $item) {
+            $this->assertStringContainsString(
+                'data-test="header-nav-'.$item['key'].'"',
+                $html,
+                "Primary item '{$item['key']}' ({$item['label']}) must render in the header bar.",
             );
         }
 
-        // The Library dropdown's children must appear in the
-        // desktop flux:menu (three children under a dropdown)
-        // AND in the mobile expandable flux:sidebar.group
-        // (three children under a group). So each child
-        // label should appear at least twice as well.
+        foreach (MainMenu::overflowItems() as $item) {
+            // An item with children renders as a group heading
+            // plus one entry per child; a leaf renders as a single
+            // menu entry.
+            $marker = empty($item['children'])
+                ? 'data-test="overflow-'.$item['key'].'"'
+                : 'data-test="overflow-'.$item['key'].'-heading"';
+
+            $this->assertStringContainsString(
+                $marker,
+                $html,
+                "Overflow item '{$item['key']}' ({$item['label']}) must render in the header's More popup.",
+            );
+        }
+
+        // The Library group and its three children live in the
+        // popup.
         $library = MainMenu::find('library');
         $this->assertNotNull($library);
         foreach ($library['children'] as $child) {
-            $this->assertGreaterThanOrEqual(
-                2,
-                substr_count($html, $child['label']),
-                "Library child '{$child['key']}' ({$child['label']}) should appear at least twice -- once in the desktop dropdown, once in the mobile expandable group.",
+            $this->assertStringContainsString(
+                'data-test="overflow-'.$child['key'].'"',
+                $html,
+                "Library child '{$child['key']}' ({$child['label']}) must render in the header's More popup.",
+            );
+        }
+
+        // And nothing renders twice: there is a single header,
+        // not a bar plus a mirrored drawer.
+        foreach (MainMenu::appItems() as $item) {
+            if (! empty($item['children'])) {
+                continue;
+            }
+            $this->assertSame(
+                1,
+                substr_count($html, 'data-test="header-nav-'.$item['key'].'"')
+                    + substr_count($html, 'data-test="overflow-'.$item['key'].'"'),
+                "Menu item '{$item['key']}' must render exactly once in the header.",
             );
         }
     }
@@ -149,7 +167,7 @@ class MainMenuRenderTest extends TestCase
         // legitimately use target="_blank" for, e.g., a
         // help popover -- but right now nothing does.)
         $navbarItemTarget = substr_count(
-            $this->navbarSection($html),
+            $this->headerSection($html),
             'target="_blank"',
         );
         $this->assertSame(
@@ -160,24 +178,18 @@ class MainMenuRenderTest extends TestCase
     }
 
     /**
-     * Slice the rendered HTML down to the desktop top
-     * navbar's <flux:navbar> wrapper so the
-     * target="_blank" check doesn't accidentally count
-     * one elsewhere on the page. The flux:navbar stub
-     * emits a data-flux-navbar attribute on the
-     * generated <nav>, which gives us a clean
-     * boundary to slice between.
+     * Slice the rendered HTML down to the header element so
+     * the target="_blank" check doesn't accidentally count
+     * one elsewhere on the page.
      */
-    private function navbarSection(string $html): string
+    private function headerSection(string $html): string
     {
-        $start = strpos($html, 'data-flux-navbar');
+        $start = strpos($html, 'data-test="app-header"');
         if ($start === false) {
             return '';
         }
-        // Cut at the next <nav ...> closer. flux:navbar
-        // emits a single <nav> per call, so the next
-        // </nav> after $start is the matching one.
-        $end = strpos($html, '</nav>', $start);
+
+        $end = strpos($html, '</header>', $start);
         if ($end === false) {
             return substr($html, $start);
         }
@@ -201,10 +213,11 @@ class MainMenuRenderTest extends TestCase
         // HTML attribute bag as garbage (`@if=""`,
         // `empty="empty"`, `target="_blank" @else=@else ...`).
         //
-        // This test pins the correct rendering: every leaf
-        // label appears inside a `data-content` div (the
-        // slot the Flux stub reads from), and the
-        // Blade-directive-leak strings are absent.
+        // The header no longer uses the Flux navbar stubs --
+        // it renders plain <a> elements -- but the failure mode
+        // is unchanged, so the contract is pinned the same way:
+        // every label must appear as visible TEXT, and no
+        // Blade directive may leak into an attribute bag.
         $user = User::factory()->create();
         $team = $user->currentTeam;
 
@@ -218,15 +231,10 @@ class MainMenuRenderTest extends TestCase
             if (! empty($item['children'])) {
                 continue;
             }
-            // Every label should appear wrapped in a
-            // data-content div, not as a raw `label="..."`
-            // attribute on the <a>. Build the expected
-            // substring the way the stub emits it.
             $this->assertStringContainsString(
-                'data-content>'.$item['label'].'</div>',
+                $item['label'],
                 $html,
-                "Desktop label '{$item['label']}' should be inside a data-content div. ".
-                'If this fails, the Flux navbar.item slot is empty -- the label was passed as a `:label` prop instead of slot content.',
+                "Menu item '{$item['key']}' ({$item['label']}) must render as visible text.",
             );
         }
 

@@ -19,7 +19,7 @@ class StreamIndexTest extends TestCase
     {
         Livewire::test(StreamIndex::class)
             ->assertOk()
-            ->assertSee('Latest tracks');
+            ->assertSee('Featured tracks');
     }
 
     public function test_renders_for_authenticated_user(): void
@@ -29,14 +29,15 @@ class StreamIndexTest extends TestCase
         $this->actingAs($user);
 
         Livewire::test(StreamIndex::class)
-            ->assertOk();
+            ->assertOk()
+            ->assertSee('Latest tracks');
     }
 
     public function test_only_public_tracks_are_shown(): void
     {
         $uploader = User::factory()->create();
-        Track::factory()->for($uploader)->create(['title' => 'Public One', 'is_public' => true]);
-        Track::factory()->for($uploader)->create(['title' => 'Private One', 'is_public' => false]);
+        Track::factory()->for($uploader)->create(['title' => 'Public One', 'is_public' => true, 'is_promoted' => true]);
+        Track::factory()->for($uploader)->create(['title' => 'Private One', 'is_public' => false, 'is_promoted' => true]);
 
         Livewire::test(StreamIndex::class)
             ->assertSee('Public One')
@@ -55,7 +56,7 @@ class StreamIndexTest extends TestCase
             'created_at' => now(),
         ]);
 
-        $component = Livewire::test(StreamIndex::class);
+        $component = Livewire::actingAs($uploader)->test(StreamIndex::class);
 
         $trackIds = collect($component->viewData('tracks')->items())
             ->map(fn (Track $t): int => $t->id)
@@ -71,7 +72,7 @@ class StreamIndexTest extends TestCase
         // PER_PAGE is 12 in the component; create 13.
         Track::factory()->for($uploader)->count(13)->create();
 
-        $component = Livewire::test(StreamIndex::class);
+        $component = Livewire::actingAs($uploader)->test(StreamIndex::class);
         $paginator = $component->viewData('tracks');
 
         $this->assertSame(13, $paginator->total());
@@ -83,14 +84,14 @@ class StreamIndexTest extends TestCase
     {
         $this->get(route('home'))
             ->assertOk()
-            ->assertSee('Latest tracks');
+            ->assertSee('Featured tracks');
     }
 
     public function test_stream_index_route_renders_stream_component(): void
     {
         $this->get(route('stream.index'))
             ->assertOk()
-            ->assertSee('Latest tracks');
+            ->assertSee('Featured tracks');
     }
 
     public function test_guest_sees_listen_now_hero(): void

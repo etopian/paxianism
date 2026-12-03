@@ -14,9 +14,4 @@
     <flux:main class="pb-[calc(var(--player-height,3rem)+0.5rem)]">
         {{ $slot }}
     </flux:main>
-    @persist('player')
-        <livewire:player.global-player />
-    @endpersist
-
-
 </x-layouts::app.header>

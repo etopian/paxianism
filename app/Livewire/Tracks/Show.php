@@ -15,7 +15,6 @@ use App\Models\Comment;
 use App\Models\Track;
 use App\Models\User;
 use App\Rules\SupportedImageMime;
-use App\Support\StorageUrl;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -25,6 +24,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -47,6 +47,7 @@ class Show extends Component
 {
     use WithFileUploads;
 
+    #[Locked]
     public Track $track;
 
     public string $newCommentBody = '';
@@ -76,6 +77,11 @@ class Show extends Component
     public string $editTitle = '';
 
     public string $editDescription = '';
+
+    /**
+     * The lyrics, as edited in the edit modal's "Lyrics" tab.
+     */
+    public string $editLyrics = '';
 
     public string $editTags = '';
 
@@ -575,6 +581,7 @@ class Show extends Component
 
         $this->editTitle = $this->track->title;
         $this->editDescription = $this->track->description ?? '';
+        $this->editLyrics = $this->track->lyrics ?? '';
         $this->editTags = is_array($this->track->tags)
             ? implode(', ', $this->track->tags)
             : '';
@@ -597,6 +604,7 @@ class Show extends Component
         $this->showEditModal = false;
         $this->editTitle = '';
         $this->editDescription = '';
+        $this->editLyrics = '';
         $this->editTags = '';
         $this->editSlug = '';
         $this->editIsPublic = true;
@@ -616,6 +624,7 @@ class Show extends Component
         return [
             'editTitle' => ['required', 'string', 'min:1', 'max:255'],
             'editDescription' => ['nullable', 'string', 'max:5000'],
+            'editLyrics' => ['nullable', 'string', 'max:20000'],
             'editTags' => ['nullable', 'string', 'max:255'],
             'editSlug' => [
                 'required',
@@ -657,6 +666,7 @@ class Show extends Component
         return [
             'editTitle' => 'title',
             'editDescription' => 'description',
+            'editLyrics' => 'lyrics',
             'editTags' => 'tags',
             'editSlug' => 'URL slug',
             'editIsPublic' => 'visibility',
@@ -708,6 +718,7 @@ class Show extends Component
                 [
                     'title' => $validated['editTitle'],
                     'description' => $validated['editDescription'] ?? null,
+                    'lyrics' => $validated['editLyrics'] ?? null,
                     'tags' => $tags,
                     'slug' => $validated['editSlug'],
                     'is_public' => (bool) $validated['editIsPublic'],
@@ -779,8 +790,15 @@ class Show extends Component
             // mounted, and starting playback from the
             // track page just dispatches a `track-selected`
             // event the global player picks up.
+            // The peaks live on the private `tracks` disk, so they
+            // are streamed through the controller (same visibility
+            // rule as the audio) rather than served as a static
+            // file from the public disk.
             'peaksUrl' => $this->track->waveform_path
-                ? StorageUrl::public($this->track->waveform_path)
+                ? parse_url(
+                    route('audio.peaks', ['track' => $this->track->slug]),
+                    PHP_URL_PATH,
+                ) ?: null
                 : null,
         ]);
     }

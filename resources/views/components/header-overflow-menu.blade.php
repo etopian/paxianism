@@ -1,0 +1,119 @@
+{{-- The header's "More" popup.
+
+     Everything that is NOT a primary destination lives here, so the
+     bar itself stays short and the destinations people actually use
+     stay one click away.
+
+     Two groups:
+
+       * Navigation -- the `overflow` items from
+         `App\Navigation\MainMenu` (currently Dashboard and the
+         Library pages). This is the same spec the bar renders, so
+         adding a destination is a one-line change in MainMenu.
+       * Account -- My profile, Settings, Log out.
+         These depend on the signed-in user, so they are written
+         out here rather than in the shared spec.
+
+     Notifications are NOT here: they have their own bell in the
+     bar (`x-app-header`), with a live unread count and a
+     dropdown of the most recent notifications.
+
+     The trigger is the avatar, which is the conventional place for
+     "you plus everything else you can reach".
+
+     Note: this replaces the old `x-desktop-user-menu` component,
+     which only carried the account half and was rendered from the
+     in-app header only. --}}
+<flux:dropdown position="bottom" align="end">
+    <button
+        type="button"
+        class="flex items-center rounded-full p-0.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+        aria-label="{{ __('Account menu') }}"
+        data-test="header-overflow-trigger"
+    >
+        <flux:avatar :initials="auth()->user()->initials()" size="sm" />
+    </button>
+
+    <flux:menu>
+        <flux:menu.item
+            :href="route('profile.show', ['user' => auth()->user()->username])"
+            icon="user"
+            wire:navigate
+            :aria-current="request()->routeIs('profile.show') && request()->route('user')?->username === auth()->user()->username ? 'page' : null"
+            data-test="overflow-profile"
+        >
+            {{ __('My profile') }}
+        </flux:menu.item>
+
+        <flux:menu.separator />
+
+        {{-- The overflow destinations from the shared spec. --}}
+        @foreach (\App\Navigation\MainMenu::overflowItems() as $item)
+            @continue(! \App\Navigation\MainMenu::isVisibleTo($item, true))
+            @if (! empty($item['children']))
+                {{-- A group (Library). The heading names it and the
+                     children are the pages it contains. --}}
+                <flux:menu.heading data-test="overflow-{{ $item['key'] }}-heading">{{ __($item['label']) }}</flux:menu.heading>
+                @foreach ($item['children'] as $child)
+                    <flux:menu.item
+                        icon="{{ $child['icon'] }}"
+                        :href="route($child['route'])"
+                        :current="request()->routeIs($child['route'])"
+                        :aria-current="request()->routeIs($child['route']) ? 'page' : null"
+                        wire:navigate
+                        data-test="overflow-{{ $child['key'] }}"
+                    >
+                        {{ __($child['label']) }}
+                    </flux:menu.item>
+                @endforeach
+            @else
+                <flux:menu.item
+                    icon="{{ $item['icon'] }}"
+                    :href="route($item['route'])"
+                    :current="\App\Navigation\MainMenu::isCurrent($item)"
+                    :aria-current="\App\Navigation\MainMenu::isCurrent($item) ? 'page' : null"
+                    wire:navigate
+                    data-test="overflow-{{ $item['key'] }}"
+                >
+                    {{ __($item['label']) }}
+                </flux:menu.item>
+            @endif
+        @endforeach
+
+        <flux:menu.separator />
+
+        {{-- The admin panel. Only for the accounts that hold the
+             `view-admin` permission -- see
+             `App\Enums\UserPermission` and the `view-admin` gate in
+             `App\Providers\AppServiceProvider`. --}}
+        @can('view-admin')
+            <flux:menu.item
+                icon="cog-6-tooth"
+                :href="route('admin.dashboard')"
+                :current="request()->routeIs('admin.*')"
+                :aria-current="request()->routeIs('admin.*') ? 'page' : null"
+                wire:navigate
+                data-test="overflow-admin"
+            >
+                {{ __('Admin') }}
+            </flux:menu.item>
+        @endcan
+
+        <flux:menu.item :href="route('profile.edit')" icon="cog" wire:navigate data-test="overflow-settings">
+            {{ __('Settings') }}
+        </flux:menu.item>
+
+        <form method="POST" action="{{ route('logout') }}" class="w-full">
+            @csrf
+            <flux:menu.item
+                as="button"
+                type="submit"
+                icon="arrow-right-start-on-rectangle"
+                class="w-full cursor-pointer"
+                data-test="logout-button"
+            >
+                {{ __('Log out') }}
+            </flux:menu.item>
+        </form>
+    </flux:menu>
+</flux:dropdown>

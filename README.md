@@ -141,6 +141,64 @@ php artisan test --group=RequiresFfmpeg
 | `/notifications`            | `Notifications\Index`           | Authed: bell target                    |
 | `/audio/{slug}`             | `AudioStreamController`         | Range-request audio stream             |
 
+## Roles and the admin panel
+
+The platform uses [Laratrust](https://laratrust.santigarcor.me/)
+(`santigarcor/laratrust`) for roles and permissions.
+
+**Roles** (defined by the `App\Enums\UserRole` enum, seeded into the
+`roles` table):
+
+| Role         | What it is                                                    |
+| ------------ | ------------------------------------------------------------- |
+| `super_admin`| Everything, including the management of the roles themselves.  |
+| `admin`      | Manages the users (roles, suspensions) and the content.        |
+| `artist`     | A member recognised as a creator (the profile shows a badge).  |
+| `listener`   | The default role of every registered account.                  |
+
+**Permissions** (`App\Enums\UserPermission`): `view-admin`,
+`manage-users`, `disable-users`, `assign-roles`, `manage-roles`,
+`moderate-content`, `promote-tracks`.
+
+**The admin panel** lives at `/admin`:
+
+| Route            | What it does                                              |
+| ---------------- | --------------------------------------------------------- |
+| `/admin`         | The overview: counters and the newest accounts.            |
+| `/admin/users`   | Search, filter, edit the details, the roles, suspend.       |
+| `/admin/roles`   | The roles, their permissions, create / delete a custom one.|
+| `/admin/laratrust`| The panel that ships with the package (super admins only).|
+
+A suspended account keeps its data but can no longer sign in (with a
+password or a passkey), and an open session is ended on the next
+request.
+
+### The front page a visitor sees
+
+The front page shows **different feeds** depending on the visitor:
+
+| Visitor            | What `/` shows                                     |
+| ------------------ | -------------------------------------------------- |
+| Not signed in      | ONLY the **promoted** tracks ("Featured tracks").  |
+| Signed in          | The latest public tracks ("Latest tracks").         |
+
+A track is promoted with the **"Promote"** button on its card --
+visible only to the accounts that hold the `promote-tracks`
+permission (the `admin` and `super_admin` roles). Only a public
+track can be promoted, because the front page renders the card.
+
+**Bootstrapping.** On a fresh installation nobody holds the
+`super_admin` role yet, so grant the first one from the command line:
+
+```bash
+php artisan migrate --seed                              # the roles + permissions
+php artisan role:assign you@example.com super_admin    # the first administrator
+php artisan role:list                                  # who holds what
+```
+
+The "Admin" entry of the header's account menu shows up for the
+accounts that hold the `view-admin` permission.
+
 Anonymous visitors see the same `/` and `/u/{username}` pages as
 authed users; the only differences are the "Listen now" hero on
 `/` and the absence of the follow / library links.

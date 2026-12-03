@@ -45,6 +45,11 @@ class Index extends Component
     {
         return Auth::user()
             ->playlists()
+            // The playlist URL carries the owner's username
+            // (`/u/{username}/playlist/{slug}`), so the view needs
+            // the relation -- eager-load it instead of lazy-loading
+            // it once per row.
+            ->with('user:id,name,username')
             ->latest('created_at')
             ->paginate(self::PER_PAGE);
     }

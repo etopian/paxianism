@@ -13,8 +13,8 @@ use League\CommonMark\Extension\TaskList\TaskListExtension;
 use League\CommonMark\MarkdownConverter;
 
 /**
- * Render an article's `body_markdown` to
- * safe HTML for the read view. The
+ * Render user-supplied markdown to
+ * SAFE HTML. The
  * converter is configured with the
  * GitHub-Flavored Markdown (GFM) dialect
  * via `league/commonmark`'s bundled
@@ -53,8 +53,19 @@ use League\CommonMark\MarkdownConverter;
  * requirement). The cached HTML is
  * regenerated on every save via
  * `Article::renderAndCacheBody()`.
+ *
+ * This is the ONLY sanctioned way to turn
+ * user markdown into HTML in this app.
+ * `Str::markdown()` is NOT safe: it uses
+ * league/commonmark's permissive defaults
+ * (`html_input: allow`,
+ * `allow_unsafe_links: true`), so raw
+ * HTML -- `<img src=x onerror=alert(1)>`
+ * -- and `javascript:` links survive into
+ * the output. Anything rendered with
+ * `{!! !!}` must go through this class.
  */
-class ArticleMarkdownRenderer
+class MarkdownRenderer
 {
     private MarkdownConverter $converter;
 

@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Livewire\Stream;
 
 use App\Concerns\InteractsWithTrackLikesAndReposts;
+use App\Concerns\InteractsWithTrackPromotion;
 use App\Models\Track;
 use Illuminate\Contracts\View\View;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -18,19 +20,24 @@ use Livewire\WithPagination;
 /**
  * Public discovery feed. Same component powers both `/` and `/stream`
  * so the canonical name (`stream.index`) and the legacy home URL both
- * show the same paginated list of latest public tracks.
+ * show the same paginated list.
  *
- * Anonymous and authenticated visitors see the same feed; only the
- * surrounding "Listen now" CTA differs (gated by `auth()->check()` in
- * the view).
+ * WHAT A VISITOR SEES depends on whether they are signed in:
+ *
+ *  - a VISITOR (not signed in) sees ONLY the PROMOTED tracks -- the
+ *    ones an administrator put on the front page of the logged-out
+ *    site (the `promote-tracks` permission). It is the curated face
+ *    of the platform.
+ *  - a SIGNED-IN user sees the latest public tracks, as before.
  *
  * @property-read LengthAwarePaginator<int, Track> $tracks
+ * @property-read bool $showsPromotedOnly
  */
 #[Layout('layouts.landing')]
 #[Title('Stream')]
 class Index extends Component
 {
-    use InteractsWithTrackLikesAndReposts;
+    use InteractsWithTrackLikesAndReposts, InteractsWithTrackPromotion;
     use WithoutUrlPagination, WithPagination;
 
     /**
@@ -41,25 +48,45 @@ class Index extends Component
     private const PER_PAGE = 12;
 
     /**
-     * Paginated latest public tracks. Eager-loads the uploader so the
-     * card partial doesn't N+1.
+     * Paginated public tracks. Eager-loads the uploader so the card
+     * partial doesn't N+1.
+     *
+     * A visitor gets the PROMOTED tracks only; a signed-in user gets
+     * the latest ones.
      *
      * @return LengthAwarePaginator<int, Track>
      */
     #[Computed]
     public function tracks(): LengthAwarePaginator
     {
-        return Track::query()
+        $query = Track::query()
             ->where('is_public', true)
-            ->with('user:id,name,username,avatar_path')
+            ->with('user:id,name,username,avatar_path');
+
+        if ($this->showsPromotedOnly) {
+            $query->promoted();
+        }
+
+        return $query
             ->latest('created_at')
             ->paginate(self::PER_PAGE);
+    }
+
+    /**
+     * Whether the feed is the curated one (the logged-out front
+     * page) or the "latest tracks" feed.
+     */
+    #[Computed]
+    public function showsPromotedOnly(): bool
+    {
+        return Auth::check() === false;
     }
 
     public function render(): View
     {
         return view('livewire.stream.index', [
             'tracks' => $this->tracks,
+            'showsPromotedOnly' => $this->showsPromotedOnly,
         ]);
     }
 }

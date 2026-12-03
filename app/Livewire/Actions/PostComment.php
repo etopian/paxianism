@@ -6,6 +6,7 @@ namespace App\Livewire\Actions;
 
 use App\Models\Comment;
 use App\Models\Track;
+use App\Support\Throttle;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 
@@ -49,6 +50,11 @@ class PostComment
                 'body' => [__('You must be signed in to comment.')],
             ]);
         }
+
+        // Rate limit: 10 comments a minute per user. Livewire
+        // actions have no per-route throttle middleware, so the
+        // check has to live in the action.
+        Throttle::hit('track-comments:'.$userId, 10, 60);
 
         // Clamp the captured timestamp to a non-negative value. A
         // negative timestamp can land here in theory (rounding error

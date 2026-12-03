@@ -6,6 +6,7 @@ use App\Concerns\GeneratesUniqueTrackSlugs;
 use App\Support\CoverColorExtractor;
 use Database\Factories\TrackFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -20,6 +21,7 @@ use Illuminate\Support\Carbon;
  * @property int $user_id
  * @property string $title
  * @property string|null $description
+ * @property string|null $lyrics
  * @property string $audio_path
  * @property string $mime_type
  * @property int $size_bytes
@@ -29,6 +31,7 @@ use Illuminate\Support\Carbon;
  * @property array<string, string>|null $cover_colors
  * @property bool $is_public
  * @property bool $is_downloadable
+ * @property bool $is_promoted
  * @property int $plays_count
  * @property int $likes_count
  * @property int $reposts_count
@@ -55,7 +58,9 @@ use Illuminate\Support\Carbon;
     'cover_colors',
     'is_public',
     'is_downloadable',
+    'is_promoted',
     'tags',
+    'lyrics',
 ])]
 class Track extends Model
 {
@@ -96,6 +101,7 @@ class Track extends Model
         return [
             'is_public' => 'boolean',
             'is_downloadable' => 'boolean',
+            'is_promoted' => 'boolean',
             'tags' => 'array',
             'cover_colors' => 'array',
             'size_bytes' => 'integer',
@@ -197,6 +203,17 @@ class Track extends Model
     public function isProcessed(): bool
     {
         return $this->waveform_path !== null;
+    }
+
+    /**
+     * Limit the query to the PROMOTED tracks -- the ones an
+     * administrator put on the front page of the logged-out site.
+     *
+     * @param  Builder<Track>  $query
+     */
+    public function scopePromoted(Builder $query): void
+    {
+        $query->where('is_promoted', true);
     }
 
     /**

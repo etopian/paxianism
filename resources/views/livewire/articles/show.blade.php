@@ -1,6 +1,6 @@
 {{-- Public read view for an Article. The
      body_html is rendered to safe HTML on
-     save (see `ArticleMarkdownRenderer` +
+     save (see `MarkdownRenderer` +
      `Article::boot()`) so this view just
      `echo`s the cached HTML. --}}
 
@@ -148,7 +148,7 @@
          cached rendered HTML from
          `league/commonmark`. The
          config in
-         `ArticleMarkdownRenderer`
+         `MarkdownRenderer`
          sets `html_input: 'escape'`
          and `allow_unsafe_links:
          false` so the output is

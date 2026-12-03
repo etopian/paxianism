@@ -13,9 +13,9 @@ use Illuminate\Support\Facades\Storage;
  * Delete a track. Authorization is delegated to `TrackPolicy@delete`,
  * so only the owner can invoke this action.
  *
- * The audio file and (if present) the cover image are removed from the
- * public disk after the DB row is gone. Waveform peaks JSON is removed
- * alongside the audio (same directory in our layout).
+ * The audio file and the waveform peaks JSON are removed from the
+ * PRIVATE `tracks` disk after the DB row is gone (the cover image
+ * lives on the public disk and is removed from there).
  */
 class DeleteTrack
 {
@@ -38,11 +38,26 @@ class DeleteTrack
 
         $track->delete();
 
-        $disk = Storage::disk('public');
+        // The audio + peaks live on the private `tracks` disk, the
+        // cover on the public one. The public disk is also checked
+        // for the audio + peaks: tracks uploaded before the move
+        // still have their files there until
+        // `tracks:migrate-audio-to-private` has been run.
+        foreach (array_filter([$audioPath, $peaksPath]) as $path) {
+            foreach (['tracks', 'public'] as $diskName) {
+                $disk = Storage::disk($diskName);
 
-        foreach (array_filter([$audioPath, $peaksPath, $coverPath]) as $path) {
-            if ($disk->exists($path)) {
-                $disk->delete($path);
+                if ($disk->exists($path)) {
+                    $disk->delete($path);
+                }
+            }
+        }
+
+        if ($coverPath !== null && $coverPath !== '') {
+            $publicDisk = Storage::disk('public');
+
+            if ($publicDisk->exists($coverPath)) {
+                $publicDisk->delete($coverPath);
             }
         }
     }

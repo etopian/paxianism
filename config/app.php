@@ -13,7 +13,7 @@ return [
     |
     */
 
-    'name' => env('APP_NAME', 'Laravel'),
+    'name' => env('APP_NAME', 'Paxianism'),
 
     /*
     |--------------------------------------------------------------------------
@@ -53,6 +53,72 @@ return [
     */
 
     'url' => env('APP_URL', 'http://localhost'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Embedded Player
+    |--------------------------------------------------------------------------
+    |
+    | The `frame-ancestors` value of the Content-Security-Policy that
+    | the embeddable player (`/embed/{track}`) is served with. It
+    | decides which sites may put the player in an iframe:
+    |
+    |   '*'                              -- any site may embed it (default)
+    |   'https://blog.example.com'      -- one site only
+    |   "'self' https://blog.example.com" -- a list
+    |
+    | See EMBEDDING.md in the project root for the webserver
+    | configuration that goes with it.
+    |
+    */
+
+    'embed_frame_ancestors' => env('EMBED_FRAME_ANCESTORS', '*'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Content Security Policy
+    |--------------------------------------------------------------------------
+    |
+    | The response headers every page carries. The policy is the
+    | backstop that limits what a successful XSS injection can do,
+    | so it is applied by `App\Http\Middleware\SecurityHeaders`.
+    |
+    | The directives are deliberately permissive about INLINE scripts
+    | and styles (`'unsafe-inline'`): the app ships inline Alpine
+    | expressions, inline `x-bind:style` rules and Livewire's inline
+    | bootstrap script. Everything else is locked to the app's own
+    | origin.
+    |
+    | `frame-ancestors 'self'` keeps the app unframable (the same
+    | rule as Laravel's `X-Frame-Options: SAMEORIGIN`). The embed
+    | route replaces it with a permissive value -- see
+    | `App\Http\Middleware\AllowEmbedding`.
+    |
+    | Set `CSP_ENABLED=false` to turn the policy off. The local
+    | development server needs it off: the Vite dev server serves
+    | its assets from another origin and uses inline eval for the
+    | hot module replacement.
+    |
+    */
+
+    'csp' => [
+        'enabled' => env('CSP_ENABLED', true),
+
+        'directives' => [
+            'default-src' => "'self'",
+            'script-src' => "'self' 'unsafe-inline'",
+            'style-src' => "'self' 'unsafe-inline'",
+            'img-src' => "'self' data: blob: https:",
+            'media-src' => "'self' blob:",
+            'font-src' => "'self' data:",
+            'connect-src' => "'self'",
+            'frame-src' => "'self'",
+            'object-src' => "'none'",
+            'base-uri' => "'self'",
+            'form-action' => "'self'",
+            'frame-ancestors' => "'self'",
+        ],
+    ],
 
     /*
     |--------------------------------------------------------------------------

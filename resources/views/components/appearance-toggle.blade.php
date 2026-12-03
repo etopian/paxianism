@@ -16,16 +16,23 @@
           localStorage.flux-appearance (our key,
           read by the anti-flicker script) AND
           localStorage.flux.appearance (the Flux
-          library key, read by @fluxAppearance on
-          next full page load).
+          library key, read by the Flux appearance
+          script on the next full page load).
+       3. Writes the new value into the Flux
+          library's reactive state
+          (window.Flux.appearance) so the Flux
+          library applies the user's choice on
+          the next page transition instead of
+          falling back to the OS preference.
      - A MutationObserver keeps isDark in sync
        with the actual class on html, so the
        icon and aria attributes stay correct
        even if the OS theme changes out from
-       under us.
+       under us. It is disconnected in destroy()
+       so re-created toggles do not leak
+       observers.
 
-     The Flux livewire:navigated problem (and
-     why we DON'T touch the Flux reactive state):
+     The Flux livewire:navigated problem:
      The Flux library's compiled JS registers
      inside its alpine:init block:
        document.addEventListener(
@@ -40,51 +47,101 @@
      localStorage.flux.appearance and uses
      prefers-color-scheme. Without intervention,
      every wire:navigate transition would reset
-     the saved choice to the OS preference.
+     the saved choice to the OS preference --
+     which is what made the app flip to dark
+     mode whenever a header link was pressed
+     while the user was in light mode.
 
-     Why we don't set window.Flux.appearance:
-     A previous attempt assigned to the Flux
-     reactive state to keep it in sync, but
-     Alpine's reactivity system does not always
-     propagate that change correctly from a
-     click handler (the user reported the
-     toggle stopped working). The cleanest fix
-     is to NOT depend on the Flux library's
-     state at all: we own the dark class on
-     <html> via direct DOM mutation, and we
-     re-apply our own choice on every
-     livewire:navigated event. The Flux
-     library's livewire:navigated handler
-     will then run AFTER ours and see the
-     correct class on <html> (the Flux
-     handler only SETS the class -- it does
-     not check the class against its own
-     state before doing so, so once we've
-     set the class, the Flux handler either
-     sets it to the same value or runs
-     applyAppearance("system") which we
-     immediately re-overwrite on the next
-     event). --}}
+     Why we DO write window.Flux.appearance now:
+     An earlier attempt (commit 6cd3c19) assigned
+     to the reactive state too, but it was
+     reverted (commit 4310ed4) because the
+     assignment came FIRST in the handler and
+     could abort the rest of it -- the local
+     storage writes never ran and the toggle
+     appeared to do nothing.
+
+     The order is what matters, not the
+     assignment itself:
+       1. flip the class (immediate feedback),
+       2. persist to localStorage,
+       3. sync the reactive state.
+     Step 3 is wrapped in try/catch and runs
+     last, so it can never stop the toggle from
+     working. Writing the reactive value makes
+     the Flux library's own livewire:navigated
+     handler apply the user's choice, so the
+     "system" fallback never fires and the
+     fight with the anti-flicker script's
+     MutationObserver is over.
+
+     The anti-flicker script in
+     resources/views/partials/head.blade.php
+     performs the same sync as a safety net, for
+     a mode picked somewhere else (e.g. the
+     Appearance settings page, which binds
+     x-model="$flux.appearance"). --}}
 <button
     type="button"
     x-data="{
         isDark: document.documentElement.classList.contains('dark'),
         init() {
-            new MutationObserver(() => {
+            this.observer = new MutationObserver(() => {
                 this.isDark = document.documentElement.classList.contains('dark');
             }).observe(document.documentElement, {
                 attributes: true,
                 attributeFilter: ['class'],
             });
         },
+        destroy() {
+            // Disconnect the observer when the component is torn
+            // down. Without this, every `wire:navigate` transition
+            // that re-creates the toggle (the landing page and the
+            // in-app header use different persist keys) leaves
+            // another observer running against a dead Alpine scope.
+            if (this.observer) {
+                this.observer.disconnect();
+            }
+        },
         toggle() {
             const html = document.documentElement;
+            const nextIsDark = !html.classList.contains('dark');
+            const value = nextIsDark ? 'dark' : 'light';
+
+            // 1. Flip the class first so the UI reacts immediately
+            //    and does not depend on anything below succeeding.
             html.classList.toggle('dark');
-            const nextIsDark = html.classList.contains('dark');
+
+            // 2. Persist the choice under both keys: ours (read by
+            //    the anti-flicker script) and the Flux library's
+            //    (read by the Flux appearance script on the next
+            //    full page load).
             try {
-                localStorage.setItem('flux-appearance', nextIsDark ? 'dark' : 'light');
-                localStorage.setItem('flux.appearance', nextIsDark ? 'dark' : 'light');
+                localStorage.setItem('flux-appearance', value);
+                localStorage.setItem('flux.appearance', value);
             } catch (e) { /* private mode / quota -- best-effort */ }
+
+            // 3. Keep the Flux library's reactive state in sync.
+            //
+            //    This is the important one. The Flux library
+            //    registers `livewire:navigated -> applyAppearance(Flux.appearance)`
+            //    and its reactive value starts life as 'system'.
+            //    While it is 'system', EVERY page transition makes
+            //    Flux clear `localStorage.flux.appearance` and
+            //    repaint the page from the OS preference -- which
+            //    is why pressing a header link while in light mode
+            //    flipped the whole app to dark.
+            //
+            //    Writing the reactive value makes Flux apply the
+            //    user's own choice on the next transition instead
+            //    of the system one. It is wrapped in try/catch and
+            //    runs last so that a failure here can never stop
+            //    the toggle from working.
+            try {
+                if (window.Flux && typeof window.Flux.appearance !== 'undefined') {
+                    window.Flux.appearance = value;
+                }
+            } catch (e) { /* never let the sync break the toggle */ }
         },
     }"
     @click="toggle()"

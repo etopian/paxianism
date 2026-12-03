@@ -53,22 +53,31 @@ class CheckAudioIntegrity extends Command
             return self::SUCCESS;
         }
 
-        $disk = Storage::disk('public');
+        // The audio + peaks live on the private `tracks` disk; the
+        // cover stays on the public disk.
+        $audioDisk = Storage::disk('tracks');
+        $publicDisk = Storage::disk('public');
         $orphans = [];
 
         $this->line(sprintf('Checking %d track(s) on disk "%s" (root: %s)…',
             $total,
-            'public',
-            $disk->path(''),
+            'tracks',
+            $audioDisk->path(''),
         ));
 
         $rows = [];
         foreach ($tracks as $track) {
             // audio_path is non-nullable by schema; the orphan
             // condition is that the file it points at is gone.
-            $audioOk = $disk->exists($track->audio_path);
-            $peaksOk = $track->waveform_path === null || $disk->exists($track->waveform_path);
-            $coverOk = $track->cover_image_path === null || $disk->exists($track->cover_image_path);
+            $audioOk = $audioDisk->exists($track->audio_path)
+                // Tracks uploaded before the audio moved off the
+                // public disk still live there until
+                // `tracks:migrate-audio-to-private` has been run.
+                || $publicDisk->exists($track->audio_path);
+            $peaksOk = $track->waveform_path === null
+                || $audioDisk->exists($track->waveform_path)
+                || $publicDisk->exists($track->waveform_path);
+            $coverOk = $track->cover_image_path === null || $publicDisk->exists($track->cover_image_path);
 
             $isOrphan = ! $audioOk;
 
@@ -110,7 +119,7 @@ class CheckAudioIntegrity extends Command
                 '  #%d  %s  expected at: %s',
                 $orphan->id,
                 $orphan->title,
-                $disk->path($orphan->audio_path),
+                $audioDisk->path($orphan->audio_path),
             ));
         }
 
@@ -143,8 +152,14 @@ class CheckAudioIntegrity extends Command
             // owner's tracks_count.
             $peaks = $orphan->waveform_path;
             $orphan->delete();
-            if ($peaks !== null && $disk->exists($peaks)) {
-                $disk->delete($peaks);
+            if ($peaks !== null) {
+                foreach (['tracks', 'public'] as $diskName) {
+                    $disk = Storage::disk($diskName);
+
+                    if ($disk->exists($peaks)) {
+                        $disk->delete($peaks);
+                    }
+                }
             }
             $deleted++;
         }

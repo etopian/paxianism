@@ -1,0 +1,485 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Livewire\Admin;
+
+use App\Enums\UserPermission;
+use App\Enums\UserRole;
+use App\Livewire\Admin\Actions\SetUserDisabled;
+use App\Livewire\Admin\Actions\SetUserRoles;
+use App\Livewire\Admin\Actions\UpdateUserAccount;
+use App\Models\Role;
+use App\Models\User;
+use Flux\Flux;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
+use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
+use Livewire\Component;
+use Livewire\WithPagination;
+
+/**
+ * The user management page of the admin panel.
+ *
+ * Lists the accounts (searchable, filterable by role and by status)
+ * and lets an administrator:
+ *
+ *  - edit the details of an account (name, username, email, bio,
+ *    location),
+ *  - change the roles of an account,
+ *  - suspend an account (it can no longer sign in) and restore it.
+ *
+ * Every change goes through an action in
+ * `App\Livewire\Admin\Actions` that re-checks the permissions on the
+ * server -- the buttons in the table only control what is VISIBLE.
+ *
+ * @property-read LengthAwarePaginator<int, User> $users
+ * @property-read Collection<int, Role> $assignableRoles
+ * @property-read User|null $editingUser
+ * @property-read User|null $editingAccount
+ * @property-read bool $canAssignRoles
+ * @property-read bool $canDisableUsers
+ * @property-read bool $canManageUsers
+ */
+#[Layout('layouts.admin')]
+#[Title('Users')]
+class Users extends Component
+{
+    use WithPagination;
+
+    /**
+     * The free-text search. Matches the name, the username and the
+     * email address.
+     */
+    #[Url(as: 'q')]
+    public string $search = '';
+
+    /**
+     * Filter by role name (`artist`, `admin`, ...). Empty means
+     * "every role".
+     */
+    #[Url]
+    public string $role = '';
+
+    /**
+     * Filter by account status: `active`, `disabled` or empty for
+     * "both".
+     */
+    #[Url]
+    public string $status = '';
+
+    /**
+     * Whether the "edit roles" modal is open. Bound to the modal
+     * with `wire:model`, so it cannot be `#[Locked]`.
+     */
+    public bool $showRolesModal = false;
+
+    /**
+     * The account whose roles are being edited. Locked: the client
+     * may not point the modal at another account than the one the
+     * server opened it for.
+     */
+    #[Locked]
+    public ?int $editingUserId = null;
+
+    /**
+     * The names of the roles ticked in the modal.
+     *
+     * @var array<int, string>
+     */
+    public array $selectedRoles = [];
+
+    /**
+     * Whether the "edit account" modal is open. Bound to the modal
+     * with `wire:model`, so it cannot be `#[Locked]`.
+     */
+    public bool $showAccountModal = false;
+
+    /**
+     * The account whose details are being edited. Locked: the
+     * client may not point the modal at another account than the
+     * one the server opened it for.
+     */
+    #[Locked]
+    public ?int $editingAccountId = null;
+
+    /**
+     * The display name of the account being edited.
+     */
+    public string $editName = '';
+
+    /**
+     * The profile slug of the account being edited.
+     */
+    public string $editUsername = '';
+
+    /**
+     * The email address of the account being edited.
+     */
+    public string $editEmail = '';
+
+    /**
+     * The bio of the account being edited.
+     */
+    public string $editBio = '';
+
+    /**
+     * The location line of the account being edited.
+     */
+    public string $editLocation = '';
+
+    /**
+     * The account being edited, loaded for the modal.
+     */
+    #[Computed]
+    public function editingUser(): ?User
+    {
+        if ($this->editingUserId === null) {
+            return null;
+        }
+
+        return User::query()
+            ->with('roles:id,name')
+            ->find($this->editingUserId);
+    }
+
+    /**
+     * The accounts of the page, after the filters.
+     *
+     * @return LengthAwarePaginator<int, User>
+     */
+    #[Computed]
+    public function users(): LengthAwarePaginator
+    {
+        $query = User::query()
+            ->with('roles:id,name,display_name')
+            ->orderBy('created_at', 'desc');
+
+        if ($this->search !== '') {
+            $needle = '%'.str_replace('%', '\%', $this->search).'%';
+
+            $query->where(function ($query) use ($needle): void {
+                $query->where('name', 'like', $needle)
+                    ->orWhere('username', 'like', $needle)
+                    ->orWhere('email', 'like', $needle);
+            });
+        }
+
+        if ($this->role !== '') {
+            $query->whereHasRole($this->role);
+        }
+
+        if ($this->status === 'disabled') {
+            $query->whereNotNull('disabled_at');
+        } elseif ($this->status === 'active') {
+            $query->whereNull('disabled_at');
+        }
+
+        return $query->paginate(20);
+    }
+
+    /**
+     * The roles an administrator may hand out.
+     *
+     * The `super_admin` role is NOT in the list for an ordinary
+     * administrator -- only a super admin sees (and may therefore
+     * also revoke) it.
+     *
+     * @return Collection<int, Role>
+     */
+    #[Computed]
+    public function assignableRoles(): Collection
+    {
+        $names = collect(UserRole::assignable())->pluck('value');
+
+        if (Auth::user()?->hasUserRole(UserRole::SuperAdmin) === true) {
+            $names = $names->push(UserRole::SuperAdmin->value);
+        }
+
+        return Role::query()
+            ->whereIn('name', $names->all())
+            ->orderBy('id')
+            ->get();
+    }
+
+    /**
+     * Go back to the first page when the filters change -- otherwise
+     * the visitor may end up on an empty page 4.
+     */
+    public function updatedSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedRole(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedStatus(): void
+    {
+        $this->resetPage();
+    }
+
+    /**
+     * Clear every filter.
+     */
+    public function resetFilters(): void
+    {
+        $this->reset('search', 'role', 'status');
+        $this->resetPage();
+    }
+
+    /**
+     * Open the "edit roles" modal for the given account.
+     */
+    public function editRoles(int $userId): void
+    {
+        $actor = Auth::user();
+
+        if ($actor === null || ! $actor->hasUserPermission(UserPermission::AssignRoles)) {
+            return;
+        }
+
+        $user = User::query()->with('roles:id,name')->find($userId);
+
+        if ($user === null) {
+            return;
+        }
+
+        $this->editingUserId = $user->id;
+        $this->selectedRoles = $user->roles->pluck('name')->all();
+        $this->showRolesModal = true;
+    }
+
+    /**
+     * Close the modal without saving.
+     */
+    public function closeRoles(): void
+    {
+        $this->showRolesModal = false;
+        $this->editingUserId = null;
+        $this->selectedRoles = [];
+    }
+
+    /**
+     * Save the roles of the account the modal was opened for.
+     */
+    public function saveRoles(): void
+    {
+        $actor = Auth::user();
+        $target = $this->editingUser;
+
+        if ($actor === null || $target === null) {
+            $this->closeRoles();
+
+            return;
+        }
+
+        try {
+            (new SetUserRoles)->handle($actor, $target, $this->selectedRoles);
+        } catch (AuthorizationException $exception) {
+            Flux::toast(variant: 'danger', text: $exception->getMessage());
+
+            return;
+        }
+
+        $this->closeRoles();
+
+        Flux::toast(
+            variant: 'success',
+            text: __('The roles of :name have been updated.', ['name' => $target->name]),
+        );
+    }
+
+    /**
+     * Suspend the given account, or restore it when it is already
+     * suspended.
+     */
+    public function toggleDisabled(int $userId): void
+    {
+        $actor = Auth::user();
+        $target = User::query()->find($userId);
+
+        if ($actor === null || $target === null) {
+            return;
+        }
+
+        try {
+            (new SetUserDisabled)->handle($actor, $target, ! $target->isDisabled());
+        } catch (AuthorizationException $exception) {
+            Flux::toast(variant: 'danger', text: $exception->getMessage());
+
+            return;
+        }
+
+        Flux::toast(
+            variant: 'success',
+            text: $target->isDisabled()
+                ? __(':name has been suspended.', ['name' => $target->name])
+                : __(':name can sign in again.', ['name' => $target->name]),
+        );
+    }
+
+    /**
+     * Whether the signed-in administrator may change the roles.
+     */
+    #[Computed]
+    public function canAssignRoles(): bool
+    {
+        $actor = Auth::user();
+
+        return $actor !== null && $actor->hasUserPermission(UserPermission::AssignRoles);
+    }
+
+    /**
+     * Whether the signed-in administrator may suspend accounts.
+     */
+    #[Computed]
+    public function canDisableUsers(): bool
+    {
+        $actor = Auth::user();
+
+        return $actor !== null && $actor->hasUserPermission(UserPermission::DisableUsers);
+    }
+
+    /**
+     * Whether the signed-in administrator may edit the details of an
+     * account.
+     */
+    #[Computed]
+    public function canManageUsers(): bool
+    {
+        $actor = Auth::user();
+
+        return $actor !== null && $actor->hasUserPermission(UserPermission::ManageUsers);
+    }
+
+    /**
+     * Open the "edit account" modal for the given account.
+     */
+    public function editAccount(int $userId): void
+    {
+        $actor = Auth::user();
+
+        if ($actor === null || ! $actor->hasUserPermission(UserPermission::ManageUsers)) {
+            return;
+        }
+
+        $user = User::query()->find($userId);
+
+        if ($user === null) {
+            return;
+        }
+
+        $this->editingAccountId = $user->id;
+        $this->editName = (string) $user->name;
+        $this->editUsername = (string) $user->username;
+        $this->editEmail = (string) $user->email;
+        $this->editBio = (string) $user->bio;
+        $this->editLocation = (string) $user->location;
+        $this->showAccountModal = true;
+
+        $this->resetValidation();
+    }
+
+    /**
+     * Close the modal without saving.
+     */
+    public function closeAccount(): void
+    {
+        $this->showAccountModal = false;
+        $this->editingAccountId = null;
+        $this->editName = '';
+        $this->editUsername = '';
+        $this->editEmail = '';
+        $this->editBio = '';
+        $this->editLocation = '';
+
+        $this->resetValidation();
+    }
+
+    /**
+     * Save the details of the account the modal was opened for.
+     */
+    public function saveAccount(): void
+    {
+        $actor = Auth::user();
+        $target = $this->editingAccount;
+
+        if ($actor === null || $target === null) {
+            $this->closeAccount();
+
+            return;
+        }
+
+        // The rules live in the action (so it can never be called
+        // with garbage), but the component validates against its OWN
+        // property names -- that way the error bag keys match the
+        // form fields the messages are rendered under.
+        $rules = UpdateUserAccount::rules($target->id);
+
+        $validated = $this->validate([
+            'editName' => $rules['name'],
+            'editUsername' => $rules['username'],
+            'editEmail' => $rules['email'],
+            'editBio' => $rules['bio'],
+            'editLocation' => $rules['location'],
+        ], UpdateUserAccount::flattenMessages(['username' => 'editUsername']));
+
+        try {
+            (new UpdateUserAccount)->handle($actor, $target, [
+                'name' => $validated['editName'],
+                'username' => $validated['editUsername'],
+                'email' => $validated['editEmail'],
+                'bio' => $validated['editBio'],
+                'location' => $validated['editLocation'],
+            ]);
+        } catch (AuthorizationException $exception) {
+            Flux::toast(variant: 'danger', text: $exception->getMessage());
+
+            return;
+        }
+
+        $this->closeAccount();
+
+        Flux::toast(
+            variant: 'success',
+            text: __('The account of :name has been updated.', ['name' => $target->name]),
+        );
+    }
+
+    /**
+     * The account whose details are being edited, loaded for the
+     * modal.
+     */
+    #[Computed]
+    public function editingAccount(): ?User
+    {
+        if ($this->editingAccountId === null) {
+            return null;
+        }
+
+        return User::query()->find($this->editingAccountId);
+    }
+
+    public function render(): View
+    {
+        return view('livewire.admin.users', [
+            'users' => $this->users,
+            'assignableRoles' => $this->assignableRoles,
+            'editingUser' => $this->editingUser,
+            'editingAccount' => $this->editingAccount,
+            'canAssignRoles' => $this->canAssignRoles,
+            'canDisableUsers' => $this->canDisableUsers,
+            'canManageUsers' => $this->canManageUsers,
+        ]);
+    }
+}

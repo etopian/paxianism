@@ -57,21 +57,33 @@ class ProcessTrackAudio implements ShouldQueue
             return;
         }
 
-        $absolutePath = Storage::disk('public')->path($track->audio_path);
+        // The audio lives on the PRIVATE `tracks` disk (see
+        // `config/filesystems.php`); the peaks are derived from it
+        // and live next to it.
+        $absolutePath = Storage::disk('tracks')->path($track->audio_path);
 
         if (! is_file($absolutePath)) {
-            throw new RuntimeException(sprintf(
-                'Audio file not found on disk for track %d at path %s',
-                $track->id,
-                $track->audio_path,
-            ));
+            // Fallback for tracks uploaded before the audio moved
+            // off the public disk -- `tracks:migrate-audio-to-private`
+            // moves them over.
+            $legacyPath = Storage::disk('public')->path($track->audio_path);
+
+            if (! is_file($legacyPath)) {
+                throw new RuntimeException(sprintf(
+                    'Audio file not found on disk for track %d at path %s',
+                    $track->id,
+                    $track->audio_path,
+                ));
+            }
+
+            $absolutePath = $legacyPath;
         }
 
         $durationMs = $this->probeDuration($absolutePath);
         $peaks = $this->generatePeaks($absolutePath);
 
         $peaksRelativePath = sprintf('audio/%d/peaks.json', $track->id);
-        Storage::disk('public')->put(
+        Storage::disk('tracks')->put(
             $peaksRelativePath,
             json_encode(
                 [

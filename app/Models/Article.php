@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Concerns\GeneratesUniqueArticleSlugs;
-use App\Support\ArticleMarkdownRenderer;
+use App\Support\MarkdownRenderer;
 use Database\Factories\ArticleFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -101,7 +101,7 @@ class Article extends Model
             // boot hooks run before the
             // container can wire
             // constructor dependencies.
-            $article->body_html = app(ArticleMarkdownRenderer::class)
+            $article->body_html = app(MarkdownRenderer::class)
                 ->render($article->body_markdown);
         });
     }

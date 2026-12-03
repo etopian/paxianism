@@ -10,17 +10,23 @@ use App\Http\Responses\RegisterResponse;
 use App\Http\Responses\TwoFactorLoginResponse;
 use App\Http\Responses\VerifyEmailResponse;
 use App\Models\TeamInvitation;
+use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Contracts\LoginResponse as LoginResponseContract;
 use Laravel\Fortify\Contracts\RegisterResponse as RegisterResponseContract;
 use Laravel\Fortify\Contracts\TwoFactorLoginResponse as TwoFactorLoginResponseContract;
 use Laravel\Fortify\Contracts\VerifyEmailResponse as VerifyEmailResponseContract;
 use Laravel\Fortify\Fortify;
 use Laravel\Passkeys\Contracts\PasskeyLoginResponse as PasskeyLoginResponseContract;
+use Laravel\Passkeys\Contracts\PasskeyUser;
+use Laravel\Passkeys\Passkey;
+use Laravel\Passkeys\Passkeys;
 
 class FortifyServiceProvider extends ServiceProvider
 {
@@ -44,6 +50,7 @@ class FortifyServiceProvider extends ServiceProvider
         $this->configureActions();
         $this->configureViews();
         $this->configureRateLimiting();
+        $this->configureSuspendedAccountGuard();
     }
 
     /**
@@ -53,6 +60,65 @@ class FortifyServiceProvider extends ServiceProvider
     {
         Fortify::resetUserPasswordsUsing(ResetUserPassword::class);
         Fortify::createUsersUsing(CreateNewUser::class);
+    }
+
+    /**
+     * Refuse the sign-in of a SUSPENDED account.
+     *
+     * An administrator can suspend an account from the admin panel
+     * (`/admin/users`). The account keeps its data but must not be
+     * able to sign in -- neither with its password nor with a
+     * passkey.
+     *
+     * The password login is intercepted with
+     * `Fortify::authenticateUsing()`: the callback only VALIDATES
+     * the credentials and hands the user back to Fortify (which does
+     * the actual `login()` call). It must not log anybody in --
+     * Fortify calls it twice (once in the two-factor middleware,
+     * once when it authenticates) and a side effect would sign the
+     * user in before the two-factor challenge.
+     *
+     * Only a SUCCESSFUL sign-in of a suspended account is refused. A
+     * wrong password still produces the usual "these credentials do
+     * not match" error, so the check does not leak which email
+     * addresses exist.
+     */
+    private function configureSuspendedAccountGuard(): void
+    {
+        Fortify::authenticateUsing(function (Request $request): ?User {
+            $guard = Auth::guard(config('fortify.guard', 'web'));
+
+            $provider = $guard->getProvider();
+
+            $user = $provider->retrieveByCredentials(
+                $request->only(Fortify::username(), 'password')
+            );
+
+            if (! $user instanceof User || ! $provider->validateCredentials($user, ['password' => $request->password])) {
+                // Let Fortify handle the failure: it increments the
+                // login rate limiter and shows the standard error.
+                return null;
+            }
+
+            if ($user->isDisabled()) {
+                throw ValidationException::withMessages([
+                    Fortify::username() => [__('Your account has been suspended. Please contact an administrator.')],
+                ]);
+            }
+
+            // Keep Fortify's default behaviour: a password hashed with
+            // an outdated algorithm is rehashed on the sign-in.
+            if (config('hashing.rehash_on_login', true)) {
+                $provider->rehashPasswordIfRequired($user, ['password' => $request->password]);
+            }
+
+            return $user;
+        });
+
+        // The passkey sign-in goes through the package's own hook.
+        Passkeys::authorizeLoginUsing(function (Request $request, PasskeyUser $user, Passkey $passkey): bool {
+            return ! ($user instanceof User) || ! $user->isDisabled();
+        });
     }
 
     /**

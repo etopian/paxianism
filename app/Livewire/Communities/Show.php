@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Livewire\Communities;
 
 use App\Concerns\InteractsWithTrackLikesAndReposts;
+use App\Concerns\InteractsWithTrackPromotion;
 use App\Livewire\Communities\Actions\ToggleSubscription;
 use App\Livewire\Communities\Actions\UpdateCommunityProfile;
 use App\Livewire\Communities\Actions\Vote;
@@ -20,6 +21,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -58,7 +60,7 @@ use Livewire\WithPagination;
 #[Layout('layouts.landing')]
 class Show extends Component
 {
-    use InteractsWithTrackLikesAndReposts;
+    use InteractsWithTrackLikesAndReposts, InteractsWithTrackPromotion;
     use WithFileUploads;
     use WithPagination;
 
@@ -70,6 +72,7 @@ class Show extends Component
      * property holds the model (not the
      * raw string).
      */
+    #[Locked]
     public Community $community;
 
     /**

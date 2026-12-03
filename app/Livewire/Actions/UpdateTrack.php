@@ -18,6 +18,8 @@ use Illuminate\Support\Facades\Storage;
  * Editable fields:
  *   - title (required, max 255)
  *   - description (nullable, max 5000)
+ *   - lyrics (nullable, max 20000) — plain text, edited in the
+ *     edit modal's "Lyrics" tab and shown in the lyrics modal
  *   - tags (comma-separated string, parsed into a deduplicated array)
  *   - is_public (boolean)
  *   - is_downloadable (boolean) — owner-controlled flag that
@@ -43,7 +45,7 @@ use Illuminate\Support\Facades\Storage;
 class UpdateTrack
 {
     /**
-     * @param  array{title:string,description:?string,tags:array<int,string>,slug:string,is_public:bool,is_downloadable:bool}  $data
+     * @param  array{title:string,description:?string,lyrics:?string,tags:array<int,string>,slug:string,is_public:bool,is_downloadable:bool}  $data
      */
     public function update(
         Track $track,
@@ -67,6 +69,11 @@ class UpdateTrack
             'title' => $data['title'],
             'description' => $data['description'] !== null && $data['description'] !== ''
                 ? $data['description']
+                : null,
+            // Empty lyrics are stored as NULL (not as an empty
+            // string), so "no lyrics" is one state and not two.
+            'lyrics' => $data['lyrics'] !== null && trim($data['lyrics']) !== ''
+                ? $data['lyrics']
                 : null,
             'tags' => $data['tags'],
             'slug' => $data['slug'],
@@ -92,6 +99,7 @@ class UpdateTrack
                 $newCoverPath,
                 (int) $cover->getSize(),
                 'cover image',
+                'public',
             );
             $track->cover_image_path = $newCoverPath;
         }

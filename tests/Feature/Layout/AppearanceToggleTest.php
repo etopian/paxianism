@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Layout;
 
 use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
@@ -26,6 +27,18 @@ use Tests\TestCase;
  */
 class AppearanceToggleTest extends TestCase
 {
+    // This test creates real users (to reach the
+    // authenticated part of the header). Without
+    // `RefreshDatabase` those rows are COMMITTED and
+    // stay in the shared test database for the rest of
+    // the process -- and `User`'s `creating` hook derives
+    // the username from the factory's randomly generated
+    // name, so a leaked "Alice ..." / "Bob ..." user
+    // would match the prefix searches in
+    // `TracksShowTest::test_search_users_returns_matching_users`
+    // and make that test's counts flaky.
+    use RefreshDatabase;
+
     /**
      * Extract the appearance toggle button's HTML
      * from the response.
@@ -133,10 +146,43 @@ class AppearanceToggleTest extends TestCase
             $toggleHtml,
             'Appearance toggle must also write to localStorage[\'flux.appearance\'] (dot form, Flux library key) so the @fluxAppearance script reads the same value and does not fall back to the system preference',
         );
-        $this->assertStringNotContainsString(
-            '$flux.appearance =',
+
+        // The toggle must ALSO push the choice into the Flux
+        // library's reactive state. Without it the reactive value
+        // stays 'system', and the Flux library's own
+        // `livewire:navigated -> applyAppearance(Flux.appearance)`
+        // handler repaints the page from the OS preference on
+        // every navigation -- which is what made the app flip to
+        // dark mode whenever a header link was pressed while the
+        // user was in light mode.
+        $this->assertStringContainsString(
+            'window.Flux.appearance =',
             $toggleHtml,
-            'Appearance toggle must NOT mutate the Flux library\'s reactive state (`$flux.appearance`); a previous attempt broke the click handler. Persistence is handled by the anti-flicker script re-applying on livewire:navigated.',
+            'Appearance toggle must sync the Flux library\'s reactive state (window.Flux.appearance) so its livewire:navigated handler applies the user\'s choice instead of the system preference',
+        );
+
+        // The order matters: the class flip and the localStorage
+        // writes must happen BEFORE the reactive sync, so a
+        // failure in the sync can never stop the toggle from
+        // working. That is exactly what broke in commit 6cd3c19
+        // (assignment first) and was reverted in 4310ed4.
+        $classPos = strpos($toggleHtml, "classList.toggle('dark')");
+        $storagePos = strpos($toggleHtml, "localStorage.setItem('flux-appearance'");
+        $reactivePos = strpos($toggleHtml, 'window.Flux.appearance =');
+
+        $this->assertNotFalse($classPos);
+        $this->assertNotFalse($storagePos);
+        $this->assertNotFalse($reactivePos);
+
+        $this->assertLessThan(
+            $storagePos,
+            $classPos,
+            'Appearance toggle must flip the <html> class BEFORE writing to localStorage so the UI reacts immediately',
+        );
+        $this->assertLessThan(
+            $reactivePos,
+            $storagePos,
+            'Appearance toggle must persist to localStorage BEFORE syncing the Flux reactive state, so the sync can never abort the persistence',
         );
     }
 
@@ -164,9 +210,16 @@ class AppearanceToggleTest extends TestCase
         // the toggle still silently does
         // nothing.
         //
-        // We assert neither pattern is in the
-        // toggle's HTML so neither broken
-        // approach can be re-introduced.
+        // We assert the broken `applyAppearance`
+        // call is not there. Setting
+        // `Flux.appearance` IS required now: it is
+        // what stops the Flux library from
+        // resetting the page to the system
+        // appearance on every navigation. The
+        // difference is the ORDER -- the class
+        // flip and the localStorage writes happen
+        // first, so the reactive assignment can
+        // never abort them.
         $html = $this->get(route('home'))->assertOk()->getContent();
         $toggleHtml = $this->extractToggle($html);
 
@@ -176,10 +229,10 @@ class AppearanceToggleTest extends TestCase
             'Appearance toggle must NOT call Flux.applyAppearance() in its @click -- that method is replaced by a reactive object on alpine:init. Use direct classList.toggle instead.',
         );
 
-        $this->assertStringNotContainsString(
-            'Flux.appearance =',
+        $this->assertStringContainsString(
+            'window.Flux.appearance =',
             $toggleHtml,
-            'Appearance toggle must NOT set Flux.appearance from a click handler -- the Alpine effect that would propagate the change to the <html> class does not fire reliably. Use direct classList.toggle instead.',
+            'Appearance toggle must sync the Flux reactive state so the library\'s livewire:navigated handler applies the user\'s choice instead of falling back to the system preference',
         );
     }
 
@@ -383,10 +436,10 @@ class AppearanceToggleTest extends TestCase
             $html,
             'In-app header toggle must also write to localStorage[\'flux.appearance\'] (Flux library key) so the @fluxAppearance script does not fall back to the system preference',
         );
-        $this->assertStringNotContainsString(
-            '$flux.appearance =',
+        $this->assertStringContainsString(
+            'window.Flux.appearance =',
             $html,
-            'In-app header toggle must NOT mutate the Flux reactive state; persistence is handled by the anti-flicker script re-applying on livewire:navigated',
+            'In-app header toggle must sync the Flux reactive state so the library\'s livewire:navigated handler does not reset the page to the system appearance',
         );
     }
 
@@ -673,6 +726,70 @@ class AppearanceToggleTest extends TestCase
             "addEventListener('livewire:navigated'",
             $headContents,
             'Anti-flicker script must NOT rely on a sync livewire:navigated listener; that approach loses the race to the Flux library\'s own listener (Flux registers on alpine:init, which runs AFTER the inline script). The MutationObserver is the right tool.',
+        );
+    }
+
+    public function test_anti_flicker_script_syncs_the_flux_reactive_state_before_the_early_return(): void
+    {
+        // Regression pin for "light mode turns into dark mode when
+        // a header button is pressed".
+        //
+        // The Flux library registers
+        //   livewire:navigated -> applyAppearance(Flux.appearance)
+        // and its reactive value is 'system' until somebody writes
+        // to it. 'system' makes Flux CLEAR
+        // localStorage.flux.appearance and repaint the page from
+        // the OS preference -- so on a dark-OS machine every
+        // navigation briefly flipped the whole app to dark mode.
+        //
+        // The observer's job is to write the saved choice back
+        // into that reactive state. It used to do so AFTER the
+        // `shouldBeDark === currentlyDark` early return, which
+        // meant the sync was SKIPPED whenever the class already
+        // matched -- i.e. in exactly the state we care about (the
+        // user is in light mode, the class is right, but Flux
+        // still thinks 'system'). The sync has to run first.
+        $headContents = file_get_contents(resource_path('views/partials/head.blade.php'));
+
+        $syncPos = strpos($headContents, 'window.Flux.appearance =');
+        $earlyReturnPos = strpos($headContents, 'if (shouldBeDark === currentlyDark)');
+
+        $this->assertNotFalse($syncPos, 'Anti-flicker script must sync the Flux reactive state.');
+        $this->assertNotFalse($earlyReturnPos, 'Anti-flicker script must keep its early return.');
+
+        $this->assertLessThan(
+            $earlyReturnPos,
+            $syncPos,
+            'Anti-flicker script must sync the Flux reactive state BEFORE the `shouldBeDark === currentlyDark` early return. Otherwise the reactive value stays \'system\' (the class is already correct at that point) and the Flux library resets the page to the system appearance on the next navigation.',
+        );
+
+        $this->assertStringContainsString(
+            "typeof window.Flux.appearance !== 'undefined'",
+            $headContents,
+            'The reactive sync must be guarded -- window.Flux is only replaced by the reactive object after alpine:init, so the property may not exist yet.',
+        );
+    }
+
+    public function test_toggle_disconnects_its_mutation_observer_on_destroy(): void
+    {
+        // The toggle creates a MutationObserver in init(). The
+        // landing layout and the in-app header use DIFFERENT
+        // persist keys, so a `wire:navigate` transition between
+        // them re-creates the component. Without disconnecting the
+        // old observer, every transition leaves another one
+        // running against a dead Alpine scope.
+        $html = $this->get(route('home'))->assertOk()->getContent();
+        $toggleHtml = $this->extractToggle($html);
+
+        $this->assertStringContainsString(
+            'destroy()',
+            $toggleHtml,
+            'Appearance toggle must implement destroy() so it can tear down what it set up',
+        );
+        $this->assertStringContainsString(
+            'this.observer.disconnect()',
+            $toggleHtml,
+            'Appearance toggle must disconnect its MutationObserver on destroy so re-created toggles do not leak observers',
         );
     }
 }

@@ -1,0 +1,189 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Livewire\Admin\Actions;
+
+use App\Enums\UserPermission;
+use App\Enums\UserRole;
+use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Edit the details of an account from the admin panel.
+ *
+ * Editable fields:
+ *   - name      the display name
+ *   - username  the profile slug (`/u/{username}`) -- the admin may
+ *               repair a username, the account owner may not
+ *   - email     the email address (a change resets
+ *               `email_verified_at`, so the new address has to be
+ *               verified again)
+ *   - bio       the free-form bio
+ *   - location  the free-form location line
+ *
+ * NOT editable here: the roles (see `SetUserRoles`), the account
+ * status (see `SetUserDisabled`), the password and the avatar /
+ * banner (the owner changes those in their own settings).
+ *
+ * The guards:
+ *
+ *  1. The actor needs the `manage-users` permission.
+ *  2. The EMAIL ADDRESS of a `super_admin` may only be changed by a
+ *     `super_admin`. Changing the address of somebody else is a
+ *     takeover: the actor would receive the password-reset mail and
+ *     own the account. The other fields of a super admin (the bio,
+ *     the location) are harmless and stay editable for everybody.
+ */
+class UpdateUserAccount
+{
+    /**
+     * The validation rules of the editable fields.
+     *
+     * The rules live here (and not in the calling component) so the
+     * action cannot be called with garbage -- and so the component
+     * and the action can never disagree about what is valid.
+     *
+     * @param  int|null  $userId  The account being edited (its own id
+     *                            is ignored by the unique rules).
+     * @return array<string, array<int, mixed>>
+     */
+    public static function rules(?int $userId = null): array
+    {
+        return [
+            'name' => ['required', 'string', 'max:255'],
+            'username' => [
+                'required',
+                'string',
+                'max:255',
+                'regex:/^[A-Za-z0-9._-]+$/',
+                Rule::unique(User::class, 'username')->ignore($userId),
+            ],
+            'email' => [
+                'required',
+                'string',
+                'email',
+                'max:255',
+                Rule::unique(User::class, 'email')->ignore($userId),
+            ],
+            'bio' => ['nullable', 'string', 'max:2000'],
+            'location' => ['nullable', 'string', 'max:255'],
+        ];
+    }
+
+    /**
+     * The custom messages of the validation rules, keyed by the field
+     * name and the rule.
+     *
+     * @return array<string, array<string, string>>
+     */
+    public static function messages(): array
+    {
+        return [
+            'username' => [
+                'regex' => __('The username may only contain letters, numbers, dots, dashes and underscores.'),
+            ],
+        ];
+    }
+
+    /**
+     * The messages in the flat shape a validator expects
+     * (`field.rule`).
+     *
+     * The `$prefixes` map renames a field: a component that
+     * validates the username under the name `editUsername` passes
+     * `['username' => 'editUsername']` so the message lands on the
+     * right key.
+     *
+     * @param  array<string, string>  $prefixes
+     * @return array<string, string>
+     */
+    public static function flattenMessages(array $prefixes = []): array
+    {
+        $flat = [];
+
+        foreach (self::messages() as $field => $rules) {
+            $name = $prefixes[$field] ?? $field;
+
+            foreach ($rules as $rule => $message) {
+                $flat[$name.'.'.$rule] = $message;
+            }
+        }
+
+        return $flat;
+    }
+
+    /**
+     * Apply the given details to the account.
+     *
+     * @param  array{name?: string, username?: string, email?: string, bio?: string|null, location?: string|null}  $data
+     *
+     * @throws AuthorizationException when the actor is not allowed to do this.
+     * @throws ValidationException when the details are not usable.
+     */
+    public function handle(User $actor, User $target, array $data): User
+    {
+        if (! $actor->hasUserPermission(UserPermission::ManageUsers)) {
+            throw new AuthorizationException(__('You are not allowed to edit the accounts.'));
+        }
+
+        $email = trim((string) ($data['email'] ?? $target->email));
+
+        if ($email !== $target->email && $this->isSuperAdmin($target) && ! $actor->hasUserRole(UserRole::SuperAdmin)) {
+            throw new AuthorizationException(__('Only a super admin can change the email address of a super admin.'));
+        }
+
+        $validated = validator(
+            array_merge([
+                'name' => $target->name,
+                'username' => $target->username,
+                'email' => $target->email,
+                'bio' => $target->bio,
+                'location' => $target->location,
+            ], $data),
+            self::rules($target->id),
+            self::flattenMessages(),
+        )->validate();
+
+        $target->name = trim((string) $validated['name']);
+        $target->username = trim((string) $validated['username']);
+        $target->bio = $this->nullable($validated['bio'] ?? null);
+        $target->location = $this->nullable($validated['location'] ?? null);
+
+        if ($email !== $target->email) {
+            $target->email = $email;
+            // The new address has not been verified yet.
+            $target->email_verified_at = null;
+        }
+
+        $target->save();
+
+        return $target->refresh();
+    }
+
+    /**
+     * Whether the account holds the root role.
+     */
+    private function isSuperAdmin(User $target): bool
+    {
+        return $target->roles()
+            ->where('name', UserRole::SuperAdmin->value)
+            ->exists();
+    }
+
+    /**
+     * An empty string is stored as NULL.
+     */
+    private function nullable(?string $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $value = trim($value);
+
+        return $value === '' ? null : $value;
+    }
+}

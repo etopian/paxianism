@@ -25,6 +25,7 @@
                .soundTitle__additionalContainer
                  .soundTitle__uploadTime     -- "5 hours ago"
                  .soundTitle__tagContainer   -- tag chips
+               -- "Add to queue" button (top right)
            .sound__footer
              .sound__soundActions     -- like, repost, share, copy, more
              .sound__footerRight
@@ -184,6 +185,7 @@
                         title: @js($track->title),
                         artist: @js($track->user->name),
                         duration_ms: @js($track->duration_ms),
+                        cover_url: @js($track->cover_image_path ? \App\Support\StorageUrl::public($track->cover_image_path) : null),
                     })"
                     class="soundTitle__playButton flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-rose-500 text-white shadow-md transition hover:bg-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-800"
                     :aria-label="showPauseIcon ? @js(__('Pause :title', ['title' => $track->title])) : @js(__('Play :title', ['title' => $track->title]))"
@@ -288,6 +290,39 @@
                         @endif
                     </div>
                 </div>
+
+                {{-- Add to queue. TOP RIGHT of the card.
+
+                     Client-side only: it dispatches the same
+                     window event the global player listens to,
+                     so there is no Livewire roundtrip (and no
+                     re-render of the card, which would destroy
+                     the WaveSurfer instance in the waveform
+                     below).
+
+                     It lives here -- at the end of the title
+                     row -- rather than in the footer action
+                     row because it is a per-track action the
+                     user reaches for while scanning a list,
+                     and the top-right corner is where every
+                     other music app puts it. --}}
+                <button
+                    type="button"
+                    @click="window.dispatchEvent(new CustomEvent('track-queued', { detail: { id: @js($track->id) }}))"
+                    class="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                    :class="isQueued
+                        ? 'bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400'
+                        : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100'"
+                    :aria-label="isQueued
+                        ? @js(__(':title is in your queue', ['title' => $track->title]))
+                        : @js(__('Add :title to queue', ['title' => $track->title]))"
+                    aria-label="{{ __('Add :title to queue', ['title' => $track->title]) }}"
+                    title="{{ __('Add to queue') }}"
+                    data-test="track-card-soundcloud-add-to-queue"
+                >
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 10H3v2h11v-2zm0-4H3v2h11V6zm4 8v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4z"/></svg>
+                    <span class="hidden sm:inline" x-text="isQueued ? @js(__('Queued')) : @js(__('Queue'))">{{ __('Queue') }}</span>
+                </button>
             </div>
         </div>
 
@@ -432,21 +467,26 @@
                     <span class="tabular-nums">{{ $track->reposts_count }}</span>
                 </button>
 
-                {{-- Add to queue. Client-side only --
-                     dispatches the same window event
-                     the small track-card uses so the
-                     global player's Alpine layer picks
-                     it up. No Livewire roundtrip. --}}
-                <button
-                    type="button"
-                    @click="window.dispatchEvent(new CustomEvent('track-queued', { detail: { id: @js($track->id) }}))"
-                    class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
-                    :aria-label="`Add ${@js($track->title)} to queue`"
-                    aria-label="{{ __('Add :title to queue', ['title' => $track->title]) }}"
-                    data-test="track-card-soundcloud-add-to-queue"
-                >
-                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 10H3v2h11v-2zm0-4H3v2h11V6zm4 8v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4z"/></svg>
-                </button>
+                {{-- Lyrics. Opens the layout-level lyrics
+                     modal (the same one the track page's
+                     "Lyrics" button opens). Only shown when the
+                     track actually HAS lyrics, so the feed is
+                     not cluttered with an icon that opens an
+                     empty box. --}}
+                @if (filled($track->lyrics))
+                    <button
+                        type="button"
+                        @click="window.dispatchEvent(new CustomEvent('show-track-lyrics', { detail: { id: @js($track->id) }}))"
+                        class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
+                        aria-label="{{ __('Lyrics for :title', ['title' => $track->title]) }}"
+                        title="{{ __('Lyrics') }}"
+                        data-test="track-card-soundcloud-lyrics"
+                    >
+                        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M4 5h16M4 10h10M4 15h13M4 20h8"/>
+                        </svg>
+                    </button>
+                @endif
 
                 {{-- Edit. Owner-only management
                      action that lives on the card so
@@ -508,22 +548,82 @@
                     </a>
                 @endif
 
-                {{-- Share. No-op for now -- SoundCloud has
-                     a full share menu behind the icon.
-                     Pinning it as a disabled button keeps
-                     the visual contract while making it
-                     clear the action isn't available. A
-                     future PR can wire the Web Share API
-                     + a kebab menu. --}}
-                <button
-                    type="button"
-                    disabled
-                    class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-zinc-400 dark:text-zinc-500"
-                    aria-label="{{ __('Share :title', ['title' => $track->title]) }}"
-                    data-test="track-card-soundcloud-share"
-                >
-                    <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 .94l3.03 3.03-1.06 1.06-1.22-1.22V10h-1.5V3.81L6.03 5.03 4.97 3.97 8 .94z"/><path d="M3.25 6v6c0 .69.56 1.25 1.25 1.25h7c.69 0 1.25-.56 1.25-1.25V6h1.5v6a2.75 2.75 0 0 1-2.75 2.75h-7A2.75 2.75 0 0 1 1.75 12V6h1.5z"/></svg>
-                </button>
+                {{-- Promote. ADMIN-ONLY curation action: it
+                     puts the track on the front page the
+                     LOGGED-OUT visitors see. The signed-in feed
+                     keeps showing the latest tracks, so this
+                     flag is what curates the public face of the
+                     platform.
+
+                     The button is only rendered for the
+                     viewers who hold the `promote-tracks`
+                     permission (the `admin` and `super_admin`
+                     roles hold it). The action re-checks the
+                     permission on the server -- a hidden
+                     button is not an authorization check.
+
+                     Only a PUBLIC track can be promoted (the
+                     action refuses a private one): the front
+                     page renders the card, so a private track
+                     there would leak its title and cover.
+
+                     `wire:click` re-renders the card, but the
+                     waveform is inside a `wire:ignore`
+                     subtree, so the WaveSurfer instance
+                     survives the roundtrip. --}}
+                @if (auth()->user()?->hasUserPermission(\App\Enums\UserPermission::PromoteTracks))
+                    <button
+                        type="button"
+                        wire:click="togglePromote({{ (int) $track->id }})"
+                        wire:loading.attr="disabled"
+                        wire:target="togglePromote"
+                        @click.stop
+                        @class([
+                            'inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition',
+                            'bg-amber-100 text-amber-800 hover:bg-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-900/50' => $track->is_promoted,
+                            'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100' => ! $track->is_promoted,
+                        ])
+                        aria-label="{{ $track->is_promoted ? __('Remove :title from the front page', ['title' => $track->title]) : __('Promote :title to the front page', ['title' => $track->title]) }}"
+                        title="{{ $track->is_promoted ? __('Remove from the front page') : __('Promote to the front page') }}"
+                        data-test="track-card-promote"
+                    >
+                        <svg
+                            class="h-3.5 w-3.5"
+                            viewBox="0 0 16 16"
+                            fill="{{ $track->is_promoted ? 'currentColor' : 'none' }}"
+                            stroke="currentColor"
+                            stroke-width="{{ $track->is_promoted ? '0' : '1.4' }}"
+                            aria-hidden="true"
+                        ><path d="M8 1.5l1.9 3.9 4.3.6-3.1 3 .74 4.27L8 11.27l-3.84 2.03L4.9 9 1.8 6l4.3-.6L8 1.5z"/></svg>
+                        <span>{{ $track->is_promoted ? __('Promoted') : __('Promote') }}</span>
+                    </button>
+                @endif
+
+                {{-- Share. Opens the layout-level share modal
+                     (link + per-network targets). The modal is
+                     mounted once per layout, so the button works
+                     from the track page AND from any track card.
+
+                     The dispatch is a plain window event, so the
+                     modal listens for it with Alpine (a Livewire
+                     `#[On]` listener would never see it -- Livewire
+                     v4 only catches events carrying its own
+                     marker).
+
+                     Private tracks are not shareable (nobody else
+                     can open the link), so the button is only
+                     rendered for public tracks. --}}
+                @if ($track->is_public)
+                    <button
+                        type="button"
+                        x-on:click="window.dispatchEvent(new CustomEvent('show-track-share', { detail: { id: @js($track->id) } }))"
+                        class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
+                        aria-label="{{ __('Share :title', ['title' => $track->title]) }}"
+                        data-test="track-card-soundcloud-share"
+                    >
+                        <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 .94l3.03 3.03-1.06 1.06-1.22-1.22V10h-1.5V3.81L6.03 5.03 4.97 3.97 8 .94z"/><path d="M3.25 6v6c0 .69.56 1.25 1.25 1.25h7c.69 0 1.25-.56 1.25-1.25V6h1.5v6a2.75 2.75 0 0 1-2.75 2.75h-7A2.75 2.75 0 0 1 1.75 12V6h1.5z"/></svg>
+                    </button>
+                @endif
 
                 {{-- More (kebab) menu. The kebab itself
                      opens an Alpine-local dropdown

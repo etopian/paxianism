@@ -19,6 +19,7 @@
             @keydown.arrow-right.prevent="seekBy(5)"
         >
             <div class="mx-auto flex h-12 max-w-7xl items-center gap-2 px-3">
+
                 <button
                     type="button"
                     @click="togglePlay"
@@ -77,6 +78,7 @@
                     </svg>
                 </button>
 
+
                 <div class="min-w-0 flex-1">
                     <div class="flex items-baseline gap-2 truncate">
                         <span class="truncate text-sm font-medium" x-text="currentTrack.title"></span>
@@ -120,6 +122,12 @@
                     </div>
                 </div>
 
+                {{-- Shuffle and repeat, next to the Queue button
+                     at the end of the bar. The same buttons are in
+                     the queue panel (see
+                     `resources/views/components/player-mode-buttons.blade.php`). --}}
+                <x-player-mode-buttons />
+
                 <button
                     type="button"
                     @click="openQueue()"
@@ -146,13 +154,188 @@
     {{-- Queue panel. Bound to `$wire.showQueue` so the modal
          opens/closes via Livewire state. Reads the queue from
          `$wire.queue` directly so it always shows the current
-         server state, not the Alpine-mirrored copy. --}}
-    <flux:modal wire:model="showQueue" class="max-w-lg" name="playlist-modal">
+         server state, not the Alpine-mirrored copy.
+
+         "Which track is playing" is CLIENT-side state -- the
+         player is an Alpine instance, the server only knows
+         what is queued -- so the panel marks the current row
+         with Alpine bindings (`isCurrent(id)`) instead of a
+         server-rendered attribute. The panel is rendered
+         inside the player's `x-data` scope, so those helpers
+         are one call away.
+
+         The row of the current track is highlighted (rose
+         background + ring), labelled "Now playing" and gets a
+         little equalizer animation. When the track that is
+         playing is NOT part of the queue (the queue was
+         cleared while the track kept playing), a separate
+         strip at the top says so -- otherwise the panel would
+         show nothing about what is playing. --}}
+    <flux:modal wire:model="showQueue" class="max-w-lg" name="queue-modal">
     <div data-test="queue-panel">
-        <div class="mb-3 flex items-baseline justify-between">
-            <flux:heading size="lg">Up next</flux:heading>
-            <span class="text-xs text-zinc-500 dark:text-zinc-400" data-test="queue-panel-count">
-                {{ count($queue) }} {{ count($queue) === 1 ? 'track' : 'tracks' }}
+        <div class="mb-4 flex items-start justify-between gap-4 pr-8">
+            <div class="min-w-0">
+                <flux:heading size="lg">Queue</flux:heading>
+                <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400" data-test="queue-panel-count">
+                    {{ count($queue) }} {{ count($queue) === 1 ? __('track') : __('tracks') }}
+                    @if ($this->queueDurationLabel() !== '')
+                        <span aria-hidden="true">·</span>
+                        <span data-test="queue-panel-duration">{{ $this->queueDurationLabel() }}</span>
+                    @endif
+                </p>
+            </div>
+
+            <div class="flex shrink-0 items-center gap-2">
+                {{-- The same shuffle / repeat buttons as in the
+                     player bar -- the panel is the place where
+                     the user thinks about the order of the
+                     queue, so the playback modes belong here
+                     too. They read and write the same Alpine
+                     state, so both surfaces always agree. --}}
+                <x-player-mode-buttons context="panel" />
+
+                @if (count($queue) > 0)
+                    {{-- Save the queue as a playlist. The form
+                         unfolds right below the header. --}}
+                    <button
+                        type="button"
+                        wire:click="openSavePlaylistForm"
+                        class="rounded-md border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-600 transition hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                        data-test="queue-panel-save-as-playlist"
+                    >{{ __('Save as playlist') }}</button>
+
+                    <button
+                        type="button"
+                        wire:click="clearQueue"
+                        class="rounded-md border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-600 transition hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                        data-test="queue-panel-clear"
+                    >{{ __('Clear') }}</button>
+                @endif
+            </div>
+        </div>
+
+        {{-- The "save as playlist" form. It lives inside the queue
+             panel, right under the header, so the user sees what
+             they are about to save. --}}
+        @if ($showSavePlaylistForm)
+            <div
+                class="mb-4 space-y-3 rounded-lg border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-700 dark:bg-zinc-800"
+                data-test="queue-panel-save-playlist-form"
+                wire:key="queue-save-playlist-form"
+            >
+                <div class="flex items-center justify-between gap-3">
+                    <p class="text-sm font-medium">{{ __('Save the queue as a playlist') }}</p>
+                    <button
+                        type="button"
+                        wire:click="cancelSavePlaylist"
+                        class="text-zinc-400 transition hover:text-zinc-600 dark:hover:text-zinc-200"
+                        aria-label="{{ __('Cancel') }}"
+                        data-test="queue-panel-save-playlist-cancel"
+                    >
+                        <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                            <path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z" />
+                        </svg>
+                    </button>
+                </div>
+
+                <label for="queue-playlist-title" class="sr-only">{{ __('Playlist title') }}</label>
+                <input
+                    id="queue-playlist-title"
+                    type="text"
+                    wire:model="playlistTitle"
+                    maxlength="255"
+                    placeholder="{{ __('Playlist title') }}"
+                    class="w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-700 placeholder-zinc-400 focus:border-rose-500 focus:ring-rose-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                    data-test="queue-panel-save-playlist-title"
+                />
+
+                <p class="text-xs text-zinc-500 dark:text-zinc-400">
+                    {{ trans_choice('{1} :count track in the queue will be added.|[2,*] :count tracks in the queue will be added.', count($queue), ['count' => count($queue)]) }}
+                </p>
+
+                @if ($this->queueHasPrivateTracks())
+                    <label class="flex items-start gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                        <input
+                            type="checkbox"
+                            wire:model="playlistIsPublic"
+                            disabled
+                            class="mt-0.5 rounded border-zinc-300 text-rose-500 focus:ring-rose-500 dark:border-zinc-600 dark:bg-zinc-900"
+                            data-test="queue-panel-save-playlist-public"
+                        />
+                        <span>
+                            {{ __('Public') }}
+                            <span class="block text-zinc-400 dark:text-zinc-500">
+                                {{ __('This queue contains a private track, so the playlist stays private.') }}
+                            </span>
+                        </span>
+                    </label>
+                @else
+                    <label class="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-400">
+                        <input
+                            type="checkbox"
+                            wire:model="playlistIsPublic"
+                            class="rounded border-zinc-300 text-rose-500 focus:ring-rose-500 dark:border-zinc-600 dark:bg-zinc-900"
+                            data-test="queue-panel-save-playlist-public"
+                        />
+                        <span>{{ __('Public') }}</span>
+                    </label>
+                @endif
+
+                <div class="flex justify-end gap-2">
+                    <button
+                        type="button"
+                        wire:click="cancelSavePlaylist"
+                        class="rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium text-zinc-600 transition hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                        data-test="queue-panel-save-playlist-cancel-button"
+                    >{{ __('Cancel') }}</button>
+                    <button
+                        type="button"
+                        wire:click="saveQueueAsPlaylist"
+                        class="rounded-md bg-rose-500 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-rose-600 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                        data-test="queue-panel-save-playlist-submit"
+                    >{{ __('Save playlist') }}</button>
+                </div>
+            </div>
+        @endif
+
+        <div
+            x-show="currentTrack && ! isQueued(currentTrack.id)"
+            x-cloak
+            class="mb-3 flex items-center gap-3 rounded-lg border border-rose-200 bg-rose-50/70 p-2 dark:border-rose-900 dark:bg-rose-950/40"
+            data-test="queue-panel-now-playing"
+        >
+            <template x-if="currentTrack?.cover_url">
+                <img
+                    x-bind:src="currentTrack.cover_url"
+                    alt=""
+                    class="h-10 w-10 shrink-0 rounded object-cover"
+                />
+            </template>
+            <template x-if="! currentTrack?.cover_url">
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-zinc-200 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
+                    <flux:icon.musical-note class="h-5 w-5" />
+                </span>
+            </template>
+
+            <div class="min-w-0 flex-1">
+                <p class="truncate text-sm font-medium text-zinc-900 dark:text-zinc-100" x-text="currentTrack?.title"></p>
+                <p class="truncate text-xs text-zinc-500 dark:text-zinc-400">
+                    <span class="font-semibold uppercase tracking-wide text-rose-600 dark:text-rose-400">{{ __('Now playing') }}</span>
+                    <span aria-hidden="true">·</span>
+                    <span x-text="currentTrack?.artist"></span>
+                </p>
+            </div>
+
+            <span
+                class="shrink-0 text-xs tabular-nums text-zinc-500 dark:text-zinc-400"
+                x-text="formatDuration(currentTrack?.duration_ms)"
+                data-test="queue-panel-now-playing-duration"
+            ></span>
+
+            <span class="flex h-3 shrink-0 items-end gap-0.5" aria-hidden="true">
+                <span class="equalizer-bar h-3 w-0.5 rounded-full bg-rose-500"></span>
+                <span class="equalizer-bar h-3 w-0.5 rounded-full bg-rose-500"></span>
+                <span class="equalizer-bar h-3 w-0.5 rounded-full bg-rose-500"></span>
             </span>
         </div>
 
@@ -165,36 +348,59 @@
                 @foreach ($queue as $index => $item)
                     <li
                         wire:key="queue-item-{{ $item['queue_item_id'] ?? $item['id'] }}"
-                        class="group flex items-center gap-2 rounded-md p-2 hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
+                        class="group flex items-center gap-2 rounded-md p-2"
+                        x-bind:class="isCurrent({{ $item['id'] }}) ? 'bg-rose-50 ring-1 ring-rose-200 hover:bg-rose-100 dark:bg-rose-950/40 dark:ring-rose-900 dark:hover:bg-rose-950/60' : 'hover:bg-zinc-50 dark:hover:bg-zinc-800/50'"
+                        x-bind:aria-current="isCurrent({{ $item['id'] }}) ? 'true' : null"
                         data-test="queue-panel-item"
                         data-track-id="{{ $item['id'] }}"
                     >
-                        @if (! empty($item['cover_image_path']))
-                            <img
-                                src="{{ \App\Support\StorageUrl::public($item['cover_image_path']) }}"
-                                alt="{{ $item['title'] }}"
-                                class="h-10 w-10 shrink-0 rounded object-cover"
-                                loading="lazy"
-                            />
-                        @else
-                            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-zinc-200 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
-                                <flux:icon.musical-note class="h-5 w-5" />
-                            </div>
-                        @endif
-
                         <button
                             type="button"
                             wire:click="playFromQueue({{ $item['id'] }})"
-                            class="min-w-0 flex-1 text-left"
+                            class="flex min-w-0 flex-1 items-center gap-3 text-left"
                             data-test="queue-panel-item-play"
                         >
-                            <p class="truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                                {{ $item['title'] }}
-                            </p>
-                            <p class="truncate text-xs text-zinc-500 dark:text-zinc-400">
-                                {{ $item['artist'] }}
-                            </p>
+                            @if (! empty($item['cover_image_path']))
+                                <img
+                                    src="{{ \App\Support\StorageUrl::public($item['cover_image_path']) }}"
+                                    alt="{{ $item['title'] }}"
+                                    class="h-10 w-10 shrink-0 rounded object-cover"
+                                    loading="lazy"
+                                />
+                            @else
+                                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-zinc-200 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
+                                    <flux:icon.musical-note class="h-5 w-5" />
+                                </span>
+                            @endif
+
+                            <span class="min-w-0 flex-1">
+                                <span class="block truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                                    {{ $item['title'] }}
+                                </span>
+                                <span class="block truncate text-xs text-zinc-500 dark:text-zinc-400">
+                                    <span
+                                        class="font-semibold uppercase tracking-wide text-rose-600 dark:text-rose-400"
+                                        x-show="isCurrent({{ $item['id'] }})"
+                                        data-test="queue-panel-item-now-playing"
+                                    >{{ __('Now playing') }}</span>
+                                    <span x-show="isCurrent({{ $item['id'] }})" aria-hidden="true">·</span>
+                                    <span>{{ $item['artist'] }}</span>
+                                </span>
+                            </span>
                         </button>
+
+                        <span class="flex shrink-0 items-center gap-1">
+                            <span class="flex h-3 items-end gap-0.5" x-show="isCurrent({{ $item['id'] }})" aria-hidden="true">
+                                <span class="equalizer-bar h-3 w-0.5 rounded-full bg-rose-500"></span>
+                                <span class="equalizer-bar h-3 w-0.5 rounded-full bg-rose-500"></span>
+                                <span class="equalizer-bar h-3 w-0.5 rounded-full bg-rose-500"></span>
+                            </span>
+
+                            <span
+                                class="w-10 text-right text-xs tabular-nums text-zinc-500 dark:text-zinc-400"
+                                data-test="queue-panel-item-duration"
+                            >{{ $this->durationLabel($item['duration_ms']) }}</span>
+                        </span>
 
                         <div class="flex shrink-0 items-center gap-0.5 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
                             <button
@@ -202,7 +408,7 @@
                                 wire:click="moveQueueItemUp({{ $item['queue_item_id'] ?? $item['id'] }})"
                                 @disabled($index === 0)
                                 class="flex h-7 w-7 items-center justify-center rounded text-zinc-600 hover:bg-zinc-200 disabled:opacity-30 disabled:hover:bg-transparent dark:text-zinc-400 dark:hover:bg-zinc-700"
-                                aria-label="Move up"
+                                aria-label="{{ __('Move up') }}"
                                 data-test="queue-panel-item-up"
                             >
                                 <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
@@ -215,7 +421,7 @@
                                 wire:click="moveQueueItemDown({{ $item['queue_item_id'] ?? $item['id'] }})"
                                 @disabled($index === count($queue) - 1)
                                 class="flex h-7 w-7 items-center justify-center rounded text-zinc-600 hover:bg-zinc-200 disabled:opacity-30 disabled:hover:bg-transparent dark:text-zinc-400 dark:hover:bg-zinc-700"
-                                aria-label="Move down"
+                                aria-label="{{ __('Move down') }}"
                                 data-test="queue-panel-item-down"
                             >
                                 <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
@@ -227,7 +433,7 @@
                                 type="button"
                                 wire:click="removeFromQueue({{ $item['queue_item_id'] ?? $item['id'] }})"
                                 class="flex h-7 w-7 items-center justify-center rounded text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/30"
-                                aria-label="Remove from queue"
+                                aria-label="{{ __('Remove from queue') }}"
                                 data-test="queue-panel-item-remove"
                             >
                                 <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">

@@ -93,12 +93,14 @@ class TrackUploadTest extends TestCase
         $response = $this->actingAs($user)->get(route('tracks.upload'));
 
         $response->assertOk();
-        // `offsetTop` is the unique marker the flux:header stub
-        // emits only when its `sticky` prop is truthy. assertSee
-        // with `escape: false` lets us match the raw attribute
-        // string, including the leading single-quote that the
-        // stub uses to delimit the JS expression.
-        $response->assertSee('offsetTop', escape: false);
+        // The header is a plain <header> with the CSS
+        // `sticky top-0` classes now (it used to be the
+        // flux:header stub, which emitted an `offsetTop`
+        // JS binding for its `sticky` prop). The marker is
+        // the sticky utility pair next to the header's
+        // data-test attribute.
+        $response->assertSee('data-test="app-header"', escape: false);
+        $response->assertSee('sticky top-0', escape: false);
     }
 
     public function test_header_is_sticky_on_dashboard_too(): void
@@ -111,16 +113,16 @@ class TrackUploadTest extends TestCase
         // "test_upload_page_sticky_marker_appears_only_on_this_route"
         // and its assertions described the inverse contract
         // (sticky ONLY on /upload) -- that contract is now
-        // replaced. The marker `offsetTop` is the unique
-        // string the flux:header stub emits only when its
-        // `sticky` prop is truthy, so its presence on the
+        // replaced. The marker is the sticky utility pair on
+        // the header element, so its presence on the
         // dashboard pins the new "every page" behaviour.
         $user = User::factory()->create();
 
         $response = $this->actingAs($user)->get(route('dashboard'));
 
         $response->assertOk();
-        $response->assertSee('offsetTop', escape: false);
+        $response->assertSee('data-test="app-header"', escape: false);
+        $response->assertSee('sticky top-0', escape: false);
     }
 
     public function test_upload_form_renders_inside_a_bordered_container(): void
@@ -546,6 +548,7 @@ class TrackUploadTest extends TestCase
     public function test_happy_path_persists_track_and_files_on_disk(): void
     {
         Storage::fake('public');
+        Storage::fake('tracks');
         Bus::fake();
 
         $user = User::factory()->create();
@@ -575,7 +578,11 @@ class TrackUploadTest extends TestCase
         $this->assertTrue($track->is_public);
         $this->assertSame(['lofi', 'chill', 'sunset'], $track->tags);
 
-        Storage::disk('public')->assertExists($track->audio_path);
+        Storage::disk('tracks')->assertExists($track->audio_path);
+        $this->assertFalse(
+            Storage::disk('public')->exists($track->audio_path),
+            'The audio must not be written to the public disk.',
+        );
         $this->assertNotNull($track->cover_image_path);
         Storage::disk('public')->assertExists($track->cover_image_path);
     }
@@ -583,6 +590,7 @@ class TrackUploadTest extends TestCase
     public function test_it_redirects_to_the_track_page_after_upload(): void
     {
         Storage::fake('public');
+        Storage::fake('tracks');
         Bus::fake();
 
         $user = User::factory()->create();
@@ -598,6 +606,7 @@ class TrackUploadTest extends TestCase
     public function test_it_increments_user_tracks_count(): void
     {
         Storage::fake('public');
+        Storage::fake('tracks');
         Bus::fake();
 
         $user = User::factory()->create();
@@ -616,6 +625,7 @@ class TrackUploadTest extends TestCase
     public function test_job_is_dispatched_with_the_track_id(): void
     {
         Storage::fake('public');
+        Storage::fake('tracks');
         Bus::fake();
 
         $user = User::factory()->create();
@@ -634,6 +644,7 @@ class TrackUploadTest extends TestCase
     public function test_it_rejects_disallowed_audio_mimes(): void
     {
         Storage::fake('public');
+        Storage::fake('tracks');
         Bus::fake();
 
         $user = User::factory()->create();
@@ -653,6 +664,7 @@ class TrackUploadTest extends TestCase
     public function test_it_rejects_oversized_audio(): void
     {
         Storage::fake('public');
+        Storage::fake('tracks');
         Bus::fake();
 
         $user = User::factory()->create();
@@ -673,6 +685,7 @@ class TrackUploadTest extends TestCase
     public function test_it_requires_a_title(): void
     {
         Storage::fake('public');
+        Storage::fake('tracks');
         Bus::fake();
 
         $user = User::factory()->create();
@@ -690,6 +703,7 @@ class TrackUploadTest extends TestCase
     public function test_it_rejects_disallowed_cover_mime(): void
     {
         Storage::fake('public');
+        Storage::fake('tracks');
         Bus::fake();
 
         $user = User::factory()->create();
@@ -708,6 +722,7 @@ class TrackUploadTest extends TestCase
     public function test_cover_is_optional(): void
     {
         Storage::fake('public');
+        Storage::fake('tracks');
         Bus::fake();
 
         $user = User::factory()->create();
@@ -726,6 +741,7 @@ class TrackUploadTest extends TestCase
     public function test_description_and_tags_are_optional(): void
     {
         Storage::fake('public');
+        Storage::fake('tracks');
         Bus::fake();
 
         $user = User::factory()->create();
@@ -747,28 +763,30 @@ class TrackUploadTest extends TestCase
     public function test_verify_file_persisted_throws_when_file_missing(): void
     {
         Storage::fake('public');
+        Storage::fake('tracks');
 
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessageMatches('/could not be saved to disk/');
 
         $component = new TrackUpload;
-        $component->verifyFilePersisted('audio/does-not-exist.mp3', 100, 'audio file');
+        $component->verifyFilePersisted('audio/does-not-exist.mp3', 100, 'audio file', 'tracks');
     }
 
     public function test_verify_file_persisted_throws_when_size_mismatches(): void
     {
         Storage::fake('public');
-        Storage::disk('public')->put('audio/short.mp3', 'tiny');
+        Storage::fake('tracks');
+        Storage::disk('tracks')->put('audio/short.mp3', 'tiny');
 
         $component = new TrackUpload;
         try {
-            $component->verifyFilePersisted('audio/short.mp3', 9999, 'audio file');
+            $component->verifyFilePersisted('audio/short.mp3', 9999, 'audio file', 'tracks');
             $this->fail('Expected RuntimeException was not thrown.');
         } catch (\RuntimeException $e) {
             // The partial file should be removed so it doesn't
             // masquerade as a valid upload later.
             $this->assertFalse(
-                Storage::disk('public')->exists('audio/short.mp3'),
+                Storage::disk('tracks')->exists('audio/short.mp3'),
                 'Size-mismatched file should be removed from disk.',
             );
             $this->assertStringContainsString('corrupt', $e->getMessage());
@@ -778,13 +796,14 @@ class TrackUploadTest extends TestCase
     public function test_verify_file_persisted_succeeds_when_size_matches(): void
     {
         Storage::fake('public');
-        Storage::disk('public')->put('audio/ok.mp3', str_repeat('a', 1024));
+        Storage::fake('tracks');
+        Storage::disk('tracks')->put('audio/ok.mp3', str_repeat('a', 1024));
 
         $component = new TrackUpload;
-        $component->verifyFilePersisted('audio/ok.mp3', 1024, 'audio file');
+        $component->verifyFilePersisted('audio/ok.mp3', 1024, 'audio file', 'tracks');
 
         // No exception = success. File should still be there.
-        $this->assertTrue(Storage::disk('public')->exists('audio/ok.mp3'));
+        $this->assertTrue(Storage::disk('tracks')->exists('audio/ok.mp3'));
     }
 
     public function test_upload_does_not_delete_existing_audio_files(): void
@@ -794,6 +813,7 @@ class TrackUploadTest extends TestCase
         // upload flow itself must NEVER touch any other file on
         // the public disk.
         Storage::fake('public');
+        Storage::fake('tracks');
         Bus::fake();
 
         // Pre-existing file that must survive the upload.
@@ -823,6 +843,7 @@ class TrackUploadTest extends TestCase
         // not leave a partial file behind. The verify step deletes
         // the partial cover, then throws.
         Storage::fake('public');
+        Storage::fake('tracks');
         Bus::fake();
 
         // Direct unit test of the verify helper, since the fake
@@ -832,7 +853,7 @@ class TrackUploadTest extends TestCase
 
         $component = new TrackUpload;
         try {
-            $component->verifyFilePersisted('covers/partial.jpg', 99999, 'cover image');
+            $component->verifyFilePersisted('covers/partial.jpg', 99999, 'cover image', 'public');
             $this->fail('Expected RuntimeException.');
         } catch (\RuntimeException) {
             $this->assertFalse(
@@ -884,6 +905,7 @@ class TrackUploadTest extends TestCase
         // expression or the fake file's
         // byte count.
         Storage::fake('public');
+        Storage::fake('tracks');
         Bus::fake();
 
         $user = User::factory()->create();

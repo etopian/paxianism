@@ -68,6 +68,61 @@ class AuthenticationTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_user_without_a_team_can_log_in(): void
+    {
+        $user = $this->teamlessUser();
+
+        $response = $this->post(route('login.store'), [
+            'email' => $user->email,
+            'password' => 'password',
+        ]);
+
+        $response->assertSessionHasNoErrors();
+
+        $this->assertAuthenticated();
+
+        // The account is repaired on the fly: a personal team is created
+        // and the user is redirected to that team's dashboard.
+        $team = $user->fresh()->currentTeam;
+
+        $this->assertNotNull($team);
+        $response->assertRedirect("/{$team->slug}/dashboard");
+    }
+
+    public function test_authenticated_user_without_a_team_is_redirected_instead_of_erroring(): void
+    {
+        $user = $this->teamlessUser();
+
+        // Posting the login form again while a session cookie is still
+        // alive used to hit the `guest` middleware, which called
+        // `route('dashboard')` without a `current_team` parameter and
+        // blew up with a UrlGenerationException.
+        $response = $this->actingAs($user)->post(route('login.store'), [
+            'email' => $user->email,
+            'password' => 'password',
+        ]);
+
+        $team = $user->fresh()->currentTeam;
+
+        $this->assertNotNull($team);
+        $response->assertRedirect(route('dashboard', ['current_team' => $team->slug]));
+    }
+
+    /**
+     * Build a user whose team membership has drifted out of sync --
+     * the same shape as the accounts that triggered the 500.
+     */
+    private function teamlessUser(): User
+    {
+        $user = User::factory()->create();
+
+        $user->teamMemberships()->delete();
+        $user->update(['current_team_id' => null]);
+        $user->refresh();
+
+        return $user;
+    }
+
     public function test_users_with_two_factor_enabled_are_redirected_to_two_factor_challenge(): void
     {
         if (! Features::canManageTwoFactorAuthentication()) {

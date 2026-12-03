@@ -12,7 +12,7 @@ namespace App\Enums;
  *
  *  - `Text`  -- title (optional), markdown body (required).
  *               Rendered with the existing
- *               App\Support\ArticleMarkdownRenderer.
+ *               App\Support\MarkdownRenderer.
  *  - `Image` -- title (optional), one image attachment
  *               (required, single image; multi-image galleries
  *               are not supported in the MVP).

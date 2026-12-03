@@ -10,6 +10,7 @@
     "license": "MIT",
     "require": {
         "php": "^8.3",
+        "cmgmyr/messenger": "^2.32",
         "intervention/image-laravel": "^4.1",
         "ksubileau/color-thief-php": "^3.0",
         "laravel/chisel": "^0.1.0",
@@ -18,7 +19,8 @@
         "laravel/tinker": "^3.0",
         "livewire/blaze": "^1.0",
         "livewire/flux": "^2.20.1",
-        "livewire/livewire": "^4.1"
+        "livewire/livewire": "^4.1",
+        "santigarcor/laratrust": "^9.0"
     },
     "require-dev": {
         "fakerphp/faker": "^1.24",

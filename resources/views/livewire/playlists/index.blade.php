@@ -25,7 +25,7 @@
                     </div>
                     <div class="min-w-0 flex-1">
                         <a
-                            href="{{ route('playlists.show', ['playlist' => $playlist->slug]) }}"
+                            href="{{ route('playlists.show', ['user' => $playlist->user->username, 'playlist' => $playlist->slug]) }}"
                             wire:navigate
                             class="truncate text-sm font-medium hover:underline"
                         >{{ $playlist->title }}</a>

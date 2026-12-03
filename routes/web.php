@@ -1,7 +1,13 @@
 <?php
 
 use App\Http\Controllers\AudioStreamController;
+use App\Http\Controllers\EmbedController;
+use App\Http\Middleware\AllowEmbedding;
 use App\Http\Middleware\EnsureTeamMembership;
+use App\Http\Middleware\EnsureUserCanAccessAdmin;
+use App\Livewire\Admin\Dashboard as AdminDashboard;
+use App\Livewire\Admin\Roles as AdminRoles;
+use App\Livewire\Admin\Users as AdminUsers;
 use App\Livewire\Articles\Editor as ArticleEditor;
 use App\Livewire\Articles\Index as ArticleIndex;
 use App\Livewire\Articles\Show as ArticleShow;
@@ -16,6 +22,9 @@ use App\Livewire\Communities\Show as CommunityShow;
 use App\Livewire\Communities\Submit as CommunitySubmit;
 use App\Livewire\Library\Likes as LibraryLikes;
 use App\Livewire\Library\Tracks as LibraryTracks;
+use App\Livewire\Messages\Create as MessagesCreate;
+use App\Livewire\Messages\Index as MessagesIndex;
+use App\Livewire\Messages\Show as MessagesShow;
 use App\Livewire\Notifications\Index as NotificationsIndex;
 use App\Livewire\Playlists\Edit as PlaylistEdit;
 use App\Livewire\Playlists\Index as PlaylistIndex;
@@ -26,6 +35,7 @@ use App\Livewire\Stream\Index as StreamIndex;
 use App\Livewire\Tags\Show as TagShow;
 use App\Livewire\Tracks\Show as TrackShow;
 use App\Livewire\Tracks\Upload;
+use App\Models\Playlist;
 use Illuminate\Support\Facades\Route;
 
 // Public discovery. Both `/` and `/stream` render the same component;
@@ -52,6 +62,31 @@ Route::get('/stream', StreamIndex::class)->name('stream.index');
 // pattern and makes the precedence obvious to readers.
 Route::get('/u/{user:username}/track/{track:slug}', TrackShow::class)
     ->name('tracks.show');
+
+// The embeddable player. A standalone page (no layout, no Vite
+// assets, no Livewire) that is meant to be dropped into an iframe
+// on somebody else's website -- the "Embed" tab of the share
+// modal hands out the snippet.
+//
+// The URL carries the owner's username as a prefix of the track
+// slug (`/embed/demo/midnight-drive`), so an embed link identifies
+// its track unambiguously even if the slug is reused by another
+// user later on. The controller 404s when the slug does not belong
+// to the given user.
+//
+// It is OUTSIDE the auth+verified middleware group (it has to
+// work for anonymous visitors of the embedding site) and it
+// carries the `AllowEmbedding` middleware, which removes
+// `X-Frame-Options` and sets a permissive
+// `Content-Security-Policy: frame-ancestors ...` so a browser
+// actually renders the frame.
+//
+// A webserver that adds its own `X-Frame-Options` AFTER PHP ran
+// still blocks the frame -- see EMBEDDING.md in the project root
+// for the nginx / Apache / Caddy configuration.
+Route::get('/embed/{user:username}/{track:slug}', [EmbedController::class, 'show'])
+    ->middleware(AllowEmbedding::class)
+    ->name('tracks.embed');
 
 // Public articles list at
 // `/u/{user:username}/articles`. The
@@ -116,14 +151,23 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('/library/playlists', PlaylistIndex::class)->name('library.playlists');
     Route::get('/notifications', NotificationsIndex::class)->name('notifications.index');
 
+    // Messaging (cmgmyr/messenger). The inbox, the composer and
+    // a single conversation. `/messages/new` MUST be declared
+    // before `/messages/{thread}` so the literal "new" segment is
+    // matched first -- otherwise route-model binding would try to
+    // resolve a thread with the id "new" and 404.
+    Route::get('/messages', MessagesIndex::class)->name('messages.index');
+    Route::get('/messages/new', MessagesCreate::class)->name('messages.create');
+    Route::get('/messages/{thread}', MessagesShow::class)->name('messages.show');
+
     // Playlist management (owner-only enforced in the component).
-    // Declared BEFORE the public Playlists\Show route so the literal
-    // "new" / "edit" segments aren't swallowed by the
-    // {playlist:slug} parameter — otherwise Laravel matches
-    // `/playlists/new` against the show route, looks for a playlist
-    // with slug "new", fails route-model binding, and 404s.
+    // The create page has no playlist in its URL yet, so it keeps
+    // the flat `/playlists/new` shape. The EDIT page does name a
+    // playlist, so it lives under the owner's namespace like every
+    // other playlist URL: `/u/{username}/playlist/{slug}/edit`.
     Route::get('/playlists/new', PlaylistEdit::class)->name('playlists.create');
-    Route::get('/playlists/{playlist:slug}/edit', PlaylistEdit::class)->name('playlists.edit');
+    Route::get('/u/{user:username}/playlist/{playlist:slug}/edit', PlaylistEdit::class)
+        ->name('playlists.edit');
 
     // Community creation form. Submit / settings / post
     // management are registered below the public community
@@ -138,10 +182,42 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('/c/{community:slug}/settings', CommunitySettings::class)->name('communities.settings');
 });
 
-// Public playlist page. Private playlists 404 for non-owners via
-// Playlists\Show::mount(). MUST come after the create / edit routes
-// above so the literal "new" / "edit" segments are matched first.
-Route::get('/playlists/{playlist:slug}', PlaylistShow::class)->name('playlists.show');
+// The admin panel. `/admin` is the custom, styled panel (overview,
+// users, roles); `/admin/laratrust` is the panel that ships with the
+// package (Laratrust registers its own routes there).
+//
+// The gate is the `view-admin` PERMISSION and not a role, so a
+// custom role with the same capabilities gets access too -- see
+// `App\Http\Middleware\EnsureUserCanAccessAdmin`.
+Route::middleware(['auth', 'verified', EnsureUserCanAccessAdmin::class])
+    ->prefix('admin')
+    ->name('admin.')
+    ->group(function (): void {
+        Route::get('/', AdminDashboard::class)->name('dashboard');
+        Route::get('/users', AdminUsers::class)->name('users');
+        Route::get('/roles', AdminRoles::class)->name('roles');
+    });
+
+// Public playlist page at `/u/{user:username}/playlist/{playlist:slug}`
+// -- the owner's username prefixes the playlist slug, exactly like
+// the track page (`/u/{username}/track/{slug}`) and the article
+// page. The component rejects a playlist that does not belong to
+// the user in the URL, so a hand-crafted URL cannot smuggle
+// somebody else's playlist.
+//
+// Private playlists 404 for non-owners via Playlists\Show::mount().
+Route::get('/u/{user:username}/playlist/{playlist:slug}', PlaylistShow::class)
+    ->name('playlists.show');
+
+// The old flat URLs (`/playlists/{slug}`) redirect to the new
+// namespace so links that are already out there keep working.
+Route::get('/playlists/{playlist:slug}', function (Playlist $playlist) {
+    return redirect()->route(
+        'playlists.show',
+        ['user' => $playlist->user->username, 'playlist' => $playlist->slug],
+        301,
+    );
+})->name('playlists.redirect');
 
 Route::prefix('{current_team}')
     ->middleware(['auth', 'verified', EnsureTeamMembership::class])
@@ -156,6 +232,13 @@ Route::prefix('{current_team}')
 // without an auth cookie for public tracks.
 Route::get('/audio/{track:slug}', [AudioStreamController::class, 'show'])
     ->name('audio.stream');
+
+// The waveform peaks JSON. The peaks are derived from the audio and
+// live on the same PRIVATE disk, so they are streamed through the
+// controller (with the same visibility rule) instead of being
+// served as a static file from the public disk.
+Route::get('/audio/{track:slug}/peaks', [AudioStreamController::class, 'peaks'])
+    ->name('audio.peaks');
 
 // Communities. Public discovery at `/communities` is the
 // "browse all public communities" page. The community feed

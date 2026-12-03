@@ -8,6 +8,7 @@ use App\Livewire\Actions\AddToQueue;
 use App\Livewire\Actions\RemoveFromQueue;
 use App\Livewire\Actions\ReorderQueue;
 use App\Livewire\Player\GlobalPlayer;
+use App\Models\Playlist;
 use App\Models\PlayQueueItem;
 use App\Models\Track;
 use App\Models\User;
@@ -397,6 +398,259 @@ class PlayQueueTest extends TestCase
         $component->set('showQueue', false);
     }
 
+    public function test_the_queue_panel_marks_the_currently_playing_track(): void
+    {
+        // "Which track is playing" is client-side state (the
+        // player is an Alpine instance), so the panel marks the
+        // current row with Alpine bindings instead of a
+        // server-rendered attribute. These bindings are what
+        // make the row highlighted, labelled and animated.
+        $user = User::factory()->create();
+        $track = Track::factory()->for($user)->create(['title' => 'Midnight Drive']);
+
+        $html = Livewire::actingAs($user)
+            ->test(GlobalPlayer::class)
+            ->call('addToQueue', $track->id)
+            ->html();
+
+        $this->assertStringContainsString(
+            'data-test="queue-panel-item-now-playing"',
+            $html,
+            'The queue rows must carry the "Now playing" label.',
+        );
+
+        $this->assertStringContainsString(
+            'isCurrent('.$track->id.')',
+            $html,
+            'The queue rows must bind their highlight to the currently playing track.',
+        );
+
+        $this->assertStringContainsString(
+            'x-bind:aria-current="isCurrent('.$track->id.') ? \'true\' : null"',
+            $html,
+            'The current row must be marked with aria-current for screen readers.',
+        );
+
+        $this->assertStringContainsString(
+            'equalizer-bar',
+            $html,
+            'The current row must get the equalizer animation.',
+        );
+    }
+
+    public function test_the_queue_panel_has_a_separate_strip_for_a_track_that_is_not_queued(): void
+    {
+        // When the track that is playing is NOT in the queue
+        // (the queue was cleared while the track kept playing),
+        // no row could be highlighted -- so the panel says what
+        // is playing in a strip of its own.
+        $user = User::factory()->create();
+
+        $html = Livewire::actingAs($user)
+            ->test(GlobalPlayer::class)
+            ->html();
+
+        $this->assertStringContainsString('data-test="queue-panel-now-playing"', $html);
+        $this->assertStringContainsString(
+            'x-show="currentTrack && ! isQueued(currentTrack.id)"',
+            $html,
+            'The strip must only show when the playing track is not part of the queue.',
+        );
+    }
+
+    public function test_the_queue_panel_shows_the_duration_of_the_queue(): void
+    {
+        $user = User::factory()->create();
+        $first = Track::factory()->for($user)->create(['duration_ms' => 225_000]);
+        $second = Track::factory()->for($user)->create(['duration_ms' => 195_000]);
+
+        $component = Livewire::actingAs($user)->test(GlobalPlayer::class);
+        $component->call('addToQueue', $first->id);
+        $component->call('addToQueue', $second->id);
+
+        $html = $component->html();
+
+        $this->assertStringContainsString('data-test="queue-panel-duration"', $html);
+        $this->assertStringContainsString('7 minutes', $html, '225 s + 195 s is 7 minutes.');
+    }
+
+    public function test_the_queue_panel_shows_the_duration_of_every_row(): void
+    {
+        $user = User::factory()->create();
+        $track = Track::factory()->for($user)->create(['duration_ms' => 225_000]);
+
+        $html = Livewire::actingAs($user)
+            ->test(GlobalPlayer::class)
+            ->call('addToQueue', $track->id)
+            ->html();
+
+        $this->assertStringContainsString('data-test="queue-panel-item-duration"', $html);
+        $this->assertStringContainsString('3:45', $html, '225 000 ms is 3 minutes 45 seconds.');
+    }
+
+    public function test_the_queue_panel_offers_a_clear_button_only_when_there_is_something_to_clear(): void
+    {
+        $user = User::factory()->create();
+        $track = Track::factory()->for($user)->create();
+
+        $empty = Livewire::actingAs($user)->test(GlobalPlayer::class)->html();
+        $this->assertStringNotContainsString('data-test="queue-panel-clear"', $empty);
+
+        $filled = Livewire::actingAs($user)
+            ->test(GlobalPlayer::class)
+            ->call('addToQueue', $track->id)
+            ->html();
+        $this->assertStringContainsString('data-test="queue-panel-clear"', $filled);
+    }
+
+    public function test_duration_labels_are_formatted_for_humans(): void
+    {
+        $component = new GlobalPlayer;
+
+        $this->assertSame('--:--', $component->durationLabel(0));
+        $this->assertSame('3:45', $component->durationLabel(225_000));
+        $this->assertSame('1:01:01', $component->durationLabel(3_661_000));
+        $this->assertSame('--:--', $component->durationLabel(null));
+    }
+
+    public function test_playing_a_track_keeps_the_other_queued_tracks(): void
+    {
+        // Playing a track must not empty the queue. The played
+        // track becomes the FIRST item ("now playing") and the
+        // tracks that were queued stay in the queue, in order,
+        // behind it.
+        $user = User::factory()->create();
+        $first = Track::factory()->for($user)->create(['title' => 'First']);
+        $second = Track::factory()->for($user)->create(['title' => 'Second']);
+        $other = Track::factory()->for($user)->create(['title' => 'Other']);
+
+        $component = Livewire::actingAs($user)->test(GlobalPlayer::class);
+        $component->call('addToQueue', $first->id);
+        $component->call('addToQueue', $second->id);
+
+        $component->call('playTrackInQueue', $other->id);
+
+        $this->assertSame(
+            [$other->id, $first->id, $second->id],
+            $user->queueItems()->pluck('track_id')->map(fn ($id): int => (int) $id)->all(),
+            'The played track goes first; the queued tracks stay, in order, behind it.',
+        );
+
+        // Playing a track that is ALREADY queued must not
+        // duplicate it.
+        $component->call('playTrackInQueue', $first->id);
+
+        $this->assertSame(
+            [$first->id, $other->id, $second->id],
+            $user->queueItems()->pluck('track_id')->map(fn ($id): int => (int) $id)->all(),
+        );
+    }
+
+    public function test_playing_a_track_from_the_queue_keeps_the_queue(): void
+    {
+        // Picking a track out of the queue panel means "play
+        // this one" -- it must NOT throw the rest of the queue
+        // away. The Livewire side signals that with the
+        // `keepQueue` flag on the `track-selected` event (the
+        // Alpine player then skips `replaceQueue`).
+        $user = User::factory()->create();
+        $first = Track::factory()->for($user)->create(['title' => 'First']);
+        $second = Track::factory()->for($user)->create(['title' => 'Second']);
+
+        $component = Livewire::actingAs($user)->test(GlobalPlayer::class);
+        $component->call('addToQueue', $first->id);
+        $component->call('addToQueue', $second->id);
+
+        $component->call('playFromQueue', $second->id)
+            ->assertDispatched('track-selected', id: $second->id, keepQueue: true);
+
+        // The full track payload travels with the event, so the
+        // player bar shows the title / artist / artwork of the
+        // track that was picked (dispatching only the id left
+        // the bar blank).
+        $component->assertDispatched('track-selected', slug: $second->slug, title: 'Second');
+
+        // And the queue itself is untouched.
+        $this->assertSame(2, $user->queueItems()->count());
+    }
+
+    public function test_playing_a_track_from_the_queue_keeps_the_panel_open(): void
+    {
+        // Picking a track out of the queue must not close the
+        // panel: the user usually wants to keep rearranging the
+        // queue or pick another track. The panel closes when the
+        // user closes it (the X, the backdrop or Escape).
+        $user = User::factory()->create();
+        $track = Track::factory()->for($user)->create();
+
+        Livewire::actingAs($user)
+            ->test(GlobalPlayer::class)
+            ->call('addToQueue', $track->id)
+            ->call('openQueue')
+            ->assertSet('showQueue', true)
+            ->call('playFromQueue', $track->id)
+            ->assertSet('showQueue', true);
+    }
+
+    public function test_adding_a_playlist_to_the_queue_keeps_the_existing_queue(): void
+    {
+        // The playlist page's "Add to play queue" button appends every
+        // track of the playlist to the END of the queue, in the
+        // playlist's order. What the user is listening to (and
+        // what is already queued) is never thrown away.
+        $user = User::factory()->create();
+        $playing = Track::factory()->for($user)->create(['title' => 'Playing']);
+        $first = Track::factory()->for($user)->create(['title' => 'First']);
+        $second = Track::factory()->for($user)->create(['title' => 'Second']);
+
+        $component = Livewire::actingAs($user)->test(GlobalPlayer::class);
+        $component->call('addToQueue', $playing->id);
+
+        $component->call('addTracksToQueue', [$first->id, $second->id]);
+
+        $this->assertSame(
+            [$playing->id, $first->id, $second->id],
+            $user->queueItems()->pluck('track_id')->map(fn ($id): int => (int) $id)->all(),
+            'The playlist tracks are appended in order; the existing queue is kept.',
+        );
+
+        // Clicking the button twice must not duplicate anything.
+        $component->call('addTracksToQueue', [$first->id, $second->id]);
+
+        $this->assertSame(
+            [$playing->id, $first->id, $second->id],
+            $user->queueItems()->pluck('track_id')->map(fn ($id): int => (int) $id)->all(),
+        );
+    }
+
+    public function test_the_in_app_layout_mounts_exactly_one_global_player(): void
+    {
+        // The in-app layout used to mount the player TWICE
+        // (once in `layouts/app.blade.php` inside the
+        // <flux:main> slot and once in `layouts/app/header.blade.php`),
+        // which rendered two player bars and TWO "Up next"
+        // panels stacked on top of each other on every in-app
+        // page.
+        $user = User::factory()->create();
+
+        $html = $this->actingAs($user)
+            ->get(route('profile.edit'))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertSame(
+            1,
+            substr_count($html, 'data-test="global-player-root"'),
+            'Exactly one global player must be mounted per page.',
+        );
+
+        $this->assertSame(
+            1,
+            substr_count($html, 'data-test="queue-panel"'),
+            'Exactly one queue panel must exist per page.',
+        );
+    }
+
     public function test_queued_track_deleted_by_owner_is_removed_via_cascade(): void
     {
         // The `play_queue_items` table cascades on track delete.
@@ -422,5 +676,153 @@ class PlayQueueTest extends TestCase
         $user->delete();
 
         $this->assertSame(0, PlayQueueItem::query()->where('user_id', $user->id)->count());
+    }
+
+    public function test_the_queue_can_be_saved_as_a_playlist(): void
+    {
+        $user = User::factory()->create();
+        $first = Track::factory()->for($user)->create(['title' => 'First']);
+        $second = Track::factory()->for($user)->create(['title' => 'Second']);
+
+        (new AddToQueue)->execute($user->id, $first);
+        (new AddToQueue)->execute($user->id, $second);
+
+        Livewire::actingAs($user)
+            ->test(GlobalPlayer::class)
+            ->call('openSavePlaylistForm')
+            ->assertSet('showSavePlaylistForm', true)
+            ->set('playlistTitle', 'My queue')
+            ->call('saveQueueAsPlaylist')
+            ->assertSet('showSavePlaylistForm', false);
+
+        $playlist = Playlist::query()->where('title', 'My queue')->firstOrFail();
+
+        $this->assertSame($user->id, $playlist->user_id);
+        $this->assertSame(2, $playlist->tracks_count);
+
+        // The tracks are in the queue's order.
+        $this->assertSame(
+            ['First', 'Second'],
+            $playlist->tracks()->pluck('tracks.title')->all(),
+        );
+    }
+
+    public function test_saving_the_queue_does_not_empty_the_queue(): void
+    {
+        $user = User::factory()->create();
+        $track = Track::factory()->for($user)->create();
+
+        (new AddToQueue)->execute($user->id, $track);
+
+        Livewire::actingAs($user)
+            ->test(GlobalPlayer::class)
+            ->call('saveQueueAsPlaylist');
+
+        $this->assertSame(1, $user->queueItems()->count());
+    }
+
+    public function test_a_playlist_saved_from_the_queue_is_private_by_default(): void
+    {
+        $user = User::factory()->create();
+        $track = Track::factory()->for($user)->create();
+
+        (new AddToQueue)->execute($user->id, $track);
+
+        Livewire::actingAs($user)
+            ->test(GlobalPlayer::class)
+            ->call('saveQueueAsPlaylist');
+
+        $this->assertFalse(Playlist::query()->firstOrFail()->is_public);
+    }
+
+    public function test_a_playlist_saved_from_the_queue_can_be_public(): void
+    {
+        $user = User::factory()->create();
+        $track = Track::factory()->for($user)->create(['is_public' => true]);
+
+        (new AddToQueue)->execute($user->id, $track);
+
+        Livewire::actingAs($user)
+            ->test(GlobalPlayer::class)
+            ->call('openSavePlaylistForm')
+            ->set('playlistIsPublic', true)
+            ->call('saveQueueAsPlaylist');
+
+        $this->assertTrue(Playlist::query()->firstOrFail()->is_public);
+    }
+
+    public function test_a_queue_with_a_private_track_cannot_be_saved_as_a_public_playlist(): void
+    {
+        $user = User::factory()->create();
+        $private = Track::factory()->for($user)->create(['is_public' => false]);
+        $public = Track::factory()->for($user)->create(['is_public' => true]);
+
+        (new AddToQueue)->execute($user->id, $private);
+        (new AddToQueue)->execute($user->id, $public);
+
+        Livewire::actingAs($user)
+            ->test(GlobalPlayer::class)
+            ->call('openSavePlaylistForm')
+            ->assertSet('playlistIsPublic', false)
+            ->set('playlistIsPublic', true)
+            ->call('saveQueueAsPlaylist');
+
+        // The playlist stays private -- the playlist page renders
+        // the track cards of every track it holds, so a public
+        // playlist would leak the private track.
+        $playlist = Playlist::query()->firstOrFail();
+
+        $this->assertFalse($playlist->is_public);
+        $this->assertSame(2, $playlist->tracks_count);
+    }
+
+    public function test_guests_cannot_save_the_queue_as_a_playlist(): void
+    {
+        Livewire::test(GlobalPlayer::class)
+            ->call('openSavePlaylistForm')
+            ->assertSet('showSavePlaylistForm', false)
+            ->call('saveQueueAsPlaylist');
+
+        $this->assertSame(0, Playlist::query()->count());
+    }
+
+    public function test_saving_an_empty_queue_does_nothing(): void
+    {
+        $user = User::factory()->create();
+
+        Livewire::actingAs($user)
+            ->test(GlobalPlayer::class)
+            ->call('openSavePlaylistForm')
+            ->assertSet('showSavePlaylistForm', false)
+            ->call('saveQueueAsPlaylist');
+
+        $this->assertSame(0, Playlist::query()->count());
+    }
+
+    public function test_the_queue_panel_has_a_save_as_playlist_button(): void
+    {
+        $user = User::factory()->create();
+        $track = Track::factory()->for($user)->create();
+
+        (new AddToQueue)->execute($user->id, $track);
+
+        $html = Livewire::actingAs($user)
+            ->test(GlobalPlayer::class)
+            ->call('openQueue')
+            ->html();
+
+        $this->assertStringContainsString('data-test="queue-panel-save-as-playlist"', $html);
+    }
+
+    public function test_the_save_as_playlist_form_is_hidden_for_an_empty_queue(): void
+    {
+        $user = User::factory()->create();
+
+        $html = Livewire::actingAs($user)
+            ->test(GlobalPlayer::class)
+            ->call('openQueue')
+            ->html();
+
+        $this->assertStringNotContainsString('data-test="queue-panel-save-as-playlist"', $html);
     }
 }

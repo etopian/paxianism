@@ -81,12 +81,16 @@ class LandingHeaderMenuTest extends TestCase
         // screen. The data-test marker is the selector
         // the project uses for end-to-end tests; the
         // presence of the data attribute confirms the
-        // link is in the authed nav block (not the
-        // guest block below the @else).
+        // link is in the header's primary nav.
+        //
+        // There is now ONE header for every layout, so
+        // the marker is the same for guests and for
+        // signed-in users -- the Communities entry is a
+        // primary destination, visible either way.
         $this->assertStringContainsString(
-            'data-test="landing-communities-link"',
+            'data-test="header-nav-communities"',
             $html,
-            'Authed landing nav should include the data-test="landing-communities-link" marker.',
+            'The header should include the data-test="header-nav-communities" marker.',
         );
     }
 
@@ -114,9 +118,9 @@ class LandingHeaderMenuTest extends TestCase
         );
 
         $this->assertStringContainsString(
-            'data-test="landing-communities-link-guest"',
+            'data-test="header-nav-communities"',
             $html,
-            'Guest landing nav should include the data-test="landing-communities-link-guest" marker.',
+            'The header should include the data-test="header-nav-communities" marker for guests too.',
         );
     }
 

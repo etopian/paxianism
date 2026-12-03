@@ -9,6 +9,7 @@ use App\Models\Community;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Validate;
 use Livewire\Component;
 
@@ -42,6 +43,7 @@ use Livewire\Component;
 #[Layout('layouts.app')]
 class Settings extends Component
 {
+    #[Locked]
     public Community $community;
 
     #[Validate('required|string|min:3|max:80')]

@@ -119,6 +119,41 @@
                         return;
                     }
                     var shouldBeDark = stored === 'dark' || fluxStored === 'dark';
+                    var saved = shouldBeDark ? 'dark' : 'light';
+
+                    // Push the saved choice into the Flux
+                    // reactive state FIRST, unconditionally.
+                    //
+                    // The Flux library's own `livewire:navigated`
+                    // handler calls `applyAppearance(Flux.appearance)`.
+                    // While that value is 'system' (the default
+                    // until somebody tells Flux otherwise) the
+                    // handler CLEARS `localStorage.flux.appearance`
+                    // and repaints the page from the OS preference
+                    // -- which is how "light mode" turned into
+                    // "dark mode" every time a header link was
+                    // pressed. Syncing the reactive state here
+                    // means Flux's handler applies the user's
+                    // choice from then on, so it stops fighting
+                    // us entirely.
+                    //
+                    // This has to run even when the class already
+                    // matches: that is exactly the state we were
+                    // in before (Flux had not touched the class
+                    // yet, but its reactive state was still
+                    // 'system').
+                    //
+                    // The Flux library exposes its reactive object
+                    // as `window.Flux` after alpine:init fires; if
+                    // it has not loaded yet the assignment is a
+                    // no-op and the next livewire:navigated will
+                    // re-evaluate and the observer will catch it
+                    // again.
+                    if (window.Flux && typeof window.Flux.appearance !== 'undefined'
+                        && window.Flux.appearance !== saved) {
+                        window.Flux.appearance = saved;
+                    }
+
                     var currentlyDark = document.documentElement.classList.contains('dark');
                     if (shouldBeDark === currentlyDark) {
                         return;
@@ -130,30 +165,13 @@
                     } else {
                         document.documentElement.classList.remove('dark');
                     }
-                    // Push the saved choice back into
-                    // the Flux reactive state so the
-                    // NEXT livewire:navigated reads
-                    // 'dark' / 'light' from
-                    // Flux.appearance and does not
-                    // fall back to 'system'. The Flux
-                    // library exposes its reactive
-                    // object as window.Flux after
-                    // alpine:init fires; if it has
-                    // not loaded yet, the assignment
-                    // is a no-op (the next
-                    // livewire:navigated will
-                    // re-evaluate and the observer
-                    // will catch it again).
-                    if (window.Flux && typeof window.Flux.appearance !== 'undefined') {
-                        window.Flux.appearance = shouldBeDark ? 'dark' : 'light';
-                    }
                     // Restore the cleared
                     // localStorage.flux.appearance
                     // key so the Flux appearance
                     // script on the next full page
                     // reload also reads the right
                     // value.
-                    localStorage.setItem('flux.appearance', shouldBeDark ? 'dark' : 'light');
+                    localStorage.setItem('flux.appearance', saved);
                 } catch (innerErr) { /* never let the observer throw */ }
             }).observe(document.documentElement, {
                 attributes: true,
@@ -164,12 +182,34 @@
 </script>
 
 <title>
-    {{ filled($title ?? null) ? $title.' - '.config('app.name', 'Laravel') : config('app.name', 'Laravel') }}
+    {{ filled($title ?? null) ? $title.' - '.config('app.name', 'Paxianism') : config('app.name', 'Paxianism') }}
 </title>
 
+{{-- Favicons. The icon set lives in `public/` and was
+     generated with favicon.io: an `.ico` holding the 16x16 and
+     32x32 sizes, matching PNGs for the two legacy sizes, an
+     Apple touch icon, and the Android / PWA set.
+
+     The `<link>` order matters. Modern browsers pick the LAST
+     matching `rel="icon"` they understand, so the PNG entries are
+     listed before the `.ico` and the most specific `sizes` wins.
+     The `.ico` entry stays last as the catch-all fallback for
+     anything that cannot read the PNGs.
+
+     There is deliberately no SVG icon: the previous
+     `public/favicon.svg` was the starter kit's Laravel mark, and
+     browsers that support SVG favicons would have kept showing
+     that instead of this one. The file was removed along with
+     its `<link>` tag.
+
+     The web manifest gives Android / PWA installs the 192x192 and
+     512x512 icons; `name` / `short_name` mirror `APP_NAME`. --}}
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
 <link rel="icon" href="/favicon.ico" sizes="any">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<meta name="theme-color" content="#ffffff">
 
 @fonts
 

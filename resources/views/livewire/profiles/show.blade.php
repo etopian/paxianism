@@ -132,8 +132,9 @@
     <div
         x-show="@js((bool) $user->banner_path) || previewBannerUrl"
         x-cloak
+        class="relative -mx-4 overflow-hidden sm:mx-0 sm:rounded-lg"
+        data-test="profile-banner-hero"
     >
-    @if ($user->banner_path)
         {{-- 1a. Banner-overlay hero. The container is
               a single `relative` block. The banner
               image is absolutely positioned to fill
@@ -156,182 +157,198 @@
               it doesn't crowd the avatar on mobile.
               A solid white background keeps the
               dark text readable on any banner. --}}
+        <img
+            {{-- Show the freshly-cropped
+                 preview URL (set by Alpine
+                 when the user clicks "Use
+                 this crop") in preference
+                 to the saved image. Falls
+                 back to the cache-busted
+                 saved URL when no preview
+                 is active. --}}
+            x-bind:src="previewBannerUrl || @js($user->banner_path ? \App\Support\StorageUrl::public($user->banner_path, $user->bannerVersion()) : '')"
+            alt=""
+            aria-hidden="true"
+            class="absolute inset-0 h-full w-full object-cover"
+            data-test="profile-banner"
+        />
         <div
-            class="relative -mx-4 overflow-hidden sm:mx-0 sm:rounded-lg"
-            data-test="profile-banner-hero"
+            class="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent"
+            aria-hidden="true"
+        ></div>
+        <header
+            class="relative flex h-32 items-end gap-4 p-4 text-white sm:h-48 sm:gap-6 sm:p-6"
+            data-test="profile-header"
         >
-            <img
-                {{-- Show the freshly-cropped
-                     preview URL (set by Alpine
-                     when the user clicks "Use
-                     this crop") in preference
-                     to the saved image. Falls
-                     back to the cache-busted
-                     saved URL when no preview
-                     is active. --}}
-                x-bind:src="previewBannerUrl || @js(\App\Support\StorageUrl::public($user->banner_path, $user->bannerVersion()))"
-                alt=""
-                aria-hidden="true"
-                class="absolute inset-0 h-full w-full object-cover"
-                data-test="profile-banner"
-            />
             <div
-                class="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent"
-                aria-hidden="true"
-            ></div>
-            <header
-                class="relative flex h-32 items-end gap-4 p-4 text-white sm:h-48 sm:gap-6 sm:p-6"
-                data-test="profile-header"
+                class="shrink-0"
+                data-test="profile-avatar"
             >
-                <div
-                    class="shrink-0"
-                    data-test="profile-avatar"
+                @if ($user->avatar_path)
+                    <img
+                        {{-- x-bind:src picks the
+                             live preview when
+                             the user has clicked
+                             "Use this crop"
+                             but hasn't saved
+                             yet, otherwise the
+                             cache-busted saved
+                             URL. --}}
+                        x-bind:src="previewAvatarUrl || @js(\App\Support\StorageUrl::public($user->avatar_path, $user->avatarVersion()))"
+                        alt="{{ $user->name }}'s avatar"
+                        class="h-20 w-20 rounded-full object-cover shadow-lg ring-2 ring-white sm:h-32 sm:w-32"
+                    />
+                @else
+                    {{-- No saved avatar but
+                         the user might be
+                         previewing a fresh
+                         crop. Show the preview
+                         if available. --}}
+                    <img
+                        x-show="previewAvatarUrl"
+                        x-cloak
+                        x-bind:src="previewAvatarUrl"
+                        alt="{{ $user->name }}'s avatar"
+                        class="h-20 w-20 rounded-full object-cover shadow-lg ring-2 ring-white sm:h-32 sm:w-32"
+                    />
+                    <div
+                        x-show="!previewAvatarUrl"
+                        class="flex h-20 w-20 items-center justify-center rounded-full bg-rose-500 text-xl font-semibold text-white shadow-lg ring-2 ring-white sm:h-32 sm:w-32 sm:text-3xl"
+                    >
+                        {{ $user->initials() }}
+                    </div>
+                @endif
+            </div>
+
+            <div class="min-w-0 flex-1 pb-1">
+                <h1
+                    class="truncate text-xl font-semibold drop-shadow sm:text-3xl"
+                    data-test="profile-name"
                 >
-                    @if ($user->avatar_path)
-                        <img
-                            {{-- x-bind:src picks the
-                                 live preview when
-                                 the user has clicked
-                                 "Use this crop"
-                                 but hasn't saved
-                                 yet, otherwise the
-                                 cache-busted saved
-                                 URL. --}}
-                            x-bind:src="previewAvatarUrl || @js(\App\Support\StorageUrl::public($user->avatar_path, $user->avatarVersion()))"
-                            alt="{{ $user->name }}'s avatar"
-                            class="h-20 w-20 rounded-full object-cover shadow-lg ring-2 ring-white sm:h-32 sm:w-32"
-                        />
-                    @else
-                        {{-- No saved avatar but
-                             the user might be
-                             previewing a fresh
-                             crop. Show the preview
-                             if available. --}}
-                        <img
-                            x-show="previewAvatarUrl"
-                            x-cloak
-                            x-bind:src="previewAvatarUrl"
-                            alt="{{ $user->name }}'s avatar"
-                            class="h-20 w-20 rounded-full object-cover shadow-lg ring-2 ring-white sm:h-32 sm:w-32"
-                        />
-                        <div
-                            x-show="!previewAvatarUrl"
-                            class="flex h-20 w-20 items-center justify-center rounded-full bg-rose-500 text-xl font-semibold text-white shadow-lg ring-2 ring-white sm:h-32 sm:w-32 sm:text-3xl"
-                        >
-                            {{ $user->initials() }}
-                        </div>
-                    @endif
-                </div>
-
-                <div class="min-w-0 flex-1 pb-1">
-                    <h1
-                        class="truncate text-xl font-semibold drop-shadow sm:text-3xl"
-                        data-test="profile-name"
+                    {{ $user->name }}
+                </h1>
+                <p
+                    class="mt-0.5 truncate text-sm opacity-90 sm:text-base"
+                    data-test="profile-username"
+                >
+                    &#64;{{ $user->username }}
+                </p>
+                @if ($user->holdsRole(\App\Enums\UserRole::Artist))
+                    <span
+                        class="mt-1 inline-flex items-center rounded-full bg-white/20 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-white ring-1 ring-inset ring-white/30 backdrop-blur-sm"
+                        data-test="profile-artist-badge"
                     >
-                        {{ $user->name }}
-                    </h1>
+                        {{ __('Artist') }}
+                    </span>
+                @endif
+                @if ($user->location)
                     <p
-                        class="mt-0.5 truncate text-sm opacity-90 sm:text-base"
-                        data-test="profile-username"
+                        class="mt-1 truncate text-sm opacity-90 sm:mt-2"
+                        data-test="profile-location"
                     >
-                        &#64;{{ $user->username }}
+                        {{ $user->location }}
                     </p>
-                    @if ($user->location)
-                        <p
-                            class="mt-1 truncate text-sm opacity-90 sm:mt-2"
-                            data-test="profile-location"
+                @endif
+
+                {{-- Stats overlay the banner too --
+                     a single row of three counters
+                     next to the avatar. Same data
+                     shape as the no-banner layout
+                     so the existing tests for the
+                     count values still find them. --}}
+                <dl
+                    class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm sm:mt-3 sm:gap-x-6"
+                    data-test="profile-stats"
+                >
+                    <div class="flex items-baseline gap-1.5">
+                        <dt class="opacity-80">{{ __('Tracks') }}</dt>
+                        <dd
+                            class="font-semibold tabular-nums"
+                            data-test="profile-tracks-count"
+                        >{{ $user->tracks_count }}</dd>
+                    </div>
+                    <div class="flex items-baseline gap-1.5">
+                        <dt class="opacity-80">{{ __('Followers') }}</dt>
+                        <dd
+                            class="font-semibold tabular-nums"
+                            data-test="profile-followers-count"
+                        >{{ $user->followers_count }}</dd>
+                    </div>
+                    <div class="flex items-baseline gap-1.5">
+                        <dt class="opacity-80">{{ __('Following') }}</dt>
+                        <dd
+                            class="font-semibold tabular-nums"
+                            data-test="profile-following-count"
+                        >{{ $user->following_count }}</dd>
+                    </div>
+                </dl>
+            </div>
+
+            {{-- Action button (owner: Edit,
+                 non-owner: Follow) sits at the
+                 top-right of the hero so it
+                 doesn't crowd the avatar. Solid
+                 white background for contrast.
+                 For owners we also show a
+                 "Write article" button next to
+                 "Edit profile" so the create
+                 flow is discoverable without
+                 having to manually type
+                 `/articles/new` in the URL. --}}
+            <div class="absolute right-4 top-4 flex items-center gap-2 sm:right-6 sm:top-6">
+                @auth
+                    @if ($isOwner)
+                        <a
+                            href="{{ route('articles.create') }}"
+                            wire:navigate
+                            class="inline-flex items-center gap-1.5 rounded-full bg-rose-500 px-4 py-1.5 text-sm font-medium text-white shadow hover:bg-rose-600"
+                            data-test="profile-write-article-button"
                         >
-                            {{ $user->location }}
-                        </p>
+                            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 5v14M5 12h14" />
+                            </svg>
+                            <span>{{ __('Write article') }}</span>
+                        </a>
+                        <button
+                            type="button"
+                            wire:click="openEditProfileModal"
+                            class="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-sm font-medium text-zinc-900 shadow hover:bg-zinc-100"
+                            data-test="profile-edit-button"
+                        >
+                            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 20h9" />
+                                <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                            </svg>
+                            <span>{{ __('Edit profile') }}</span>
+                        </button>
+                    @else
+                        <a
+                            href="{{ route('messages.create', ['to' => $user->username]) }}"
+                            wire:navigate
+                            class="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-4 py-1.5 text-sm font-medium text-white shadow ring-1 ring-white/40 backdrop-blur hover:bg-white/30"
+                            data-test="profile-message-button"
+                        >
+                            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M8 10.5h8M8 14h5" />
+                                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z" />
+                            </svg>
+                            <span>{{ __('Message') }}</span>
+                        </a>
+                        <button
+                            type="button"
+                            wire:click="toggleFollow"
+                            class="inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium shadow {{ $this->isFollowing ? 'bg-white/20 text-white ring-1 ring-white/40 hover:bg-white/30' : 'bg-rose-500 text-white hover:bg-rose-600' }}"
+                            data-test="profile-follow-button"
+                        >
+                            <span>{{ $this->isFollowing ? __('Following') : __('Follow') }}</span>
+                        </button>
                     @endif
+                @endauth
+            </div>
+        </header>
+    </div>
 
-                    {{-- Stats overlay the banner too --
-                         a single row of three counters
-                         next to the avatar. Same data
-                         shape as the no-banner layout
-                         so the existing tests for the
-                         count values still find them. --}}
-                    <dl
-                        class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm sm:mt-3 sm:gap-x-6"
-                        data-test="profile-stats"
-                    >
-                        <div class="flex items-baseline gap-1.5">
-                            <dt class="opacity-80">{{ __('Tracks') }}</dt>
-                            <dd
-                                class="font-semibold tabular-nums"
-                                data-test="profile-tracks-count"
-                            >{{ $user->tracks_count }}</dd>
-                        </div>
-                        <div class="flex items-baseline gap-1.5">
-                            <dt class="opacity-80">{{ __('Followers') }}</dt>
-                            <dd
-                                class="font-semibold tabular-nums"
-                                data-test="profile-followers-count"
-                            >{{ $user->followers_count }}</dd>
-                        </div>
-                        <div class="flex items-baseline gap-1.5">
-                            <dt class="opacity-80">{{ __('Following') }}</dt>
-                            <dd
-                                class="font-semibold tabular-nums"
-                                data-test="profile-following-count"
-                            >{{ $user->following_count }}</dd>
-                        </div>
-                    </dl>
-                </div>
-
-                {{-- Action button (owner: Edit,
-                     non-owner: Follow) sits at the
-                     top-right of the hero so it
-                     doesn't crowd the avatar. Solid
-                     white background for contrast.
-                     For owners we also show a
-                     "Write article" button next to
-                     "Edit profile" so the create
-                     flow is discoverable without
-                     having to manually type
-                     `/articles/new` in the URL. --}}
-                <div class="absolute right-4 top-4 flex items-center gap-2 sm:right-6 sm:top-6">
-                    @auth
-                        @if ($isOwner)
-                            <a
-                                href="{{ route('articles.create') }}"
-                                wire:navigate
-                                class="inline-flex items-center gap-1.5 rounded-full bg-rose-500 px-4 py-1.5 text-sm font-medium text-white shadow hover:bg-rose-600"
-                                data-test="profile-write-article-button"
-                            >
-                                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <path d="M12 5v14M5 12h14" />
-                                </svg>
-                                <span>{{ __('Write article') }}</span>
-                            </a>
-                            <button
-                                type="button"
-                                wire:click="openEditProfileModal"
-                                class="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-sm font-medium text-zinc-900 shadow hover:bg-zinc-100"
-                                data-test="profile-edit-button"
-                            >
-                                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                    <path d="M12 20h9" />
-                                    <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
-                                </svg>
-                                <span>{{ __('Edit profile') }}</span>
-                            </button>
-                        @else
-                            <button
-                                type="button"
-                                wire:click="toggleFollow"
-                                class="inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium shadow {{ $this->isFollowing ? 'bg-white/20 text-white ring-1 ring-white/40 hover:bg-white/30' : 'bg-rose-500 text-white hover:bg-rose-600' }}"
-                                data-test="profile-follow-button"
-                            >
-                                <span>{{ $this->isFollowing ? __('Following') : __('Follow') }}</span>
-                            </button>
-                        @endif
-                    @endauth
-                </div>
-            </header>
-        </div>
-    @else
-        {{-- 1b. No-banner hero. The original stacked
+    {{-- 1b. No-banner hero. The original stacked
               layout: avatar on the left, name /
               username / location / bio / stats on
               the right, side by side on desktop and
@@ -349,6 +366,7 @@
             x-cloak
             class="flex flex-col items-center gap-4 sm:flex-row sm:items-start sm:gap-6"
             data-test="profile-header"
+            data-stacked-hero="1"
         >
             <div
                 class="shrink-0"
@@ -398,6 +416,14 @@
                         >
                             &#64;{{ $user->username }}
                         </p>
+                        @if ($user->holdsRole(\App\Enums\UserRole::Artist))
+                            <span
+                                class="mt-1 inline-flex w-fit items-center rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-rose-700 dark:bg-rose-950 dark:text-rose-300"
+                                data-test="profile-artist-badge"
+                            >
+                                {{ __('Artist') }}
+                            </span>
+                        @endif
                         @if ($user->location)
                             <p
                                 class="mt-2 text-sm text-zinc-600 dark:text-zinc-300"
@@ -435,6 +461,18 @@
                                     <span>{{ __('Edit profile') }}</span>
                                 </button>
                             @else
+                                <a
+                                    href="{{ route('messages.create', ['to' => $user->username]) }}"
+                                    wire:navigate
+                                    class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-4 py-1.5 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                                    data-test="profile-message-button"
+                                >
+                                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M8 10.5h8M8 14h5" />
+                                        <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z" />
+                                    </svg>
+                                    <span>{{ __('Message') }}</span>
+                                </a>
                                 <button
                                     type="button"
                                     wire:click="toggleFollow"
@@ -476,8 +514,6 @@
                 </dl>
             </div>
         </header>
-    @endif
-    </div>
 
     {{-- Bio (only when present). Pulled out of the
          hero so a long bio doesn't push the banner
@@ -625,7 +661,7 @@
                     @foreach ($playlists as $playlist)
                         <li>
                             <a
-                                href="{{ route('playlists.show', $playlist) }}"
+                                href="{{ route('playlists.show', ['user' => $playlist->user->username, 'playlist' => $playlist->slug]) }}"
                                 wire:navigate
                                 class="flex items-center justify-between gap-3 rounded-md border border-zinc-200 p-3 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
                                 data-test="profile-playlist-row"
@@ -814,7 +850,7 @@
                     @if ($user->banner_path)
                         <div class="mb-2 flex items-center gap-3" data-test="profile-edit-current-banner">
                             <img
-                                x-bind:src="previewBannerUrl || @js(\App\Support\StorageUrl::public($user->banner_path, $user->bannerVersion()))"
+                                x-bind:src="previewBannerUrl || @js($user->banner_path ? \App\Support\StorageUrl::public($user->banner_path, $user->bannerVersion()) : '')"
                                 alt="{{ $user->name }}'s banner"
                                 class="h-12 w-full max-w-xs shrink-0 rounded object-cover"
                             />

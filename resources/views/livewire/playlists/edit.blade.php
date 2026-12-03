@@ -30,7 +30,7 @@
         <div class="flex items-center justify-end gap-3">
             @if ($playlist)
                 <a
-                    href="{{ route('playlists.show', ['playlist' => $playlist->slug]) }}"
+                    href="{{ route('playlists.show', ['user' => $playlist->user->username, 'playlist' => $playlist->slug]) }}"
                     wire:navigate
                     class="rounded-md px-3 py-1.5 text-sm text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
                 >{{ __('Back to playlist') }}</a>

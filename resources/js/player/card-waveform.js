@@ -403,6 +403,24 @@ export function registerCardWaveform(Alpine) {
             return window.Alpine.store('playerPosition');
         },
 
+        // Is this card's track already in the player's queue?
+        //
+        // The queue belongs to the global player (a different
+        // Alpine scope than this card), so the player
+        // publishes the queued track ids into the shared
+        // store and the card reads them from there. The card
+        // uses it to light its "Add to queue" button up when
+        // the track is queued already.
+        get isQueued() {
+            const store = this.store;
+
+            if (! store || ! Array.isArray(store.queuedIds)) {
+                return false;
+            }
+
+            return store.queuedIds.includes(this.trackId);
+        },
+
         // Format a position (in seconds) as m:ss.
         // Used by the track-page hero's time
         // display (`x-text="formatTime(store

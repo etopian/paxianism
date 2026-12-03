@@ -243,9 +243,12 @@ class ActiveMenuItemTest extends TestCase
 
     public function test_landing_my_profile_link_highlight_only_when_on_my_profile(): void
     {
-        // The landing "My profile" link routes to
-        // the authed user's profile page. The
-        // `:aria-current` binding uses both
+        // The "My profile" entry lives in the header's overflow
+        // popup now (it is not a primary destination), so it is
+        // matched by its `overflow-profile` marker rather than by
+        // a landing-nav marker.
+        //
+        // The `:aria-current` binding uses both
         // `request()->routeIs('profile.show')` AND
         // a `request()->route('user')` check so a
         // visitor to a different user's profile
@@ -260,16 +263,16 @@ class ActiveMenuItemTest extends TestCase
             ->get(route('profile.show', ['user' => $user->username]));
         $response->assertOk();
         $html = (string) $response->getContent();
-        $items = $this->extractLandingNavLinks($html);
+        $items = $this->extractDesktopNavbarItems($html);
         $myProfile = array_filter(
             $items,
-            fn (array $i): bool => ($i['data_test'] ?? null) === 'landing-profile-link'
+            fn (array $i): bool => ($i['data_test'] ?? null) === 'overflow-profile'
                 && ($i['aria_current'] ?? null) === 'page',
         );
         $this->assertCount(
             1,
             $myProfile,
-            "On my own profile ({$user->username}), the My profile landing link should be marked aria-current=\"page\".",
+            "On my own profile ({$user->username}), the My profile link should be marked aria-current=\"page\".",
         );
 
         // On a DIFFERENT user's profile, the
@@ -280,16 +283,16 @@ class ActiveMenuItemTest extends TestCase
             ->get(route('profile.show', ['user' => $other->username]));
         $response->assertOk();
         $html = (string) $response->getContent();
-        $items = $this->extractLandingNavLinks($html);
+        $items = $this->extractDesktopNavbarItems($html);
         $myProfile = array_filter(
             $items,
-            fn (array $i): bool => ($i['data_test'] ?? null) === 'landing-profile-link'
+            fn (array $i): bool => ($i['data_test'] ?? null) === 'overflow-profile'
                 && ($i['aria_current'] ?? null) === 'page',
         );
         $this->assertCount(
             0,
             $myProfile,
-            "On another user's profile ({$other->username}), the My profile landing link must NOT be marked aria-current=\"page\".",
+            "On another user's profile ({$other->username}), the My profile link must NOT be marked aria-current=\"page\".",
         );
     }
 

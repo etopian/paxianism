@@ -287,6 +287,208 @@ class JsModulesTest extends TestCase
         $this->assertStringContainsString("Alpine.data('globalPlayer'", $module);
     }
 
+    public function test_global_player_module_exposes_the_queue_panel_helpers(): void
+    {
+        // The queue panel is rendered by the server, but "which
+        // track is playing" is client-side state, so the panel
+        // asks the Alpine instance. These three helpers are the
+        // contract between the panel and the player:
+        //   - isCurrent(id)  -> is this the playing track?
+        //   - isQueued(id)   -> is this track in the queue?
+        //   - formatDuration -> `m:ss` for the now-playing strip
+        $module = file_get_contents(base_path('resources/js/player/global-player.js'));
+
+        $this->assertStringContainsString('isCurrent(trackId) {', $module);
+        $this->assertStringContainsString('isQueued(trackId) {', $module);
+        $this->assertStringContainsString('formatDuration(milliseconds) {', $module);
+    }
+
+    public function test_queue_panel_binds_the_current_row_to_the_playing_track(): void
+    {
+        $view = file_get_contents(
+            base_path('resources/views/livewire/player/global-player.blade.php'),
+        );
+
+        $this->assertStringContainsString('x-bind:class="isCurrent(', $view);
+        $this->assertStringContainsString('x-bind:aria-current="isCurrent(', $view);
+        $this->assertStringContainsString('x-show="currentTrack && ! isQueued(currentTrack.id)"', $view);
+        $this->assertStringContainsString('data-test="queue-panel-item-now-playing"', $view);
+        $this->assertStringContainsString('data-test="queue-panel-now-playing"', $view);
+        $this->assertStringContainsString('data-test="queue-panel-clear"', $view);
+    }
+
+    public function test_equalizer_animation_is_defined_in_the_stylesheet(): void
+    {
+        // The "now playing" marker in the queue panel is a
+        // three-bar equalizer. The keyframes live in the app
+        // stylesheet (not in a Blade <style> block) so they are
+        // part of the built CSS and honour
+        // prefers-reduced-motion.
+        $css = file_get_contents(base_path('resources/css/app.css'));
+
+        $this->assertStringContainsString('@keyframes paxianism-equalizer', $css);
+        $this->assertStringContainsString('.equalizer-bar', $css);
+        $this->assertStringContainsString('prefers-reduced-motion', $css);
+    }
+
+    public function test_global_player_only_replaces_the_queue_when_asked_to(): void
+    {
+        // Playing a track must NEVER empty the queue:
+        //   - from the queue panel (`keepQueue`): the queue is
+        //     left exactly as it is;
+        //   - from a track card: the played track becomes the
+        //     first ("now playing") entry and everything that was
+        //     queued stays in the queue behind it.
+        $module = file_get_contents(base_path('resources/js/player/global-player.js'));
+
+        $this->assertStringContainsString(
+            'if (track.keepQueue) {',
+            $module,
+            'The queue update must be skipped for tracks picked from the queue panel.',
+        );
+
+        $this->assertStringContainsString(
+            "this.\$wire.call('playTrackInQueue', track.id);",
+            $module,
+            'Playing a track from a card must re-order the queue, not empty it. '
+            .'The id is passed as a scalar -- `$wire.call("m", [id])` would hand '
+            .'the method an array, which the int signature rejects.',
+        );
+
+        $this->assertStringNotContainsString(
+            "this.\$wire.call('replaceQueue', [track.id]);",
+            $module,
+            'The player must not wipe the queue when a track starts playing.',
+        );
+    }
+
+    public function test_global_player_exposes_shuffle_and_repeat(): void
+    {
+        // Shuffle and repeat are playback preferences, so they
+        // live in the Alpine player (and in localStorage, so
+        // they survive navigation and a reload) -- the server
+        // only owns the queue itself.
+        $module = file_get_contents(base_path('resources/js/player/global-player.js'));
+
+        $this->assertStringContainsString('toggleShuffle() {', $module);
+        $this->assertStringContainsString('cycleRepeat() {', $module);
+        $this->assertStringContainsString('shuffleKey:', $module);
+        $this->assertStringContainsString('repeatKey:', $module);
+
+        // The repeat modes.
+        $this->assertStringContainsString("this.repeat === 'one'", $module);
+        $this->assertStringContainsString("this.repeat === 'all'", $module);
+        $this->assertStringContainsString("this.repeat === 'off' ? 'all'", $module);
+
+        // The next track is picked through the shared helper, so
+        // the "next" button and the auto-advance on 'finish'
+        // behave the same.
+        $this->assertStringContainsString('_nextInQueue()', $module);
+    }
+
+    public function test_the_player_bar_has_shuffle_and_repeat_buttons(): void
+    {
+        // The buttons live in a shared Blade component so the
+        // player bar and the queue panel always show the same
+        // controls (and the same state).
+        $component = file_get_contents(
+            base_path('resources/views/components/player-mode-buttons.blade.php'),
+        );
+
+        $this->assertStringContainsString('@click="toggleShuffle()"', $component);
+        $this->assertStringContainsString('@click="cycleRepeat()"', $component);
+
+        // Both buttons report their state to assistive tech.
+        $this->assertStringContainsString(":aria-pressed=\"shuffle ? 'true' : 'false'\"", $component);
+        $this->assertStringContainsString(":aria-pressed=\"repeat !== 'off' ? 'true' : 'false'\"", $component);
+
+        // The bar uses the component (at the end of the bar,
+        // next to the Queue button) and the queue panel uses
+        // it too.
+        $view = file_get_contents(
+            base_path('resources/views/livewire/player/global-player.blade.php'),
+        );
+
+        $this->assertStringContainsString('<x-player-mode-buttons />', $view);
+        $this->assertStringContainsString('<x-player-mode-buttons context="panel" />', $view);
+    }
+
+    public function test_the_shuffle_and_repeat_buttons_are_at_the_end_of_the_player_bar(): void
+    {
+        $view = file_get_contents(
+            base_path('resources/views/livewire/player/global-player.blade.php'),
+        );
+
+        $modeButtons = strpos($view, '<x-player-mode-buttons />');
+        $queueButton = strpos($view, 'data-test="global-player-queue-button"');
+
+        $this->assertNotFalse($modeButtons);
+        $this->assertNotFalse($queueButton);
+        $this->assertLessThan(
+            $queueButton,
+            $modeButtons,
+            'The shuffle / repeat buttons belong at the end of the bar, next to the Queue button.',
+        );
+    }
+
+    public function test_global_player_does_not_wipe_the_queue_when_refreshing_it(): void
+    {
+        // `refreshQueue()` returns NOTHING -- it fills the
+        // Livewire property. Assigning the return value of the
+        // call (null) to the local mirror wiped the queue right
+        // before the auto-advance looked at it, so the player
+        // never advanced to the next track on its own. The
+        // refreshed queue is read back from `$wire.queue`.
+        $module = file_get_contents(base_path('resources/js/player/global-player.js'));
+
+        $this->assertStringNotContainsString(
+            "this.queue = (await this.\$wire.call('refreshQueue')) ?? [];",
+            $module,
+            'The refresh must not assign the (null) return value of refreshQueue to the queue.',
+        );
+
+        $this->assertStringContainsString(
+            'this.queue = Array.isArray(this.$wire.queue) ? this.$wire.queue : this.queue;',
+            $module,
+        );
+    }
+
+    public function test_global_player_listens_for_the_playlist_queued_event(): void
+    {
+        // The playlist page's "Add to play queue" button dispatches a
+        // window event; the global player appends every track of
+        // the playlist to the queue.
+        $module = file_get_contents(base_path('resources/js/player/global-player.js'));
+
+        $this->assertStringContainsString("window.addEventListener('playlist-queued'", $module);
+        $this->assertStringContainsString("this.\$wire.call('addTracksToQueue', ids);", $module);
+    }
+
+    public function test_the_queue_button_lights_up_when_the_track_is_queued(): void
+    {
+        // The queue belongs to the global player, which lives in a
+        // DIFFERENT Alpine scope than the track card. The player
+        // therefore publishes the queued track ids into the
+        // shared store, and the card reads them from there to
+        // light its "Add to queue" button up.
+        $store = file_get_contents(base_path('resources/js/player/player-store.js'));
+        $player = file_get_contents(base_path('resources/js/player/global-player.js'));
+        $card = file_get_contents(base_path('resources/js/player/card-waveform.js'));
+        $view = file_get_contents(
+            base_path('resources/views/components/track-card-soundcloud.blade.php'),
+        );
+
+        $this->assertStringContainsString('queuedIds: []', $store);
+        $this->assertStringContainsString('_publishQueue()', $player);
+        $this->assertStringContainsString('store.queuedIds', $player);
+        $this->assertStringContainsString('get isQueued()', $card);
+        $this->assertStringContainsString('store.queuedIds.includes(this.trackId)', $card);
+
+        // The button reads the state.
+        $this->assertStringContainsString('isQueued', $view);
+        $this->assertStringContainsString("x-text=\"isQueued ? @js(__('Queued')) : @js(__('Queue'))\"", $view);
+    }
+
     public function test_blade_view_no_longer_inlines_a_dead_script(): void
     {
         $view = file_get_contents(
@@ -3574,18 +3776,28 @@ class JsModulesTest extends TestCase
 
     public function test_sidebar_max_height_accounts_for_player(): void
     {
-        // The flux:sidebar with `sticky` adds max-h-dvh
-        // internally, which lets its bottom extend behind the
-        // global player. The layout must override that with a
-        // dynamic value derived from --player-height so the
-        // bottom nav items (Repository / Documentation / user
-        // menu) stay accessible.
-        $sidebar = file_get_contents(
-            base_path('resources/views/layouts/app/sidebar.blade.php'),
+        // There is no longer a mobile navigation drawer
+        // (`resources/views/layouts/app/sidebar.blade.php`
+        // was deleted). The header bar carries the
+        // navigation on every breakpoint -- the primary
+        // destinations as icons on narrow screens, the
+        // rest in the overflow popup -- so there is no
+        // sidebar whose height has to clear the global
+        // player.
+        //
+        // The contract that survives is the sticky header:
+        // it is pinned to the top of the viewport and the
+        // page content below it reserves room for the
+        // player bar.
+        $header = file_get_contents(
+            base_path('resources/views/components/app-header.blade.php'),
         );
 
-        $this->assertStringContainsString('var(--player-height', $sidebar);
-        $this->assertStringContainsString('100dvh', $sidebar);
+        $this->assertStringContainsString('sticky top-0', $header);
+        $this->assertFileDoesNotExist(
+            base_path('resources/views/layouts/app/sidebar.blade.php'),
+            'The mobile navigation drawer must not come back -- the header bar is the single navigation surface.',
+        );
     }
 
     public function test_main_paddings_clear_the_player_bar(): void
@@ -3636,27 +3848,21 @@ class JsModulesTest extends TestCase
         // --player-height reference and a breath term must be
         // present (the breath term keeps the bottom nav items
         // from being flush against the bar).
-        $sidebar = file_get_contents(
-            base_path('resources/views/layouts/app/sidebar.blade.php'),
-        );
+        //
+        // The sidebar is gone (see
+        // test_sidebar_max_height_accounts_for_player), so the
+        // contract now lives on the page container: the main
+        // area must reserve room for the player bar.
+        $app = file_get_contents(base_path('resources/views/layouts/app.blade.php'));
+        $landing = file_get_contents(base_path('resources/views/layouts/landing.blade.php'));
 
-        $this->assertMatchesRegularExpression(
-            '/!max-h-\[calc\(100dvh-var\(--player-height,\s*3rem\)-([0-9.]+)rem\)\]/',
-            $sidebar,
-            'sidebar must use !max-h-[calc(100dvh-var(--player-height,3rem)-Nrem)] so bottom nav items are not hidden behind the player',
-        );
-
-        preg_match(
-            '/!max-h-\[calc\(100dvh-var\(--player-height,\s*3rem\)-([0-9.]+)rem\)\]/',
-            $sidebar,
-            $m,
-        );
-        $breath = (float) $m[1];
-        $this->assertGreaterThanOrEqual(
-            0.5,
-            $breath,
-            "sidebar breath ({$breath}rem) must be at least 0.5rem so the bottom nav does not sit flush against the bar",
-        );
+        foreach (['app' => $app, 'landing' => $landing] as $name => $contents) {
+            $this->assertMatchesRegularExpression(
+                '/pb-\[calc\(var\(--player-height,\s*3rem\)\+([0-9.]+)rem\)\]/',
+                $contents,
+                "{$name} layout must reserve room for the player bar below its content",
+            );
+        }
     }
 
     public function test_edit_cover_file_input_is_not_inside_a_wire_ignore_parent(): void

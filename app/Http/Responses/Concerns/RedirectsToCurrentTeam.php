@@ -2,6 +2,7 @@
 
 namespace App\Http\Responses\Concerns;
 
+use App\Actions\Teams\EnsureCurrentTeam;
 use App\Models\Team;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\URL;
@@ -23,10 +24,9 @@ trait RedirectsToCurrentTeam
 
         abort_if(! $user, 403);
 
-        $team = $user->currentTeam ?? $user->personalTeam();
-
-        abort_if(! $team, 403);
-
-        return $team;
+        // Repairs accounts that have no team (and creates a personal team
+        // when the account has drifted out of sync) instead of locking
+        // the user out with a 403.
+        return app(EnsureCurrentTeam::class)->handle($user);
     }
 }

@@ -1,0 +1,81 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Enums;
+
+/**
+ * The application-wide permissions.
+ *
+ * A permission is a *capability* ("may disable an account"), not a
+ * role ("is an administrator"). The roles live in `UserRole` and
+ * bundle these permissions together; Laratrust stores both in the
+ * database and links them with the `permission_role` pivot.
+ *
+ * The `value` of every case is the NAME of the row in the
+ * `permissions` table -- the seeder creates one row per case, so
+ * the two never drift apart.
+ *
+ * NOTE: `laratrust.permissions_as_gates` is deliberately OFF. With
+ * it ON, Laratrust installs a `Gate::before` hook that returns
+ * `true` for anybody holding the permission, which would silently
+ * BYPASS the application's policies (e.g. `TrackPolicy::delete`).
+ * The permissions are therefore checked explicitly with
+ * `$user->hasPermission(...)`.
+ */
+enum UserPermission: string
+{
+    /** See the admin panel at all. */
+    case ViewAdmin = 'view-admin';
+
+    /** Edit another user's account details. */
+    case ManageUsers = 'manage-users';
+
+    /** Disable and re-enable user accounts. */
+    case DisableUsers = 'disable-users';
+
+    /** Grant and revoke roles. */
+    case AssignRoles = 'assign-roles';
+
+    /** Create roles and change which permissions they carry. */
+    case ManageRoles = 'manage-roles';
+
+    /** Remove or hide content that belongs to other people. */
+    case ModerateContent = 'moderate-content';
+
+    /** Promote a track to the front page of the logged-out site. */
+    case PromoteTracks = 'promote-tracks';
+
+    /**
+     * Display label for the permission.
+     */
+    public function label(): string
+    {
+        return match ($this) {
+            self::ViewAdmin => 'View admin panel',
+            self::ManageUsers => 'Manage users',
+            self::DisableUsers => 'Disable users',
+            self::AssignRoles => 'Assign roles',
+            self::ManageRoles => 'Manage roles',
+            self::ModerateContent => 'Moderate content',
+            self::PromoteTracks => 'Promote tracks',
+        };
+    }
+
+    /**
+     * What the permission lets the holder do. Shown in the admin
+     * panel next to the checkbox.
+     */
+    public function description(): string
+    {
+        return match ($this) {
+            self::ViewAdmin => 'Open the admin panel and read the statistics.',
+            self::ManageUsers => "Edit another user's name, username and email.",
+            self::DisableUsers => 'Suspend an account so it can no longer sign in, and restore it.',
+            self::AssignRoles => 'Give and take away roles (artist, listener, admin, super admin).',
+            self::ManageRoles => 'Create roles and change the permissions attached to them.',
+            self::ModerateContent => 'Remove tracks, playlists and comments that belong to other people.',
+            self::PromoteTracks => 'Put a track on the front page the visitors see before they sign in.',
+        };
+    }
+}

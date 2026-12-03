@@ -28,6 +28,10 @@
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
         <env name="CACHE_STORE" value="array"/>
+        <!-- The Content-Security-Policy is exercised by the test
+             suite (the local .env turns it off for the Vite dev
+             server, but the tests should see the real headers). -->
+        <env name="CSP_ENABLED" value="true"/>
         <env name="DB_CONNECTION" value="sqlite"/>
         <!-- Tests use an independent SQLite file, NOT :memory:.
              Rationale:

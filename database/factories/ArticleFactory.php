@@ -7,7 +7,7 @@ namespace Database\Factories;
 use App\Models\Article;
 use App\Models\Track;
 use App\Models\User;
-use App\Support\ArticleMarkdownRenderer;
+use App\Support\MarkdownRenderer;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
 
@@ -29,7 +29,7 @@ class ArticleFactory extends Factory
             'slug' => Str::slug($title).'-'.fake()->unique()->numberBetween(1000, 999999),
             'title' => $title,
             'body_markdown' => $body,
-            'body_html' => app(ArticleMarkdownRenderer::class)
+            'body_html' => app(MarkdownRenderer::class)
                 ->render($body),
             'cover_image_path' => null,
             'is_public' => true,
@@ -45,7 +45,7 @@ class ArticleFactory extends Factory
 
             return [
                 'body_markdown' => $body,
-                'body_html' => app(ArticleMarkdownRenderer::class)
+                'body_html' => app(MarkdownRenderer::class)
                     ->render($body),
             ];
         });
@@ -73,7 +73,7 @@ class ArticleFactory extends Factory
 
         return $this->state(fn () => [
             'body_markdown' => $md,
-            'body_html' => app(ArticleMarkdownRenderer::class)
+            'body_html' => app(MarkdownRenderer::class)
                 ->render($md),
         ]);
     }
@@ -82,7 +82,7 @@ class ArticleFactory extends Factory
     {
         return $this->state(fn () => [
             'body_markdown' => fake()->paragraph()."\n\n![Image](https://example.com/img.jpg)\n\n".fake()->paragraph(),
-            'body_html' => app(ArticleMarkdownRenderer::class)
+            'body_html' => app(MarkdownRenderer::class)
                 ->render(fake()->paragraph()."\n\n![Image](https://example.com/img.jpg)\n\n".fake()->paragraph()),
         ]);
     }

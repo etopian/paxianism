@@ -56,6 +56,30 @@ return [
             'report' => false,
         ],
 
+        // Track audio (and the waveform peaks derived from it)
+        // live here, NOT on the public disk.
+        //
+        // A track's `audio_path` is a 40-character random name, so
+        // the file is unguessable -- but "unguessable" is not
+        // "access control": anybody who learns the path (a log, a
+        // backup, a screenshot) could download a PRIVATE track's
+        // audio straight from the web server, bypassing the
+        // visibility check that `AudioStreamController` enforces.
+        //
+        // This disk is NOT symlinked into `public/` and is never
+        // served directly: the audio is streamed through
+        // `AudioStreamController` (which 404s for private tracks
+        // viewed by non-owners) and the peaks through
+        // `AudioStreamController::peaks()`.
+        'tracks' => [
+            'driver' => 'local',
+            'root' => storage_path('app/tracks'),
+            'visibility' => 'private',
+            'serve' => false,
+            'throw' => false,
+            'report' => false,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

@@ -31,15 +31,23 @@
 
     <section class="space-y-4">
         <header class="flex items-baseline justify-between">
-            <h2 class="text-xl font-semibold">{{ __('Latest tracks') }}</h2>
+            <h2 class="text-xl font-semibold">
+                {{ $showsPromotedOnly ? __('Featured tracks') : __('Latest tracks') }}
+            </h2>
             <span class="text-sm text-zinc-500 dark:text-zinc-400">
                 {{ $this->tracks->total() }} {{ __('tracks') }}
             </span>
         </header>
 
         @if ($this->tracks->isEmpty())
-            <p class="rounded-lg border border-dashed border-zinc-300 p-8 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
-                {{ __('No tracks yet. Be the first to upload.') }}
+            <p class="rounded-lg border border-dashed border-zinc-300 p-8 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400"
+                data-test="stream-empty"
+            >
+                @if ($showsPromotedOnly)
+                    {{ __('No featured tracks yet. Check back soon.') }}
+                @else
+                    {{ __('No tracks yet. Be the first to upload.') }}
+                @endif
             </p>
         @else
             <div

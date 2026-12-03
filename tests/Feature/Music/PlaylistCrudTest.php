@@ -14,6 +14,8 @@ use App\Models\Playlist;
 use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -173,7 +175,7 @@ class PlaylistCrudTest extends TestCase
         $playlist = Playlist::factory()->for($owner)->create();
 
         $this->actingAs($owner)
-            ->get(route('playlists.edit', $playlist))
+            ->get(route('playlists.edit', ['user' => $playlist->user->username, 'playlist' => $playlist->slug]))
             ->assertOk();
     }
 
@@ -226,7 +228,7 @@ class PlaylistCrudTest extends TestCase
         // The redirect must point at the show page so the owner can
         // add tracks immediately.
         $this->actingAs($user)
-            ->get(route('playlists.show', ['playlist' => $playlist->slug]))
+            ->get(route('playlists.show', ['user' => $playlist->user->username, 'playlist' => $playlist->slug]))
             ->assertOk();
     }
 
@@ -237,7 +239,7 @@ class PlaylistCrudTest extends TestCase
 
         $this->actingAs($user);
 
-        Livewire::test(PlaylistEdit::class, ['playlist' => $playlist])
+        Livewire::test(PlaylistEdit::class, ['user' => $playlist->user, 'playlist' => $playlist])
             ->assertSet('title', 'Original')
             ->assertSee('Edit playlist');
     }
@@ -250,7 +252,7 @@ class PlaylistCrudTest extends TestCase
 
         $this->actingAs($other);
 
-        $this->get(route('playlists.edit', ['playlist' => $playlist->slug]))
+        $this->get(route('playlists.edit', ['user' => $playlist->user->username, 'playlist' => $playlist->slug]))
             ->assertForbidden();
     }
 
@@ -258,7 +260,7 @@ class PlaylistCrudTest extends TestCase
     {
         $playlist = Playlist::factory()->create(['is_public' => true, 'title' => 'Public Mix']);
 
-        Livewire::test(PlaylistShow::class, ['playlist' => $playlist])
+        Livewire::test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
             ->assertOk()
             ->assertSee('Public Mix');
     }
@@ -268,7 +270,7 @@ class PlaylistCrudTest extends TestCase
         $owner = User::factory()->create();
         $playlist = Playlist::factory()->for($owner)->create(['is_public' => false]);
 
-        Livewire::test(PlaylistShow::class, ['playlist' => $playlist])
+        Livewire::test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
             ->assertNotFound();
     }
 
@@ -279,9 +281,418 @@ class PlaylistCrudTest extends TestCase
 
         $this->actingAs($owner);
 
-        Livewire::test(PlaylistShow::class, ['playlist' => $playlist])
+        Livewire::test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
             ->assertOk()
             ->assertSee('Secret');
+    }
+
+    public function test_the_playlist_page_offers_an_add_to_player_button(): void
+    {
+        $user = User::factory()->create();
+        $playlist = Playlist::factory()->for($user)->create(['is_public' => true]);
+        $track = Track::factory()->for($user)->create();
+
+        (new ManagePlaylistTracks)->add($playlist, $track);
+
+        $html = Livewire::actingAs($user)
+            ->test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+            ->assertOk()
+            ->html();
+
+        $this->assertStringContainsString(
+            'data-test="playlist-add-to-player"',
+            $html,
+            'A signed-in visitor must be able to add the playlist to their player.',
+        );
+
+        // The button carries the track ids of the playlist, in
+        // the playlist's order -- that is what the global player
+        // appends to the queue.
+        $this->assertStringContainsString(
+            'playlist-queued',
+            $html,
+            'The button dispatches a window event the global player listens to.',
+        );
+
+        $this->assertStringContainsString((string) $track->id, $html);
+
+        // The label says "Add to play queue" -- it appends the
+        // playlist to the player's queue.
+        $this->assertStringContainsString('Add to play queue', $html);
+        $this->assertStringNotContainsString('Add to player', $html);
+    }
+
+    public function test_the_playlist_page_has_an_icon_toolbar(): void
+    {
+        $owner = User::factory()->create();
+        $playlist = Playlist::factory()->for($owner)->create(['is_public' => true]);
+
+        $html = Livewire::actingAs($owner)
+            ->test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+            ->assertOk()
+            ->html();
+
+        // The SoundCloud-style toolbar: share, copy link, edit,
+        // add to queue and delete -- all icon buttons.
+        foreach (['share', 'copy-link', 'edit', 'delete'] as $action) {
+            $this->assertStringContainsString('data-test="playlist-toolbar-'.$action.'"', $html);
+        }
+
+        // The edit button carries a pencil icon.
+        preg_match('/data-test="playlist-toolbar-edit"(.*?)<\/a>/s', $html, $matches);
+
+        $this->assertNotEmpty($matches, 'The edit button should be rendered.');
+        $this->assertStringContainsString('<svg', $matches[1]);
+    }
+
+    public function test_the_playlist_page_has_a_share_dropdown_with_the_social_targets(): void
+    {
+        $owner = User::factory()->create();
+        $playlist = Playlist::factory()->for($owner)->create(['is_public' => true]);
+
+        $html = Livewire::actingAs($owner)
+            ->test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+            ->assertOk()
+            ->html();
+
+        $this->assertStringContainsString('data-test="playlist-toolbar-share-menu"', $html);
+
+        foreach (['x', 'facebook', 'whatsapp', 'telegram', 'reddit', 'email'] as $target) {
+            $this->assertStringContainsString('data-test="playlist-toolbar-share-'.$target.'"', $html);
+        }
+    }
+
+    public function test_the_playlist_page_lists_the_tracks_as_soundcloud_style_rows(): void
+    {
+        $owner = User::factory()->create();
+        $playlist = Playlist::factory()->for($owner)->create(['is_public' => true]);
+        $track = Track::factory()->for($owner)->create(['title' => 'Row Track']);
+
+        (new ManagePlaylistTracks)->add($playlist, $track);
+
+        $html = Livewire::actingAs($owner)
+            ->test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+            ->assertOk()
+            ->html();
+
+        $this->assertStringContainsString('data-test="playlist-track-row"', $html);
+        $this->assertStringContainsString('data-test="playlist-track-row-play"', $html);
+        $this->assertStringContainsString('data-test="playlist-track-row-position"', $html);
+        $this->assertStringContainsString('data-test="playlist-track-row-title"', $html);
+        $this->assertStringContainsString('Row Track', $html);
+
+        // The owner column with the avatar.
+        $this->assertStringContainsString('data-test="playlist-owner"', $html);
+        $this->assertStringContainsString('data-test="playlist-owner-name"', $html);
+    }
+
+    public function test_the_playlist_url_is_prefixed_by_the_username(): void
+    {
+        $owner = User::factory()->create(['username' => 'demo']);
+        $playlist = Playlist::factory()->for($owner)->create([
+            'slug' => 'my-set',
+            'is_public' => true,
+        ]);
+
+        $this->get('/u/demo/playlist/my-set')->assertOk();
+
+        $this->assertSame(
+            '/u/demo/playlist/my-set',
+            parse_url(
+                route('playlists.show', ['user' => 'demo', 'playlist' => 'my-set']),
+                PHP_URL_PATH,
+            ),
+        );
+    }
+
+    public function test_a_playlist_cannot_be_opened_under_another_users_name(): void
+    {
+        $owner = User::factory()->create(['username' => 'demo']);
+        $other = User::factory()->create(['username' => 'someone-else']);
+        $playlist = Playlist::factory()->for($owner)->create([
+            'slug' => 'my-set',
+            'is_public' => true,
+        ]);
+
+        // URL smuggling: the playlist exists, but not under this
+        // username. 404, so the existence doesn't leak.
+        $this->get(route('playlists.show', ['user' => 'someone-else', 'playlist' => 'my-set']))
+            ->assertNotFound();
+
+        $this->assertNotNull(Playlist::query()->find($playlist->id));
+    }
+
+    public function test_the_old_flat_playlist_url_redirects_to_the_new_one(): void
+    {
+        $owner = User::factory()->create(['username' => 'demo']);
+        $playlist = Playlist::factory()->for($owner)->create([
+            'slug' => 'my-set',
+            'is_public' => true,
+        ]);
+
+        $this->get('/playlists/my-set')
+            ->assertRedirect(route('playlists.show', ['user' => 'demo', 'playlist' => 'my-set']));
+    }
+
+    public function test_the_playlist_hero_shows_the_playlists_own_banner(): void
+    {
+        $owner = User::factory()->create(['username' => 'demo']);
+        $playlist = Playlist::factory()->for($owner)->create([
+            'is_public' => true,
+            'banner_path' => 'playlists/demo.jpg',
+        ]);
+
+        $html = Livewire::actingAs($owner)
+            ->test(PlaylistShow::class, ['user' => $owner, 'playlist' => $playlist])
+            ->assertOk()
+            ->html();
+
+        $this->assertStringContainsString('data-test="playlist-banner"', $html);
+        $this->assertStringContainsString('data-test="playlist-artwork"', $html);
+        $this->assertStringContainsString('data-test="playlist-title"', $html);
+        $this->assertStringContainsString('data-test="playlist-updated"', $html);
+    }
+
+    public function test_the_edit_modal_opens_with_the_playlist_values(): void
+    {
+        $owner = User::factory()->create();
+        $playlist = Playlist::factory()->for($owner)->create([
+            'title' => 'My set',
+            'description' => 'A description',
+            'is_public' => false,
+        ]);
+
+        $component = Livewire::actingAs($owner)
+            ->test(PlaylistShow::class, ['user' => $owner, 'playlist' => $playlist])
+            ->assertSet('showEditModal', false)
+            ->call('openEditModal')
+            ->assertSet('showEditModal', true)
+            ->assertSet('editTitle', 'My set')
+            ->assertSet('editDescription', 'A description')
+            ->assertSet('editIsPublic', false);
+
+        $html = $component->html();
+
+        $this->assertStringContainsString('data-test="edit-playlist-modal"', $html);
+        $this->assertStringContainsString('data-test="edit-playlist-tab-basic"', $html);
+        $this->assertStringContainsString('data-test="edit-playlist-tab-tracks"', $html);
+        $this->assertStringContainsString('data-test="edit-playlist-tab-metadata"', $html);
+        $this->assertStringContainsString('data-test="edit-playlist-track-list"', $html);
+    }
+
+    public function test_a_visitor_cannot_open_the_edit_modal(): void
+    {
+        $owner = User::factory()->create();
+        $visitor = User::factory()->create();
+        $playlist = Playlist::factory()->for($owner)->create(['is_public' => true]);
+
+        Livewire::actingAs($visitor)
+            ->test(PlaylistShow::class, ['user' => $owner, 'playlist' => $playlist])
+            ->call('openEditModal')
+            ->assertForbidden();
+    }
+
+    public function test_saving_the_edit_modal_updates_the_playlist(): void
+    {
+        $owner = User::factory()->create();
+        $playlist = Playlist::factory()->for($owner)->create([
+            'title' => 'Old title',
+            'description' => 'Old description',
+            'is_public' => true,
+        ]);
+
+        Livewire::actingAs($owner)
+            ->test(PlaylistShow::class, ['user' => $owner, 'playlist' => $playlist])
+            ->call('openEditModal')
+            ->set('editTitle', 'New title')
+            ->set('editDescription', 'New description')
+            ->set('editIsPublic', false)
+            ->call('saveEdit')
+            ->assertSet('showEditModal', false)
+            ->assertHasNoErrors();
+
+        $fresh = $playlist->fresh();
+
+        $this->assertSame('New title', $fresh->title);
+        $this->assertSame('New description', $fresh->description);
+        $this->assertFalse($fresh->is_public);
+    }
+
+    public function test_the_track_order_can_be_saved(): void
+    {
+        $owner = User::factory()->create();
+        $playlist = Playlist::factory()->for($owner)->create(['is_public' => true]);
+
+        $first = Track::factory()->for($owner)->create(['title' => 'First']);
+        $second = Track::factory()->for($owner)->create(['title' => 'Second']);
+        $third = Track::factory()->for($owner)->create(['title' => 'Third']);
+
+        (new ManagePlaylistTracks)->add($playlist, $first);
+        (new ManagePlaylistTracks)->add($playlist, $second);
+        (new ManagePlaylistTracks)->add($playlist, $third);
+
+        Livewire::actingAs($owner)
+            ->test(PlaylistShow::class, ['user' => $owner, 'playlist' => $playlist])
+            ->call('saveTrackOrder', [$third->id, $first->id, $second->id]);
+
+        $this->assertSame(
+            [$third->id, $first->id, $second->id],
+            $playlist->tracks()->orderBy('playlist_track.position')->pluck('tracks.id')->map(fn ($id): int => (int) $id)->all(),
+        );
+    }
+
+    public function test_reordering_never_drops_a_track(): void
+    {
+        $owner = User::factory()->create();
+        $playlist = Playlist::factory()->for($owner)->create(['is_public' => true]);
+
+        $first = Track::factory()->for($owner)->create();
+        $second = Track::factory()->for($owner)->create();
+
+        (new ManagePlaylistTracks)->add($playlist, $first);
+        (new ManagePlaylistTracks)->add($playlist, $second);
+
+        // A partial list (a track missing) must not remove it.
+        (new ManagePlaylistTracks)->reorder($playlist, [$second->id]);
+
+        $this->assertSame(
+            [$second->id, $first->id],
+            $playlist->tracks()->orderBy('playlist_track.position')->pluck('tracks.id')->map(fn ($id): int => (int) $id)->all(),
+        );
+
+        // An id that is not in the playlist is ignored.
+        $stranger = Track::factory()->for($owner)->create();
+
+        (new ManagePlaylistTracks)->reorder($playlist, [$stranger->id, $first->id]);
+
+        $this->assertSame(
+            [$first->id, $second->id],
+            $playlist->tracks()->orderBy('playlist_track.position')->pluck('tracks.id')->map(fn ($id): int => (int) $id)->all(),
+        );
+    }
+
+    public function test_the_edit_modal_has_the_same_banner_cropper_as_the_profile(): void
+    {
+        $owner = User::factory()->create();
+        $playlist = Playlist::factory()->for($owner)->create(['is_public' => true]);
+
+        $html = Livewire::actingAs($owner)
+            ->test(PlaylistShow::class, ['user' => $owner, 'playlist' => $playlist])
+            ->call('openEditModal')
+            ->html();
+
+        // The shared cropper component, wired to the `editBanner`
+        // Livewire property, exactly like the profile's banner
+        // field.
+        $this->assertStringContainsString("property: 'editBanner'", $html);
+        $this->assertStringContainsString('data-test="playlist-edit-banner"', $html);
+        $this->assertStringContainsString('data-test="playlist-edit-banner-cropper"', $html);
+        $this->assertStringContainsString('data-test="playlist-edit-banner-cropper-save"', $html);
+    }
+
+    public function test_saving_the_edit_modal_uploads_a_new_banner(): void
+    {
+        Storage::fake('public');
+
+        $owner = User::factory()->create();
+        $playlist = Playlist::factory()->for($owner)->create(['is_public' => true]);
+
+        $upload = UploadedFile::fake()->image('new-banner.png', 1240, 200);
+
+        Livewire::actingAs($owner)
+            ->test(PlaylistShow::class, ['user' => $owner, 'playlist' => $playlist])
+            ->call('openEditModal')
+            ->set('editBanner', $upload)
+            ->call('saveEdit')
+            ->assertHasNoErrors();
+
+        $fresh = $playlist->fresh();
+
+        $this->assertNotNull($fresh->banner_path);
+        $this->assertStringStartsWith('playlists/'.$fresh->id.'.', $fresh->banner_path);
+        Storage::disk('public')->assertExists($fresh->banner_path);
+    }
+
+    public function test_saving_the_edit_modal_can_remove_the_banner(): void
+    {
+        Storage::fake('public');
+
+        $owner = User::factory()->create();
+        $playlist = Playlist::factory()->for($owner)->create(['is_public' => true]);
+
+        Storage::disk('public')->put('playlists/'.$playlist->id.'.jpg', 'old-banner-bytes');
+        $playlist->update(['banner_path' => 'playlists/'.$playlist->id.'.jpg']);
+
+        Livewire::actingAs($owner)
+            ->test(PlaylistShow::class, ['user' => $owner, 'playlist' => $playlist])
+            ->call('openEditModal')
+            ->set('removeBanner', true)
+            ->call('saveEdit')
+            ->assertHasNoErrors();
+
+        $fresh = $playlist->fresh();
+
+        $this->assertNull($fresh->banner_path);
+        Storage::disk('public')->assertMissing('playlists/'.$playlist->id.'.jpg');
+    }
+
+    public function test_the_owner_can_delete_the_playlist(): void
+    {
+        $owner = User::factory()->create();
+        $playlist = Playlist::factory()->for($owner)->create(['is_public' => true]);
+
+        Livewire::actingAs($owner)
+            ->test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+            ->call('deletePlaylist')
+            ->assertRedirect(route('library.playlists'));
+
+        $this->assertNull(Playlist::query()->find($playlist->id));
+    }
+
+    public function test_a_visitor_cannot_delete_the_playlist(): void
+    {
+        $owner = User::factory()->create();
+        $visitor = User::factory()->create();
+        $playlist = Playlist::factory()->for($owner)->create(['is_public' => true]);
+
+        Livewire::actingAs($visitor)
+            ->test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+            ->call('deletePlaylist')
+            ->assertForbidden();
+
+        $this->assertNotNull(Playlist::query()->find($playlist->id));
+    }
+
+    public function test_the_add_to_player_button_is_hidden_for_guests_and_empty_playlists(): void
+    {
+        $owner = User::factory()->create();
+        $playlist = Playlist::factory()->for($owner)->create(['is_public' => true]);
+        $track = Track::factory()->for($owner)->create();
+
+        // Guests have no queue.
+        $guestHtml = Livewire::test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+            ->assertOk()
+            ->html();
+
+        $this->assertStringNotContainsString('data-test="playlist-add-to-player"', $guestHtml);
+
+        // An empty playlist has nothing to add.
+        $emptyHtml = Livewire::actingAs($owner)
+            ->test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+            ->assertOk()
+            ->html();
+
+        $this->assertStringNotContainsString('data-test="playlist-add-to-player"', $emptyHtml);
+
+        // With a track in it, the button appears.
+        (new ManagePlaylistTracks)->add($playlist, $track);
+
+        $filledHtml = Livewire::actingAs($owner)
+            ->test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+            ->assertOk()
+            ->html();
+
+        $this->assertStringContainsString('data-test="playlist-add-to-player"', $filledHtml);
     }
 
     public function test_show_page_owner_sees_add_track_button(): void
@@ -291,9 +702,9 @@ class PlaylistCrudTest extends TestCase
 
         $this->actingAs($owner);
 
-        Livewire::test(PlaylistShow::class, ['playlist' => $playlist])
+        Livewire::test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
             ->assertSee('Add track')
-            ->assertSee('Edit details');
+            ->assertSeeHtml('data-test="playlist-toolbar-edit"');
     }
 
     public function test_show_page_non_owner_does_not_see_add_track_button(): void
@@ -304,7 +715,7 @@ class PlaylistCrudTest extends TestCase
 
         $this->actingAs($other);
 
-        Livewire::test(PlaylistShow::class, ['playlist' => $playlist])
+        Livewire::test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
             ->assertDontSee('Add track')
             ->assertDontSee('Edit details');
     }
@@ -317,7 +728,7 @@ class PlaylistCrudTest extends TestCase
 
         $this->actingAs($user);
 
-        $component = Livewire::test(PlaylistShow::class, ['playlist' => $playlist])
+        $component = Livewire::test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
             ->set('trackSearch', 'House')
             ->assertSee('House Vibes');
 
@@ -348,7 +759,7 @@ class PlaylistCrudTest extends TestCase
 
         $this->actingAs($user);
 
-        $component = Livewire::test(PlaylistShow::class, ['playlist' => $playlist])
+        $component = Livewire::test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
             ->call('removeTrack', $track->id)
             ->assertHasNoErrors();
 
@@ -374,7 +785,7 @@ class PlaylistCrudTest extends TestCase
 
         $this->actingAs($user);
 
-        Livewire::test(PlaylistShow::class, ['playlist' => $playlist])
+        Livewire::test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
             ->set('trackSearch', 'Already')
             // The just-added track is the only one matching "Already"
             // and is already in the playlist, so no results render.
@@ -390,7 +801,7 @@ class PlaylistCrudTest extends TestCase
 
         $this->actingAs($user);
 
-        Livewire::test(PlaylistShow::class, ['playlist' => $playlist])
+        Livewire::test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
             ->set('trackSearch', 'Public Hit')
             ->assertSee('Public Hit')
             ->assertDontSee('Public Hit Private');
@@ -404,7 +815,7 @@ class PlaylistCrudTest extends TestCase
 
         $this->actingAs($user);
 
-        Livewire::test(PlaylistShow::class, ['playlist' => $playlist])
+        Livewire::test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
             // Empty search — modal should show the prompt, not the
             // results, regardless of how many public tracks exist.
             ->assertSet('trackSearch', '')
@@ -421,7 +832,7 @@ class PlaylistCrudTest extends TestCase
 
         $this->actingAs($other);
 
-        Livewire::test(PlaylistShow::class, ['playlist' => $playlist])
+        Livewire::test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
             ->call('addTrack', $track->id)
             ->assertHasNoErrors();
 
@@ -436,12 +847,12 @@ class PlaylistCrudTest extends TestCase
 
         $this->actingAs($user);
 
-        Livewire::test(PlaylistShow::class, ['playlist' => $playlist])
+        Livewire::test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
             ->set('trackSearch', 'Secret')
             // Private track must not appear in the results.
             ->assertSee('No public tracks match');
 
-        Livewire::test(PlaylistShow::class, ['playlist' => $playlist])
+        Livewire::test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
             ->call('addTrack', $private->id)
             ->assertHasNoErrors();
 
@@ -466,7 +877,7 @@ class PlaylistCrudTest extends TestCase
         $playlist = Playlist::factory()->for($user)->create();
 
         $component = Livewire::actingAs($user)
-            ->test(PlaylistShow::class, ['playlist' => $playlist]);
+            ->test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist]);
 
         $html = (string) $component->html();
 

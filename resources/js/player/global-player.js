@@ -122,6 +122,26 @@ export function registerGlobalPlayer(Alpine) {
         queue: [],
         currentIndex: -1,
 
+        // Playback preferences.
+        //
+        // `shuffle` picks the next track at random from the
+        // queue instead of walking it in order. `repeat` is
+        // 'off' | 'all' | 'one':
+        //   - off: playback stops at the end of the queue
+        //   - all: the queue wraps around and keeps going
+        //   - one: the track that just finished plays again
+        //
+        // Both are stored in localStorage (like the current
+        // track and the resume positions) so the preference
+        // survives navigation and a reload. They are playback
+        // preferences, not queue data, so they deliberately
+        // live on the client -- the server only owns the
+        // queue itself.
+        shuffle: false,
+        repeat: 'off',
+        shuffleKey: 'soundcloud.shuffle',
+        repeatKey: 'soundcloud.repeat',
+
         currentTrack: null,
         wavesurfer: null,
         isPlaying: false,
@@ -136,6 +156,14 @@ export function registerGlobalPlayer(Alpine) {
         playCounted: false,
 
         init() {
+            // Restore the playback preferences. A missing (or
+            // corrupted) value means "off", which is the default
+            // behaviour.
+            this.shuffle = localStorage.getItem(this.shuffleKey) === '1';
+
+            const repeat = localStorage.getItem(this.repeatKey);
+            this.repeat = repeat === 'all' || repeat === 'one' ? repeat : 'off';
+
             // Hydrate the local `queue` from the Livewire
             // component's public `queue` property. We do
             // this in `init()` (not in the factory's
@@ -155,6 +183,7 @@ export function registerGlobalPlayer(Alpine) {
                 this.queue = this.$wire.queue;
             }
             this._reconcileIndex();
+            this._publishQueue();
 
             // Keep `queue` in sync with the server. The Livewire
             // GlobalPlayer component owns `$wire.queue`; we mirror
@@ -164,6 +193,7 @@ export function registerGlobalPlayer(Alpine) {
             this.$watch('$wire.queue', (value) => {
                 this.queue = value ?? [];
                 this._reconcileIndex();
+                this._publishQueue();
             });
 
             // Keep the layout's bottom padding in sync with the
@@ -252,6 +282,18 @@ export function registerGlobalPlayer(Alpine) {
                 this.$wire.call('addToQueue', id);
             });
 
+            // When a playlist page dispatches `playlist-queued`
+            // (its "Add to play queue" button), append EVERY track of
+            // the playlist to the server queue, in the playlist's
+            // order. The tracks land at the END of the queue --
+            // what the user is listening to (and what is already
+            // queued) is never thrown away.
+            window.addEventListener('playlist-queued', (e) => {
+                const ids = e.detail && e.detail.ids;
+                if (! Array.isArray(ids) || ids.length === 0) return;
+                this.$wire.call('addTracksToQueue', ids);
+            });
+
             // Seek coordination: a comment-row timestamp pill on the
             // track page dispatches `seek-track { trackId, positionMs }`
             // to ask whichever player is playing that track to seek.
@@ -337,11 +379,36 @@ export function registerGlobalPlayer(Alpine) {
         // handler.
         async playTrack(track) {
             if (! track) return;
-            // Fire-and-forget: the server-side queue update
-            // doesn't gate playback, and the `$watch` will pull
-            // the refreshed queue into `this.queue` for the
-            // next/finish flow to use.
-            this.$wire.call('replaceQueue', [track.id]);
+            // Playing a track must NEVER throw the queue away.
+            //
+            // Two cases:
+            //
+            //  - `keepQueue` (the queue panel): the track came
+            //    out of the queue, so it is already in it. The
+            //    queue is left exactly as it was -- the tracks
+            //    around it (including the one that was playing
+            //    before) stay where they are.
+            //
+            //  - everything else (a track card): the track
+            //    becomes the "now playing" item -- the FIRST
+            //    entry -- and everything that was queued stays
+            //    in the queue, in order, behind it.
+            //
+            // The server-side update is fire-and-forget: it
+            // doesn't gate playback, and the `$watch` on
+            // `$wire.queue` pulls the refreshed queue back into
+            // `this.queue` for the next/finish flow to use.
+            if (track.keepQueue) {
+                // Already queued -- nothing to reorder.
+            } else {
+                // NOTE: the id is passed as a scalar, NOT wrapped
+                // in an array: `$wire.call('method', [id])` would
+                // hand the method a single ARRAY argument, which
+                // a `playTrackInQueue(int $trackId)` signature
+                // rejects with a TypeError (and a 500 in the
+                // console).
+                this.$wire.call('playTrackInQueue', track.id);
+            }
             await this.load(track);
         },
 
@@ -463,6 +530,22 @@ export function registerGlobalPlayer(Alpine) {
             // suppress autoPlay for the new one.
             this._pendingToggleCount = 0;
             this.$nextTick(() => this._setupWaveSurfer(true));
+        },
+
+        // Write the queued track ids into the shared Alpine
+        // store. The track cards live in a DIFFERENT Alpine
+        // scope (they are rendered inside the page's Livewire
+        // component, not inside the player's), so this is how
+        // a card learns that its track is already queued and
+        // lights its "Add to queue" button up.
+        _publishQueue() {
+            if (! window.Alpine || ! window.Alpine.store) return;
+
+            const store = window.Alpine.store('playerPosition');
+
+            if (! store) return;
+
+            store.queuedIds = (this.queue ?? []).map((item) => item.id);
         },
 
         // Write the current track id into the shared
@@ -640,6 +723,47 @@ export function registerGlobalPlayer(Alpine) {
             }
             const idx = this.queue.findIndex((t) => t.id === this.currentTrack.id);
             this.currentIndex = idx;
+        },
+
+        // Is this track the one that is playing right now?
+        //
+        // The queue panel is rendered by the server, but
+        // "which track is playing" is client-side state (the
+        // player lives in this Alpine instance), so the panel
+        // asks this helper instead of the server. Used to
+        // highlight the row of the current track and to label
+        // it "Now playing".
+        isCurrent(trackId) {
+            return Boolean(this.currentTrack) && this.currentTrack.id === trackId;
+        },
+
+        // Is this track part of the queue? Used to decide
+        // whether the panel needs a separate "Now playing"
+        // strip at the top -- when the current track IS in the
+        // list, the highlighted row says it, and a second copy
+        // of it would just be noise.
+        isQueued(trackId) {
+            return this.queue.some((item) => item.id === trackId);
+        },
+
+        // Format a duration in milliseconds as `m:ss` (or
+        // `h:mm:ss`). Mirrors the PHP `durationLabel()` helper
+        // on the Livewire component -- the queue rows are
+        // rendered by the server, but the "now playing" strip
+        // at the top of the panel is rendered from the Alpine
+        // state, so it needs its own formatter.
+        formatDuration(milliseconds) {
+            if (typeof milliseconds !== 'number' || ! Number.isFinite(milliseconds) || milliseconds <= 0) {
+                return '--:--';
+            }
+            const total = Math.round(milliseconds / 1000);
+            const hours = Math.floor(total / 3600);
+            const minutes = Math.floor((total % 3600) / 60);
+            const seconds = total % 60;
+            const pad = (n) => n.toString().padStart(2, '0');
+            return hours > 0
+                ? `${hours}:${pad(minutes)}:${pad(seconds)}`
+                : `${minutes}:${pad(seconds)}`;
         },
 
         // Measure the rendered player bar and publish the height
@@ -1054,11 +1178,32 @@ export function registerGlobalPlayer(Alpine) {
         // from the "next" button in the player bar.
         async _advance() {
             if (this.currentIndex < 0) return;
+
+            // "Repeat one": the track that just finished plays
+            // again, and the queue is not touched at all.
+            if (this.repeat === 'one') {
+                this._restartCurrent();
+                return;
+            }
+
             // Refresh from the server in case items were added
             // or removed since mount.
-            this.queue = (await this.$wire.call('refreshQueue')) ?? [];
+            //
+            // `refreshQueue()` returns NOTHING (it fills the
+            // Livewire property), so the return value of the
+            // call is null. Assigning it would WIPE the local
+            // mirror -- and with an empty mirror the
+            // auto-advance could never find a next track, which
+            // is exactly what used to happen: the queue was
+            // emptied right before the advance looked at it.
+            // The refreshed queue is read back from the
+            // Livewire property instead.
+            await this.$wire.call('refreshQueue');
+            this.queue = Array.isArray(this.$wire.queue) ? this.$wire.queue : this.queue;
             this._reconcileIndex();
-            const next = this.queue[this.currentIndex + 1];
+
+            // Honours the shuffle and repeat settings.
+            const next = this._nextInQueue();
             if (! next) return;
             // Wrap into a track summary shape for `load()`.
             await this.load({
@@ -1067,12 +1212,104 @@ export function registerGlobalPlayer(Alpine) {
                 title: next.title,
                 artist: next.artist,
                 duration_ms: next.duration_ms,
+                cover_url: next.cover_url ?? null,
             });
+        },
+
+        // Turn shuffle on / off. The preference is remembered
+        // across navigation and reloads.
+        toggleShuffle() {
+            this.shuffle = ! this.shuffle;
+
+            try {
+                localStorage.setItem(this.shuffleKey, this.shuffle ? '1' : '0');
+            } catch (e) {
+                // Private browsing / quota exceeded -- the
+                // preference is a nicety, not a correctness
+                // requirement, so we keep playing.
+            }
+        },
+
+        // Cycle the repeat mode: off -> all -> one -> off.
+        cycleRepeat() {
+            this.repeat = this.repeat === 'off' ? 'all' : (this.repeat === 'all' ? 'one' : 'off');
+
+            try {
+                localStorage.setItem(this.repeatKey, this.repeat);
+            } catch (e) {
+                // Same rationale as _savePosition.
+            }
+        },
+
+        // The track that should play next, honouring the
+        // shuffle and repeat settings. Returns null when the
+        // playback should stop.
+        _nextInQueue() {
+            // "Repeat one": the track that just finished plays
+            // again -- there is nothing to pick from the queue.
+            if (this.repeat === 'one') {
+                return null;
+            }
+
+            if (this.shuffle) {
+                // A random track from the queue, never the one
+                // that is playing.
+                const candidates = this.queue.filter((item) => item.id !== this.currentTrack?.id);
+
+                if (candidates.length > 0) {
+                    return candidates[Math.floor(Math.random() * candidates.length)];
+                }
+
+                // Only one track in the queue: with "repeat
+                // all" it plays again, otherwise playback stops.
+                return this.repeat === 'all' ? (this.queue[0] ?? null) : null;
+            }
+
+            const next = this.queue[this.currentIndex + 1];
+
+            if (next) {
+                return next;
+            }
+
+            // End of the queue: wrap around when the queue
+            // repeats. The track that just finished is skipped,
+            // so a one-track queue does not play the same track
+            // twice in a row.
+            if (this.repeat === 'all' && this.queue.length > 0) {
+                const first = this.queue[0];
+
+                if (first && first.id !== this.currentTrack?.id) {
+                    return first;
+                }
+
+                return this.queue[1] ?? null;
+            }
+
+            return null;
+        },
+
+        // Restart the track that is playing (from the start).
+        // Used by "repeat one" -- the track keeps playing.
+        _restartCurrent() {
+            if (! this.wavesurfer) return;
+
+            this.wavesurfer.setTime(0);
+            this.wavesurfer.play();
+            this.position = 0;
+            this._publishPosition();
         },
 
         async next() {
             if (this.currentIndex < 0) return;
-            const item = this.queue[this.currentIndex + 1];
+
+            // "Repeat one" ignores the queue: the same track
+            // plays again.
+            if (this.repeat === 'one') {
+                this._restartCurrent();
+                return;
+            }
+
+            const item = this._nextInQueue();
             if (! item) return;
             await this.load({
                 id: item.id,
@@ -1080,6 +1317,7 @@ export function registerGlobalPlayer(Alpine) {
                 title: item.title,
                 artist: item.artist,
                 duration_ms: item.duration_ms,
+                cover_url: item.cover_url ?? null,
             });
         },
 
@@ -1092,6 +1330,25 @@ export function registerGlobalPlayer(Alpine) {
                 }
                 return;
             }
+
+            if (this.shuffle) {
+                // A random other track from the queue.
+                const candidates = this.queue.filter((item) => item.id !== this.currentTrack?.id);
+
+                if (candidates.length > 0) {
+                    const item = candidates[Math.floor(Math.random() * candidates.length)];
+                    await this.load({
+                        id: item.id,
+                        slug: item.slug,
+                        title: item.title,
+                        artist: item.artist,
+                        duration_ms: item.duration_ms,
+                        cover_url: item.cover_url ?? null,
+                    });
+                    return;
+                }
+            }
+
             const item = this.queue[this.currentIndex - 1];
             if (! item) return;
             await this.load({
@@ -1100,6 +1357,7 @@ export function registerGlobalPlayer(Alpine) {
                 title: item.title,
                 artist: item.artist,
                 duration_ms: item.duration_ms,
+                cover_url: item.cover_url ?? null,
             });
         },
 

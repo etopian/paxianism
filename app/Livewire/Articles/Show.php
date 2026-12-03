@@ -11,6 +11,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -31,7 +32,7 @@ use Livewire\Component;
  * `body_html` was rendered to safe
  * HTML on save and stored in the DB
  * (see `Article::boot()`'s `saving`
- * hook + `ArticleMarkdownRenderer`).
+ * hook + `MarkdownRenderer`).
  * The view just `echo`s the cached
  * HTML inside a Tailwind
  * `prose` container -- no re-parsing
@@ -56,6 +57,7 @@ use Livewire\Component;
 #[Title('Article')]
 class Show extends Component
 {
+    #[Locked]
     public Article $article;
 
     public function mount(User $user, Article $article): void

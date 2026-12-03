@@ -6,6 +6,7 @@ namespace App\Livewire\Actions;
 
 use App\Models\Follow;
 use App\Models\User;
+use App\Support\Throttle;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 
@@ -26,6 +27,9 @@ class ToggleFollow
         if ($followerId === null || $followerId === $user->id) {
             return null;
         }
+
+        // Rate limit: 60 toggles a minute per user.
+        Throttle::hit('follows:'.$followerId, 60, 60);
 
         $existing = Follow::query()
             ->where('follower_id', $followerId)

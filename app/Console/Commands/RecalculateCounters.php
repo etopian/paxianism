@@ -81,7 +81,16 @@ class RecalculateCounters extends Command
         $specs = $this->specs();
 
         try {
-            $only = $this->parseOnly((string) $this->option('only'), array_keys($specs));
+            // `option()` returns a mixed bag (`array|bool|float|int|string|null`),
+            // so narrow it to a string before casting -- a `--only`
+            // flag is always a string, anything else is treated as
+            // "not given".
+            $onlyOption = $this->option('only');
+
+            $only = $this->parseOnly(
+                is_string($onlyOption) ? $onlyOption : '',
+                array_keys($specs),
+            );
         } catch (\InvalidArgumentException $e) {
             // We deliberately use `$this->line()` here rather
             // than `$this->error()`: the latter writes to

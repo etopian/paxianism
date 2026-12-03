@@ -6,6 +6,7 @@ namespace App\Livewire\Actions;
 
 use App\Models\Like;
 use App\Models\Track;
+use App\Support\Throttle;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 
@@ -21,6 +22,9 @@ class ToggleTrackLike
     public function toggle(Track $track): ?RedirectResponse
     {
         $userId = Auth::id();
+
+        // Rate limit: 60 toggles a minute per user.
+        Throttle::hit('likes:'.$userId, 60, 60);
 
         if ($userId === null) {
             return null;

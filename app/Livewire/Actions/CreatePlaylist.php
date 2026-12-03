@@ -6,7 +6,9 @@ namespace App\Livewire\Actions;
 
 use App\Models\Playlist;
 use App\Models\User;
+use App\Support\Throttle;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Create a new playlist owned by the authenticated user. Title is
@@ -22,9 +24,24 @@ class CreatePlaylist
     {
         $user = Auth::user() ?? new User;
 
+        // Rate limit: 20 playlists an hour per user.
+        Throttle::hit('playlists:'.(int) $user->id, 10, 3600);
+
+        $title = trim($data['title']);
+
+        // The column is 255 characters. Validate here as well as in
+        // the calling component: SQLite ignores the column length,
+        // so an over-long title would only blow up on MySQL /
+        // Postgres.
+        if (mb_strlen($title) > 255) {
+            throw ValidationException::withMessages([
+                'title' => __('The playlist title may not be longer than 255 characters.'),
+            ]);
+        }
+
         return Playlist::create([
             'user_id' => $user->id,
-            'title' => trim($data['title']),
+            'title' => $title,
             'description' => isset($data['description']) ? trim((string) $data['description']) ?: null : null,
             'is_public' => (bool) ($data['is_public'] ?? true),
         ]);

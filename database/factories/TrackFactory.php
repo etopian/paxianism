@@ -30,6 +30,7 @@ class TrackFactory extends Factory
             'cover_image_path' => null,
             'is_public' => true,
             'is_downloadable' => true,
+            'is_promoted' => false,
             'plays_count' => 0,
             'likes_count' => 0,
             'reposts_count' => 0,
@@ -68,6 +69,17 @@ class TrackFactory extends Factory
     {
         return $this->state(fn (): array => [
             'waveform_path' => 'tracks/sample.peaks.json',
+        ]);
+    }
+
+    /**
+     * Indicate that an administrator promoted the track to the
+     * front page of the logged-out site.
+     */
+    public function promoted(): static
+    {
+        return $this->state(fn (): array => [
+            'is_promoted' => true,
         ]);
     }
 }

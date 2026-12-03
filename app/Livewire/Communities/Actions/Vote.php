@@ -12,6 +12,7 @@ use App\Models\CommunityPostVote;
 use App\Models\User;
 use App\Notifications\CommunityCommentVoted;
 use App\Notifications\CommunityPostVoted;
+use App\Support\Throttle;
 use Illuminate\Support\Facades\Auth;
 
 /**
@@ -78,6 +79,9 @@ class Vote
         if ($userId === null) {
             return null;
         }
+
+        // Rate limit: 60 votes a minute per user.
+        Throttle::hit('community-votes:'.$userId, 60, 60);
 
         $community = $post->community;
 
@@ -153,6 +157,9 @@ class Vote
         if ($userId === null) {
             return null;
         }
+
+        // Rate limit: 60 votes a minute per user.
+        Throttle::hit('community-votes:'.$userId, 60, 60);
 
         $community = $comment->post->community;
 

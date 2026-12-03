@@ -468,10 +468,17 @@ class ModAction
         // partial settings array
         // doesn't blow away existing
         // keys.
+        //
+        // Only the KNOWN keys are accepted: the settings column is
+        // a JSON blob, so an unfiltered array would let a caller
+        // store arbitrary keys in it.
+        $allowed = array_keys(Community::defaultSettings());
+        $filtered = array_intersect_key($settings, array_flip($allowed));
+
         $merged = array_merge(
             Community::defaultSettings(),
             $community->settings ?? [],
-            $settings,
+            $filtered,
         );
 
         $community->update(['settings' => $merged]);

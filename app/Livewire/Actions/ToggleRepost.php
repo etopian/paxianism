@@ -6,6 +6,7 @@ namespace App\Livewire\Actions;
 
 use App\Models\Repost;
 use App\Models\Track;
+use App\Support\Throttle;
 use Illuminate\Support\Facades\Auth;
 
 /**
@@ -19,6 +20,9 @@ class ToggleRepost
     public function toggle(Track $track): ?Repost
     {
         $userId = Auth::id();
+
+        // Rate limit: 60 toggles a minute per user.
+        Throttle::hit('reposts:'.$userId, 60, 60);
 
         if ($userId === null) {
             return null;

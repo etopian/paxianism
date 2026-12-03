@@ -40,6 +40,103 @@ class ManagePlaylistTracks
     }
 
     /**
+     * Append many tracks in one go, preserving the given order.
+     *
+     * Used by "save the queue as a playlist": the whole queue is
+     * added with a single INSERT instead of one query per track.
+     * Tracks that are already in the playlist are skipped (the
+     * playlist's `tracks_count` only counts what was really
+     * added).
+     *
+     * @param  list<Track>  $tracks
+     * @return int The number of tracks that were added.
+     */
+    public function addMany(Playlist $playlist, array $tracks): int
+    {
+        if ($tracks === []) {
+            return 0;
+        }
+
+        return DB::transaction(function () use ($playlist, $tracks): int {
+            $existing = $playlist->tracks()->pluck('tracks.id')->all();
+
+            $nextPosition = (int) ($playlist->tracks()->max('playlist_track.position') ?? 0);
+
+            $rows = [];
+            $now = now();
+
+            foreach ($tracks as $track) {
+                if (in_array($track->id, $existing, true)) {
+                    continue;
+                }
+
+                $nextPosition++;
+
+                $rows[] = [
+                    'track_id' => $track->id,
+                    'position' => $nextPosition,
+                ];
+            }
+
+            if ($rows === []) {
+                return 0;
+            }
+
+            $playlist->tracks()->attach($rows);
+            $playlist->increment('tracks_count', count($rows));
+
+            return count($rows);
+        });
+    }
+
+    /**
+     * Reorder the tracks of a playlist.
+     *
+     * The drag & drop list in the playlist edit modal sends the
+     * new order as a list of track ids. Only the tracks that are
+     * actually in the playlist are honoured -- an id that is not
+     * in the playlist is ignored (and a track that is in the
+     * playlist but missing from the list keeps its place at the
+     * end, so a partial list can never drop a track).
+     *
+     * The positions are rewritten densely (1..N) so the playlist
+     * page's "ordered by position" stays correct.
+     *
+     * @param  list<int|string>  $trackIds
+     */
+    public function reorder(Playlist $playlist, array $trackIds): void
+    {
+        $current = $playlist->tracks()->pluck('tracks.id')->map(fn ($id): int => (int) $id)->all();
+
+        $ordered = [];
+
+        foreach ($trackIds as $trackId) {
+            $trackId = (int) $trackId;
+
+            if (in_array($trackId, $current, true) && ! in_array($trackId, $ordered, true)) {
+                $ordered[] = $trackId;
+            }
+        }
+
+        // Whatever the caller did not mention keeps its place at
+        // the end -- a track can never silently disappear from the
+        // playlist because of a reordering.
+        foreach ($current as $trackId) {
+            if (! in_array($trackId, $ordered, true)) {
+                $ordered[] = $trackId;
+            }
+        }
+
+        DB::transaction(function () use ($playlist, $ordered): void {
+            foreach ($ordered as $index => $trackId) {
+                $playlist->tracks()->updateExistingPivot($trackId, [
+                    'position' => $index + 1,
+                ]);
+            }
+        });
+    }
+
+    /**
      * Detach a track from a playlist. Idempotent.
      */
     public function remove(Playlist $playlist, Track $track): bool

@@ -16,6 +16,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use PHPUnit\Framework\AssertionFailedError;
 use Tests\TestCase;
 
 class ProfileShowTest extends TestCase
@@ -227,8 +228,50 @@ class ProfileShowTest extends TestCase
             ->assertSeeHtml('data-test="profile-banner"')
             ->assertSeeHtml('banners\\/with.jpg');
 
-        Livewire::test(ProfileShow::class, ['user' => $without])
-            ->assertDontSeeHtml('data-test="profile-banner"');
+        // Without a banner the banner hero is still in
+        // the markup -- it has to be, so a freshly
+        // cropped banner can be previewed before it is
+        // saved -- but Alpine hides it.
+        $html = Livewire::test(ProfileShow::class, ['user' => $without])->html();
+
+        $this->assertFalse(
+            self::xShowIsVisible($html, 'data-test="profile-banner-hero"'),
+            'Without a banner the banner hero must be hidden',
+        );
+    }
+
+    /**
+     * Evaluate the Alpine `x-show` expression of the element
+     * that carries the given `data-test` marker.
+     *
+     * The expressions in this view are tiny
+     * (`false || previewBannerUrl`, `!false && !previewBannerUrl`),
+     * so they are evaluated with a restricted `eval()`:
+     * `previewBannerUrl` is replaced by a boolean and the
+     * expression may only contain the characters these
+     * expressions use.
+     */
+    private static function xShowIsVisible(string $html, string $marker, bool $hasPreview = false): bool
+    {
+        if (! preg_match('/<[a-z][^>]*'.preg_quote($marker, '/').'[^>]*>/', $html, $tag)) {
+            throw new AssertionFailedError("No element with {$marker} in the rendered HTML");
+        }
+
+        if (! preg_match('/x-show="([^"]*)"/', $tag[0], $show)) {
+            throw new AssertionFailedError("The {$marker} element has no x-show expression");
+        }
+
+        $expression = str_replace(
+            'previewBannerUrl',
+            $hasPreview ? 'true' : 'false',
+            html_entity_decode($show[1]),
+        );
+
+        if (! preg_match('/^[A-Za-z0-9_! ()&|]+$/', $expression)) {
+            throw new AssertionFailedError("Unexpected x-show expression: {$expression}");
+        }
+
+        return (bool) eval("return {$expression};");
     }
 
     public function test_avatar_and_banner_urls_have_cache_busting_version(): void
@@ -1882,23 +1925,53 @@ class ProfileShowTest extends TestCase
 
     public function test_no_banner_falls_back_to_stacked_hero_layout(): void
     {
-        // When the user has no banner, the hero
-        // must NOT render the banner-hero
-        // container (no `data-test="profile-banner-hero"`
-        // wrapper). The original stacked
-        // header layout is used.
+        // When the user has no banner, the banner hero
+        // must stay hidden (it is still in the markup so
+        // that a freshly cropped banner can be previewed
+        // before it is saved) and the original stacked
+        // header layout must be the visible one.
+        //
+        // This is a regression test: the two heroes used
+        // to share a single wrapper whose `x-show` only
+        // looked at the banner, so a user WITHOUT a
+        // banner ended up with no hero at all.
         $user = User::factory()->create(['username' => 'sami']);
         $html = $this->get('/u/sami')->getContent();
 
-        $this->assertStringNotContainsString(
-            'data-test="profile-banner-hero"',
-            $html,
-            'Without a banner, the banner-hero container must NOT render',
-        );
         $this->assertStringContainsString(
             'data-test="profile-header"',
             $html,
             'Without a banner, the original stacked profile-header must render',
+        );
+
+        $this->assertTrue(
+            self::xShowIsVisible($html, 'data-stacked-hero="1"'),
+            'Without a banner the stacked hero must be visible',
+        );
+
+        $this->assertFalse(
+            self::xShowIsVisible($html, 'data-test="profile-banner-hero"'),
+            'Without a banner the banner hero must stay hidden',
+        );
+    }
+
+    public function test_a_previewed_banner_takes_over_the_stacked_hero(): void
+    {
+        // While the user is previewing a freshly cropped
+        // banner (before saving it), the banner hero has
+        // to take over from the stacked hero -- that is
+        // what the crop preview is for.
+        $user = User::factory()->create(['username' => 'sami']);
+        $html = $this->get('/u/sami')->getContent();
+
+        $this->assertTrue(
+            self::xShowIsVisible($html, 'data-test="profile-banner-hero"', hasPreview: true),
+            'With a banner preview the banner hero must be visible',
+        );
+
+        $this->assertFalse(
+            self::xShowIsVisible($html, 'data-stacked-hero="1"', hasPreview: true),
+            'With a banner preview the stacked hero must be hidden',
         );
     }
 }

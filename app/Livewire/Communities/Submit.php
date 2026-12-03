@@ -12,6 +12,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Validate;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -70,6 +71,7 @@ class Submit extends Component
 {
     use WithFileUploads;
 
+    #[Locked]
     public Community $community;
 
     #[Validate('required|string|in:text,image,link')]

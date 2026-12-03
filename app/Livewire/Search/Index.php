@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Livewire\Search;
 
 use App\Concerns\InteractsWithTrackLikesAndReposts;
+use App\Concerns\InteractsWithTrackPromotion;
 use App\Models\Track;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
@@ -31,7 +32,7 @@ use Livewire\Component;
 #[Title('Search')]
 class Index extends Component
 {
-    use InteractsWithTrackLikesAndReposts;
+    use InteractsWithTrackLikesAndReposts, InteractsWithTrackPromotion;
 
     /**
      * Search query, bound to ?q= in the URL.
@@ -42,12 +43,28 @@ class Index extends Component
     private const LIMIT = 25;
 
     /**
+     * The longest query we search for. A longer one is truncated
+     * instead of being passed to the database: the query is used
+     * in a `LIKE '%...%'` pattern, so an unbounded string means an
+     * unbounded scan (and an unbounded URL).
+     */
+    private const MAX_QUERY_LENGTH = 100;
+
+    /**
+     * The (trimmed, length-capped) search query.
+     */
+    private function searchQuery(): string
+    {
+        return mb_substr(trim($this->query), 0, self::MAX_QUERY_LENGTH);
+    }
+
+    /**
      * @return Collection<int, Track>
      */
     #[Computed]
     public function tracks(): Collection
     {
-        $q = trim($this->query);
+        $q = $this->searchQuery();
 
         if ($q === '') {
             return new Collection;
@@ -73,7 +90,7 @@ class Index extends Component
     #[Computed]
     public function users(): Collection
     {
-        $q = trim($this->query);
+        $q = $this->searchQuery();
 
         if ($q === '') {
             return new Collection;
@@ -98,7 +115,7 @@ class Index extends Component
     #[Computed]
     public function tags(): SupportCollection
     {
-        $q = trim($this->query);
+        $q = $this->searchQuery();
 
         if ($q === '') {
             return new SupportCollection;

@@ -1,0 +1,183 @@
+{{-- The ONE app header.
+
+     Every layout (public landing pages, the team-scoped in-app
+     pages, the auth pages) renders this component, so there is a
+     single navigation bar in the product instead of two hand-rolled
+     ones that drifted apart.
+
+     Layout of the bar:
+
+         [logo + name] [primary items] ...... [search] [theme] [account]
+
+     "Primary" items are the destinations people use most (Stream,
+     Communities, Upload) and stay visible in the bar. Everything
+     else (Dashboard, the Library pages, Notifications, Settings,
+     Log out) lives in the "More" popup next to the avatar -- see
+     `resources/views/components/header-overflow-menu.blade.php`.
+
+     Which items are primary and which are overflow is NOT decided
+     here: `App\Navigation\MainMenu` is the single source of truth
+     and tags every item with a `placement`.
+
+     The header is SOLID (an opaque background, no backdrop blur) so
+     long pages scrolling under it never bleed through. It is also
+     sticky, so the navigation stays reachable while scrolling a
+     long track list or comment thread.
+
+     The `[grid-area:header]` class is not decoration. Flux turns
+     any element that has a direct `flux:main` child into a CSS
+     grid with named areas ("header header header" / "sidebar main
+     aside" / ...). The in-app layout renders a `flux:main`, so
+     the BODY becomes that grid -- and a grid item that does not
+     declare an area is auto-placed, which pushed the header into
+     the sidebar column and squeezed the page content into the
+     right-hand `main` column. Declaring the area puts the header
+     back on the top row. On the public landing layout there is no
+     `flux:main`, so the body is not a grid and the class is
+     ignored.
+
+     Responsive behaviour: below the `md` breakpoint the primary
+     items collapse to icons only, and the search box collapses to a
+     link to the search page (which has its own input). That keeps
+     the bar on one line at 375 px without duplicating the nav --
+     every destination is still reachable exactly once. --}}
+@props([
+    // The team switcher only makes sense on the team-scoped
+    // in-app pages, so it is opt-in.
+    'showTeamSwitcher' => false,
+])
+
+@php
+    $authenticated = auth()->check();
+@endphp
+<header
+    class="sticky top-0 z-40 [grid-area:header] border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-[#191919]"
+    data-test="app-header"
+>
+    <div class="mx-auto flex h-14 w-full max-w-[1240px] items-center gap-1 px-4 sm:gap-2">
+
+        {{-- Brand. The dove mark plus the site name. --}}
+        <a
+            href="{{ route('home') }}"
+            wire:navigate
+            class="flex shrink-0 items-center gap-2 pe-1"
+            data-test="header-brand"
+        >
+            <x-app-logo-icon class="size-7 object-contain" />
+            <span class="hidden text-base font-semibold md:inline">{{ config('app.name', 'Paxianism') }}</span>
+        </a>
+
+        {{-- Primary navigation. Labels collapse to icons on small
+             screens; the links themselves are always present, so no
+             destination is hidden behind the overflow popup. --}}
+        <nav class="flex items-center gap-0.5" data-test="landing-header-nav">
+            @foreach (\App\Navigation\MainMenu::primaryItems() as $item)
+                @continue(! \App\Navigation\MainMenu::isVisibleTo($item, $authenticated))
+                <a
+                    href="{{ route($item['route']) }}"
+                    wire:navigate
+                    @if (\App\Navigation\MainMenu::isCurrent($item)) aria-current="page" @endif
+                    class="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                    data-test="header-nav-{{ $item['key'] }}"
+                >
+                    <flux:icon :icon="$item['icon']" class="size-4 shrink-0" />
+                    <span class="hidden md:inline">{{ __($item['label']) }}</span>
+                    <span class="sr-only md:hidden">{{ __($item['label']) }}</span>
+                </a>
+            @endforeach
+        </nav>
+
+        <div class="flex-1"></div>
+
+        {{-- Search. A real GET form (so the query string is
+             shareable and the browser can restore it) on wider
+             screens; a link to the search page on small ones. --}}
+        <form
+            method="GET"
+            action="{{ route('search.index') }}"
+            role="search"
+            class="hidden sm:block"
+        >
+            <label for="site-search" class="sr-only">{{ __('Search') }}</label>
+            <input
+                id="site-search"
+                name="q"
+                type="search"
+                value="{{ request('q') }}"
+                placeholder="{{ __('Search') }}"
+                class="w-28 rounded-md border border-zinc-200 bg-white px-2 py-1.5 text-sm focus:w-44 focus:border-zinc-400 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 sm:w-44"
+                data-test="site-search-input"
+            />
+        </form>
+        <a
+            href="{{ route('search.index') }}"
+            wire:navigate
+            class="inline-flex h-8 w-8 items-center justify-center rounded-md text-zinc-600 hover:bg-zinc-100 sm:hidden dark:text-zinc-300 dark:hover:bg-zinc-800"
+            aria-label="{{ __('Search') }}"
+            data-test="header-search-link"
+        >
+            <flux:icon name="magnifying-glass" class="size-5" />
+        </a>
+
+        {{-- Notifications. The bell lights up (rose) while there
+             are unread notifications, and opens a dropdown with
+             the most recent ones plus a link to the notifications
+             page. Like the messages icon it polls in the
+             background, so a notification that arrives on another
+             page lights the bell up without a reload. --}}
+        @auth
+            <livewire:notifications.bell />
+        @endauth
+
+        {{-- Messages. The badge counts the messages the user has
+             not read yet (the `cmgmyr/messenger` package tracks
+             that per participant). It is always visible in the bar
+             -- unlike the account menu, an unread message is
+             something the user has to act on.
+
+             The icon is a Livewire component because it polls in
+             the background: when a new message arrives while the
+             user is on another page, the badge updates and a
+             notification pops up under the icon. --}}
+        @auth
+            <livewire:messages.icon />
+        @endauth
+
+        {{-- Dark / light mode toggle. Persisted across
+             `wire:navigate` transitions so the button (and the
+             MutationObserver it owns) survives a page change. --}}
+        @persist('appearance-toggle')
+            <x-appearance-toggle />
+        @endpersist
+
+        @if ($showTeamSwitcher)
+            {{-- The current team. Hidden on the narrowest screens
+                 because the button carries the team NAME and the
+                 bar does not have room for it there -- the team
+                 switcher is a niche feature, the navigation is
+                 not. --}}
+            <div class="hidden sm:block">
+                <livewire:team-switcher />
+            </div>
+        @endif
+
+        @auth
+            {{-- The overflow popup: everything that is not a
+                 primary destination. --}}
+            <x-header-overflow-menu />
+        @else
+            <a
+                href="{{ route('login') }}"
+                wire:navigate
+                class="rounded-md px-2 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                data-test="header-login-link"
+            >{{ __('Log in') }}</a>
+            <a
+                href="{{ route('register') }}"
+                wire:navigate
+                class="rounded-md bg-zinc-900 px-3 py-1.5 text-sm text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+                data-test="header-register-link"
+            >{{ __('Sign up') }}</a>
+        @endauth
+    </div>
+</header>

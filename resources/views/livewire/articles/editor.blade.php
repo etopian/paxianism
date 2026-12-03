@@ -153,7 +153,7 @@
 
             {{-- Preview pane. Renders the
                  markdown via the same
-                 `ArticleMarkdownRenderer`
+                 `MarkdownRenderer`
                  used on save. The renderer
                  is injected via the
                  `preview` computed property
@@ -170,7 +170,7 @@
                     class="prose prose-zinc max-w-none dark:prose-invert"
                     data-test="article-editor-preview"
                 >
-                    {!! app(\App\Support\ArticleMarkdownRenderer::class)->render($bodyMarkdown) !!}
+                    {!! app(\App\Support\MarkdownRenderer::class)->render($bodyMarkdown) !!}
                 </div>
             </div>
         </div>

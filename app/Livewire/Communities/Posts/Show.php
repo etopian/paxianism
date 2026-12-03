@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Validate;
 use Livewire\Component;
 
@@ -51,8 +52,10 @@ use Livewire\Component;
 #[Layout('layouts.landing')]
 class Show extends Component
 {
+    #[Locked]
     public Community $community;
 
+    #[Locked]
     public CommunityPost $post;
 
     #[Validate('required|string|max:2000')]

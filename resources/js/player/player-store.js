@@ -53,6 +53,14 @@ export function registerPlayerStore(Alpine) {
         // source of truth for the global player's state
         // and don't have to wire up a second bus.
         isPlaying: false,
+        // The ids of the tracks in the user's queue ("now
+        // playing" / "up next"). Published by the global
+        // player whenever the queue changes, so a track
+        // card can light its "Add to queue" button up when
+        // the track is already queued -- the queue belongs
+        // to the player, and the card is a different
+        // component with a different Alpine scope.
+        queuedIds: [],
     });
 
     // Document the seek / toggle contracts on the

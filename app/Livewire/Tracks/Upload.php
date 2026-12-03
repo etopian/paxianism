@@ -8,6 +8,7 @@ use App\Jobs\ProcessTrackAudio;
 use App\Models\Track;
 use App\Rules\SupportedAudioMime;
 use App\Rules\SupportedImageMime;
+use App\Support\Throttle;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -93,7 +94,17 @@ class Upload extends Component
     {
         $validated = $this->validate();
 
-        $audioPath = $this->audio->store('audio', 'public');
+        // Rate limit: 10 uploads an hour per user. Uploads are the
+        // most expensive thing a user can trigger (a 50 MB write
+        // plus an ffmpeg run), so they get the tightest budget.
+        Throttle::hit('uploads:'.(int) Auth::id(), 10, 3600);
+
+        // The audio goes on the PRIVATE `tracks` disk: it is never
+        // served directly by the web server, only through
+        // `AudioStreamController` (which 404s for a private track
+        // viewed by a non-owner). The cover stays on the public
+        // disk -- it is meant to be shown in feeds.
+        $audioPath = $this->audio->store('audio', 'tracks');
         // `store()` returns a path even in pathological cases (disk
         // full, read-only filesystem, transient I/O error). Without
         // this verification, the DB row would point to nothing and
@@ -102,6 +113,7 @@ class Upload extends Component
             $audioPath,
             (int) $this->audio->getSize(),
             'audio file',
+            'tracks',
         );
 
         $coverPath = null;
@@ -111,6 +123,7 @@ class Upload extends Component
                 $coverPath,
                 (int) $this->cover->getSize(),
                 'cover image',
+                'public',
             );
         }
 
@@ -173,11 +186,11 @@ class Upload extends Component
      *
      * @throws RuntimeException
      */
-    public function verifyFilePersisted(string $path, int $expectedSize, string $label): void
+    public function verifyFilePersisted(string $path, int $expectedSize, string $label, string $disk): void
     {
-        $disk = Storage::disk('public');
+        $storage = Storage::disk($disk);
 
-        if (! $disk->exists($path)) {
+        if (! $storage->exists($path)) {
             throw new RuntimeException(sprintf(
                 'The %s could not be saved to disk (expected at "%s"). '
                 .'This is usually a disk permission or quota issue. '
@@ -187,9 +200,9 @@ class Upload extends Component
             ));
         }
 
-        $actualSize = $disk->size($path);
+        $actualSize = $storage->size($path);
         if ($actualSize !== $expectedSize) {
-            $disk->delete($path);
+            $storage->delete($path);
 
             throw new RuntimeException(sprintf(
                 'The %s saved to "%s" is %d bytes, but the upload was %d bytes. '

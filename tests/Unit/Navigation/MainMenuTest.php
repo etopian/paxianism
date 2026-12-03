@@ -32,7 +32,7 @@ class MainMenuTest extends TestCase
         $keys = array_column(MainMenu::appItems(), 'key');
 
         $this->assertSame(
-            ['dashboard', 'stream', 'upload', 'communities', 'library'],
+            ['stream', 'communities', 'upload', 'dashboard', 'library'],
             $keys,
         );
     }
@@ -40,6 +40,113 @@ class MainMenuTest extends TestCase
     public function test_find_returns_null_for_unknown_key(): void
     {
         $this->assertNull(MainMenu::find('does.not.exist'));
+    }
+
+    public function test_every_item_declares_a_placement(): void
+    {
+        // The header splits the menu in two: `primary` items stay
+        // visible in the bar, `overflow` items move into the "More"
+        // popup. An item without a placement would silently
+        // disappear (the header filters on the placement), so
+        // every item must declare one.
+        foreach (MainMenu::appItems() as $item) {
+            $this->assertContains(
+                $item['placement'] ?? null,
+                [MainMenu::PLACEMENT_PRIMARY, MainMenu::PLACEMENT_OVERFLOW],
+                "MainMenu item '{$item['key']}' must declare a placement of 'primary' or 'overflow'.",
+            );
+        }
+
+        // ... and so must every child.
+        foreach (MainMenu::find('library')['children'] as $child) {
+            $this->assertContains(
+                $child['placement'] ?? null,
+                [MainMenu::PLACEMENT_PRIMARY, MainMenu::PLACEMENT_OVERFLOW],
+                "MainMenu child '{$child['key']}' must declare a placement.",
+            );
+        }
+    }
+
+    public function test_primary_and_overflow_partition_the_menu(): void
+    {
+        // The two lists must partition the menu exactly: every
+        // item is in one of them, and no item is in both.
+        $primary = array_column(MainMenu::primaryItems(), 'key');
+        $overflow = array_column(MainMenu::overflowItems(), 'key');
+        $all = array_column(MainMenu::appItems(), 'key');
+
+        sort($primary);
+        sort($overflow);
+        $sorted = $all;
+        sort($sorted);
+
+        $merged = array_merge($primary, $overflow);
+        sort($merged);
+
+        $this->assertSame(
+            $sorted,
+            $merged,
+            'primaryItems() and overflowItems() must partition appItems() exactly.',
+        );
+
+        $this->assertSame(
+            [],
+            array_intersect($primary, $overflow),
+            'An item must not be both primary and overflow.',
+        );
+    }
+
+    public function test_the_most_used_destinations_are_primary(): void
+    {
+        // The whole point of the split: the destinations people
+        // use most stay one click away in the bar. Stream is the
+        // discovery surface, Communities is the flagship feature
+        // and Upload is the primary action.
+        $this->assertSame(
+            ['stream', 'communities', 'upload'],
+            array_column(MainMenu::primaryItems(), 'key'),
+        );
+
+        // The long tail lives in the popup.
+        $this->assertSame(
+            ['dashboard', 'library'],
+            array_column(MainMenu::overflowItems(), 'key'),
+        );
+    }
+
+    public function test_authed_only_items_are_hidden_from_guests(): void
+    {
+        // Upload, Dashboard and the Library are authed-only.
+        // The header must not render a link to a page a guest
+        // would be redirected away from.
+        foreach (['upload', 'dashboard', 'library'] as $key) {
+            $item = MainMenu::find($key);
+
+            $this->assertNotNull($item);
+            $this->assertTrue(
+                $item['authed'] ?? false,
+                "MainMenu item '{$key}' is authed-only and must be flagged as such.",
+            );
+            $this->assertFalse(
+                MainMenu::isVisibleTo($item, false),
+                "MainMenu item '{$key}' must not be visible to a guest.",
+            );
+            $this->assertTrue(
+                MainMenu::isVisibleTo($item, true),
+                "MainMenu item '{$key}' must be visible to a signed-in user.",
+            );
+        }
+
+        // Stream and Communities are public.
+        foreach (['stream', 'communities'] as $key) {
+            $item = MainMenu::find($key);
+
+            $this->assertNotNull($item);
+            $this->assertTrue(
+                MainMenu::isVisibleTo($item, false),
+                "MainMenu item '{$key}' is public and must be visible to a guest.",
+            );
+        }
     }
 
     public function test_find_returns_a_single_item_by_key(): void

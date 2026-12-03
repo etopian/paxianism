@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Livewire\Profiles;
 
+use App\Concerns\InteractsWithTrackPromotion;
 use App\Livewire\Actions\PostComment as PostCommentAction;
 use App\Livewire\Actions\ToggleFollow;
 use App\Livewire\Actions\ToggleRepost as ToggleRepostAction;
@@ -23,6 +24,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -72,8 +74,9 @@ use Livewire\WithFileUploads;
 #[Title('Profile')]
 class Show extends Component
 {
-    use WithFileUploads;
+    use InteractsWithTrackPromotion, WithFileUploads;
 
+    #[Locked]
     public User $user;
 
     /**
@@ -103,7 +106,10 @@ class Show extends Component
 
     public function mount(User $user, ?string $tab = null): void
     {
-        $this->user = $user;
+        // The roles are eager-loaded: the profile header shows the
+        // "Artist" badge, and a lazy load would add a query to every
+        // profile view.
+        $this->user = $user->loadMissing('roles:id,name');
         $this->tab = $this->normaliseTab($tab);
     }
 
@@ -276,6 +282,10 @@ class Show extends Component
     {
         return $this->user->playlists()
             ->withCount('tracks')
+            // The playlist URL carries the owner's username, so the
+            // view needs the relation -- eager-load it instead of
+            // lazy-loading it once per row.
+            ->with('user:id,name,username')
             ->latest('created_at')
             ->get();
     }

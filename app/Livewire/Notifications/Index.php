@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Livewire\Notifications;
 
-use App\Models\Track;
+use App\Support\TrackUrl;
 use Illuminate\Contracts\View\View;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -34,18 +34,12 @@ class Index extends Component
     private const PER_PAGE = 25;
 
     /**
-     * Per-request cache of `Track` lookups
-     * by id, used by `trackUrl()` to avoid
-     * hitting the DB once per row of the
-     * notifications list. The keys are
-     * track ids; the values are the URL
-     * string when found, or `null` when
-     * the track was deleted (so we don't
-     * keep re-querying a missing id).
-     *
-     * @var array<int, string|null>
+     * The per-request cache of track lookups used by
+     * `trackUrl()`. Private on purpose: Livewire only hydrates
+     * the public properties, so this is empty again on the next
+     * request (which is exactly the cache lifetime we want).
      */
-    private array $trackUrlCache = [];
+    private ?TrackUrl $trackUrls = null;
 
     public function mount(): void
     {
@@ -115,23 +109,12 @@ class Index extends Component
      */
     public function trackUrl(mixed $trackId): ?string
     {
-        if ($trackId === null || $trackId === '') {
-            return null;
-        }
-
-        $trackId = (int) $trackId;
-
-        if (! array_key_exists($trackId, $this->trackUrlCache)) {
-            $track = Track::query()->with('user')->find($trackId);
-            $this->trackUrlCache[$trackId] = $track === null
-                ? null
-                : route('tracks.show', [
-                    'user' => $track->user->username,
-                    'track' => $track->slug,
-                ]);
-        }
-
-        return $this->trackUrlCache[$trackId];
+        // The cache lives in a private property, so it is created
+        // fresh for every request (Livewire re-instantiates the
+        // component and only hydrates the PUBLIC properties).
+        // That is what makes a renamed owner or a re-slugged
+        // track resolve on the next render.
+        return ($this->trackUrls ??= new TrackUrl)->for($trackId);
     }
 
     public function markAllRead(): void

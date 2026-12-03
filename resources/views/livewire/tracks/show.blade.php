@@ -465,6 +465,7 @@
                                 title: @js($track->title),
                                 artist: @js($track->user->name),
                                 duration_ms: @js($track->duration_ms),
+                                cover_url: @js($track->cover_image_path ? \App\Support\StorageUrl::public($track->cover_image_path) : null),
                             })"
                             class="mt-1 flex h-[4.667rem] w-[4.667rem] shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white shadow-md transition hover:bg-zinc-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 focus-visible:ring-offset-2 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
                             :aria-label="showPauseIcon ? @js(__('Pause :title', ['title' => $track->title])) : @js(__('Play :title', ['title' => $track->title]))"
@@ -654,6 +655,45 @@
                         <span>{{ $following ? __('Following') : __('Follow') }}</span>
                         <span class="text-zinc-500">·</span>
                         <span>{{ $track->user->followers_count }}</span>
+                    </button>
+                @endif
+
+                {{-- Lyrics. Opens the layout-level lyrics modal
+                     (the track's lyrics are public, like its
+                     description). The modal is mounted once per
+                     layout so the button works from the track page
+                     AND from any track card. --}}
+                <button
+                    type="button"
+                    x-on:click="window.dispatchEvent(new CustomEvent('show-track-lyrics', { detail: { id: @js($track->id) } }))"
+                    class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                    data-test="lyrics-button"
+                >
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M4 5h16M4 10h10M4 15h13M4 20h8"/>
+                    </svg>
+                    <span>{{ __('Lyrics') }}</span>
+                </button>
+
+                {{-- Share. Opens the layout-level share modal
+                     (the track's public link + the per-network
+                     share targets). Only public tracks can be
+                     shared -- a private track's page is not
+                     reachable by anyone else. --}}
+                @if ($track->is_public)
+                    <button
+                        type="button"
+                        x-on:click="window.dispatchEvent(new CustomEvent('show-track-share', { detail: { id: @js($track->id) } }))"
+                        class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                        data-test="share-button"
+                    >
+                        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="18" cy="5" r="2.5"/>
+                            <circle cx="6" cy="12" r="2.5"/>
+                            <circle cx="18" cy="19" r="2.5"/>
+                            <path d="M8.2 10.8 15.8 6.2M8.2 13.2l7.6 4.6"/>
+                        </svg>
+                        <span>{{ __('Share') }}</span>
                     </button>
                 @endif
 
@@ -1575,12 +1615,12 @@
                         <flux:subheading>{{ __('Update the title, description, tags, and cover image. The audio file cannot be changed.') }}</flux:subheading>
                     </div>
 
-                    {{-- Tab strip. Two tabs: Details (the
-                         every-day fields) and Advanced (the
-                         per-track permission flags:
-                         downloads). State is Alpine-local
-                         (no Livewire roundtrip per click)
-                         because the tabs are pure view
+                    {{-- Tab strip. Three tabs: Details (the
+                         every-day fields), Lyrics (the plain-text
+                         lyrics) and Advanced (the per-track
+                         permission flags: downloads). State is
+                         Alpine-local (no Livewire roundtrip per
+                         click) because the tabs are pure view
                          switching. Flux doesn't ship a free
                          tabs component (it's a Pro feature),
                          so the tabs are plain buttons styled
@@ -1597,6 +1637,17 @@
                                 ? 'border-rose-500 text-rose-600 dark:text-rose-400'
                                 : 'border-transparent text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200'"
                         >{{ __('Details') }}</button>
+                        <button
+                            type="button"
+                            role="tab"
+                            x-on:click="tab = 'lyrics'"
+                            x-bind:aria-selected="tab === 'lyrics' ? 'true' : 'false'"
+                            data-test="edit-tab-lyrics"
+                            class="-mb-px border-b-2 px-4 py-2 text-sm font-medium transition"
+                            x-bind:class="tab === 'lyrics'
+                                ? 'border-rose-500 text-rose-600 dark:text-rose-400'
+                                : 'border-transparent text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200'"
+                        >{{ __('Lyrics') }}</button>
                         <button
                             type="button"
                             role="tab"
@@ -1669,6 +1720,30 @@
                         </flux:description>
                         <flux:error name="editCover" />
                     </flux:field>
+                    </div>
+
+                    <div
+                        role="tabpanel"
+                        x-show="tab === 'lyrics'"
+                        x-cloak
+                        class="space-y-4"
+                        data-test="edit-tab-panel-lyrics"
+                    >
+                        <flux:field>
+                            <flux:label>{{ __('Lyrics') }}</flux:label>
+                            <flux:textarea
+                                wire:model="editLyrics"
+                                rows="12"
+                                maxlength="20000"
+                                placeholder="{{ __('Paste the lyrics here. Line breaks are preserved.') }}"
+                                class="font-mono text-sm"
+                                data-test="edit-lyrics"
+                            />
+                            <flux:description>
+                                {{ __('Optional. Plain text, up to 20 000 characters. Shown to everyone in the lyrics modal.') }}
+                            </flux:description>
+                            <flux:error name="editLyrics" />
+                        </flux:field>
                     </div>
 
                     <div

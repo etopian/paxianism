@@ -28,6 +28,14 @@ namespace App\Navigation;
  *                           resolve the name to an SVG; this
  *                           spec keeps the names as plain strings
  *                           so the menu is portable.
+ *   placement        string  Where the item lives in the header.
+ *                           'primary' items are always visible
+ *                           in the bar; 'overflow' items are
+ *                           moved into the "More" popup. See
+ *                           MainMenu::primaryItems() and
+ *                           MainMenu::overflowItems().
+ *   authed           bool    When true the item is only rendered
+ *                           for signed-in users. Defaults to false.
  *   route            string  Laravel route name. The Blade template
  *                           calls route($item['route']) to render
  *                           the href. Omit for placeholder / non-
@@ -47,48 +55,53 @@ namespace App\Navigation;
  *                           same shape but without their own
  *                           `children` field.
  *
- * The `layouts/landing` header (public-facing pages) has a
- * structurally different menu (plain HTML, has a search form,
- * notifications, logout) and intentionally does NOT share this
- * spec -- the two surfaces are on different UX tracks. If a future
- * refactor wants to unify them, do it in a separate class so the
- * landing layout's quirks (guest / auth branches, search form)
- * stay legible.
+ * The header is ONE component
+ * (`resources/views/components/app-header.blade.php`) shared by
+ * the public landing layout and the in-app layout. It renders the
+ * `primary` items inline and puts the `overflow` items into a
+ * "More" popup, so the most-used destinations stay one click away
+ * and the long tail does not crowd the bar.
  */
 final class MainMenu
 {
+    /**
+     * Always-visible items in the header bar.
+     */
+    public const PLACEMENT_PRIMARY = 'primary';
+
+    /**
+     * Items moved into the header's "More" popup.
+     */
+    public const PLACEMENT_OVERFLOW = 'overflow';
+
     /**
      * @return list<array<string, mixed>>
      */
     public static function appItems(): array
     {
+        // The ORDER of this list is the ORDER of the header bar
+        // (the `primary` items render in this sequence, then the
+        // `overflow` items follow in the popup). The two browse
+        // destinations come first and the primary ACTION (Upload)
+        // comes last, so the bar reads left-to-right as
+        // "look around -> make something".
         return [
-            [
-                'key' => 'dashboard',
-                'label' => 'Dashboard',
-                'icon' => 'layout-grid',
-                'route' => 'dashboard',
-            ],
             [
                 'key' => 'stream',
                 'label' => 'Stream',
                 'icon' => 'musical-note',
                 'route' => 'stream.index',
+                'placement' => self::PLACEMENT_PRIMARY,
                 // Legacy `/home` redirect lands on Stream; both
                 // route names resolve to the Stream page.
                 'routes' => ['stream.index', 'home'],
-            ],
-            [
-                'key' => 'upload',
-                'label' => 'Upload',
-                'icon' => 'arrow-up-tray',
-                'route' => 'tracks.upload',
             ],
             [
                 'key' => 'communities',
                 'label' => 'Communities',
                 'icon' => 'user-group',
                 'route' => 'communities.discover',
+                'placement' => self::PLACEMENT_PRIMARY,
                 // Active on any community sub-page (the
                 // individual community feed, the post
                 // show page, the mods list, etc.) so
@@ -107,28 +120,57 @@ final class MainMenu
                 ],
             ],
             [
+                'key' => 'upload',
+                'label' => 'Upload',
+                'icon' => 'arrow-up-tray',
+                'route' => 'tracks.upload',
+                'placement' => self::PLACEMENT_PRIMARY,
+                'authed' => true,
+            ],
+            [
+                'key' => 'dashboard',
+                'label' => 'Dashboard',
+                'icon' => 'layout-grid',
+                'route' => 'dashboard',
+                // The dashboard is the team-scoped landing page. It
+                // is not where most people spend their time, so it
+                // lives in the overflow popup rather than taking a
+                // permanent slot in the bar.
+                'placement' => self::PLACEMENT_OVERFLOW,
+                'authed' => true,
+            ],
+            [
                 'key' => 'library',
                 'label' => 'Library',
                 'icon' => 'rectangle-stack',
                 'route' => null,
+                // The library is three pages (Tracks / Likes /
+                // Playlists). Folding it into one dropdown inside
+                // the overflow popup keeps the bar readable while
+                // leaving every page one click away.
+                'placement' => self::PLACEMENT_OVERFLOW,
+                'authed' => true,
                 'children' => [
                     [
                         'key' => 'library.tracks',
                         'label' => 'Tracks',
                         'icon' => 'queue-list',
                         'route' => 'library.tracks',
+                        'placement' => self::PLACEMENT_OVERFLOW,
                     ],
                     [
                         'key' => 'library.likes',
                         'label' => 'Likes',
                         'icon' => 'heart',
                         'route' => 'library.likes',
+                        'placement' => self::PLACEMENT_OVERFLOW,
                     ],
                     [
                         'key' => 'library.playlists',
                         'label' => 'Playlists',
                         'icon' => 'rectangle-stack',
                         'route' => 'library.playlists',
+                        'placement' => self::PLACEMENT_OVERFLOW,
                     ],
                 ],
             ],
@@ -140,6 +182,62 @@ final class MainMenu
             // Library / Search / My profile). Add them back
             // here if a future feature needs them.
         ];
+    }
+
+    /**
+     * The items that are always visible in the header bar.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function primaryItems(): array
+    {
+        return array_values(array_filter(
+            self::appItems(),
+            fn (array $item): bool => ($item['placement'] ?? self::PLACEMENT_PRIMARY) === self::PLACEMENT_PRIMARY,
+        ));
+    }
+
+    /**
+     * The items that live in the header's "More" popup.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function overflowItems(): array
+    {
+        return array_values(array_filter(
+            self::appItems(),
+            fn (array $item): bool => ($item['placement'] ?? self::PLACEMENT_PRIMARY) === self::PLACEMENT_OVERFLOW,
+        ));
+    }
+
+    /**
+     * Whether an item should be rendered for the current visitor.
+     *
+     * Items flagged `authed` are hidden from guests.
+     *
+     * @param  array<string, mixed>  $item
+     */
+    public static function isVisibleTo(array $item, bool $authenticated): bool
+    {
+        return ! ($item['authed'] ?? false) || $authenticated;
+    }
+
+    /**
+     * Whether the given item matches the current request.
+     *
+     * @param  array<string, mixed>  $item
+     */
+    public static function isCurrent(array $item): bool
+    {
+        if (! empty($item['routes'])) {
+            return request()->routeIs(...$item['routes']);
+        }
+
+        if (! empty($item['route'])) {
+            return request()->routeIs($item['route']);
+        }
+
+        return false;
     }
 
     /**

@@ -18,6 +18,7 @@ use Illuminate\Support\Str;
  * @property int $user_id
  * @property string $title
  * @property string|null $description
+ * @property string|null $banner_path
  * @property bool $is_public
  * @property int $tracks_count
  * @property Carbon|null $created_at
@@ -25,7 +26,7 @@ use Illuminate\Support\Str;
  * @property-read User $user
  * @property-read Collection<int, Track> $tracks
  */
-#[Fillable(['slug', 'user_id', 'title', 'description', 'is_public'])]
+#[Fillable(['slug', 'user_id', 'title', 'description', 'banner_path', 'is_public'])]
 class Playlist extends Model
 {
     /** @use HasFactory<PlaylistFactory> */

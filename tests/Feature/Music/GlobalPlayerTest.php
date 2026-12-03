@@ -60,8 +60,11 @@ class GlobalPlayerTest extends TestCase
         $component = new GlobalPlayer;
         $url = $component->peaksUrl($track->id);
 
-        $this->assertSame(parse_url(Storage::disk('public')->url($track->waveform_path), PHP_URL_PATH), $url);
-        $this->assertStringStartsWith('/storage/', (string) $url);
+        // The peaks live on the private disk and are streamed
+        // through the controller, so the URL is a route, not a
+        // static file on the public disk.
+        $this->assertSame(parse_url(route('audio.peaks', ['track' => $track->slug]), PHP_URL_PATH), $url);
+        $this->assertStringStartsWith('/audio/', (string) $url);
         $this->assertStringNotContainsString('://', (string) $url);
     }
 

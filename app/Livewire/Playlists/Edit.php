@@ -7,9 +7,11 @@ namespace App\Livewire\Playlists;
 use App\Livewire\Actions\CreatePlaylist;
 use App\Livewire\Actions\UpdatePlaylist;
 use App\Models\Playlist;
+use App\Models\User;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
@@ -21,13 +23,14 @@ use Livewire\Component;
  *
  * Mounts with either no `playlist` arg (create flow at
  * `/playlists/new`) or an existing Playlist (edit flow at
- * `/playlists/{slug}/edit`). On save, redirects to the show page
- * so the owner can immediately start adding tracks.
+ * `/u/{username}/playlist/{slug}/edit`). On save, redirects to the
+ * show page so the owner can immediately start adding tracks.
  */
 #[Layout('layouts.app')]
 #[Title('Edit playlist')]
 class Edit extends Component
 {
+    #[Locked]
     public ?Playlist $playlist = null;
 
     public string $title = '';
@@ -36,7 +39,7 @@ class Edit extends Component
 
     public bool $isPublic = true;
 
-    public function mount(?Playlist $playlist = null): void
+    public function mount(?Playlist $playlist = null, ?User $user = null): void
     {
         if (Auth::id() === null) {
             abort(403);
@@ -46,6 +49,13 @@ class Edit extends Component
             if ($playlist->user_id !== Auth::id()) {
                 abort(403);
             }
+
+            // The edit URL carries the owner's username
+            // (`/u/{username}/playlist/{slug}/edit`). Reject a
+            // playlist that does not belong to that user so a
+            // hand-crafted URL cannot smuggle somebody else's
+            // playlist into the editor.
+            abort_unless($user === null || $playlist->user_id === $user->id, 404);
 
             $this->playlist = $playlist;
             $this->title = $playlist->title;
@@ -71,7 +81,10 @@ class Edit extends Component
 
             // Send the owner straight to the show page so they can
             // start adding tracks without an extra click.
-            $this->redirectRoute('playlists.show', ['playlist' => $playlist->slug], navigate: true);
+            $this->redirectRoute('playlists.show', [
+                'user' => $playlist->user->username,
+                'playlist' => $playlist->slug,
+            ], navigate: true);
 
             return;
         }

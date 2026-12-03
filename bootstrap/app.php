@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Middleware\EnsureUserIsEnabled;
+use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetTeamUrlDefaults;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -15,7 +17,42 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [
             SetTeamUrlDefaults::class,
+            // Ends the session of an account an administrator has
+            // suspended. It reads the `disabled_at` column of the
+            // signed-in user (no extra query) and logs the account
+            // out, so a suspended user cannot keep using a session
+            // that was opened before the suspension.
+            EnsureUserIsEnabled::class,
+            // Adds the Content-Security-Policy and the other
+            // hardening headers. It runs AFTER Laravel's
+            // `FrameGuard` (which sets X-Frame-Options), and the
+            // embed route's `AllowEmbedding` middleware replaces
+            // the policy's `frame-ancestors` directive afterwards.
+            SecurityHeaders::class,
         ]);
+
+        // Behind a reverse proxy (nginx, Cloudflare, Forge) Laravel
+        // has to trust the proxy's `X-Forwarded-*` headers, or the
+        // scheme / host detection is wrong (which breaks
+        // `url()` generation, signed URLs and the secure-cookie
+        // decision). The list of trusted proxies is configured per
+        // deployment -- `TRUSTED_PROXIES=*` trusts every proxy,
+        // which is only safe when nothing else can reach PHP
+        // directly.
+        // Read the env var directly: the config is not loaded yet
+        // at this point in the bootstrap, and `env()` is not allowed
+        // outside the config directory.
+        $trustedProxies = $_ENV['TRUSTED_PROXIES']
+            ?? $_SERVER['TRUSTED_PROXIES']
+            ?? (getenv('TRUSTED_PROXIES') ?: null);
+
+        if (is_string($trustedProxies) && trim($trustedProxies) !== '') {
+            $middleware->trustProxies(
+                at: trim($trustedProxies) === '*'
+                    ? '*'
+                    : array_map('trim', explode(',', $trustedProxies)),
+            );
+        }
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

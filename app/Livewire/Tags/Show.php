@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Livewire\Tags;
 
 use App\Concerns\InteractsWithTrackLikesAndReposts;
+use App\Concerns\InteractsWithTrackPromotion;
 use App\Models\Track;
 use Illuminate\Contracts\View\View;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -25,7 +26,7 @@ use Livewire\Component;
 #[Title('Tag')]
 class Show extends Component
 {
-    use InteractsWithTrackLikesAndReposts;
+    use InteractsWithTrackLikesAndReposts, InteractsWithTrackPromotion;
 
     public string $tag;
 

@@ -53,9 +53,9 @@ class AudioStreamController
             abort(404);
         }
 
-        $absolutePath = Storage::disk('public')->path($track->audio_path);
+        $absolutePath = $this->absoluteAudioPath($track);
 
-        if (! is_file($absolutePath)) {
+        if ($absolutePath === null) {
             abort(404);
         }
 
@@ -135,6 +135,74 @@ class AudioStreamController
         }
 
         return $response;
+    }
+
+    /**
+     * The absolute path of a track's audio file, or null when the
+     * file is missing.
+     *
+     * The audio lives on the PRIVATE `tracks` disk (see
+     * `config/filesystems.php`) so the web server never serves it
+     * directly -- the stream controller is the only way in, and it
+     * enforces the visibility rule.
+     *
+     * The public disk is still checked as a fallback: tracks that
+     * were uploaded before the move keep their audio there until
+     * `php artisan tracks:migrate-audio-to-private` has been run.
+     */
+    private function absoluteAudioPath(Track $track): ?string
+    {
+        foreach (['tracks', 'public'] as $disk) {
+            $path = Storage::disk($disk)->path($track->audio_path);
+
+            if (is_file($path)) {
+                return $path;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Stream a track's waveform peaks JSON.
+     *
+     * The peaks are derived from the audio, so they live on the
+     * same private disk. The browser (WaveSurfer.js) fetches them
+     * to draw the waveform, so this endpoint sits next to the audio
+     * stream and applies the same visibility rule: public tracks
+     * are readable by anyone, private tracks only by their owner
+     * (404 for everybody else, so the existence of the track isn't
+     * leaked).
+     */
+    public function peaks(Request $request, Track $track): Response
+    {
+        if (! $this->canAccess($track)) {
+            abort(404);
+        }
+
+        if ($track->waveform_path === null || $track->waveform_path === '') {
+            abort(404);
+        }
+
+        foreach (['tracks', 'public'] as $disk) {
+            if (! Storage::disk($disk)->exists($track->waveform_path)) {
+                continue;
+            }
+
+            $response = response()->file(
+                Storage::disk($disk)->path($track->waveform_path),
+                [
+                    'Content-Type' => 'application/json',
+                    'Accept-Ranges' => 'bytes',
+                ],
+            );
+
+            $this->applyCacheControl($response, $track);
+
+            return $response;
+        }
+
+        abort(404);
     }
 
     /**

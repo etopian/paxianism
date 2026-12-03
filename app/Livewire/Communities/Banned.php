@@ -7,6 +7,7 @@ namespace App\Livewire\Communities;
 use App\Models\Community;
 use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 /**
@@ -23,6 +24,7 @@ use Livewire\Component;
 #[Layout('layouts.landing')]
 class Banned extends Component
 {
+    #[Locked]
     public Community $community;
 
     public function mount(Community $community): void

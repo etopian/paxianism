@@ -8,6 +8,7 @@ use App\Models\CommunityComment;
 use App\Models\CommunityPost;
 use App\Notifications\CommunityCommentReplied;
 use App\Notifications\CommunityPostCommented;
+use App\Support\Throttle;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 
@@ -96,6 +97,11 @@ class PostComment
                 throw ValidationException::withMessages(['body' => 'Maximum comment depth reached.']);
             }
         }
+
+        // Rate limit: 10 comments a minute per user. The check sits
+        // AFTER the validation so a rejected comment (empty body,
+        // locked thread) doesn't burn the user's budget.
+        Throttle::hit('community-comments:'.$userId, 10, 60);
 
         $comment = CommunityComment::create([
             'post_id' => $post->id,

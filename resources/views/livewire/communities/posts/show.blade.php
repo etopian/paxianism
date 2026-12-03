@@ -119,8 +119,19 @@
                             @endif
                         </figure>
                     @elseif ($post->body && $post->kind === \App\Enums\CommunityPostKind::Text)
+                        {{--
+                            The body is rendered as markdown, so it goes
+                            through App\Support\MarkdownRenderer -- the
+                            only safe markdown->HTML path in the app.
+                            It escapes raw HTML (`html_input: escape`)
+                            and strips `javascript:` links, so a post
+                            body can never smuggle a script into the
+                            page. `Str::markdown()` must NOT be used
+                            here: league/commonmark's defaults keep
+                            raw HTML and unsafe links.
+                        --}}
                         <div class="prose dark:prose-invert max-w-none">
-                            {!! \Illuminate\Support\Str::markdown($post->body) !!}
+                            {!! app(\App\Support\MarkdownRenderer::class)->render($post->body) !!}
                         </div>
                     @elseif ($post->kind === \App\Enums\CommunityPostKind::Link)
                         <a

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Music;
 
+use App\Livewire\Notifications\Bell as NotificationsBell;
 use App\Livewire\Notifications\Index as NotificationsIndex;
 use App\Models\Comment;
 use App\Models\Follow;
@@ -18,6 +19,107 @@ use Tests\TestCase;
 class NotificationsTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_the_notifications_bell_shows_the_unread_count(): void
+    {
+        $owner = User::factory()->create();
+        $actor = User::factory()->create();
+        $track = Track::factory()->for($owner)->create();
+        Like::create(['user_id' => $actor->id, 'track_id' => $track->id]);
+
+        Livewire::actingAs($owner)
+            ->test(NotificationsBell::class)
+            ->assertSet('unread', 1)
+            ->assertSeeHtml('data-test="notifications-unread-badge"')
+            ->assertSeeHtml('data-test="notifications-bell"');
+    }
+
+    public function test_the_notifications_bell_has_no_badge_without_unread_notifications(): void
+    {
+        $owner = User::factory()->create();
+
+        Livewire::actingAs($owner)
+            ->test(NotificationsBell::class)
+            ->assertSet('unread', 0)
+            ->assertDontSeeHtml('data-test="notifications-unread-badge"');
+    }
+
+    public function test_the_notifications_bell_requires_authentication(): void
+    {
+        Livewire::test(NotificationsBell::class)->assertForbidden();
+    }
+
+    public function test_the_notifications_bell_dropdown_lists_the_recent_notifications(): void
+    {
+        $owner = User::factory()->create();
+        $actor = User::factory()->create(['name' => 'Ada Lovelace']);
+        $track = Track::factory()->for($owner)->create(['title' => 'Midnight Drive']);
+        Like::create(['user_id' => $actor->id, 'track_id' => $track->id]);
+
+        $html = Livewire::actingAs($owner)
+            ->test(NotificationsBell::class)
+            ->html();
+
+        $this->assertStringContainsString('data-test="notifications-dropdown"', $html);
+        $this->assertStringContainsString('data-test="notifications-dropdown-list"', $html);
+        $this->assertStringContainsString('Ada Lovelace', $html);
+        $this->assertStringContainsString('liked your track', $html);
+
+        // And a link to the notifications page.
+        $this->assertStringContainsString(
+            route('notifications.index'),
+            $html,
+            'The dropdown must link to the notifications page.',
+        );
+        $this->assertStringContainsString('data-test="notifications-dropdown-view-all"', $html);
+    }
+
+    public function test_the_notifications_bell_dropdown_shows_an_empty_state(): void
+    {
+        $owner = User::factory()->create();
+
+        $html = Livewire::actingAs($owner)
+            ->test(NotificationsBell::class)
+            ->html();
+
+        $this->assertStringContainsString('data-test="notifications-dropdown-empty"', $html);
+    }
+
+    public function test_the_notifications_bell_poll_picks_up_a_new_notification(): void
+    {
+        $owner = User::factory()->create();
+        $actor = User::factory()->create();
+        $track = Track::factory()->for($owner)->create();
+
+        $component = Livewire::actingAs($owner)->test(NotificationsBell::class);
+        $component->assertSet('unread', 0);
+
+        // A notification arrives while the user is on another page.
+        // (A like notifies the track owner, so the count goes up
+        // without the user doing anything.)
+        Like::create(['user_id' => $actor->id, 'track_id' => $track->id]);
+
+        $component->call('poll')
+            ->assertSet('unread', 1)
+            ->assertSeeHtml('data-test="notifications-unread-badge"');
+    }
+
+    public function test_the_notifications_bell_can_mark_notifications_as_read(): void
+    {
+        $owner = User::factory()->create();
+        $actor = User::factory()->create();
+        $track = Track::factory()->for($owner)->create();
+        Like::create(['user_id' => $actor->id, 'track_id' => $track->id]);
+
+        $notification = $owner->notifications()->firstOrFail();
+
+        $component = Livewire::actingAs($owner)->test(NotificationsBell::class);
+        $component->assertSet('unread', 1);
+
+        $component->call('markAsRead', $notification->id)->assertSet('unread', 0);
+
+        $this->assertNotNull($owner->notifications()->find($notification->id)->read_at);
+    }
 
     public function test_notifications_page_requires_auth(): void
     {

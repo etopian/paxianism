@@ -3,6 +3,9 @@
 namespace App\Models;
 
 use App\Concerns\HasTeams;
+use App\Enums\UserPermission;
+use App\Enums\UserRole;
+use Cmgmyr\Messenger\Traits\Messagable;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -11,11 +14,14 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Laratrust\Contracts\LaratrustUser;
+use Laratrust\Traits\HasRolesAndPermissions;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
@@ -31,6 +37,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property int $following_count
  * @property string $email
  * @property Carbon|null $email_verified_at
+ * @property Carbon|null $disabled_at
  * @property string $password
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
@@ -55,13 +62,17 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property-read Collection<int, Community> $subscribedCommunities
  * @property-read Collection<int, CommunityPost> $communityPosts
  * @property-read Collection<int, CommunityComment> $communityComments
+ * @property-read BelongsToMany<MessengerThread, $this> $threads
+ * @property-read Collection<int, MessengerMessage> $messages
+ * @property-read MorphToMany<Role, $this> $roles
+ * @property-read MorphToMany<Permission, $this> $permissions
  */
 #[Fillable(['name', 'username', 'bio', 'location', 'avatar_path', 'banner_path', 'email', 'password', 'current_team_id'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
-class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
+class User extends Authenticatable implements LaratrustUser, MustVerifyEmail, PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, HasTeams, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
+    use HasFactory, HasRolesAndPermissions, HasTeams, Messagable, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
 
     /**
      * Bootstrap the model.
@@ -88,6 +99,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
+            'disabled_at' => 'datetime',
         ];
     }
 
@@ -101,6 +113,124 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return Str::length($initials) > 1
             ? Str::substr($initials, 0, 1).Str::substr($initials, -1)
             : $initials;
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | Account status
+    |--------------------------------------------------------------------------
+    |
+    | An account can be SUSPENDED by an administrator. A suspended
+    | account keeps all of its data (tracks, playlists, comments) but
+    | can no longer sign in, and an open session is terminated on the
+    | next request -- see `App\Http\Middleware\EnsureUserIsEnabled`.
+    |
+    */
+
+    /**
+     * Whether the account has been suspended by an administrator.
+     */
+    public function isDisabled(): bool
+    {
+        return $this->disabled_at !== null;
+    }
+
+    /**
+     * Suspend the account. The account keeps its data but can no
+     * longer sign in.
+     */
+    public function disable(): void
+    {
+        if ($this->isDisabled()) {
+            return;
+        }
+
+        $this->forceFill(['disabled_at' => now()])->save();
+    }
+
+    /**
+     * Lift the suspension and let the account sign in again.
+     */
+    public function enable(): void
+    {
+        if (! $this->isDisabled()) {
+            return;
+        }
+
+        $this->forceFill(['disabled_at' => null])->save();
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | Roles and permissions
+    |--------------------------------------------------------------------------
+    |
+    | The roles live in the database (Laratrust) and are attached to
+    | the user through the `role_user` pivot -- a user may hold
+    | several of them at once. The helpers below are the typed
+    | entry points; the raw `hasRole()` / `hasPermission()` calls of
+    | the Laratrust trait are still available for the rest.
+    |
+    */
+
+    /**
+     * The names of the roles this user holds.
+     *
+     * @return array<int, string>
+     */
+    public function roleNames(): array
+    {
+        return $this->roles
+            ->pluck('name')
+            ->map(fn (mixed $name): string => (string) $name)
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Whether the user holds the given role.
+     */
+    public function hasUserRole(UserRole $role): bool
+    {
+        return $this->hasRole($role->value);
+    }
+
+    /**
+     * Whether the user holds the given role, using the ALREADY LOADED
+     * `roles` relation.
+     *
+     * Use it in a view that eager-loaded the relation -- it costs no
+     * query, unlike `hasUserRole()` which goes through Laratrust's
+     * own lookup.
+     */
+    public function holdsRole(UserRole $role): bool
+    {
+        return in_array($role->value, $this->roleNames(), true);
+    }
+
+    /**
+     * Whether the user holds the given permission, either directly
+     * or through one of their roles.
+     */
+    public function hasUserPermission(UserPermission $permission): bool
+    {
+        return $this->hasPermission($permission->value);
+    }
+
+    /**
+     * Whether the user may open the admin panel.
+     */
+    public function canAccessAdmin(): bool
+    {
+        return $this->hasUserPermission(UserPermission::ViewAdmin);
+    }
+
+    /**
+     * Whether the user is a member of the staff (admin or super admin).
+     */
+    public function isStaff(): bool
+    {
+        return $this->hasUserRole(UserRole::Admin) || $this->hasUserRole(UserRole::SuperAdmin);
     }
 
     /**

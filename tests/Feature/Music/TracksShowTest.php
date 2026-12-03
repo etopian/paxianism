@@ -375,7 +375,9 @@ class TracksShowTest extends TestCase
         // wired up (the cardWaveform factory needs
         // it to render the peaks-only WaveSurfer).
         $this->assertStringContainsString(
-            "peaksUrl: '\\/storage\\/tracks\\/show-{$user->id}.peaks.json'",
+            // `@js()` renders the value as a JSON string, so the
+            // slashes are escaped.
+            "peaksUrl: '".str_replace('/', '\/', parse_url(route('audio.peaks', ['track' => $track->slug]), PHP_URL_PATH))."'",
             $html,
         );
     }
@@ -393,7 +395,10 @@ class TracksShowTest extends TestCase
         // it against the current page's origin, so we never hit
         // CORS even when APP_URL disagrees with the user's host.
         $this->assertIsString($peaksUrl);
-        $this->assertStringStartsWith('/storage/', $peaksUrl);
+        // The peaks live on the private disk, so they are streamed
+        // through the controller (same visibility rule as the audio).
+        $this->assertStringStartsWith('/audio/', $peaksUrl);
+        $this->assertStringEndsWith('/peaks', $peaksUrl);
         $this->assertStringNotContainsString('://', $peaksUrl);
     }
 
@@ -688,9 +693,20 @@ class TracksShowTest extends TestCase
         // is stable -- the leaked user is not
         // in the candidate set at all.
         $author = User::factory()->create(['username' => 'actor']);
-        User::factory()->create(['username' => 'alex']);
-        User::factory()->create(['username' => 'albert']);
-        User::factory()->create(['username' => 'bob']);
+        $alex = User::factory()->create(['username' => 'alex']);
+        $albert = User::factory()->create(['username' => 'albert']);
+        $bob = User::factory()->create(['username' => 'bob']);
+
+        // Drop any user rows left behind by another test in
+        // this process. `User`'s `creating` hook derives the
+        // username from the factory's randomly generated name,
+        // so a leaked "Alice ..." or "Bob ..." user matches
+        // the 'al' / 'bob' prefix searches below and makes the
+        // counts unstable. Every user-owned table cascades on
+        // delete, so removing them is safe.
+        User::query()
+            ->whereNotIn('id', [$author->id, $alex->id, $albert->id, $bob->id])
+            ->delete();
 
         $this->actingAs($author);
 

@@ -69,6 +69,13 @@ class UploadAuditTest extends TestCase
         $allowedCallers = [
             'app/Livewire/Actions/DeleteTrack.php',
             'app/Livewire/Actions/UpdateProfile.php',
+            // Playlist banner replace: deletes ONLY the
+            // playlist's own previous banner, whose path is
+            // deterministic (`playlists/{playlist_id}.{ext}`)
+            // and comes from the playlist row itself --
+            // never a wildcard, never a directory, never
+            // another user's file.
+            'app/Livewire/Actions/UpdatePlaylist.php',
             // Community post delete: the only path
             // that can wipe a community-post
             // image. Bounded to a single
@@ -78,6 +85,26 @@ class UploadAuditTest extends TestCase
             // also walks community-specific code
             // and pins the same invariant.
             'app/Livewire/Communities/Actions/DeletePost.php',
+            // Track upload: deletes ONLY the file it just wrote
+            // (the partial upload that failed the size check).
+            'app/Livewire/Tracks/Upload.php',
+            // Audio integrity sweep: deletes the peaks JSON of an
+            // orphan track row it is about to delete -- one file per
+            // row, path taken from the row itself.
+            'app/Console/Commands/CheckAudioIntegrity.php',
+            // Profile / community / article image replacement:
+            // each of these deletes ONLY the previous image of the
+            // row it is updating (the path comes from the row
+            // itself), never a wildcard and never another user's
+            // file.
+            'app/Livewire/Actions/UpdateTrack.php',
+            'app/Livewire/Articles/Editor.php',
+            'app/Livewire/Communities/Actions/UpdateCommunityProfile.php',
+            // Audio migration: deletes the public-disk original
+            // AFTER it has copied the file to the private disk and
+            // verified the copy's size byte for byte. The path comes
+            // from the track row, never a wildcard.
+            'app/Console/Commands/MigrateAudioToPrivateDisk.php',
         ];
 
         $suspicious = [];
@@ -107,6 +134,10 @@ class UploadAuditTest extends TestCase
             $patterns = [
                 '/Storage::delete\(/' => 'Storage::delete call',
                 '/Storage::disk\([^)]+\)->delete\(/' => 'Storage::disk()->delete call',
+                // The same call through a variable holding the
+                // filesystem adapter. Without this pattern a
+                // `$disk->delete(...)` would slip past the audit.
+                '/\$(disk|storage|public|private|publicDisk|audioDisk|privateDisk|storageDisk)->delete\(/' => 'filesystem adapter delete call',
                 '/->deleteDirectory\(/' => 'deleteDirectory call',
                 '/unlink\(/' => 'unlink call',
                 '/File::delete\(/' => 'File::delete call',
