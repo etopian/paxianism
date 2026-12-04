@@ -289,9 +289,14 @@ final class CoverColorExtractor
      */
     private static function rgbToHsl(int $r, int $g, int $b): array
     {
-        $rNorm = $r / 255;
-        $gNorm = $g / 255;
-        $bNorm = $b / 255;
+        // The divisor is a FLOAT on purpose. PHP's `/` returns an
+        // INT when both operands are ints and they divide evenly
+        // (`255 / 255` is `1`, not `1.0`), so `$max - $min` would be
+        // the int `0` -- and the strict `=== 0.0` below would not
+        // catch it. A black or white cover then divided by zero.
+        $rNorm = $r / 255.0;
+        $gNorm = $g / 255.0;
+        $bNorm = $b / 255.0;
 
         $max = max($rNorm, $gNorm, $bNorm);
         $min = min($rNorm, $gNorm, $bNorm);
@@ -299,15 +304,20 @@ final class CoverColorExtractor
 
         $l = ($max + $min) / 2;
 
-        if ($delta === 0.0) {
-            // Achromatic (grey) -- hue is
+        if ($delta == 0.0) {
+            // Achromatic (grey, black, white) -- hue is
             // undefined; 0 is a safe default.
             return [0.0, 0.0, $l];
         }
 
-        $s = $l > 0.5
-            ? $delta / (2.0 - $max - $min)
-            : $delta / ($max + $min);
+        // The denominator is guarded too: an all-black or all-white
+        // pixel makes it exactly zero, and a float division by zero
+        // is a DivisionByZeroError in PHP 8.
+        $denominator = $l > 0.5
+            ? 2.0 - $max - $min
+            : $max + $min;
+
+        $s = $denominator > 0.0 ? $delta / $denominator : 0.0;
 
         switch ($max) {
             case $rNorm:

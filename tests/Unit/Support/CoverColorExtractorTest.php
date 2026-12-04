@@ -537,6 +537,45 @@ class CoverColorExtractorTest extends TestCase
      *
      * @return array{0: float, 1: float, 2: float}
      */
+    /**
+     * A pure black or pure white cover (or a cover whose dominant
+     * clusters are black / white) must not blow up the extraction.
+     *
+     * Regression: `rgbToHsl()` normalised the channels with an INT
+     * divisor (`$r / 255`), so for black and white `$max - $min` was
+     * the int `0`, the strict `=== 0.0` guard never fired, and the
+     * saturation step divided by zero. Updating a track with a
+     * white-background cover then answered 500.
+     */
+    public function test_black_and_white_colors_do_not_divide_by_zero(): void
+    {
+        $rgbToHsl = new \ReflectionMethod(CoverColorExtractor::class, 'rgbToHsl');
+
+        $this->assertSame([0.0, 0.0, 0.0], $rgbToHsl->invoke(null, 0, 0, 0));
+        $this->assertSame([0.0, 0.0, 1.0], $rgbToHsl->invoke(null, 255, 255, 255));
+        // 128 / 255 is not exactly one half.
+        $this->assertSame([0.0, 0.0, 128 / 255], $rgbToHsl->invoke(null, 128, 128, 128));
+    }
+
+    public function test_extract_survives_a_cover_with_a_white_background(): void
+    {
+        // Black on the left half, a saturated red on the right
+        // half: two clusters, one of them achromatic. (Pure white is
+        // dropped by the palette library, black is kept -- both
+        // used to hit the division.) The extractor must answer
+        // instead of throwing.
+        $image = imagecreatetruecolor(100, 100);
+        imagefilledrectangle($image, 0, 0, 49, 99, imagecolorallocate($image, 0, 0, 0));
+        imagefilledrectangle($image, 50, 0, 99, 99, imagecolorallocate($image, 220, 30, 30));
+        $path = $this->writeTestPng('covers/black-and-red.png', $image);
+
+        $colors = CoverColorExtractor::extract($path);
+
+        $this->assertIsArray($colors);
+        $this->assertSame('#000000', $colors['color_one_light']);
+        $this->assertArrayHasKey('color_two_dark', $colors);
+    }
+
     private static function rgbToHslForTest(int $r, int $g, int $b): array
     {
         $r /= 255;
