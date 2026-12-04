@@ -859,6 +859,58 @@ class PlaylistCrudTest extends TestCase
         $this->assertSame(0, $playlist->fresh()->tracks_count);
     }
 
+    public function test_the_playlist_hero_does_not_clip_its_drop_downs(): void
+    {
+        // The share drop-down hangs BELOW the toolbar, which sits
+        // at the bottom of the hero. The hero used to carry
+        // `overflow-hidden` (to round the banner image's corners),
+        // so the drop-down was cut off at the hero's bottom edge
+        // and looked like it was hiding behind the page.
+        //
+        // The clipping lives on the banner LAYER now; the hero
+        // itself must not clip.
+        $user = User::factory()->create();
+
+        // The hero only gets its classes when the playlist HAS a
+        // banner -- that is the case the drop-down lives in.
+        $playlist = Playlist::factory()->for($user)->create([
+            'banner_path' => 'covers/playlist-hero.jpg',
+        ]);
+
+        $html = (string) Livewire::actingAs($user)
+            ->test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+            ->html();
+
+        // The hero container.
+        $this->assertMatchesRegularExpression(
+            '/class="[^"]*relative[^"]*"[^>]*data-test="playlist-hero"/s',
+            $html,
+            'The playlist hero must be a positioned container',
+        );
+
+        $this->assertDoesNotMatchRegularExpression(
+            '/class="[^"]*overflow-hidden[^"]*"[^>]*data-test="playlist-hero"/s',
+            $html,
+            'The playlist hero must NOT clip its overflow: the share drop-down hangs below the toolbar and would be cut off',
+        );
+
+        // The banner layer carries the clipping (the image is
+        // `object-cover`, so it has to be clipped to the rounded
+        // corners).
+        $this->assertMatchesRegularExpression(
+            '/absolute inset-0 overflow-hidden[^"]*"[^>]*>\s*<img[^>]*data-test="playlist-banner"/s',
+            $html,
+            'The banner layer must carry the clipping and the rounded corners',
+        );
+
+        // And the drop-down itself is above the page.
+        $this->assertMatchesRegularExpression(
+            '/class="[^"]*z-20[^"]*"[^>]*data-test="playlist-toolbar-share-menu"/s',
+            $html,
+            'The share drop-down must sit above the page content',
+        );
+    }
+
     public function test_show_page_modal_close_button_uses_compact_size(): void
     {
         // Regression: the "Add track" modal on the playlist

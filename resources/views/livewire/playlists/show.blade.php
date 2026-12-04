@@ -10,23 +10,35 @@
         $durationLabel = $this->playlistDurationLabel();
     @endphp
 
-    {{-- The hero --}}
+    {{-- The hero.
+
+         The CLIPPING (the `overflow-hidden` and the rounded
+         corners) lives on the banner layer, not on the hero
+         itself. The hero used to clip its own overflow, and the
+         share drop-down -- which hangs below the toolbar -- was
+         cut off at the hero's bottom edge (it looked like the
+         menu was hiding behind the page).
+
+         The banner layer is the only thing that needs the
+         clipping: the image is `object-cover`, so it has to be
+         clipped to the rounded corners. --}}
     <div
-        class="@if ($hasBanner) playlist-banner-hero relative -mx-4 overflow-hidden sm:mx-0 sm:rounded-lg @endif"
+        class="@if ($hasBanner) playlist-banner-hero relative -mx-4 sm:mx-0 @endif"
         data-test="playlist-hero"
     >
         @if ($hasBanner)
-            <img
-                src="{{ \App\Support\StorageUrl::public($playlist->banner_path, $playlist->updated_at?->getTimestamp()) }}"
-                alt=""
-                aria-hidden="true"
-                class="absolute inset-0 h-full w-full object-cover"
-                data-test="playlist-banner"
-            />
-            <div
-                class="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent"
-                aria-hidden="true"
-            ></div>
+            <div class="absolute inset-0 overflow-hidden sm:rounded-lg" aria-hidden="true">
+                <img
+                    src="{{ \App\Support\StorageUrl::public($playlist->banner_path, $playlist->updated_at?->getTimestamp()) }}"
+                    alt=""
+                    aria-hidden="true"
+                    class="h-full w-full object-cover"
+                    data-test="playlist-banner"
+                />
+                <div
+                    class="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent"
+                ></div>
+            </div>
         @endif
 
         <header
