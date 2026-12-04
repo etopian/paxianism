@@ -43,7 +43,11 @@ class Index extends Component
     #[Computed]
     public function playlists(): LengthAwarePaginator
     {
-        return Auth::user()
+        return Playlist::query()
+            ->where('user_id', Auth::id())
+            // An album is a playlist row with the `is_album` flag,
+            // but it has its own tab on the profile -- so the
+            // playlist library stays a list of playlists.
             ->playlists()
             // The playlist URL carries the owner's username
             // (`/u/{username}/playlist/{slug}`), so the view needs

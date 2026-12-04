@@ -611,23 +611,67 @@
 
     {{-- 4. Tab content. The component's
          `tabContent` computed returns either a
-         paginator (track-shaped tabs), a Collection
-         (playlists), or a placeholder for Albums.
-         The render branches below narrow on the
-         runtime type. --}}
+         paginator (track-shaped tabs) or a Collection
+         (playlists, albums, events). The render
+         branches below narrow on the runtime type. --}}
     <section data-test="profile-tab-content" data-tab="{{ $this->activeTab ?? 'all' }}">
         @if ($this->tab === 'albums')
-            {{-- Albums is a placeholder. The MVP has no
-                 album concept, so the tab renders an
-                 honest empty state rather than a
-                 misleading "no albums yet" message
-                 that pretends the feature exists. --}}
-            <div
-                class="rounded-lg border border-dashed border-zinc-300 p-8 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400"
-                data-test="profile-albums-empty"
-            >
-                {{ __('Albums are not part of this MVP. Tracks and playlists cover the same use case for now.') }}
-            </div>
+            {{-- Albums. The user's releases: a fixed
+                 tracklist with a cover and a release
+                 date. An album is a playlist row with
+                 the `is_album` flag, so it carries the
+                 same tracks and the same visibility. --}}
+            @php $albums = $this->tabContent; @endphp
+            @if ($albums->isEmpty())
+                <div
+                    class="rounded-lg border border-dashed border-zinc-300 p-8 text-center dark:border-zinc-700"
+                    data-test="profile-albums-empty"
+                >
+                    <p class="text-sm text-zinc-500 dark:text-zinc-400">
+                        {{ $isOwner ? __('You haven\'t released any albums yet.') : __('No public albums yet.') }}
+                    </p>
+                    @if ($isOwner)
+                        <a
+                            href="{{ route('albums.create') }}"
+                            wire:navigate
+                            class="mt-3 inline-flex items-center gap-1.5 rounded-full bg-rose-500 px-4 py-1.5 text-sm font-medium text-white shadow hover:bg-rose-600"
+                            data-test="profile-albums-create"
+                        >
+                            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 5v14M5 12h14" />
+                            </svg>
+                            <span>{{ __('Create your first album') }}</span>
+                        </a>
+                    @endif
+                </div>
+            @else
+                <ul
+                    class="space-y-2"
+                    data-test="profile-albums"
+                >
+                    @foreach ($albums as $album)
+                        <li>
+                            <a
+                                href="{{ route('albums.show', ['user' => $album->user->username, 'playlist' => $album->slug]) }}"
+                                wire:navigate
+                                class="flex items-center justify-between gap-3 rounded-md border border-zinc-200 p-3 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                                data-test="profile-album-row"
+                            >
+                                <div class="min-w-0 flex-1">
+                                    <p class="truncate font-medium" data-test="profile-album-title">{{ $album->title }}</p>
+                                    <p class="mt-0.5 truncate text-xs text-zinc-500 dark:text-zinc-400">
+                                        @if ($album->release_date)
+                                            <span data-test="profile-album-release-date">{{ $album->release_date->format('Y') }}</span>
+                                            ·
+                                        @endif
+                                        {{ trans_choice(':count track|:count tracks', $album->tracks_count) }}
+                                    </p>
+                                </div>
+                            </a>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
         @elseif ($this->tab === 'sets')
             {{-- Playlists. Plain collection, no
                  pagination -- users have a small

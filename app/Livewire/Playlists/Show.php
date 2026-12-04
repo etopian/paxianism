@@ -20,7 +20,6 @@ use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
-use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 
@@ -35,7 +34,6 @@ use Livewire\WithFileUploads;
  * @property-read Collection<int, Track> $trackResults
  */
 #[Layout('layouts.landing')]
-#[Title('Playlist')]
 class Show extends Component
 {
     use InteractsWithTrackLikesAndReposts, InteractsWithTrackPromotion;
@@ -67,6 +65,12 @@ class Show extends Component
     public bool $editIsPublic = true;
 
     /**
+     * The release date of an album (`Y-m-d`). Empty for a
+     * playlist -- a curation has no release date.
+     */
+    public string $editReleaseDate = '';
+
+    /**
      * The freshly cropped banner image (uploaded by the
      * `<x-image-cropper>` component into this property). It is a
      * Livewire temporary upload until `saveEdit()` moves it to
@@ -80,7 +84,7 @@ class Show extends Component
      */
     public bool $removeBanner = false;
 
-    public function mount(User $user, Playlist $playlist): void
+    public function mount(User $user, Playlist $playlist, ?bool $album = null): void
     {
         // The URL shape is `/u/{user:username}/playlist/{playlist:slug}`
         // so the owner is part of the URL. Reject a playlist that
@@ -95,7 +99,39 @@ class Show extends Component
             abort(404);
         }
 
+        // An album and a playlist live under different paths
+        // (`/album/{slug}` and `/playlist/{slug}`), so the URL
+        // has to agree with the row: an album opened through the
+        // playlist URL (or the other way round) is a mistake, so
+        // it 404s.
+        $isAlbumRoute = request()->routeIs('albums.show') || $album === true;
+
+        abort_unless($playlist->isAlbum() === $isAlbumRoute, 404);
+
         $this->playlist = $playlist;
+    }
+
+    /**
+     * The page title. An album is a release, a playlist is a
+     * curation -- the page says which one it is.
+     */
+    public function title(): string
+    {
+        return $this->playlist->isAlbum() ? __('Album') : __('Playlist');
+    }
+
+    /**
+     * The URL of this playlist (or album) page. The two live
+     * under different paths (`/playlist/{slug}` and
+     * `/album/{slug}`), so the share links and the "copy link"
+     * button must point at the right one.
+     */
+    public function pageUrl(): string
+    {
+        return route($this->playlist->isAlbum() ? 'albums.show' : 'playlists.show', [
+            'user' => $this->playlist->user->username,
+            'playlist' => $this->playlist->slug,
+        ]);
     }
 
     /**
@@ -235,6 +271,7 @@ class Show extends Component
         $this->editTitle = $this->playlist->title;
         $this->editDescription = (string) $this->playlist->description;
         $this->editIsPublic = $this->playlist->is_public;
+        $this->editReleaseDate = $this->playlist->release_date?->format('Y-m-d') ?? '';
         $this->removeBanner = false;
 
         $this->showEditModal = true;
@@ -246,7 +283,7 @@ class Show extends Component
     public function closeEditModal(): void
     {
         $this->showEditModal = false;
-        $this->reset(['editTitle', 'editDescription', 'editIsPublic', 'removeBanner']);
+        $this->reset(['editTitle', 'editDescription', 'editIsPublic', 'editReleaseDate', 'removeBanner']);
         $this->editBanner = null;
     }
 
@@ -264,6 +301,7 @@ class Show extends Component
         $validated = $this->validate([
             'editTitle' => ['required', 'string', 'max:255'],
             'editDescription' => ['nullable', 'string', 'max:5000'],
+            'editReleaseDate' => ['nullable', 'date_format:Y-m-d'],
             'editBanner' => ['nullable', 'file', 'max:'.$bannerMaxKb, new SupportedImageMime],
         ]);
 
@@ -271,6 +309,10 @@ class Show extends Component
             'title' => $validated['editTitle'],
             'description' => $validated['editDescription'] ?? null,
             'is_public' => $this->editIsPublic,
+            // The release date only exists for an album.
+            'release_date' => $this->playlist->isAlbum()
+                ? ($validated['editReleaseDate'] ?? '')
+                : null,
             'banner' => $validated['editBanner'] ?? null,
             'removeBanner' => $this->removeBanner,
         ]);
@@ -282,7 +324,9 @@ class Show extends Component
 
         Flux::toast(
             variant: 'success',
-            text: __('Playlist updated.'),
+            text: $this->playlist->isAlbum()
+                ? __('Album updated.')
+                : __('Playlist updated.'),
         );
     }
 
@@ -331,10 +375,7 @@ class Show extends Component
      */
     public function playlistShareTargets(): array
     {
-        $url = route('playlists.show', [
-            'user' => $this->playlist->user->username,
-            'playlist' => $this->playlist->slug,
-        ]);
+        $url = $this->pageUrl();
         $title = $this->playlist->title;
 
         $encodedUrl = rawurlencode($url);
@@ -389,7 +430,14 @@ class Show extends Component
 
         $this->playlist->delete();
 
-        $this->redirect(route('library.playlists'), navigate: true);
+        // An album goes back to the albums tab, a playlist to the
+        // playlist library.
+        $this->redirect(
+            $this->playlist->isAlbum()
+                ? route('profile.show', ['user' => $this->playlist->user->username, 'tab' => 'albums'])
+                : route('library.playlists'),
+            navigate: true,
+        );
     }
 
     public function render(): View
@@ -407,11 +455,14 @@ class Show extends Component
                 : null,
         ])->all();
 
+        // Livewire v4 reads the page title from the `#[Title]`
+        // attribute, which cannot be dynamic -- so the title is
+        // set on the view here ("Album" or "Playlist").
         return view('livewire.playlists.show', [
             'isOwner' => Auth::id() === $this->playlist->user_id,
             'shareTargets' => $this->playlistShareTargets(),
             'editTracks' => $editTracks,
             'editOrder' => array_column($editTracks, 'id'),
-        ]);
+        ])->title($this->title());
     }
 }

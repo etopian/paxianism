@@ -295,7 +295,9 @@ class Sitemap
 
         foreach ($playlists as $playlist) {
             $urls[] = [
-                'loc' => route('playlists.show', [
+                // An album has its own URL (`/u/{username}/album/{slug}`)
+                // -- the playlist URL 404s for an album.
+                'loc' => route($playlist->isAlbum() ? 'albums.show' : 'playlists.show', [
                     'user' => $playlist->user->username,
                     'playlist' => $playlist->slug,
                 ]),

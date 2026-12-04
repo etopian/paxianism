@@ -7,6 +7,7 @@ namespace App\Livewire\Actions;
 use App\Models\Playlist;
 use App\Support\ImageProcessor;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -24,7 +25,7 @@ use Illuminate\Support\Facades\Storage;
 class UpdatePlaylist
 {
     /**
-     * @param  array{title?: string, description?: string|null, is_public?: bool, banner?: UploadedFile|null, removeBanner?: bool}  $data
+     * @param  array{title?: string, description?: string|null, is_public?: bool, is_album?: bool, release_date?: string|null, banner?: UploadedFile|null, removeBanner?: bool}  $data
      */
     public function update(Playlist $playlist, array $data): Playlist
     {
@@ -52,6 +53,23 @@ class UpdatePlaylist
         if (array_key_exists('is_public', $data) && (bool) $data['is_public'] !== $playlist->is_public) {
             $playlist->is_public = (bool) $data['is_public'];
             $touched = true;
+        }
+
+        if (array_key_exists('is_album', $data) && (bool) $data['is_album'] !== $playlist->is_album) {
+            $playlist->is_album = (bool) $data['is_album'];
+            $touched = true;
+        }
+
+        if (array_key_exists('release_date', $data)) {
+            $date = $data['release_date'] !== null ? trim((string) $data['release_date']) : '';
+            $date = $date === '' ? null : $date;
+
+            if ($date !== ($playlist->release_date?->format('Y-m-d'))) {
+                $playlist->release_date = $date === null
+                    ? null
+                    : Carbon::createFromFormat('Y-m-d', $date);
+                $touched = true;
+            }
         }
 
         if ($touched) {

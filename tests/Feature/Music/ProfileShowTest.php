@@ -695,18 +695,28 @@ class ProfileShowTest extends TestCase
         $this->assertSame('Public', $paginator->items()[0]->track->title);
     }
 
-    public function test_profile_albums_tab_renders_placeholder(): void
+    public function test_profile_albums_tab_lists_the_albums(): void
     {
-        // The MVP has no album concept, so the Albums
-        // tab renders an honest empty state rather than
-        // a misleading "no albums yet" message. The
-        // placeholder copy is pinned so a future
-        // translation refactor can't drop it.
+        // An album is a playlist row with the `is_album`
+        // flag. The Albums tab lists them; the
+        // Playlists tab does not.
+        $user = User::factory()->create();
+        Playlist::factory()->for($user)->album()->create(['title' => 'Night Drive']);
+
+        Livewire::test(ProfileShow::class, ['user' => $user, 'tab' => 'albums'])
+            ->assertSeeHtml('data-test="profile-album-row"')
+            ->assertSee('Night Drive');
+
+        Livewire::test(ProfileShow::class, ['user' => $user, 'tab' => 'sets'])
+            ->assertDontSee('Night Drive');
+    }
+
+    public function test_profile_albums_tab_renders_an_empty_state(): void
+    {
         $user = User::factory()->create();
 
         Livewire::test(ProfileShow::class, ['user' => $user, 'tab' => 'albums'])
-            ->assertSeeHtml('data-test="profile-albums-empty"')
-            ->assertSee('Albums are not part of this MVP');
+            ->assertSeeHtml('data-test="profile-albums-empty"');
     }
 
     public function test_profile_header_is_responsive_on_mobile_width(): void

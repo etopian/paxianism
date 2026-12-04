@@ -18,7 +18,7 @@ use Illuminate\Validation\ValidationException;
 class CreatePlaylist
 {
     /**
-     * @param  array{title: string, description?: string|null, is_public?: bool}  $data
+     * @param  array{title: string, description?: string|null, is_public?: bool, is_album?: bool, release_date?: string|null}  $data
      */
     public function create(array $data): Playlist
     {
@@ -44,6 +44,25 @@ class CreatePlaylist
             'title' => $title,
             'description' => isset($data['description']) ? trim((string) $data['description']) ?: null : null,
             'is_public' => (bool) ($data['is_public'] ?? true),
+            // An album is a release: it carries a release date and
+            // shows up under "Albums" instead of "Playlists".
+            'is_album' => (bool) ($data['is_album'] ?? false),
+            'release_date' => $this->normaliseReleaseDate($data['release_date'] ?? null),
         ]);
+    }
+
+    /**
+     * The release date of an album, or NULL. The date comes from
+     * a `date` input, so it is a `Y-m-d` string.
+     */
+    private function normaliseReleaseDate(?string $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $trimmed = trim($value);
+
+        return $trimmed === '' ? null : $trimmed;
     }
 }

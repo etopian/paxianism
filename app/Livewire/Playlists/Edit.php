@@ -39,11 +39,29 @@ class Edit extends Component
 
     public bool $isPublic = true;
 
-    public function mount(?Playlist $playlist = null, ?User $user = null): void
+    /**
+     * The release date of an album (`Y-m-d`). Empty for a
+     * playlist -- a curation has no release date.
+     */
+    public string $releaseDate = '';
+
+    /**
+     * Is this the album flavour of the page? An album is a
+     * release, a playlist is a curation -- the page says which
+     * one it is.
+     */
+    public bool $isAlbum = false;
+
+    public function mount(?Playlist $playlist = null, ?User $user = null, ?bool $album = null): void
     {
         if (Auth::id() === null) {
             abort(403);
         }
+
+        // The album pages use this same component: `/albums/new`
+        // creates an album and `/u/{username}/album/{slug}/edit`
+        // edits one. The route says which flavour this is.
+        $this->isAlbum = request()->routeIs('albums.create') || request()->routeIs('albums.edit') || $album === true;
 
         if ($playlist !== null) {
             if ($playlist->user_id !== Auth::id()) {
@@ -57,10 +75,18 @@ class Edit extends Component
             // playlist into the editor.
             abort_unless($user === null || $playlist->user_id === $user->id, 404);
 
+            // The two flavours have their own URLs: an album is
+            // edited under `/u/{username}/album/{slug}/edit` and a
+            // playlist under `/u/{username}/playlist/{slug}/edit`.
+            // Editing an album through the playlist URL (or the
+            // other way round) is a mistake, so it 404s.
+            abort_unless($playlist->isAlbum() === $this->isAlbum, 404);
+
             $this->playlist = $playlist;
             $this->title = $playlist->title;
             $this->description = (string) $playlist->description;
             $this->isPublic = $playlist->is_public;
+            $this->releaseDate = $playlist->release_date?->format('Y-m-d') ?? '';
         }
     }
 
@@ -69,6 +95,7 @@ class Edit extends Component
         $validated = $this->validate([
             'title' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:2000'],
+            'releaseDate' => ['nullable', 'date_format:Y-m-d'],
             'isPublic' => ['boolean'],
         ]);
 
@@ -77,11 +104,13 @@ class Edit extends Component
                 'title' => $validated['title'],
                 'description' => $validated['description'] ?? null,
                 'is_public' => $validated['isPublic'] ?? true,
+                'is_album' => $this->isAlbum,
+                'release_date' => $this->isAlbum ? ($validated['releaseDate'] ?? null) : null,
             ]);
 
             // Send the owner straight to the show page so they can
             // start adding tracks without an extra click.
-            $this->redirectRoute('playlists.show', [
+            $this->redirectRoute($this->isAlbum ? 'albums.show' : 'playlists.show', [
                 'user' => $playlist->user->username,
                 'playlist' => $playlist->slug,
             ], navigate: true);
@@ -93,9 +122,10 @@ class Edit extends Component
             'title' => $validated['title'],
             'description' => $validated['description'] ?? null,
             'is_public' => $validated['isPublic'] ?? true,
+            'release_date' => $this->isAlbum ? ($validated['releaseDate'] ?? null) : null,
         ]);
 
-        session()->flash('status', __('Playlist updated.'));
+        session()->flash('status', $this->isAlbum ? __('Album updated.') : __('Playlist updated.'));
     }
 
     public function render(): View

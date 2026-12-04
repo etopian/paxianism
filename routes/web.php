@@ -173,6 +173,19 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('/u/{user:username}/playlist/{playlist:slug}/edit', PlaylistEdit::class)
         ->name('playlists.edit');
 
+    // Albums. An album is a playlist row with the `is_album`
+    // flag (a release rather than a curation), so it uses the
+    // same pages -- only the wording and the release date
+    // differ. The create page keeps the flat shape (it names no
+    // album yet), the show and edit pages live under the
+    // owner's namespace like every other playlist URL.
+    Route::get('/albums/new', PlaylistEdit::class)
+        ->defaults('album', true)
+        ->name('albums.create');
+    Route::get('/u/{user:username}/album/{playlist:slug}/edit', PlaylistEdit::class)
+        ->defaults('album', true)
+        ->name('albums.edit');
+
     // Community creation form. Submit / settings / post
     // management are registered below the public community
     // route group in subsequent phases.
@@ -217,11 +230,21 @@ Route::middleware(['auth', 'verified', EnsureUserCanAccessAdmin::class])
 Route::get('/u/{user:username}/playlist/{playlist:slug}', PlaylistShow::class)
     ->name('playlists.show');
 
+// The album page at `/u/{user:username}/album/{playlist:slug}`.
+// The same component renders it -- the album flavour comes from
+// the playlist's `is_album` flag, so the two pages can never
+// drift apart.
+Route::get('/u/{user:username}/album/{playlist:slug}', PlaylistShow::class)
+    ->defaults('album', true)
+    ->name('albums.show');
+
 // The old flat URLs (`/playlists/{slug}`) redirect to the new
 // namespace so links that are already out there keep working.
 Route::get('/playlists/{playlist:slug}', function (Playlist $playlist) {
     return redirect()->route(
-        'playlists.show',
+        // An album redirects to its own URL -- the playlist URL
+        // 404s for an album.
+        $playlist->isAlbum() ? 'albums.show' : 'playlists.show',
         ['user' => $playlist->user->username, 'playlist' => $playlist->slug],
         301,
     );

@@ -8,6 +8,11 @@
         $hasBanner = filled($playlist->banner_path);
         $artwork = $this->tracks->first();
         $durationLabel = $this->playlistDurationLabel();
+        // An album is a release, a playlist is a curation. The
+        // page is the same one -- only the wording and the
+        // release date differ.
+        $isAlbum = $playlist->isAlbum();
+        $noun = $isAlbum ? __('album') : __('playlist');
     @endphp
 
     {{-- The hero.
@@ -80,6 +85,9 @@
                         @if ($durationLabel !== '')
                             · <span data-test="playlist-duration">{{ $durationLabel }}</span>
                         @endif
+                        @if ($isAlbum && $playlist->release_date)
+                            · <span data-test="album-release-date">{{ $playlist->release_date->format('Y') }}</span>
+                        @endif
                         @if (! $playlist->is_public)
                             · <span class="text-amber-600 dark:text-amber-400">{{ __('Private') }}</span>
                         @endif
@@ -110,7 +118,7 @@
                         x-on:click.outside="shareOpen = false"
                         x-on:keydown.escape.window="shareOpen = false"
                         class="inline-flex h-8 w-8 items-center justify-center rounded text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
-                        aria-label="{{ __('Share playlist') }}"
+                        aria-label="{{ __('Share :noun', ['noun' => $noun]) }}"
                         title="{{ __('Share') }}"
                         data-test="playlist-toolbar-share"
                     >
@@ -142,9 +150,9 @@
                 {{-- Copy link --}}
                 <button
                     type="button"
-                    x-on:click="copyToClipboard(@js(route('playlists.show', ['user' => $playlist->user->username, 'playlist' => $playlist->slug])), @js(__('Playlist link copied to the clipboard.')))"
+                    x-on:click="copyToClipboard(@js($this->pageUrl()), @js(__(':Noun link copied to the clipboard.', ['noun' => \Illuminate\Support\Str::ucfirst($noun)])))"
                     class="inline-flex h-8 w-8 items-center justify-center rounded text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
-                    aria-label="{{ __('Copy link to playlist') }}"
+                    aria-label="{{ __('Copy link to :noun', ['noun' => $noun]) }}"
                     title="{{ __('Copy link') }}"
                     data-test="playlist-toolbar-copy-link"
                 >
@@ -157,7 +165,7 @@
                         type="button"
                         wire:click="openEditModal"
                         class="inline-flex h-8 w-8 items-center justify-center rounded text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
-                        aria-label="{{ __('Edit playlist') }}"
+                        aria-label="{{ __('Edit :noun', ['noun' => $noun]) }}"
                         title="{{ __('Edit') }}"
                         data-test="playlist-toolbar-edit"
                     >
@@ -212,10 +220,10 @@
                     <button
                         type="button"
                         wire:click="deletePlaylist"
-                        wire:confirm="{{ __('Delete this playlist? This cannot be undone.') }}"
+                        wire:confirm="{{ __('Delete this :noun? This cannot be undone.', ['noun' => $noun]) }}"
                         class="inline-flex h-8 w-8 items-center justify-center rounded text-zinc-600 transition hover:bg-rose-50 hover:text-rose-600 dark:text-zinc-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
-                        aria-label="{{ __('Delete playlist') }}"
-                        title="{{ __('Delete playlist') }}"
+                        aria-label="{{ __('Delete :noun', ['noun' => $noun]) }}"
+                        title="{{ __('Delete :noun', ['noun' => $noun]) }}"
                         data-test="playlist-toolbar-delete"
                     >
                         <svg class="h-4 w-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5.75 11.25V7.25H7.25V11.25H5.75Z"/><path d="M8.75 7.25V11.25H10.25V7.25H8.75Z"/><path d="M11.2388 3.5H14.5V5H13.25V12.25C13.25 13.7688 12.0188 15 10.5 15H5.5C3.98122 15 2.75 13.7688 2.75 12.25V5H1.5V3.5H4.76121C4.88752 2.09837 6.06549 1 7.5 1H8.5C9.93451 1 11.1125 2.09838 11.2388 3.5ZM4.25 5V12.25C4.25 12.9404 4.80964 13.5 5.5 13.5H10.5C11.1904 13.5 11.75 12.9404 11.75 12.25V5H4.25Z"/></svg>
@@ -268,9 +276,9 @@
                     data-test="playlist-empty-state"
                 >
                     @if ($isOwner)
-                        {{ __('This playlist is empty. Click "Add track" to find public tracks.') }}
+                        {{ __('This :noun is empty. Click "Add track" to find public tracks.', ['noun' => $noun]) }}
                     @else
-                        {{ __('This playlist is empty.') }}
+                        {{ __('This :noun is empty.', ['noun' => $noun]) }}
                     @endif
                 </p>
             @else
@@ -352,7 +360,7 @@
             x-on:playlist-order-saved.window="order = $event.detail.order; dirty = false"
         >
             <div>
-                <flux:heading size="lg">{{ __('Edit playlist') }}</flux:heading>
+                <flux:heading size="lg">{{ __('Edit :noun', ['noun' => $noun]) }}</flux:heading>
             </div>
 
             {{-- The tabs --}}
@@ -410,7 +418,7 @@
                         type="text"
                         wire:model="editTitle"
                         maxlength="255"
-                        placeholder="{{ __('Name your playlist') }}"
+                        placeholder="{{ __('Name your :noun', ['noun' => $noun]) }}"
                         class="w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-700 placeholder-zinc-400 focus:border-rose-500 focus:ring-rose-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
                         data-test="edit-playlist-title"
                     >
@@ -426,7 +434,7 @@
                         rows="3"
                         wire:model="editDescription"
                         maxlength="5000"
-                        placeholder="{{ __('Describe your playlist') }}"
+                        placeholder="{{ __('Describe your :noun', ['noun' => $noun]) }}"
                         class="w-full resize-y rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-700 placeholder-zinc-400 focus:border-rose-500 focus:ring-rose-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
                         data-test="edit-playlist-description"
                     ></textarea>
@@ -434,6 +442,24 @@
                         <p class="text-sm text-rose-600 dark:text-rose-400">{{ $message }}</p>
                     @enderror
                 </div>
+
+                @if ($isAlbum)
+                    {{-- The release date. An album has one; a
+                         playlist does not. --}}
+                    <div class="space-y-1.5">
+                        <label for="edit-album-release-date" class="text-sm font-medium">{{ __('Release date') }}</label>
+                        <input
+                            id="edit-album-release-date"
+                            type="date"
+                            wire:model="editReleaseDate"
+                            class="w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-700 focus:border-rose-500 focus:ring-rose-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                            data-test="edit-album-release-date"
+                        >
+                        @error('editReleaseDate')
+                            <p class="text-sm text-rose-600 dark:text-rose-400">{{ $message }}</p>
+                        @enderror
+                    </div>
+                @endif
 
                 {{-- The banner. Same upload + crop flow as the
                      profile's banner field (the shared
@@ -504,7 +530,7 @@
                         <span class="text-sm">
                             <span class="font-medium">{{ __('Public') }}</span>
                             <span class="block text-zinc-500 dark:text-zinc-400">
-                                {{ __('Anyone will be able to listen to this playlist.') }}
+                                {{ __('Anyone will be able to listen to this :noun.', ['noun' => $noun]) }}
                             </span>
                         </span>
                     </label>
@@ -520,7 +546,7 @@
                         <span class="text-sm">
                             <span class="font-medium">{{ __('Private') }}</span>
                             <span class="block text-zinc-500 dark:text-zinc-400">
-                                {{ __('Only you can see this playlist.') }}
+                                {{ __('Only you can see this :noun.', ['noun' => $noun]) }}
                             </span>
                         </span>
                     </label>
@@ -577,8 +603,8 @@
                                 type="button"
                                 x-on:click="remove(id)"
                                 class="shrink-0 rounded p-1 text-zinc-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
-                                aria-label="{{ __('Remove track from playlist') }}"
-                                title="{{ __('Remove from playlist') }}"
+                                aria-label="{{ __('Remove track from :noun', ['noun' => $noun]) }}"
+                                title="{{ __('Remove from :noun', ['noun' => $noun]) }}"
                                 data-test="edit-playlist-track-remove"
                             >
                                 <svg class="h-4 w-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M6.94 8l-4.47 4.47 1.06 1.06L8 9.06l4.47 4.47 1.06-1.06L9.06 8l4.47-4.47-1.06-1.06L8 6.94 3.53 2.47 2.47 3.53 6.94 8z"/></svg>
@@ -617,7 +643,7 @@
                         <input
                             type="text"
                             readonly
-                            value="{{ route('playlists.show', ['user' => $playlist->user->username, 'playlist' => $playlist->slug]) }}"
+                            value="{{ $this->pageUrl() }}"
                             onclick="this.select()"
                             class="min-w-0 flex-1 rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2 font-mono text-xs text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
                             data-test="edit-playlist-permalink"

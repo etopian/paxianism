@@ -61,9 +61,15 @@ use Livewire\WithFileUploads;
  *                                                layer can diverge
  *                                                later without a
  *                                                migration).
- *   - /u/{username}/albums         "Albums"   placeholder (no album
- *                                                concept in this MVP).
- *   - /u/{username}/sets           "Playlists" owned playlists.
+ *   - /u/{username}/albums         "Albums"   the user's albums (a
+ *                                                release: a fixed
+ *                                                tracklist with a
+ *                                                cover and a release
+ *                                                date).
+ *   - /u/{username}/sets           "Playlists" owned playlists (the
+ *                                                curations -- the
+ *                                                albums are NOT in
+ *                                                here).
  *   - /u/{username}/reposts        "Reposts"  tracks the user has
  *                                                reposted.
  *
@@ -188,12 +194,11 @@ class Show extends Component
             'tracks' => $this->ownTracks($isOwner),
             'reposts' => $this->repostedTracks($authIdInt),
             'sets' => $this->ownedPlaylists(),
+            'albums' => $this->ownedAlbums(),
             'events' => $this->ownedEvents(),
-            // 'albums' and the default "All" share the
-            // own-tracks data layer for now. Albums is a
-            // placeholder; All is "all of the user's
-            // tracks" today and may merge in reposts in a
-            // future iteration.
+            // The default "All" is "all of the user's tracks"
+            // today and may merge in reposts in a future
+            // iteration.
             default => $this->ownTracks($isOwner),
         };
     }
@@ -306,9 +311,36 @@ class Show extends Component
      */
     private function ownedPlaylists(): Collection
     {
-        return $this->user->playlists()
+        return Playlist::query()
+            ->where('user_id', $this->user->id)
+            // The scope: a playlist is a curation, NOT an album.
+            ->playlists()
             ->withCount('tracks')
             // The playlist URL carries the owner's username, so the
+            // view needs the relation -- eager-load it instead of
+            // lazy-loading it once per row.
+            ->with('user:id,name,username')
+            ->latest('created_at')
+            ->get();
+    }
+
+    /**
+     * The user's albums (the releases), newest first.
+     *
+     * An album is a playlist row with the `is_album` flag, so it
+     * carries the same cover, the same tracks and the same
+     * visibility as a playlist.
+     *
+     * @return Collection<int, Playlist>
+     */
+    private function ownedAlbums(): Collection
+    {
+        return Playlist::query()
+            ->where('user_id', $this->user->id)
+            // The scope: an album is a release.
+            ->albums()
+            ->withCount('tracks')
+            // The album URL carries the owner's username, so the
             // view needs the relation -- eager-load it instead of
             // lazy-loading it once per row.
             ->with('user:id,name,username')

@@ -1,14 +1,26 @@
 <div class="mx-auto w-full max-w-[1240px] space-y-4">
-    <header class="flex items-baseline justify-between">
+    <header class="flex flex-wrap items-baseline justify-between gap-3">
         <h1 class="text-2xl font-semibold">{{ __('Your playlists') }}</h1>
-        <a
-            href="{{ route('playlists.create') }}"
-            wire:navigate
-            class="inline-flex items-center gap-2 rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
-        >
-            <flux:icon.plus class="h-4 w-4" />
-            {{ __('New playlist') }}
-        </a>
+        <div class="flex items-center gap-2">
+            {{-- The albums live on their own profile tab. --}}
+            <a
+                href="{{ route('profile.show', ['user' => Auth::user()->username, 'tab' => 'albums']) }}"
+                wire:navigate
+                class="inline-flex items-center gap-2 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                data-test="library-albums-link"
+            >
+                <flux:icon.musical-note class="h-4 w-4" />
+                {{ __('Your albums') }}
+            </a>
+            <a
+                href="{{ route('playlists.create') }}"
+                wire:navigate
+                class="inline-flex items-center gap-2 rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+            >
+                <flux:icon.plus class="h-4 w-4" />
+                {{ __('New playlist') }}
+            </a>
+        </div>
     </header>
 
     @if ($this->playlists->isEmpty())

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Database\Factories\PlaylistFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -20,13 +21,15 @@ use Illuminate\Support\Str;
  * @property string|null $description
  * @property string|null $banner_path
  * @property bool $is_public
+ * @property bool $is_album
+ * @property \Carbon\Carbon|null $release_date
  * @property int $tracks_count
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read User $user
  * @property-read Collection<int, Track> $tracks
  */
-#[Fillable(['slug', 'user_id', 'title', 'description', 'banner_path', 'is_public'])]
+#[Fillable(['slug', 'user_id', 'title', 'description', 'banner_path', 'is_public', 'is_album', 'release_date'])]
 class Playlist extends Model
 {
     /** @use HasFactory<PlaylistFactory> */
@@ -55,8 +58,42 @@ class Playlist extends Model
     {
         return [
             'is_public' => 'boolean',
+            'is_album' => 'boolean',
+            'release_date' => 'date',
             'tracks_count' => 'integer',
         ];
+    }
+
+    /**
+     * The albums: the releases (a fixed tracklist with a cover
+     * and a release date).
+     *
+     * @param  Builder<Playlist>  $query
+     * @return Builder<Playlist>
+     */
+    public function scopeAlbums(Builder $query): Builder
+    {
+        return $query->where('is_album', true);
+    }
+
+    /**
+     * The playlists: the curations.
+     *
+     * @param  Builder<Playlist>  $query
+     * @return Builder<Playlist>
+     */
+    public function scopePlaylists(Builder $query): Builder
+    {
+        return $query->where('is_album', false);
+    }
+
+    /**
+     * Is this an album (a release) rather than a playlist (a
+     * curation)?
+     */
+    public function isAlbum(): bool
+    {
+        return (bool) $this->is_album;
     }
 
     /**

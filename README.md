@@ -136,6 +136,8 @@ php artisan test --group=RequiresFfmpeg
 | `/playlists/new`            | `Playlists\Edit`                | Authed: create playlist                |
 | `/playlists/{slug}`         | `Playlists\Show`                | Public; private 404s for non-owners    |
 | `/playlists/{slug}/edit`    | `Playlists\Edit`                | Authed: edit + add/remove tracks       |
+| `/albums/new`               | `Playlists\Edit`                | Authed: create album                   |
+| `/u/{username}/album/{slug}` | `Playlists\Show`              | Public; a release (with a release date) |
 | `/search`                   | `Search\Index`                  | Public; `?q=` round-trips              |
 | `/tags/{tag}`               | `Tags\Show`                     | Public; paginated tag facet            |
 | `/notifications`            | `Notifications\Index`           | Authed: bell target                    |
@@ -265,6 +267,22 @@ While a track plays, the player bar shows the artist next to the
 title -- with a **Follow** button. One click follows the artist (or
 unfollows them); the button is hidden on your own tracks and
 disabled for visitors who are not signed in.
+
+### Albums
+
+An album is a **release**: a fixed tracklist with a cover and a
+release date. The profile has an **"Albums" tab**
+(`/u/{username}/albums`) next to the "Playlists" tab, and the two
+never overlap -- a playlist you keep editing and an album you
+released are listed separately.
+
+An album has its own page (`/u/{username}/album/{slug}`) with
+the same look as a playlist: the banner, the tracklist, the
+**"Add track"** search, the share menu and the **"Edit"** modal.
+The modal carries one extra field, the **release date**.
+
+Create one from **"Create your first album"** on the empty Albums
+tab, or from `/albums/new`.
 
 ### Events
 
