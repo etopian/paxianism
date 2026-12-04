@@ -108,6 +108,7 @@
             :aria-label="showPauseIcon ? @js(__('Pause :title', ['title' => $track->title])) : @js(__('Play :title', ['title' => $track->title]))"
             :aria-pressed="showPauseIcon ? 'true' : 'false'"
             aria-label="{{ __('Play :title', ['title' => $track->title]) }}"
+            :title="showPauseIcon ? @js(__('Pause')) : @js(__('Play'))"
             data-test="community-track-card-play"
         >
             {{-- The button shows ONE icon at a

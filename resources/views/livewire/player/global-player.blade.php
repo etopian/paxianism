@@ -26,6 +26,7 @@
                     class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white transition hover:bg-zinc-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
                     :aria-label="isPlaying ? 'Pause' : 'Play'"
                     :aria-pressed="isPlaying ? 'true' : 'false'"
+                    :title="isPlaying ? @js(__('Pause')) : @js(__('Play'))"
                     data-test="global-player-toggle"
                 >
                     {{-- Single icon at a time. `<template
@@ -58,6 +59,7 @@
                     :disabled="! currentTrack"
                     class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-zinc-700 transition hover:bg-zinc-100 disabled:opacity-30 disabled:hover:bg-transparent dark:text-zinc-300 dark:hover:bg-zinc-800"
                     aria-label="Previous track"
+                    title="{{ __('Previous track') }}"
                     data-test="global-player-previous"
                 >
                     <svg class="h-3 w-3" viewBox="0 0 24 24" fill="currentColor">
@@ -71,6 +73,7 @@
                     :disabled="currentIndex < 0 || currentIndex >= queue.length - 1"
                     class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-zinc-700 transition hover:bg-zinc-100 disabled:opacity-30 disabled:hover:bg-transparent dark:text-zinc-300 dark:hover:bg-zinc-800"
                     aria-label="Next track"
+                    title="{{ __('Next track') }}"
                     data-test="global-player-next"
                 >
                     <svg class="h-3 w-3" viewBox="0 0 24 24" fill="currentColor">
@@ -213,6 +216,7 @@
                     @click="openQueue()"
                     class="relative flex h-6 shrink-0 items-center gap-1 rounded-md border border-zinc-200 px-2 text-xs font-medium text-zinc-700 transition hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
                     aria-label="Open queue"
+                    title="{{ __('Queue') }}"
                     data-test="global-player-queue-button"
                 >
                     <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
@@ -503,6 +507,7 @@
                             @click="onQueueItemPlay({{ $item['id'] }})"
                             class="relative flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                             :aria-label="(isCurrent({{ $item['id'] }}) && isPlaying) ? @js(__('Pause :title', ['title' => $item['title']])) : @js(__('Play :title', ['title' => $item['title']]))"
+                            :title="(isCurrent({{ $item['id'] }}) && isPlaying) ? @js(__('Pause')) : @js(__('Play'))"
                             data-test="queue-panel-item-play"
                         >
                             @if (! empty($item['cover_image_path']))
@@ -575,6 +580,7 @@
                                 @disabled($index === 0)
                                 class="flex h-7 w-7 items-center justify-center rounded text-zinc-600 hover:bg-zinc-200 disabled:opacity-30 disabled:hover:bg-transparent dark:text-zinc-400 dark:hover:bg-zinc-700"
                                 aria-label="{{ __('Move up') }}"
+                                title="{{ __('Move up') }}"
                                 data-test="queue-panel-item-up"
                             >
                                 <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
@@ -588,6 +594,7 @@
                                 @disabled($index === count($queue) - 1)
                                 class="flex h-7 w-7 items-center justify-center rounded text-zinc-600 hover:bg-zinc-200 disabled:opacity-30 disabled:hover:bg-transparent dark:text-zinc-400 dark:hover:bg-zinc-700"
                                 aria-label="{{ __('Move down') }}"
+                                title="{{ __('Move down') }}"
                                 data-test="queue-panel-item-down"
                             >
                                 <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
@@ -600,6 +607,7 @@
                                 wire:click="removeFromQueue({{ $item['queue_item_id'] ?? $item['id'] }})"
                                 class="flex h-7 w-7 items-center justify-center rounded text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/30"
                                 aria-label="{{ __('Remove from queue') }}"
+                                title="{{ __('Remove from queue') }}"
                                 data-test="queue-panel-item-remove"
                             >
                                 <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">

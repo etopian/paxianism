@@ -192,6 +192,7 @@
                     :aria-label="showPauseIcon ? @js(__('Pause :title', ['title' => $track->title])) : @js(__('Play :title', ['title' => $track->title]))"
                     :aria-pressed="showPauseIcon ? 'true' : 'false'"
                     aria-label="{{ __('Play :title', ['title' => $track->title]) }}"
+                    :title="showPauseIcon ? @js(__('Pause')) : @js(__('Play'))"
                     data-test="track-card-soundcloud-play"
                 >
                     {{-- The button shows ONE icon at a time:
@@ -434,6 +435,7 @@
                     ])
                     @if (auth()->id() === null) aria-disabled="true" @endif
                     aria-label="{{ __('Like :title', ['title' => $track->title]) }}"
+                    title="{{ __('Like') }}"
                     data-test="track-card-soundcloud-like"
                 >
                     @if ($this->likedTrackIds !== null && in_array($track->id, $this->likedTrackIds, true))
@@ -462,6 +464,7 @@
                     ])
                     @if (auth()->id() === null || auth()->id() === $track->user_id) aria-disabled="true" @endif
                     aria-label="{{ __('Repost :title', ['title' => $track->title]) }}"
+                    title="{{ __('Repost') }}"
                     data-test="track-card-soundcloud-repost"
                 >
                     <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M7.08 5.72L4.05 2.69 1.02 5.72l1.06 1.06 1.22-1.22V9.75c0 1.52 1.23 2.75 2.75 2.75h2v-1.5h-2c-.69 0-1.25-.56-1.25-1.25V5.56l1.22 1.22L7.08 5.72ZM11.95 13.31 8.92 10.28l1.06-1.06 1.22 1.22V5.75c0-.69-.56-1.25-1.25-1.25h-2V3h2c1.52 0 2.75 1.23 2.75 2.75v4.69l1.22-1.22 1.06 1.06-3.03 3.03Z"/></svg>
@@ -542,6 +545,7 @@
                         @click.stop
                         class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
                         aria-label="{{ __('Edit :title', ['title' => $track->title]) }}"
+                        title="{{ __('Edit') }}"
                         data-test="track-card-soundcloud-edit"
                     >
                         <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M11.013 1.427a1.75 1.75 0 0 1 2.474 0l1.086 1.086a1.75 1.75 0 0 1 0 2.474l-8.61 8.61c-.21.21-.47.364-.756.445l-3.251.93a.75.75 0 0 1-.927-.928l.929-3.25c.081-.286.235-.547.445-.758l8.61-8.611Zm.176 4.236L2.677 14.17l-.92.331.331-.92 8.51-8.51-.41-.408Z"/></svg>
@@ -620,6 +624,7 @@
                         x-on:click="window.dispatchEvent(new CustomEvent('show-track-share', { detail: { id: @js($track->id) } }))"
                         class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
                         aria-label="{{ __('Share :title', ['title' => $track->title]) }}"
+                        title="{{ __('Share') }}"
                         data-test="track-card-soundcloud-share"
                     >
                         <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 .94l3.03 3.03-1.06 1.06-1.22-1.22V10h-1.5V3.81L6.03 5.03 4.97 3.97 8 .94z"/><path d="M3.25 6v6c0 .69.56 1.25 1.25 1.25h7c.69 0 1.25-.56 1.25-1.25V6h1.5v6a2.75 2.75 0 0 1-2.75 2.75h-7A2.75 2.75 0 0 1 1.75 12V6h1.5z"/></svg>
@@ -678,6 +683,7 @@
                         x-bind:aria-haspopup="true"
                         class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
                         aria-label="{{ __('More actions for :title', ['title' => $track->title]) }}"
+                        title="{{ __('More actions') }}"
                         data-test="track-card-soundcloud-more"
                         data-track-card-more-trigger
                     >

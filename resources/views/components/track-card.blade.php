@@ -69,6 +69,7 @@
             class="inline-flex h-7 w-7 items-center justify-center rounded-full text-zinc-500 opacity-0 transition group-hover:opacity-100 focus:opacity-100 hover:bg-zinc-200 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
             :aria-label="`Add ${@js($track->title)} to queue`"
             aria-label="{{ __('Add to queue') }}"
+            title="{{ __('Add to queue') }}"
             data-test="track-card-add-to-queue"
         >
             <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
@@ -88,6 +89,7 @@
             }}))"
             class="inline-flex h-7 w-7 items-center justify-center rounded-full bg-zinc-900 text-white opacity-0 transition group-hover:opacity-100 focus:opacity-100 dark:bg-white dark:text-zinc-900"
             aria-label="{{ __('Play track') }}"
+            title="{{ __('Play') }}"
             data-test="track-card-play"
         >
             <svg class="h-3 w-3" viewBox="0 0 24 24" fill="currentColor">
