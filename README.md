@@ -256,6 +256,11 @@ queued, so a private track never leaks its title through the queue
 panel. "Save as playlist" needs an account, so it is only offered
 to signed-in users.
 
+The player bar also carries a **heart button** that likes the
+track that is playing: the icon fills (and the count next to it
+goes up) when the track is liked. It is disabled for visitors --
+only a signed-in user can like a track.
+
 ### The sitemap
 
 `/sitemap.xml` is a **sitemap index** and every content type lives

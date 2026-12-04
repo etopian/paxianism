@@ -7,6 +7,8 @@ namespace App\Livewire\Player;
 use App\Livewire\Actions\CreatePlaylist;
 use App\Livewire\Actions\ManagePlaylistTracks;
 use App\Livewire\Actions\RecordListen;
+use App\Livewire\Actions\ToggleTrackLike;
+use App\Models\Like;
 use App\Models\Playlist;
 use App\Models\Track;
 use App\Player\PlayQueue;
@@ -133,11 +135,65 @@ class GlobalPlayer extends Component
     }
 
     /**
+     * Whether the signed-in user likes the track, and how many
+     * likes it has.
+     *
+     * The global player's heart button needs it: the icon swaps
+     * between the filled and the outline heart. The state comes
+     * from the server (one indexed query) instead of from the
+     * `track-selected` payload -- there are many producers of
+     * that payload, and a missed one would silently show a wrong
+     * heart.
+     *
+     * @return array{liked: bool, count: int}
+     */
+    public function likeState(int $trackId): array
+    {
+        $track = $this->visibleTrack($trackId);
+
+        if ($track === null) {
+            return ['liked' => false, 'count' => 0];
+        }
+
+        $userId = Auth::id();
+
+        return [
+            'liked' => $userId !== null
+                && Like::query()
+                    ->where('user_id', $userId)
+                    ->where('track_id', $track->id)
+                    ->exists(),
+            'count' => (int) $track->likes_count,
+        ];
+    }
+
+    /**
+     * Toggle the signed-in user's like on a track.
+     *
+     * Returns the new state so the player can update its icon
+     * without a second round trip.
+     *
+     * @return array{liked: bool, count: int}
+     */
+    public function toggleLike(int $trackId): array
+    {
+        $track = $this->visibleTrack($trackId);
+
+        if ($track === null) {
+            return ['liked' => false, 'count' => 0];
+        }
+
+        (new ToggleTrackLike)->toggle($track);
+
+        return $this->likeState($trackId);
+    }
+
+    /**
      * Lightweight track summary Alpine reads on load (id, slug, title,
      * artist name, duration_ms, cover_url). Returns null if the track
      * is gone.
      *
-     * @return array{id:int,slug:string,title:string,artist:string,duration_ms:?int,cover_url:?string}|null
+     * @return array{id:int,slug:string,title:string,artist:string,duration_ms:?int,cover_url:?string,liked:bool,likes_count:int}|null
      */
     public function trackSummary(int $trackId): ?array
     {
@@ -147,12 +203,17 @@ class GlobalPlayer extends Component
             return null;
         }
 
+        $like = $this->likeState($trackId);
+
         return [
             'id' => $track->id,
             'slug' => $track->slug,
             'title' => $track->title,
             'artist' => $track->user->name,
             'duration_ms' => $track->duration_ms,
+            // The player's heart button.
+            'liked' => $like['liked'],
+            'likes_count' => $like['count'],
             // The queue panel renders the cover of the
             // currently playing track from this summary,
             // so the URL is built here (path-relative, like
@@ -620,6 +681,8 @@ class GlobalPlayer extends Component
         // forced the audio URL through an extra server round
         // trip (the player needs the slug to build the stream
         // URL itself).
+        $like = $this->likeState($trackId);
+
         $payload = [
             'id' => $trackId,
             'slug' => $item['slug'],
@@ -627,6 +690,9 @@ class GlobalPlayer extends Component
             'artist' => $item['artist'],
             'duration_ms' => $item['duration_ms'],
             'cover_url' => $item['cover_url'],
+            // The player's heart button.
+            'liked' => $like['liked'],
+            'likes_count' => $like['count'],
             'keepQueue' => true,
         ];
 

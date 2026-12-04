@@ -128,6 +128,46 @@
                      `resources/views/components/player-mode-buttons.blade.php`). --}}
                 <x-player-mode-buttons />
 
+                {{-- Like the track that is playing. The icon swaps
+                     between the filled and the outline heart, and the
+                     count sits next to it. The state is read from
+                     the server whenever the track changes (see
+                     `_syncLikeState()` in the player). --}}
+                <button
+                    type="button"
+                    @click="toggleLike()"
+                    @disabled(auth()->guest())
+                    class="inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs font-medium text-zinc-600 transition hover:bg-zinc-50 disabled:opacity-40 disabled:hover:bg-transparent dark:text-zinc-300 dark:hover:bg-zinc-800"
+                    :class="liked ? 'text-rose-500' : ''"
+                    :aria-label="liked ? `${@js(__('Unlike'))} ${currentTrack?.title ?? ''}` : `${@js(__('Like'))} ${currentTrack?.title ?? ''}`"
+                    :aria-pressed="liked ? 'true' : 'false'"
+                    aria-label="{{ __('Like the track that is playing') }}"
+                    :title="liked ? @js(__('Unlike')) : @js(__('Like'))"
+                    data-test="global-player-like"
+                >
+                    {{-- ONE icon at a time: the filled heart while
+                         the track is liked, the outline otherwise.
+                         `<template x-if>` keeps the inactive icon
+                         out of the DOM. --}}
+                    <template x-if="liked">
+                        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+                        </svg>
+                    </template>
+                    <template x-if="! liked">
+                        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+                            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+                        </svg>
+                    </template>
+                    <span
+                        class="tabular-nums"
+                        x-show="likesCount > 0"
+                        x-cloak
+                        data-test="global-player-likes-count"
+                        x-text="likesCount"
+                    ></span>
+                </button>
+
                 <button
                     type="button"
                     @click="openQueue()"

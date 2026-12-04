@@ -496,6 +496,46 @@ class JsModulesTest extends TestCase
         $this->assertStringContainsString("x-text=\"isQueued ? @js(__('Queued')) : @js(__('Queue'))\"", $view);
     }
 
+    public function test_the_player_bar_has_a_like_button_for_the_playing_track(): void
+    {
+        // The heart button on the player bar likes the track that
+        // is playing. Its state comes from the SERVER (one
+        // `likeState()` round trip per track change), because the
+        // `track-selected` event has many producers and a producer
+        // that forgets to carry the flag would show a wrong heart.
+        $module = file_get_contents(base_path('resources/js/player/global-player.js'));
+        $view = file_get_contents(
+            base_path('resources/views/livewire/player/global-player.blade.php'),
+        );
+
+        // The Alpine state.
+        $this->assertStringContainsString('liked: false', $module);
+        $this->assertStringContainsString('likesCount: 0', $module);
+
+        // The state is synced whenever the track changes...
+        $watch = $this->extractMethod($module, "\$watch('currentTrack'");
+        $this->assertStringContainsString('_syncLikeState()', $watch);
+
+        // ...and the request goes to the server with a SCALAR id
+        // (`$wire.call('likeState', [id])` would hand the method an
+        // array, which the `likeState(int $trackId)` signature
+        // rejects with a TypeError).
+        $this->assertStringContainsString("\$wire.call('likeState', id)", $module);
+        $this->assertStringContainsString("\$wire.call('toggleLike', id)", $module);
+
+        // The toggle is optimistic in the UI, and the server's
+        // answer corrects it (and undoes it for a guest, who
+        // cannot like anything).
+        $toggle = $this->extractMethod($module, 'async toggleLike()');
+        $this->assertStringContainsString('this.liked = ! this.liked;', $toggle);
+        $this->assertStringContainsString('await this.$wire.call(', $toggle);
+
+        // The button itself.
+        $this->assertStringContainsString('data-test="global-player-like"', $view);
+        $this->assertStringContainsString('data-test="global-player-likes-count"', $view);
+        $this->assertStringContainsString('@click="toggleLike()"', $view);
+    }
+
     public function test_blade_view_no_longer_inlines_a_dead_script(): void
     {
         $view = file_get_contents(

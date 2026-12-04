@@ -144,6 +144,17 @@ export function registerGlobalPlayer(Alpine) {
         queueDropTargetId: null,
         queueDropPosition: 'before',
 
+        // Whether the signed-in user likes the track that is
+        // playing, and how many likes it has. The heart button on
+        // the right of the bar shows them.
+        //
+        // The state is read from the SERVER (a single indexed
+        // query) whenever the current track changes -- the player
+        // has to be right even when the track was started from a
+        // queue row or from the restored session.
+        liked: false,
+        likesCount: 0,
+
         // True after the "previous" button has already sent the
         // playhead back to the beginning of the track that is
         // playing. The NEXT press goes to the previous track.
@@ -244,6 +255,9 @@ export function registerGlobalPlayer(Alpine) {
             this.$watch('currentTrack', (value) => {
                 if (value) {
                     this.$nextTick(() => this._syncPlayerHeight());
+
+                    // The heart button follows the track.
+                    this._syncLikeState();
                 } else {
                     document.body.style.setProperty('--player-height', '0px');
                     if (this._resizeObserver) {
@@ -1700,6 +1714,43 @@ export function registerGlobalPlayer(Alpine) {
             this.queueDragId = null;
             this.queueDropTargetId = null;
             this.queueDropPosition = 'before';
+        },
+
+        // Read the like state of the track that is playing. The
+        // request is guarded: the track may have changed while it
+        // was in flight.
+        _syncLikeState() {
+            const id = this.currentTrack?.id;
+
+            if (! id) return;
+
+            this.$wire.call('likeState', id).then((state) => {
+                if (this.currentTrack?.id !== id) return;
+
+                this.liked = Boolean(state?.liked);
+                this.likesCount = Number(state?.count ?? 0);
+            });
+        },
+
+        // Like / unlike the track that is playing.
+        //
+        // The heart fills (or empties) right away -- the server's
+        // answer then corrects the optimistic state (and undoes it
+        // for a guest, who cannot like anything).
+        async toggleLike() {
+            if (! this.currentTrack) return;
+
+            const id = this.currentTrack.id;
+
+            this.liked = ! this.liked;
+            this.likesCount = Math.max(0, this.likesCount + (this.liked ? 1 : -1));
+
+            const state = await this.$wire.call('toggleLike', id);
+
+            if (this.currentTrack?.id !== id) return;
+
+            this.liked = Boolean(state?.liked);
+            this.likesCount = Number(state?.count ?? this.likesCount);
         },
 
         togglePlay() {
