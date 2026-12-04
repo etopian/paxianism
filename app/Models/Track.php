@@ -357,6 +357,26 @@ class Track extends Model
     }
 
     /**
+     * The URL the browser fetches the waveform peaks from, or null
+     * while the track has no waveform yet.
+     *
+     * The peaks live on the PRIVATE `tracks` disk next to the audio,
+     * so they are never a static file under `/storage/` -- a URL
+     * built with `Storage::disk('public')->url($path)` 404s. They
+     * are streamed through `AudioStreamController::peaks()`, with
+     * the same visibility rule as the audio. The URL is
+     * path-relative (see `App\Support\StorageUrl` for why).
+     */
+    public function peaksUrl(): ?string
+    {
+        if ($this->waveform_path === null) {
+            return null;
+        }
+
+        return parse_url(route('audio.peaks', ['track' => $this->slug]), PHP_URL_PATH) ?: null;
+    }
+
+    /**
      * A track is considered "processed" once the background job has
      * produced a waveform peaks JSON. While still null, the audio plays
      * but the waveform visualisation in Phase 3 will be unavailable.

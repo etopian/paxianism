@@ -1025,13 +1025,8 @@ class Show extends Component
             // The peaks live on the private `tracks` disk, so they
             // are streamed through the controller (same visibility
             // rule as the audio) rather than served as a static
-            // file from the public disk.
-            'peaksUrl' => $this->track->waveform_path
-                ? parse_url(
-                    route('audio.peaks', ['track' => $this->track->slug]),
-                    PHP_URL_PATH,
-                ) ?: null
-                : null,
+            // file from the public disk -- see `Track::peaksUrl()`.
+            'peaksUrl' => $this->track->peaksUrl(),
             // The genre catalogue for the edit modal's "Genre"
             // select. The list is short (a few dozen rows), so
             // it is loaded once per render.

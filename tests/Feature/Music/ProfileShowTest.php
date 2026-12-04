@@ -1020,15 +1020,14 @@ class ProfileShowTest extends TestCase
             // resolved to the public-disk URL.
             ->assertSeeHtml('data-test="track-card-soundcloud-waveform"')
             ->assertSeeHtml('x-data="cardWaveform({')
-            // The peaks URL is the absolute URL
-            // of the public disk, not the raw
-            // path. `StorageUrl::public()` adds
-            // the disk's base URL prefix. The
-            // slashes are JSON-escaped to `\/`
-            // because the URL is passed through
-            // `@js()` for the Alpine data factory,
-            // so we assert on the escaped form.
-            ->assertSeeHtml('\\/storage\\/tracks\\/with-waveform.peaks.json')
+            // The peaks live on the PRIVATE `tracks` disk, so
+            // they are streamed through the `audio.peaks`
+            // route (the same visibility rule as the audio) --
+            // a public-disk URL would 404. The slashes are
+            // JSON-escaped to `\/` because the URL is passed
+            // through `@js()` for the Alpine data factory, so
+            // we assert on the escaped form.
+            ->assertSeeHtml('\\/audio\\/'.$track->slug.'\\/peaks')
             // The duration is forwarded in
             // SECONDS (not milliseconds) so
             // WaveSurfer's x-axis can scale to

@@ -94,7 +94,7 @@
             <div
                 x-data="cardWaveform({
                     trackId: {{ $article->track->id }},
-                    peaksUrl: @js(\App\Support\StorageUrl::public((string) $article->track->waveform_path)),
+                    peaksUrl: @js($article->track->peaksUrl()),
                     duration: {{ (int) ($article->track->duration_ms ?? 0) / 1000 }},
                 })"
                 class="space-y-2"
