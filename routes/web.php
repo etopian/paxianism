@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AudioStreamController;
 use App\Http\Controllers\EmbedController;
+use App\Http\Controllers\SitemapController;
 use App\Http\Middleware\AllowEmbedding;
 use App\Http\Middleware\EnsureTeamMembership;
 use App\Http\Middleware\EnsureUserCanAccessAdmin;
@@ -273,5 +274,27 @@ Route::get('/c/{community:slug}/post/{post}', CommunityPostShow::class)
 // place so the build-out can wire the rest.
 Route::get('/c/{community:slug}/modlog', CommunityModLog::class)->name('communities.modlog');
 Route::get('/c/{community:slug}/banned', CommunityBanned::class)->name('communities.banned');
+
+// The XML sitemap. `/sitemap.xml` is the INDEX (the list of the
+// parts) and `/sitemap-{part}.xml` is one part. The site is split
+// per content type -- and each type is split further into chunks
+// when it outgrows one file -- so the sitemap never hits the
+// search engines' limit of 50,000 URLs per file.
+//
+// Public, like every discovery route: it is read by crawlers, not
+// by signed-in visitors. The `where` constraint keeps the part
+// name to the characters the parts are made of (the ".xml" is a
+// literal), so a request for an unknown part 404s instead of
+// reaching the controller.
+Route::get('/sitemap.xml', [SitemapController::class, 'index'])->name('sitemap.index');
+Route::get('/sitemap-{part}.xml', [SitemapController::class, 'part'])
+    ->where('part', '[a-z0-9-]+')
+    ->name('sitemap.part');
+
+// robots.txt. It points the crawlers at the sitemap, so the URL
+// has to be absolute -- which means it cannot be a static file
+// (it would have to hard-code the host). The route is only reached
+// when the webserver does not serve a `public/robots.txt` itself.
+Route::get('/robots.txt', [SitemapController::class, 'robots'])->name('robots');
 
 require __DIR__.'/settings.php';
