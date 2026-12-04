@@ -269,11 +269,13 @@ disabled for visitors who are not signed in.
 ### Events
 
 An artist announces their dates from their own profile. The
-**"Add event"** button (next to "Write article") opens a small
-form for the name of the show, the date, the venue and where the
-tickets are sold; the events then show up in the **"Events" tab**
-of the profile, with the upcoming dates first and the ones that
-already happened below them.
+**"Add event"** button (next to "Write article", and above the
+list on the tab itself) opens a small form for the name of the
+show, the date, the venue and where the tickets are sold; the
+events then show up in the **"Events" tab** of the profile, with
+the upcoming dates first and the ones that already happened
+below them. Every event carries an **"Edit"** button, so a date
+can be moved or corrected later.
 
 ### Articles live on the profile
 

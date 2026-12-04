@@ -10,6 +10,7 @@ use App\Livewire\Actions\PostComment as PostCommentAction;
 use App\Livewire\Actions\ToggleFollow;
 use App\Livewire\Actions\ToggleRepost as ToggleRepostAction;
 use App\Livewire\Actions\ToggleTrackLike as ToggleTrackLikeAction;
+use App\Livewire\Actions\UpdateEvent;
 use App\Livewire\Actions\UpdateProfile;
 use App\Models\Event;
 use App\Models\Like;
@@ -652,6 +653,12 @@ class Show extends Component
 
     public bool $showEventModal = false;
 
+    /**
+     * The event the modal is editing, or NULL when it creates
+     * a new one.
+     */
+    public ?int $editingEventId = null;
+
     public string $eventTitle = '';
 
     public string $eventVenue = '';
@@ -682,6 +689,41 @@ class Show extends Component
         }
 
         $this->resetEventForm();
+        $this->editingEventId = null;
+        $this->resetErrorBag();
+        $this->showEventModal = true;
+    }
+
+    /**
+     * Open the modal on an existing event, with the form
+     * pre-filled. Owner-only, and only for an event that
+     * belongs to this profile -- an id of somebody else's event
+     * is ignored.
+     */
+    public function openEditEventModal(int $eventId): void
+    {
+        if (! $this->isOwner()) {
+            return;
+        }
+
+        $event = Event::query()
+            ->where('user_id', $this->user->id)
+            ->find($eventId);
+
+        if ($event === null) {
+            return;
+        }
+
+        $this->editingEventId = $event->id;
+        $this->eventTitle = $event->title;
+        $this->eventVenue = (string) $event->venue;
+        $this->eventCity = (string) $event->city;
+        $this->eventCountry = (string) $event->country;
+        $this->eventStartsAt = $event->starts_at->format('Y-m-d\TH:i');
+        $this->eventEndsAt = $event->ends_at?->format('Y-m-d\TH:i') ?? '';
+        $this->eventDescription = (string) $event->description;
+        $this->eventTicketUrl = (string) $event->ticket_url;
+        $this->eventIsPublic = (bool) $event->is_public;
         $this->resetErrorBag();
         $this->showEventModal = true;
     }
@@ -692,6 +734,7 @@ class Show extends Component
     public function closeEventModal(): void
     {
         $this->showEventModal = false;
+        $this->editingEventId = null;
         $this->resetEventForm();
     }
 
@@ -710,7 +753,7 @@ class Show extends Component
 
         $validated = $this->validate($this->eventRules());
 
-        (new CreateEvent)->create([
+        $payload = [
             'title' => $validated['eventTitle'],
             'venue' => $validated['eventVenue'] ?? null,
             'city' => $validated['eventCity'] ?? null,
@@ -720,7 +763,32 @@ class Show extends Component
             'description' => $validated['eventDescription'] ?? null,
             'ticket_url' => $validated['eventTicketUrl'] ?? null,
             'is_public' => (bool) ($validated['eventIsPublic'] ?? true),
-        ]);
+        ];
+
+        if ($this->editingEventId !== null) {
+            $event = Event::query()
+                ->where('user_id', $this->user->id)
+                ->find($this->editingEventId);
+
+            if ($event === null) {
+                $this->closeEventModal();
+
+                return;
+            }
+
+            (new UpdateEvent)->update($event, $payload);
+
+            $this->closeEventModal();
+
+            Flux::toast(
+                variant: 'success',
+                text: __('Your event has been updated.'),
+            );
+
+            return;
+        }
+
+        (new CreateEvent)->create($payload);
 
         $this->closeEventModal();
 

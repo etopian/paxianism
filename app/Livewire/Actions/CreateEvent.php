@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Livewire\Actions;
 
+use App\Concerns\NormalizesEventAttributes;
 use App\Models\Event;
 use App\Models\User;
 use App\Support\Throttle;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 
@@ -25,6 +25,8 @@ use Illuminate\Validation\ValidationException;
  */
 class CreateEvent
 {
+    use NormalizesEventAttributes;
+
     /**
      * @param  array{title: string, venue?: string|null, city?: string|null, country?: string|null, starts_at: string, ends_at?: string|null, description?: string|null, ticket_url?: string|null, is_public?: bool}  $data
      */
@@ -42,67 +44,20 @@ class CreateEvent
         // announces a date now and then, not every minute.
         Throttle::hit('events:'.(int) $user->id, 30, 86400);
 
-        $title = trim($data['title']);
-
-        if (mb_strlen($title) > 255) {
-            throw ValidationException::withMessages([
-                'title' => [__('The event title may not be longer than 255 characters.')],
-            ]);
-        }
-
-        $startsAt = $this->parseDate($data['starts_at']);
-        $endsAt = ($data['ends_at'] ?? null) !== null && $data['ends_at'] !== ''
-            ? $this->parseDate((string) $data['ends_at'])
-            : null;
-
-        if ($endsAt !== null && $endsAt->lessThan($startsAt)) {
-            throw ValidationException::withMessages([
-                'ends_at' => [__('The event cannot end before it starts.')],
-            ]);
-        }
+        $startsAt = $this->parseEventDate($data['starts_at']);
+        $endsAt = $this->normaliseEventEnd($data['ends_at'] ?? null, $startsAt);
 
         return Event::create([
             'user_id' => $user->id,
-            'title' => $title,
-            'venue' => $this->clean($data['venue'] ?? null),
-            'city' => $this->clean($data['city'] ?? null),
-            'country' => $this->clean($data['country'] ?? null),
+            'title' => $this->normaliseEventTitle($data['title']),
+            'venue' => $this->cleanEventField($data['venue'] ?? null),
+            'city' => $this->cleanEventField($data['city'] ?? null),
+            'country' => $this->cleanEventField($data['country'] ?? null),
             'starts_at' => $startsAt,
             'ends_at' => $endsAt,
-            'description' => $this->clean($data['description'] ?? null),
-            'ticket_url' => $this->clean($data['ticket_url'] ?? null),
+            'description' => $this->cleanEventField($data['description'] ?? null),
+            'ticket_url' => $this->cleanEventField($data['ticket_url'] ?? null),
             'is_public' => (bool) ($data['is_public'] ?? true),
         ]);
-    }
-
-    /**
-     * Parse a `Y-m-d\TH:i` value (what a `datetime-local` input
-     * posts) into a Carbon instance.
-     */
-    private function parseDate(string $value): Carbon
-    {
-        $parsed = Carbon::createFromFormat('Y-m-d\TH:i', $value);
-
-        if ($parsed === null) {
-            throw ValidationException::withMessages([
-                'starts_at' => [__('The date and time are not valid.')],
-            ]);
-        }
-
-        return $parsed;
-    }
-
-    /**
-     * Trim a value and turn an empty string into NULL.
-     */
-    private function clean(?string $value): ?string
-    {
-        if ($value === null) {
-            return null;
-        }
-
-        $trimmed = trim($value);
-
-        return $trimmed === '' ? null : $trimmed;
     }
 }

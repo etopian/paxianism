@@ -765,20 +765,38 @@
                                         </p>
                                     @endif
                                 </div>
-                                @if ($event->ticket_url)
-                                    <a
-                                        href="{{ $event->ticket_url }}"
-                                        target="_blank"
-                                        rel="noopener noreferrer nofollow"
-                                        class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-zinc-200 px-3 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                                        data-test="profile-event-tickets"
-                                    >
-                                        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                            <path d="M2 9V7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v2a3 3 0 0 0 0 6v2a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-2a3 3 0 0 0 0-6Z" />
-                                        </svg>
-                                        <span>{{ __('Tickets') }}</span>
-                                    </a>
-                                @endif
+                                <div class="flex shrink-0 items-center gap-1">
+                                    @if ($event->ticket_url)
+                                        <a
+                                            href="{{ $event->ticket_url }}"
+                                            target="_blank"
+                                            rel="noopener noreferrer nofollow"
+                                            class="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 px-3 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                                            data-test="profile-event-tickets"
+                                        >
+                                            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M2 9V7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v2a3 3 0 0 0 0 6v2a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-2a3 3 0 0 0 0-6Z" />
+                                            </svg>
+                                            <span>{{ __('Tickets') }}</span>
+                                        </a>
+                                    @endif
+                                    @if ($isOwner)
+                                        {{-- Edit. Owner-only: it opens the
+                                             same modal, pre-filled with the
+                                             event's current values. --}}
+                                        <button
+                                            type="button"
+                                            wire:click="openEditEventModal({{ $event->id }})"
+                                            class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
+                                            aria-label="{{ __('Edit :title', ['title' => $event->title]) }}"
+                                            title="{{ __('Edit') }}"
+                                            data-test="profile-event-edit"
+                                        >
+                                            <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M11.013 1.427a1.75 1.75 0 0 1 2.474 0l1.086 1.086a1.75 1.75 0 0 1 0 2.474l-8.61 8.61c-.21.21-.47.364-.756.445l-3.251.93a.75.75 0 0 1-.927-.928l.929-3.25c.081-.286.235-.547.445-.758l8.61-8.611Zm.176 4.236L2.677 14.17l-.92.331.331-.92 8.51-8.51-.41-.408Z"/></svg>
+                                            <span>{{ __('Edit') }}</span>
+                                        </button>
+                                    @endif
+                                </div>
                             </div>
                         @endforeach
                     </div>
@@ -806,6 +824,19 @@
                                         </p>
                                     @endif
                                 </div>
+                                @if ($isOwner)
+                                    <button
+                                        type="button"
+                                        wire:click="openEditEventModal({{ $event->id }})"
+                                        class="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
+                                        aria-label="{{ __('Edit :title', ['title' => $event->title]) }}"
+                                        title="{{ __('Edit') }}"
+                                        data-test="profile-event-edit"
+                                    >
+                                        <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M11.013 1.427a1.75 1.75 0 0 1 2.474 0l1.086 1.086a1.75 1.75 0 0 1 0 2.474l-8.61 8.61c-.21.21-.47.364-.756.445l-3.251.93a.75.75 0 0 1-.927-.928l.929-3.25c.081-.286.235-.547.445-.758l8.61-8.611Zm.176 4.236L2.677 14.17l-.92.331.331-.92 8.51-8.51-.41-.408Z"/></svg>
+                                        <span>{{ __('Edit') }}</span>
+                                    </button>
+                                @endif
                             </div>
                         @endforeach
                     </div>
@@ -1064,8 +1095,12 @@
         >
             <form wire:submit.prevent="saveEvent" class="space-y-4">
                 <div>
-                    <flux:heading size="lg">{{ __('Add event') }}</flux:heading>
-                    <flux:subheading>{{ __('Announce a show, a gig or a release party.') }}</flux:subheading>
+                    <flux:heading size="lg">{{ $editingEventId ? __('Edit event') : __('Add event') }}</flux:heading>
+                    <flux:subheading>
+                        {{ $editingEventId
+                            ? __('Change the details of this event.')
+                            : __('Announce a show, a gig or a release party.') }}
+                    </flux:subheading>
                 </div>
 
                 <flux:field>
@@ -1193,8 +1228,12 @@
                         wire:loading.attr="disabled"
                         wire:target="saveEvent"
                     >
-                        <span wire:loading.remove wire:target="saveEvent">{{ __('Announce event') }}</span>
-                        <span wire:loading wire:target="saveEvent">{{ __('Announcing…') }}</span>
+                        <span wire:loading.remove wire:target="saveEvent">
+                            {{ $editingEventId ? __('Save changes') : __('Announce event') }}
+                        </span>
+                        <span wire:loading wire:target="saveEvent">
+                            {{ $editingEventId ? __('Saving…') : __('Announcing…') }}
+                        </span>
                     </flux:button>
                 </div>
             </form>

@@ -167,6 +167,82 @@ class ProfileEventsTest extends TestCase
         $this->assertStringContainsString('data-test="profile-add-event-button"', $html);
     }
 
+    public function test_the_owner_can_edit_an_event(): void
+    {
+        $user = User::factory()->create(['username' => 'artist']);
+        $event = Event::factory()->for($user)->create([
+            'title' => 'Midnight Drive Tour',
+            'venue' => 'Koko',
+        ]);
+
+        Livewire::actingAs($user)
+            ->test(Show::class, ['user' => $user])
+            ->call('openEditEventModal', $event->id)
+            ->assertSet('showEventModal', true)
+            ->assertSet('editingEventId', $event->id)
+            ->assertSet('eventTitle', 'Midnight Drive Tour')
+            ->assertSet('eventVenue', 'Koko')
+            ->set('eventTitle', 'Midnight Drive Tour II')
+            ->set('eventVenue', 'Brixton Academy')
+            ->call('saveEvent')
+            ->assertHasNoErrors()
+            ->assertSet('showEventModal', false)
+            ->assertSet('editingEventId', null);
+
+        $this->assertDatabaseHas('events', [
+            'id' => $event->id,
+            'title' => 'Midnight Drive Tour II',
+            'venue' => 'Brixton Academy',
+        ]);
+    }
+
+    public function test_the_edit_button_is_only_rendered_for_the_owner(): void
+    {
+        $user = User::factory()->create(['username' => 'artist']);
+        Event::factory()->for($user)->create(['title' => 'Midnight Drive Tour']);
+
+        $ownerHtml = (string) $this->actingAs($user)
+            ->get(route('profile.show', ['user' => 'artist', 'tab' => 'events']))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('data-test="profile-event-edit"', $ownerHtml);
+    }
+
+    public function test_a_guest_cannot_edit_an_event(): void
+    {
+        $user = User::factory()->create(['username' => 'artist']);
+        $event = Event::factory()->for($user)->create(['title' => 'Midnight Drive Tour']);
+
+        Livewire::test(Show::class, ['user' => $user])
+            ->call('openEditEventModal', $event->id)
+            ->assertSet('showEventModal', false)
+            ->set('eventTitle', 'Hijacked')
+            ->set('eventStartsAt', now()->addWeek()->format('Y-m-d\TH:i'))
+            ->call('saveEvent')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseHas('events', ['id' => $event->id, 'title' => 'Midnight Drive Tour']);
+    }
+
+    public function test_an_event_of_somebody_else_cannot_be_edited(): void
+    {
+        $user = User::factory()->create(['username' => 'artist']);
+        $other = User::factory()->create(['username' => 'someone-else']);
+        $event = Event::factory()->for($other)->create(['title' => 'Somebody else event']);
+
+        Livewire::actingAs($user)
+            ->test(Show::class, ['user' => $user])
+            ->call('openEditEventModal', $event->id)
+            ->assertSet('showEventModal', false)
+            ->set('eventTitle', 'Hijacked')
+            ->set('eventStartsAt', now()->addWeek()->format('Y-m-d\TH:i'))
+            ->call('saveEvent')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseHas('events', ['id' => $event->id, 'title' => 'Somebody else event']);
+    }
+
     public function test_the_add_event_button_sits_above_the_event_list(): void
     {
         $user = User::factory()->create(['username' => 'artist']);
