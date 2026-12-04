@@ -53,6 +53,10 @@
             </flux:toast.group>
         @endpersist
 
+        {{-- The "copied to the clipboard" confirmation (see the
+             in-app layout). --}}
+        <x-copy-toast />
+
         @fluxScripts
     </body>
 </html>

@@ -142,7 +142,7 @@
                 {{-- Copy link --}}
                 <button
                     type="button"
-                    x-on:click="navigator.clipboard?.writeText(@js(route('playlists.show', ['user' => $playlist->user->username, 'playlist' => $playlist->slug]))); copied = true; setTimeout(() => { copied = false }, 2000)"
+                    x-on:click="copyToClipboard(@js(route('playlists.show', ['user' => $playlist->user->username, 'playlist' => $playlist->slug])), @js(__('Playlist link copied to the clipboard.')))"
                     class="inline-flex h-8 w-8 items-center justify-center rounded text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
                     aria-label="{{ __('Copy link to playlist') }}"
                     title="{{ __('Copy link') }}"
@@ -624,7 +624,7 @@
                         >
                         <button
                             type="button"
-                            x-on:click="navigator.clipboard?.writeText($el.previousElementSibling.value)"
+                            x-on:click="copyToClipboard($el.previousElementSibling.value, @js(__('Permalink copied to the clipboard.')))"
                             class="inline-flex shrink-0 items-center gap-1 rounded-md border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
                             data-test="edit-playlist-copy-permalink"
                         >

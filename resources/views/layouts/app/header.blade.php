@@ -97,6 +97,12 @@
             </flux:toast.group>
         @endpersist
 
+        {{-- The "copied to the clipboard" confirmation. It is a
+             CLIENT side message (only the browser can write to
+             the clipboard), so it listens for the `app:copied`
+             window event the copy helper dispatches. --}}
+        <x-copy-toast />
+
         @fluxScripts
     </body>
 </html>

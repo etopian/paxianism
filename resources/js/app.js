@@ -18,6 +18,50 @@ import { registerCommunityTrackCard } from './player/community-track-card.js';
 // <link> in the layout.
 import 'cropt/src/cropt.css';
 
+// Copy a text to the clipboard and TELL THE USER about it.
+//
+// The write has to happen in the browser (only the browser can
+// touch the clipboard), so the confirmation is client side too:
+// the helper dispatches an `app:copied` window event and the
+// toast component (`resources/views/components/copy-toast.blade.php`,
+// mounted in the layouts) shows the message.
+//
+// The fallback is the old `document.execCommand('copy')` trick, for
+// browsers without the async clipboard API (or in a non-secure
+// context). The event carries whether the copy actually worked, so
+// the toast can tell the user to copy the text by hand when it did
+// not.
+window.copyToClipboard = async (text, message) => {
+    let ok = false;
+
+    try {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+    } catch (e) {
+        const field = document.createElement('textarea');
+        field.value = text;
+        field.setAttribute('readonly', '');
+        field.style.position = 'absolute';
+        field.style.left = '-9999px';
+        document.body.appendChild(field);
+        field.select();
+
+        try {
+            ok = document.execCommand('copy');
+        } catch (e) {
+            ok = false;
+        }
+
+        document.body.removeChild(field);
+    }
+
+    window.dispatchEvent(new CustomEvent('app:copied', {
+        detail: { ok, message: message || null },
+    }));
+
+    return ok;
+};
+
 // Expose WaveSurfer globally so the Alpine data components in
 // resources/views/livewire/player/global-player.blade.php and
 // resources/views/livewire/tracks/show.blade.php can use it without
