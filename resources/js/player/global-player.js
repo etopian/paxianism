@@ -154,6 +154,13 @@ export function registerGlobalPlayer(Alpine) {
         // queue row or from the restored session.
         liked: false,
         likesCount: 0,
+        // The follow on the ARTIST of the track that is playing.
+        // The state comes from the server (one call per track
+        // change) -- the same reason as the heart's state.
+        followingArtist: false,
+        artistId: 0,
+        artistIsSelf: false,
+        artistFollowersCount: 0,
 
         // True after the "previous" button has already sent the
         // playhead back to the beginning of the track that is
@@ -262,6 +269,8 @@ export function registerGlobalPlayer(Alpine) {
 
                     // The heart button follows the track.
                     this._syncLikeState();
+                    // ...and so does the artist's follow button.
+                    this._syncArtistState();
                 } else {
                     document.body.style.setProperty('--player-height', '0px');
                     if (this._resizeObserver) {
@@ -1822,6 +1831,49 @@ export function registerGlobalPlayer(Alpine) {
 
             this.liked = Boolean(state?.liked);
             this.likesCount = Number(state?.count ?? this.likesCount);
+        },
+
+        // Read the follow state on the artist of the track that is
+        // playing. The request is guarded: the track may have
+        // changed while it was in flight.
+        _syncArtistState() {
+            const id = this.currentTrack?.id;
+
+            if (! id) return;
+
+            this.$wire.call('artistState', id).then((state) => {
+                if (this.currentTrack?.id !== id) return;
+
+                this.artistId = Number(state?.artist_id ?? 0);
+                this.followingArtist = Boolean(state?.following);
+                this.artistIsSelf = Boolean(state?.is_self);
+                this.artistFollowersCount = Number(state?.followers_count ?? 0);
+            });
+        },
+
+        // Follow / unfollow the artist of the track that is playing.
+        //
+        // The button flips right away -- the server's answer then
+        // corrects the optimistic state (and undoes it for a guest,
+        // who cannot follow anybody).
+        async toggleArtistFollow() {
+            if (! this.currentTrack || ! this.artistId) return;
+
+            const id = this.currentTrack.id;
+
+            this.followingArtist = ! this.followingArtist;
+            this.artistFollowersCount = Math.max(
+                0,
+                this.artistFollowersCount + (this.followingArtist ? 1 : -1),
+            );
+
+            const state = await this.$wire.call('toggleArtistFollow', id);
+
+            if (this.currentTrack?.id !== id) return;
+
+            this.followingArtist = Boolean(state?.following);
+            this.artistIsSelf = Boolean(state?.is_self);
+            this.artistFollowersCount = Number(state?.followers_count ?? this.artistFollowersCount);
         },
 
         togglePlay() {

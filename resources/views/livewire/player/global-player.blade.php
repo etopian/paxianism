@@ -83,6 +83,46 @@
                     <div class="flex items-baseline gap-2 truncate">
                         <span class="truncate text-sm font-medium" x-text="currentTrack.title"></span>
                         <span class="truncate text-xs text-zinc-500 dark:text-zinc-400" x-text="currentTrack.artist"></span>
+
+                        {{-- Follow the artist of the track that is
+                             playing. The state comes from the
+                             SERVER (`artistState()`), so the button
+                             is right even when the track was
+                             picked on another page. It is hidden
+                             for one's own track (you cannot
+                             follow yourself) and disabled for a
+                             guest. --}}
+                        <button
+                            type="button"
+                            x-show="artistId && ! artistIsSelf"
+                            x-cloak
+                            @click="toggleArtistFollow()"
+                            :aria-pressed="followingArtist ? 'true' : 'false'"
+                            :aria-label="followingArtist ? `Unfollow ${currentTrack?.artist ?? ''}` : `Follow ${currentTrack?.artist ?? ''}`"
+                            :title="followingArtist ? 'Unfollow' : 'Follow'"
+                            @disabled(auth()->guest())
+                            class="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium transition disabled:cursor-not-allowed disabled:opacity-50"
+                            :class="followingArtist
+                                ? 'bg-rose-500 text-white'
+                                : 'text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40'"
+                            data-test="global-player-follow"
+                        >
+                            <span class="inline-flex items-center gap-1">
+                                <template x-if="followingArtist">
+                                    <svg class="h-3 w-3" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                        <path d="M9 12l2 2 4-4m5.5-2A9.5 9.5 0 1 1 3 12a9.5 9.5 0 0 1 16.5-6z"/>
+                                    </svg>
+                                </template>
+                                <template x-if="! followingArtist">
+                                    <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                        <path d="M15 19v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" stroke-linecap="round" stroke-linejoin="round"/>
+                                        <circle cx="8.5" cy="7" r="4"/>
+                                        <path d="M20 8v6m3-3h-6" stroke-linecap="round" stroke-linejoin="round"/>
+                                    </svg>
+                                </template>
+                                <span x-text="followingArtist ? 'Following' : 'Follow'"></span>
+                            </span>
+                        </button>
                     </div>
 
                     <div

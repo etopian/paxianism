@@ -7,7 +7,9 @@ namespace App\Livewire\Player;
 use App\Livewire\Actions\CreatePlaylist;
 use App\Livewire\Actions\ManagePlaylistTracks;
 use App\Livewire\Actions\RecordListen;
+use App\Livewire\Actions\ToggleFollow;
 use App\Livewire\Actions\ToggleTrackLike;
+use App\Models\Follow;
 use App\Models\Like;
 use App\Models\Playlist;
 use App\Models\Track;
@@ -283,6 +285,70 @@ class GlobalPlayer extends Component
         return $rest === 0
             ? trans_choice('{1} :count hour|[2,*] :count hours', $hours, ['count' => $hours])
             : sprintf('%s %s', trans_choice('{1} :count hour|[2,*] :count hours', $hours, ['count' => $hours]), trans_choice('{1} :count minute|[2,*] :count minutes', $rest, ['count' => $rest]));
+    }
+
+    /**
+     * The state of the follow on the ARTIST of the given track (the
+     * uploader), as the signed-in user sees it.
+     *
+     * The player bar carries a "Follow" button for the artist of
+     * the track that is playing. The state comes from the SERVER
+     * (one call per track change) for the same reason the heart's
+     * state does: the `track-selected` event has many producers and
+     * a producer that forgets to carry the flag would show a wrong
+     * button.
+     *
+     * @return array{artist_id: int, following: bool, followers_count: int, is_self: bool}
+     */
+    public function artistState(int $trackId): array
+    {
+        $track = $this->visibleTrack($trackId);
+
+        if ($track === null) {
+            return [
+                'artist_id' => 0,
+                'following' => false,
+                'followers_count' => 0,
+                'is_self' => false,
+            ];
+        }
+
+        $userId = Auth::id();
+        $artistId = (int) $track->user_id;
+
+        return [
+            'artist_id' => $artistId,
+            'following' => $userId !== null
+                && Follow::query()
+                    ->where('follower_id', $userId)
+                    ->where('followed_id', $artistId)
+                    ->exists(),
+            'followers_count' => (int) $track->user->followers_count,
+            // The signed-in user cannot follow themselves, so the
+            // button is hidden for one's own track.
+            'is_self' => $userId !== null && $userId === $artistId,
+        ];
+    }
+
+    /**
+     * Toggle the signed-in user's follow on the artist of the given
+     * track. Returns the new state so the button updates without a
+     * second round trip.
+     *
+     * @return array{artist_id: int, following: bool, followers_count: int, is_self: bool}
+     */
+    public function toggleArtistFollow(int $trackId): array
+    {
+        $track = $this->visibleTrack($trackId);
+
+        if ($track === null) {
+            return $this->artistState($trackId);
+        }
+
+        // The action is a no-op for a guest and for oneself.
+        (new ToggleFollow)->toggle($track->user);
+
+        return $this->artistState($trackId);
     }
 
     /**
@@ -718,7 +784,7 @@ class GlobalPlayer extends Component
      */
     private function visibleTrack(int $trackId): ?Track
     {
-        $track = Track::with('user:id,name,username')->find($trackId);
+        $track = Track::with('user:id,name,username,followers_count')->find($trackId);
 
         if ($track === null) {
             return null;

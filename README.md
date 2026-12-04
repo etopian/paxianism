@@ -259,6 +259,13 @@ again.
 The number on the card updates on its own while the track plays --
 no reload needed.
 
+### Following an artist from the player
+
+While a track plays, the player bar shows the artist next to the
+title -- with a **Follow** button. One click follows the artist (or
+unfollows them); the button is hidden on your own tracks and
+disabled for visitors who are not signed in.
+
 ### Writing an article
 
 The article editor is a markdown field with a live preview. The

@@ -571,6 +571,30 @@ class JsModulesTest extends TestCase
         $this->assertStringContainsString('this.playCount = detail.count', $card);
     }
 
+    /**
+     * The player bar carries a "Follow" button for the artist of
+     * the track that is playing. Its state comes from the server.
+     */
+    public function test_the_player_bar_follows_the_artist_of_the_playing_track(): void
+    {
+        $module = file_get_contents(base_path('resources/js/player/global-player.js'));
+        $view = file_get_contents(
+            base_path('resources/views/livewire/player/global-player.blade.php'),
+        );
+
+        // The state is synced whenever the track changes...
+        $watch = $this->extractMethod($module, "\$watch('currentTrack'");
+        $this->assertStringContainsString('_syncArtistState()', $watch);
+
+        // ...and the requests go to the server with a SCALAR id.
+        $this->assertStringContainsString("\$wire.call('artistState', id)", $module);
+        $this->assertStringContainsString("\$wire.call('toggleArtistFollow', id)", $module);
+
+        // The button itself.
+        $this->assertStringContainsString('data-test="global-player-follow"', $view);
+        $this->assertStringContainsString('@click="toggleArtistFollow()"', $view);
+    }
+
     public function test_blade_view_no_longer_inlines_a_dead_script(): void
     {
         $view = file_get_contents(
