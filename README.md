@@ -212,6 +212,19 @@ stored as private and goes public on its own
 php artisan db:seed --class=GenreSeeder    # the genre catalogue
 ```
 
+### Replacing the audio of a track
+
+If a track's recording never reached the server (the track is
+there, the audio file is not), the owner can upload the
+recording again from the track page -- the **"Replace audio"**
+button, and the same button in the "we can't play this track"
+banner. The title, the artwork, the tags, the lyrics, the
+comments and the likes all stay as they are; only the recording
+is swapped, and the waveform is rebuilt in the background.
+
+The button is offered to the accounts that hold the
+**re-upload tracks** permission -- the `artist` role holds it.
+
 ### The front page a visitor sees
 
 The front page shows **different feeds** depending on the visitor:

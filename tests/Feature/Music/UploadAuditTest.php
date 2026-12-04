@@ -88,6 +88,11 @@ class UploadAuditTest extends TestCase
             // Track upload: deletes ONLY the file it just wrote
             // (the partial upload that failed the size check).
             'app/Livewire/Tracks/Upload.php',
+            // Audio replacement: deletes ONLY the track's OWN
+            // previous audio file (and its peaks JSON), whose
+            // paths come from the track row itself -- one file
+            // per track, never a wildcard, never a directory.
+            'app/Livewire/Actions/ReplaceTrackAudio.php',
             // Audio integrity sweep: deletes the peaks JSON of an
             // orphan track row it is about to delete -- one file per
             // row, path taken from the row itself.

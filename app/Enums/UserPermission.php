@@ -47,6 +47,15 @@ enum UserPermission: string
     case PromoteTracks = 'promote-tracks';
 
     /**
+     * Upload a new audio file for a track you own.
+     *
+     * This is what lets an artist fix a recording that did not
+     * make it to the server (the track row exists, the audio file
+     * does not) without deleting the track and starting over.
+     */
+    case ReuploadTracks = 'reupload-tracks';
+
+    /**
      * Display label for the permission.
      */
     public function label(): string
@@ -59,6 +68,7 @@ enum UserPermission: string
             self::ManageRoles => 'Manage roles',
             self::ModerateContent => 'Moderate content',
             self::PromoteTracks => 'Promote tracks',
+            self::ReuploadTracks => 'Re-upload tracks',
         };
     }
 
@@ -76,6 +86,7 @@ enum UserPermission: string
             self::ManageRoles => 'Create roles and change the permissions attached to them.',
             self::ModerateContent => 'Remove tracks, playlists and comments that belong to other people.',
             self::PromoteTracks => 'Put a track on the front page the visitors see before they sign in.',
+            self::ReuploadTracks => 'Upload a new audio file for a track you own, to replace a missing or broken recording.',
         };
     }
 }

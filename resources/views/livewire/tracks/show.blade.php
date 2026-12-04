@@ -753,6 +753,25 @@
                         {{ __('Edit') }}
                     </button>
 
+                    {{-- Replace the recording. The track keeps
+                         everything else (title, artwork, tags,
+                         comments, likes) -- only the audio file is
+                         swapped, and the waveform is rebuilt in
+                         the background. Needs the
+                         `reupload-tracks` permission (the
+                         `artist` role holds it). --}}
+                    @if ($canReplaceAudio)
+                        <button
+                            type="button"
+                            wire:click="openAudioModal"
+                            class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                            data-test="replace-audio-button"
+                        >
+                            <flux:icon.arrow-up-tray class="h-4 w-4" />
+                            {{ __('Replace audio') }}
+                        </button>
+                    @endif
+
                     <button
                         type="button"
                         wire:click="deleteTrack"
@@ -969,10 +988,11 @@
                     </p>
                     <p class="mt-1 text-xs">
                         @if ($audioIsMissing)
-                            {{ __('The audio file for this track is missing on disk. The track row exists but the underlying file was never stored — most often because the original upload was rejected by PHP') }}
-                            (<code class="font-mono">upload_max_filesize</code>).
-                            @if ($isOwner)
-                                {{ __('You can delete this track and re-upload.') }}
+                            {{ __('We can’t play this track — its audio never reached our servers. Nothing else is lost: the title, the artwork and the details are all still here.') }}
+                            @if ($isOwner && $canReplaceAudio)
+                                {{ __('Upload the recording again and the track will be playable in a moment.') }}
+                            @elseif ($isOwner)
+                                {{ __('Ask the artist to upload the recording again.') }}
                             @endif
                         @else
                             {{ __('This track is still being processed in the background. If it doesn’t finish in a few seconds, you can retry processing or delete the track and re-upload.') }}
@@ -993,6 +1013,17 @@
                                     <flux:icon.arrow-path class="h-3.5 w-3.5" wire:loading.remove wire:target="retryProcessing" />
                                     <span wire:loading.remove wire:target="retryProcessing">{{ __('Retry processing') }}</span>
                                     <span wire:loading wire:target="retryProcessing">{{ __('Retrying…') }}</span>
+                                </button>
+                            @endif
+                            @if ($audioIsMissing && $canReplaceAudio)
+                                <button
+                                    type="button"
+                                    wire:click="openAudioModal"
+                                    class="inline-flex items-center gap-1.5 rounded-md border border-rose-300 bg-white px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100 dark:border-rose-700 dark:bg-rose-950 dark:text-rose-300 dark:hover:bg-rose-900"
+                                    data-test="banner-replace-audio-button"
+                                >
+                                    <flux:icon.arrow-up-tray class="h-3.5 w-3.5" />
+                                    {{ __('Upload the recording again') }}
                                 </button>
                             @endif
                             <button
@@ -1658,6 +1689,52 @@
             </ul>
         </section>
 
+        {{-- REPLACE AUDIO modal. The track keeps everything
+             else (title, artwork, tags, comments, likes) --
+             only the recording is swapped. The waveform is
+             rebuilt in the background, so the track is
+             "processing" for a few seconds. Owner + the
+             `reupload-tracks` permission only. --}}
+        @if ($isOwner && $canReplaceAudio)
+            <flux:modal wire:model="showAudioModal" focusable class="max-w-lg" data-test="replace-audio-modal">
+                <form
+                    wire:submit.prevent="replaceAudio"
+                    class="space-y-4"
+                    data-test="replace-audio-form"
+                >
+                    <div>
+                        <flux:heading size="lg">{{ __('Replace the audio') }}</flux:heading>
+                        <flux:subheading>{{ __('Upload the recording again. The title, the artwork, the tags and the comments stay as they are.') }}</flux:subheading>
+                    </div>
+
+                    <flux:field>
+                        <flux:label>{{ __('Audio file') }}</flux:label>
+                        <input
+                            type="file"
+                            wire:model="audioFile"
+                            accept="audio/mpeg,audio/mp4,audio/ogg,audio/wav,audio/x-wav,audio/webm,audio/flac"
+                            data-test="replace-audio-input"
+                            class="block w-full text-sm text-zinc-900 file:mr-4 file:rounded-md file:border-0 file:bg-zinc-900 file:px-3 file:py-2 file:text-sm file:font-medium file:text-white hover:file:bg-zinc-800 dark:text-zinc-100 dark:file:bg-white dark:file:text-zinc-900 dark:hover:file:bg-zinc-200"
+                        />
+                        <flux:description>
+                            {{ __('MP3, M4A, OGG, WAV, WEBM or FLAC. Max size: :size.', ['size' => \App\Support\HumanFileSize::forHumans((int) config('media.audio.max_bytes'))]) }}
+                        </flux:description>
+                        <flux:error name="audioFile" />
+                    </flux:field>
+
+                    <div class="flex justify-end gap-2">
+                        <flux:button icon="x-mark" variant="filled" type="button" wire:click="closeAudioModal" data-test="replace-audio-cancel">
+                            {{ __('Cancel') }}
+                        </flux:button>
+                        <flux:button icon="arrow-up-tray" variant="primary" type="submit" data-test="replace-audio-submit" wire:loading.attr="disabled" wire:target="replaceAudio">
+                            <span wire:loading.remove wire:target="replaceAudio">{{ __('Upload') }}</span>
+                            <span wire:loading wire:target="replaceAudio">{{ __('Uploading…') }}</span>
+                        </flux:button>
+                    </div>
+                </form>
+            </flux:modal>
+        @endif
+
         {{-- EDIT modal --}}
         @if ($isOwner)
             <flux:modal wire:model="showEditModal" focusable class="max-w-2xl" data-test="edit-track-modal">
@@ -1669,7 +1746,7 @@
                 >
                     <div>
                         <flux:heading size="lg">{{ __('Edit track') }}</flux:heading>
-                        <flux:subheading>{{ __('Update the title, description, tags, and cover image. The audio file cannot be changed.') }}</flux:subheading>
+                        <flux:subheading>{{ __('Update the title, description, tags, and cover image. The recording itself is replaced from the track page.') }}</flux:subheading>
                     </div>
 
                     {{-- Tab strip. Three tabs: Details (the

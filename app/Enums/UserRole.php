@@ -85,8 +85,11 @@ enum UserRole: string
                 UserPermission::AssignRoles,
                 UserPermission::ModerateContent,
                 UserPermission::PromoteTracks,
+                UserPermission::ReuploadTracks,
             ],
-            self::Artist => [],
+            self::Artist => [
+                UserPermission::ReuploadTracks,
+            ],
             self::Listener => [],
         };
     }

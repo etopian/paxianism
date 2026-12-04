@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Policies;
 
+use App\Enums\UserPermission;
 use App\Models\Track;
 use App\Models\User;
 
@@ -31,5 +32,20 @@ class TrackPolicy
     public function update(User $user, Track $track): bool
     {
         return $user->id === $track->user_id;
+    }
+
+    /**
+     * Only the owner can replace the audio file of a track, and
+     * only when they hold the `reupload-tracks` permission (the
+     * `artist` role holds it).
+     *
+     * The permission is checked EXPLICITLY -- `laratrust
+     * .permissions_as_gates` is off on purpose, so the gates never
+     * bypass a policy.
+     */
+    public function replaceAudio(User $user, Track $track): bool
+    {
+        return $user->id === $track->user_id
+            && $user->hasUserPermission(UserPermission::ReuploadTracks);
     }
 }

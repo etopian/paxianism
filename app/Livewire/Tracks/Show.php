@@ -8,6 +8,7 @@ use App\Enums\TrackLicense;
 use App\Jobs\ProcessTrackAudio;
 use App\Livewire\Actions\DeleteTrack;
 use App\Livewire\Actions\PostComment;
+use App\Livewire\Actions\ReplaceTrackAudio;
 use App\Livewire\Actions\ToggleFollow;
 use App\Livewire\Actions\ToggleRepost;
 use App\Livewire\Actions\ToggleTrackLike;
@@ -16,7 +17,9 @@ use App\Models\Comment;
 use App\Models\Genre;
 use App\Models\Track;
 use App\Models\User;
+use App\Rules\SupportedAudioMime;
 use App\Rules\SupportedImageMime;
+use Flux\Flux;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -42,6 +45,7 @@ use Livewire\WithFileUploads;
  * @property-read list<array{id:int,user_id:int,name:string,username:string,avatar_path:?string,initials:string,timestamp_ms:int}> $commentMarkers
  * @property-read bool $audioIsMissing
  * @property-read bool $isStuckProcessing
+ * @property-read bool $canReplaceAudio
  */
 #[Layout('layouts.landing')]
 #[Title('Track')]
@@ -105,6 +109,17 @@ class Show extends Component
 
     /** Livewire temporary upload slot; null means "keep current cover". */
     public mixed $editCover = null;
+
+    /**
+     * The replacement audio file (Livewire temporary upload).
+     *
+     * `null` means "nothing picked yet". The file is only written
+     * to disk when `replaceAudio()` runs.
+     */
+    public mixed $audioFile = null;
+
+    /** Bound to <flux:modal wire:model="showAudioModal">. */
+    public bool $showAudioModal = false;
 
     // --- The metadata the upload form collects ---
 
@@ -367,6 +382,13 @@ class Show extends Component
      * SAPI level, or the storage was reset out from under us). The
      * page shows a clear "audio unavailable" state instead of
      * letting the player fail silently with a 404.
+     *
+     * The audio lives on the PRIVATE `tracks` disk, so that is the
+     * first place to look; the public disk is the fallback for the
+     * tracks that were uploaded before the audio moved (see
+     * `tracks:migrate-audio-to-private`). The check mirrors
+     * `AudioStreamController::absoluteAudioPath()`: if the
+     * controller can serve the file, the track is NOT missing.
      */
     #[Computed]
     public function audioIsMissing(): bool
@@ -377,7 +399,13 @@ class Show extends Component
             return true;
         }
 
-        return ! Storage::disk('public')->exists($path);
+        foreach (['tracks', 'public'] as $disk) {
+            if (Storage::disk($disk)->exists($path)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -400,6 +428,92 @@ class Show extends Component
         }
 
         return ! $this->audioIsMissing;
+    }
+
+    /**
+     * Whether the viewer may replace the audio of this track.
+     *
+     * Two things have to line up: the viewer has to be the OWNER
+     * of the track, and they have to hold the `reupload-tracks`
+     * permission (the `artist` role holds it). The check lives in
+     * `TrackPolicy@replaceAudio`, so the button in the view and
+     * the action that runs behind it always agree.
+     */
+    #[Computed]
+    public function canReplaceAudio(): bool
+    {
+        $user = Auth::user();
+
+        if ($user === null) {
+            return false;
+        }
+
+        return $user->can('replaceAudio', $this->track);
+    }
+
+    /**
+     * Open the "replace the audio" modal. Owner + permission only
+     * (the same check the action runs).
+     */
+    public function openAudioModal(): void
+    {
+        if (! $this->canReplaceAudio()) {
+            return;
+        }
+
+        $this->audioFile = null;
+        $this->resetErrorBag();
+        $this->showAudioModal = true;
+    }
+
+    /**
+     * Close the modal and drop the picked file.
+     */
+    public function closeAudioModal(): void
+    {
+        $this->showAudioModal = false;
+        $this->audioFile = null;
+        $this->resetErrorBag();
+    }
+
+    /**
+     * Replace the track's audio file with the picked one.
+     *
+     * The track keeps everything else -- its title, artwork, tags,
+     * comments, likes and place in the playlists. Only the
+     * recording is swapped, and the waveform is rebuilt in the
+     * background.
+     */
+    public function replaceAudio(): void
+    {
+        if (! $this->canReplaceAudio()) {
+            return;
+        }
+
+        $audioMaxKb = (int) ceil(((int) config('media.audio.max_bytes')) / 1024);
+
+        $validated = $this->validate([
+            'audioFile' => [
+                'required',
+                'file',
+                'max:'.$audioMaxKb,
+                new SupportedAudioMime,
+            ],
+        ]);
+
+        (new ReplaceTrackAudio)->replace($this->track, $validated['audioFile']);
+
+        // The row now points at the new file and the waveform is
+        // gone (the job rebuilds it), so the in-memory model has
+        // to be refreshed.
+        $this->track->refresh();
+
+        $this->closeAudioModal();
+
+        Flux::toast(
+            variant: 'success',
+            text: __('The new recording is on its way. The track will be playable again in a moment.'),
+        );
     }
 
     public function toggleLike(): void
@@ -888,6 +1002,9 @@ class Show extends Component
             'authId' => Auth::id(),
             'audioIsMissing' => $this->audioIsMissing,
             'isStuckProcessing' => $this->isStuckProcessing,
+            // Whether the viewer may replace the recording (the
+            // owner + the `reupload-tracks` permission).
+            'canReplaceAudio' => $this->canReplaceAudio,
             // Path-relative URL so the browser resolves it against
             // the current page's origin. An absolute URL built from
             // APP_URL would cause CORS failures when the user browses
