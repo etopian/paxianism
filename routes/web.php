@@ -12,7 +12,6 @@ use App\Livewire\Admin\ProcessingTracks as AdminProcessingTracks;
 use App\Livewire\Admin\Roles as AdminRoles;
 use App\Livewire\Admin\Users as AdminUsers;
 use App\Livewire\Articles\Editor as ArticleEditor;
-use App\Livewire\Articles\Index as ArticleIndex;
 use App\Livewire\Articles\Show as ArticleShow;
 use App\Livewire\Communities\Banned as CommunityBanned;
 use App\Livewire\Communities\Create as CommunityCreate;
@@ -92,17 +91,12 @@ Route::get('/embed/{user:username}/{track:slug}', [EmbedController::class, 'show
     ->middleware(AllowEmbedding::class)
     ->name('tracks.embed');
 
-// Public articles list at
-// `/u/{user:username}/articles`. The
-// list merges the user's authored
-// articles and articles they've
-// reposted, sorted by latest
-// activity. Declared BEFORE the
-// profile route so the literal
-// `articles` segment wins (mirrors
-// the `track` segment above).
-Route::get('/u/{user:username}/articles', ArticleIndex::class)
-    ->name('articles.index');
+// The articles list lives INSIDE the profile, as the
+// "Articles" tab (`/u/{user:username}/articles`). There is
+// no separate route for it any more: the profile route's
+// `{tab?}` segment takes `articles` and the tab renders
+// the `Articles\Index` component. The URL is unchanged, so
+// the old links keep working.
 
 // Public article read view at
 // `/u/{user:username}/articles/
@@ -126,7 +120,7 @@ Route::get('/u/{user:username}/articles/{article:slug}', ArticleShow::class)
 // the same component -- `Profiles\Show` reads the segment via
 // `mount(User $user, ?string $tab = null)` and swaps the data layer.
 Route::get('/u/{user:username}/{tab?}', ProfileShow::class)
-    ->where('tab', 'popular-tracks|tracks|albums|sets|reposts')
+    ->where('tab', 'popular-tracks|tracks|albums|sets|articles|reposts')
     ->name('profile.show');
 
 // Search + tag facet. Public; anonymous users see the same results

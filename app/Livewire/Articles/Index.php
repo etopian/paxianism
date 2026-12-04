@@ -74,6 +74,16 @@ class Index extends Component
     public User $user;
 
     /**
+     * Whether the component renders its own page header ("X's
+     * articles" + the "Write article" button).
+     *
+     * The list is mounted INSIDE the profile (the "Articles"
+     * tab), where the profile header already says whose page
+     * this is -- the title would be a duplicate.
+     */
+    public bool $showHeader = true;
+
+    /**
      * Tab filter. Bound to the
      * query string so deep-links
      * to a specific tab work

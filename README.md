@@ -266,6 +266,14 @@ title -- with a **Follow** button. One click follows the artist (or
 unfollows them); the button is hidden on your own tracks and
 disabled for visitors who are not signed in.
 
+### Articles live on the profile
+
+An artist's articles are a **tab of their profile**
+(`/u/{username}/articles`) -- the same strip as the tracks, the
+playlists and the reposts. The list mixes what they wrote with
+what they reposted, and the pills above it narrow it down to
+"Originals" or "Reposts".
+
 ### Writing an article
 
 The article editor is a markdown field with a live preview. The

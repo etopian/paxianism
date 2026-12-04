@@ -99,6 +99,7 @@ class Show extends Component
         'tracks' => ['slug' => 'tracks', 'label' => 'Tracks', 'url' => 'tracks'],
         'albums' => ['slug' => 'albums', 'label' => 'Albums', 'url' => 'albums'],
         'sets' => ['slug' => 'sets', 'label' => 'Playlists', 'url' => 'sets'],
+        'articles' => ['slug' => 'articles', 'label' => 'Articles', 'url' => 'articles'],
         'reposts' => ['slug' => 'reposts', 'label' => 'Reposts', 'url' => 'reposts'],
     ];
 

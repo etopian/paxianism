@@ -281,7 +281,7 @@ class ArticleTest extends TestCase
         $older = $this->makeArticle($user, ['created_at' => now()->subDays(5)]);
         $newer = $this->makeArticle($user, ['created_at' => now()]);
 
-        $response = $this->get(route('articles.index', $user));
+        $response = $this->get(route('profile.show', ['user' => $user->username, 'tab' => 'articles']));
         $response->assertOk();
 
         $html = (string) $response->getContent();
@@ -306,7 +306,7 @@ class ArticleTest extends TestCase
             'created_at' => now(),
         ]);
 
-        $response = $this->get(route('articles.index', $reposter));
+        $response = $this->get(route('profile.show', ['user' => $reposter->username, 'tab' => 'articles']));
         $response->assertOk();
 
         $html = (string) $response->getContent();
@@ -334,7 +334,7 @@ class ArticleTest extends TestCase
             'created_at' => now(),
         ]);
 
-        $response = $this->get(route('articles.index', $reposter));
+        $response = $this->get(route('profile.show', ['user' => $reposter->username, 'tab' => 'articles']));
         $response->assertOk();
 
         $html = (string) $response->getContent();
@@ -648,6 +648,43 @@ class ArticleTest extends TestCase
         $html = (string) $response->getContent();
         $this->assertStringContainsString('data-test="article-body-image-only"', $html);
         $this->assertStringContainsString('data-article-gallery', $html);
+    }
+
+    /**
+     * The articles are a TAB of the profile, not a separate page:
+     * the tab bar links to `/u/{username}/articles` and that URL
+     * renders the profile with the articles list under the header.
+     */
+    public function test_the_articles_are_a_tab_of_the_profile(): void
+    {
+        $user = User::factory()->create(['username' => 'writer']);
+        $article = $this->makeArticle($user, ['is_public' => true]);
+
+        $response = $this->get(route('profile.show', ['user' => $user->username, 'tab' => 'articles']));
+        $response->assertOk();
+
+        $html = (string) $response->getContent();
+
+        // The profile chrome is there...
+        $this->assertStringContainsString('data-test="profile-tabs"', $html);
+        // ...the articles tab is the active one...
+        $this->assertStringContainsString('data-tab="articles"', $html);
+        // ...and the list is inside the profile (the standalone
+        // page's own header is NOT rendered).
+        $this->assertStringContainsString($article->title, $html);
+        $this->assertStringNotContainsString('data-test="articles-index-title"', $html);
+    }
+
+    public function test_the_articles_tab_is_in_the_profile_tab_bar(): void
+    {
+        $user = User::factory()->create(['username' => 'writer']);
+
+        $html = $this->get(route('profile.show', $user->username))->assertOk()->getContent();
+
+        $this->assertStringContainsString(
+            'href="'.route('profile.show', ['user' => 'writer', 'tab' => 'articles']).'"',
+            $html,
+        );
     }
 
     public function test_articles_index_shows_write_article_button_to_the_owner(): void
