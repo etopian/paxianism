@@ -136,7 +136,7 @@
 
             @if ($article->isImageOnly())
                 <span class="inline-flex items-center gap-1 rounded-md bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300" data-test="article-card-image-only-pill">
-                    {{ $article->imageUrls()|count }} images
+                    {{ trans_choice('1 image|[2,*] :count images', count($article->imageUrls())) }}
                 </span>
             @endif
 

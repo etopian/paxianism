@@ -687,6 +687,38 @@ class ArticleTest extends TestCase
         );
     }
 
+    public function test_the_article_card_renders_the_number_of_images(): void
+    {
+        $owner = User::factory()->create(['username' => 'sami']);
+        $this->makeArticle($owner, [
+            'body_markdown' => "![One](https://example.com/a.jpg)\n\n![Two](https://example.com/b.jpg)",
+        ]);
+
+        // The card counts the images with `count(...)`. It used to
+        // use the Blade pipe `|count`, which is not a filter --
+        // PHP read it as a bitwise-or and looked for a CONSTANT
+        // called "count", so the page died with
+        // "Undefined constant count".
+        $html = Livewire::actingAs($owner)
+            ->test(Index::class, ['user' => $owner])
+            ->html();
+
+        $this->assertStringContainsString('data-test="article-card-image-only-pill"', $html);
+        $this->assertStringContainsString('2 images', $html);
+
+        // One image reads "1 image", not "1 images".
+        $this->makeArticle($owner, [
+            'body_markdown' => '![One](https://example.com/only.jpg)',
+        ]);
+
+        $single = Livewire::actingAs($owner)
+            ->test(Index::class, ['user' => $owner])
+            ->html();
+
+        $this->assertStringContainsString('1 image', $single);
+        $this->assertStringNotContainsString('1 images', $single);
+    }
+
     public function test_articles_index_shows_write_article_button_to_the_owner(): void
     {
         $owner = User::factory()->create(['username' => 'sami']);
