@@ -312,7 +312,7 @@
         modalName="edit-playlist"
         saveMethod="saveEdit"
         cancelMethod="closeEditModal"
-        saveLabel="__('Save changes')"
+        :saveLabel="__('Save changes')"
         :permalink="$this->pageUrl()"
         :editTracks="$editTracks"
         :editOrder="$editOrder"

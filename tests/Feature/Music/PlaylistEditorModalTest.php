@@ -230,6 +230,24 @@ class PlaylistEditorModalTest extends TestCase
             ->assertSet('playlistTrackIds', []);
     }
 
+    public function test_the_save_button_shows_a_translated_label(): void
+    {
+        $owner = User::factory()->create();
+        $playlist = Playlist::factory()->for($owner)->create(['is_public' => true]);
+
+        // A plain attribute (`saveLabel="__('Save changes')"`) would
+        // render the SOURCE of the translation, not the
+        // translation itself.
+        $html = Livewire::actingAs($owner)
+            ->test(PlaylistShow::class, ['user' => $owner, 'playlist' => $playlist])
+            ->call('openEditModal')
+            ->html();
+
+        $this->assertStringContainsString('data-test="edit-playlist-save"', $html);
+        $this->assertStringNotContainsString("__('", $html);
+        $this->assertStringContainsString(__('Save changes'), $html);
+    }
+
     public function test_the_edit_modal_still_uses_the_shared_component(): void
     {
         $owner = User::factory()->create();
