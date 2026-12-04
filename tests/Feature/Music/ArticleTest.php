@@ -12,6 +12,8 @@ use App\Models\ArticleRepost;
 use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -413,6 +415,77 @@ class ArticleTest extends TestCase
         $this->assertNotNull($article);
         $this->assertSame('My first article', $article->title);
         $this->assertStringContainsString('<h1>Heading</h1>', $article->body_html);
+    }
+
+    /**
+     * The "Insert image" button used to be wired to `coverImage`:
+     * picking a file silently replaced the article's cover and
+     * inserted NOTHING into the body. The input now uploads into
+     * the body.
+     */
+    public function test_the_insert_image_button_uploads_into_the_body_not_the_cover(): void
+    {
+        $user = User::factory()->create();
+
+        Livewire::actingAs($user)
+            ->test(Editor::class)
+            ->assertSeeHtml('onImagePick($event)')
+            ->assertDontSeeHtml('wire:model="coverImage"');
+    }
+
+    public function test_an_uploaded_image_is_inserted_into_the_markdown(): void
+    {
+        Storage::fake('local');
+        Storage::fake('public');
+
+        $user = User::factory()->create();
+
+        $component = Livewire::actingAs($user)
+            ->test(Editor::class)
+            ->set('bodyMarkdown', 'Hello world')
+            ->set('bodyImage', UploadedFile::fake()->image('my-photo.png'))
+            // The caret is at the end of "Hello".
+            ->call('insertImage', 5)
+            ->assertHasNoErrors();
+
+        $body = (string) $component->get('bodyMarkdown');
+
+        // The image lands WHERE THE CARET WAS, and it carries the
+        // file name as its alt text.
+        $this->assertStringStartsWith('Hello![my-photo](/storage/article-images/', $body);
+        $this->assertStringEndsWith(' world', $body);
+    }
+
+    public function test_the_uploaded_image_is_stored_on_the_public_disk(): void
+    {
+        Storage::fake('local');
+        Storage::fake('public');
+
+        $user = User::factory()->create();
+
+        $component = Livewire::actingAs($user)
+            ->test(Editor::class)
+            ->set('bodyImage', UploadedFile::fake()->image('my-photo.png'))
+            ->assertHasNoErrors();
+
+        $url = (string) $component->get('uploadedImageUrl');
+
+        $this->assertStringStartsWith('/storage/article-images/', $url);
+
+        Storage::disk('public')->assertExists(str_replace('/storage/', '', $url));
+    }
+
+    public function test_a_non_image_is_refused(): void
+    {
+        Storage::fake('local');
+        Storage::fake('public');
+
+        $user = User::factory()->create();
+
+        Livewire::actingAs($user)
+            ->test(Editor::class)
+            ->set('bodyImage', UploadedFile::fake()->create('notes.txt', 10, 'text/plain'))
+            ->assertHasErrors(['bodyImage']);
     }
 
     public function test_editor_save_with_a_blank_title_fails_validation(): void

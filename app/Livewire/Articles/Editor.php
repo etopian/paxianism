@@ -8,10 +8,12 @@ use App\Models\Article;
 use App\Models\Track;
 use App\Models\User;
 use App\Rules\SupportedImageMime;
+use App\Support\StorageUrl;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -19,6 +21,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\Features\SupportFileUploads\WithFileUploads;
+use RuntimeException;
 
 /**
  * Markdown editor for creating and
@@ -101,6 +104,33 @@ class Editor extends Component
     public $coverImage = null;
 
     public string $activeTab = 'write';
+
+    /**
+     * The image picked with the "Insert image" button. It is
+     * uploaded, stored on the public disk and turned into a
+     * markdown snippet in the body.
+     *
+     * It is NOT the article's cover: the button used to be wired
+     * to `coverImage`, so picking a file silently replaced the
+     * cover and inserted nothing into the body.
+     *
+     * @var TemporaryUploadedFile|null
+     */
+    public $bodyImage = null;
+
+    /**
+     * The URL of the image that was just uploaded. The client
+     * asks for it to be inserted into the markdown.
+     */
+    #[Locked]
+    public ?string $uploadedImageUrl = null;
+
+    /**
+     * The alt text of the uploaded image (the file name without
+     * its extension).
+     */
+    #[Locked]
+    public string $uploadedImageAlt = '';
 
     /**
      * Cached list of the user's own
@@ -236,7 +266,7 @@ class Editor extends Component
         } elseif ($this->coverImage !== null) {
             $stored = $this->coverImage->store('article-covers', 'public');
             if ($stored === false) {
-                throw new \RuntimeException('The cover image could not be saved to disk.');
+                throw new RuntimeException('The cover image could not be saved to disk.');
             }
             $article->cover_image_path = $stored;
         }
@@ -261,18 +291,84 @@ class Editor extends Component
     }
 
     /**
-     * Insert an image URL into the
-     * markdown textarea at the
-     * current cursor position.
-     * Called from the Alpine side of
-     * the file-upload component when
-     * a `![]()` image markdown string
-     * has been constructed.
+     * Store the picked image and remember its URL.
+     *
+     * The upload lands in `updatedBodyImage()` (Livewire calls it
+     * when the `bodyImage` property changes). The file goes to
+     * the public disk under `article-images/` -- the images are
+     * embedded in a public article, so they have to be readable
+     * by the browser.
      */
-    public function insertImage(string $url): void
+    public function updatedBodyImage(): void
     {
-        $insertion = '![]('.$url.')';
-        $this->bodyMarkdown = trim($this->bodyMarkdown.'\n\n'.$insertion);
+        if ($this->bodyImage === null) {
+            return;
+        }
+
+        $maxKb = (int) ceil(((int) config('media.cover.max_bytes')) / 1024);
+
+        // The MIME type is the server-detected one
+        // (`SupportedImageMime`), never the file name.
+        try {
+            $this->validate([
+                'bodyImage' => ['required', 'file', 'max:'.$maxKb, new SupportedImageMime],
+            ]);
+        } catch (ValidationException $e) {
+            // Drop the refused file: leaving it on the property
+            // would make every later update re-run this hook.
+            $this->reset('bodyImage');
+
+            throw $e;
+        }
+
+        $stored = $this->bodyImage->store('article-images', 'public');
+
+        if ($stored === false) {
+            throw new RuntimeException('The image could not be saved to disk.');
+        }
+
+        $this->uploadedImageUrl = StorageUrl::public($stored);
+        $this->uploadedImageAlt = pathinfo(
+            (string) $this->bodyImage->getClientOriginalName(),
+            PATHINFO_FILENAME,
+        );
+
+        // The temporary upload is not needed any more.
+        $this->reset('bodyImage');
+    }
+
+    /**
+     * Insert the uploaded image into the markdown at the given
+     * position (the caret). Returns the position the caret has to
+     * move to, so the client can put the cursor back after the
+     * text has been re-rendered.
+     *
+     * The old version appended the snippet at the end of the body
+     * and joined it with a LITERAL `\n\n` (a single-quoted
+     * string), so the body ended up with two backslashes in it.
+     */
+    public function insertImage(?int $position = null): int
+    {
+        $url = $this->uploadedImageUrl;
+
+        if ($url === null || $url === '') {
+            return 0;
+        }
+
+        $this->uploadedImageUrl = null;
+
+        $markdown = $this->bodyMarkdown;
+        $insertion = '!['.$this->uploadedImageAlt.']('.$url.')';
+
+        $length = mb_strlen($markdown);
+        $position = $position === null ? $length : max(0, min($position, $length));
+
+        $before = mb_substr($markdown, 0, $position);
+        $after = mb_substr($markdown, $position);
+
+        $this->bodyMarkdown = $before.$insertion.$after;
+
+        return mb_strlen($before.$insertion);
     }
 
     public function render(): View

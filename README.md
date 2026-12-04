@@ -259,6 +259,13 @@ again.
 The number on the card updates on its own while the track plays --
 no reload needed.
 
+### Writing an article
+
+The article editor is a markdown field with a live preview. The
+**"Insert image"** button uploads a picture and drops it into the
+text **where your cursor is**, as `![name](url)` -- so the picture
+ends up where you want it, not at the end of the article.
+
 ### The front page a visitor sees
 
 The front page shows **different feeds** depending on the visitor:

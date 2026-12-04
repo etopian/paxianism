@@ -72,6 +72,78 @@
                     // computed property. Alpine's
                     // reactivity handles the rest.
                 },
+
+                // Where the cursor is in the markdown
+                // textarea. The uploaded image is
+                // inserted there.
+                caret: 0,
+                uploadingImage: false,
+                imageError: '',
+
+                rememberCaret() {
+                    const area = this.$refs.body;
+                    if (area) {
+                        this.caret = area.selectionStart;
+                    }
+                },
+
+                async onImagePick(event) {
+                    const input = event.target;
+                    const file = input && input.files && input.files[0];
+
+                    if (! file) return;
+
+                    this.uploadingImage = true;
+                    this.imageError = '';
+                    this.rememberCaret();
+
+                    try {
+                        await this.$wire.upload(
+                            'bodyImage',
+                            file,
+                            async () => {
+                                this.uploadingImage = false;
+                                input.value = '';
+
+                                // The server stored the file (or
+                                // refused it -- then the message is
+                                // in the error bag and there is no
+                                // URL to insert).
+                                const url = this.$wire.uploadedImageUrl;
+                                if (! url) return;
+
+                                const position = await this.$wire.call(
+                                    'insertImage',
+                                    this.caret,
+                                );
+
+                                // Put the cursor back where the
+                                // image landed.
+                                this.$nextTick(() => {
+                                    const area = this.$refs.body;
+                                    if (! area) return;
+                                    area.focus();
+                                    const at = typeof position === 'number'
+                                        ? position
+                                        : area.value.length;
+                                    area.setSelectionRange(at, at);
+                                });
+                            },
+                            (error) => {
+                                this.uploadingImage = false;
+                                this.imageError = error
+                                    || 'The image could not be uploaded.';
+                                input.value = '';
+                            },
+                        );
+                    } catch (e) {
+                        this.uploadingImage = false;
+                        this.imageError = (e && e.message)
+                            ? e.message
+                            : 'The image could not be uploaded.';
+                        input.value = '';
+                    }
+                },
             }"
         >
             <div class="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-700" role="tablist">
@@ -109,28 +181,48 @@
                 {{-- Image upload: a small button
                      that opens a file picker. The
                      picked file is uploaded via
-                     Livewire's WithFileUploads;
-                     once `$coverImage` is set, the
-                     user can call `insertImage`
-                     via the click handler to append
-                     a `![]()` markdown snippet. --}}
+                     Livewire's WithFileUploads,
+                     stored on the public disk and
+                     inserted into the markdown at the
+                     cursor position.
+
+                     It used to be wired to `coverImage`,
+                     so picking a file silently replaced
+                     the article's cover and inserted
+                     NOTHING into the body -- the button
+                     did nothing the user could see. --}}
                 <label
                     class="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
                     data-test="article-editor-insert-image"
                 >
                     <input
                         type="file"
-                        wire:model="coverImage"
                         accept="image/jpeg,image/png"
                         class="hidden"
                         data-test="article-editor-image-input"
+                        x-on:change="onImagePick($event)"
+                        x-bind:disabled="uploadingImage"
                     />
                     <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
                         <path d="M2 4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V4Zm10.5 4.5L9 11l-2.5-3-3 4h9l-2-3.5Z"/>
                     </svg>
-                    <span>Insert image</span>
+                    <span x-text="uploadingImage ? 'Uploading\u2026' : 'Insert image'">Insert image</span>
                 </label>
             </div>
+
+            {{-- The upload errors: the server-side ones come
+                 from the error bag, the client-side ones from
+                 the Alpine scope. --}}
+            <p
+                x-show="imageError"
+                x-cloak
+                class="text-xs text-rose-600 dark:text-rose-400"
+                x-text="imageError"
+                data-test="article-editor-image-client-error"
+            ></p>
+            @error('bodyImage')
+                <p class="text-xs text-rose-600 dark:text-rose-400" data-test="article-editor-image-error">{{ $message }}</p>
+            @enderror
 
             {{-- Write pane --}}
             <div
@@ -141,10 +233,14 @@
             >
                 <textarea
                     id="article-body"
+                    x-ref="body"
                     wire:model="bodyMarkdown"
                     rows="20"
                     maxlength="50000"
                     placeholder="Write in markdown. Use ![alt](url) to embed images."
+                    x-on:input="rememberCaret()"
+                    x-on:click="rememberCaret()"
+                    x-on:keyup="rememberCaret()"
                     class="block w-full rounded-md border border-zinc-200 bg-white px-3 py-2 font-mono text-sm dark:border-zinc-700 dark:bg-zinc-800"
                     data-test="article-editor-body"
                 ></textarea>
