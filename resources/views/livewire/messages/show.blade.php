@@ -41,28 +41,64 @@
         @endforelse
     </ol>
 
+    {{-- The box sends on Enter (the SoundCloud / Twitter
+         convention): Enter sends the message, Shift+Enter inserts
+         a newline.
+
+         The handler submits the FORM (`requestSubmit()`), so the
+         same code path runs as when the Send button is clicked:
+         the deferred `wire:model` value travels with the request
+         and Livewire's `wire:submit` calls `reply()`.
+
+         Two guards: Shift+Enter keeps the newline, and an IME
+         composition (`event.isComposing`) is never interrupted --
+         pressing Enter to confirm a candidate would otherwise
+         send the half-typed message. --}}
     <form
         wire:submit="reply"
-        class="sticky bottom-[calc(var(--player-height,3rem)+0.5rem)] flex items-end gap-2 rounded-xl border border-zinc-200 bg-white p-2 shadow-sm dark:border-zinc-700 dark:bg-zinc-900"
+        class="sticky bottom-[calc(var(--player-height,3rem)+0.5rem)] rounded-xl border border-zinc-200 bg-white p-2 shadow-sm dark:border-zinc-700 dark:bg-zinc-900"
     >
-        <label for="message-body" class="sr-only">{{ __('Message') }}</label>
-        <textarea
-            id="message-body"
-            wire:model="body"
-            rows="1"
-            placeholder="{{ __('Write a message…') }}"
-            class="max-h-40 min-h-[2.5rem] flex-1 resize-y rounded-md border-0 bg-transparent px-2 py-2 text-sm focus:ring-0 focus:outline-none"
-            data-test="message-input"
-        ></textarea>
-        <button
-            type="submit"
-            class="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-50 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
-            wire:loading.attr="disabled"
-            data-test="message-send"
+        <div class="flex items-end gap-2">
+            <label for="message-body" class="sr-only">{{ __('Message') }}</label>
+            <textarea
+                id="message-body"
+                wire:model="body"
+                rows="1"
+                placeholder="{{ __('Write a message…') }}"
+                x-on:keydown.enter="if (! event.shiftKey && ! event.isComposing && $el.value.trim() !== '') { event.preventDefault(); $el.closest('form').requestSubmit(); }"
+                class="max-h-40 min-h-[2.5rem] flex-1 resize-y rounded-md border-0 bg-transparent px-2 py-2 text-sm focus:ring-0 focus:outline-none"
+                data-test="message-input"
+            ></textarea>
+            <button
+                type="submit"
+                class="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-50 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+                wire:loading.attr="disabled"
+                data-test="message-send"
+            >
+                <flux:icon.paper-airplane class="h-4 w-4" />
+                {{ __('Send') }}
+            </button>
+        </div>
+
+        {{-- The shortcut hint (the track page's comment composer
+             has the same one). --}}
+        <p
+            class="mt-1 flex items-center gap-1.5 px-1 text-xs text-zinc-500 dark:text-zinc-400"
+            data-test="message-hint"
         >
-            <flux:icon.paper-airplane class="h-4 w-4" />
-            {{ __('Send') }}
-        </button>
+            <span>
+                {{ __('Press') }}
+                <kbd class="rounded border border-zinc-300 bg-zinc-100 px-1 py-0.5 font-mono text-[10px] text-zinc-700 dark:border-zinc-600 dark:bg-zinc-700 dark:text-zinc-200">Enter</kbd>
+                {{ __('to send') }}
+            </span>
+            <span aria-hidden="true" class="text-zinc-300 dark:text-zinc-600">·</span>
+            <span>
+                <kbd class="rounded border border-zinc-300 bg-zinc-100 px-1 py-0.5 font-mono text-[10px] text-zinc-700 dark:border-zinc-600 dark:bg-zinc-700 dark:text-zinc-200">Shift</kbd>
+                +
+                <kbd class="rounded border border-zinc-300 bg-zinc-100 px-1 py-0.5 font-mono text-[10px] text-zinc-700 dark:border-zinc-600 dark:bg-zinc-700 dark:text-zinc-200">Enter</kbd>
+                {{ __('for a new line') }}
+            </span>
+        </p>
     </form>
 
     @error('body')

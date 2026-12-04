@@ -99,6 +99,59 @@ class MessagingTest extends TestCase
         ]);
     }
 
+    public function test_the_message_box_sends_on_enter(): void
+    {
+        // The message box follows the SoundCloud / Twitter
+        // convention: Enter sends the message, Shift+Enter
+        // inserts a newline.
+        //
+        // The handler submits the FORM (`requestSubmit()`), so the
+        // same code path runs as when the Send button is clicked
+        // -- the deferred `wire:model` value travels with the
+        // request and Livewire's `wire:submit` calls `reply()`.
+        //
+        // Two guards: Shift+Enter keeps the newline, and an IME
+        // composition (`event.isComposing`) is never interrupted.
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+
+        $thread = $this->conversation($other, $user);
+
+        $html = (string) Livewire::actingAs($user)
+            ->test(MessagesShow::class, ['thread' => $thread])
+            ->html();
+
+        $this->assertStringContainsString(
+            'x-on:keydown.enter=',
+            $html,
+            'The message box must send on Enter',
+        );
+
+        $this->assertStringContainsString(
+            '! event.shiftKey',
+            $html,
+            'Shift+Enter must insert a newline instead of sending',
+        );
+
+        $this->assertStringContainsString(
+            '! event.isComposing',
+            $html,
+            'An IME composition must not be interrupted by the Enter key',
+        );
+
+        $this->assertStringContainsString(
+            'requestSubmit()',
+            $html,
+            'The Enter key must submit the form (the same path as the Send button)',
+        );
+
+        $this->assertStringContainsString(
+            'data-test="message-hint"',
+            $html,
+            'The box must show the keyboard shortcut hint',
+        );
+    }
+
     public function test_replying_requires_a_body(): void
     {
         $user = User::factory()->create();
