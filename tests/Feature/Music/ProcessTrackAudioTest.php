@@ -146,6 +146,27 @@ class ProcessTrackAudioTest extends TestCase
         (new ProcessTrackAudio($track->id))->handle();
     }
 
+    /**
+     * A worker that was started before the `tracks` disk was
+     * configured must say so -- "Disk [tracks] does not have a
+     * configured driver" points at the config, the fix is a restart.
+     */
+    public function test_it_says_to_restart_the_worker_when_the_tracks_disk_is_not_configured(): void
+    {
+        config()->set('filesystems.disks.tracks', null);
+
+        $user = User::factory()->create();
+        $track = Track::factory()->for($user)->create([
+            'audio_path' => 'tracks/whatever.wav',
+            'mime_type' => 'audio/wav',
+        ]);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('restart it (`php artisan queue:restart`)');
+
+        (new ProcessTrackAudio($track->id))->handle();
+    }
+
     public function test_it_silently_exits_when_track_has_been_deleted(): void
     {
         // The job should not throw if the track was deleted between

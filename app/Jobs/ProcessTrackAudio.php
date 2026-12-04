@@ -49,6 +49,19 @@ class ProcessTrackAudio implements ShouldQueue
 
     public function handle(): void
     {
+        // A queue worker keeps the config it STARTED with. One that
+        // was running before the `tracks` disk was added to
+        // `config/filesystems.php` answers "Disk [tracks] does not
+        // have a configured driver" on every job -- and the
+        // message points at the config, not at the real cause.
+        // Say what actually has to happen.
+        if (config('filesystems.disks.tracks') === null) {
+            throw new RuntimeException(
+                'The `tracks` disk is not configured in this worker. A queue worker keeps the config '
+                .'it started with: restart it (`php artisan queue:restart`) after a config change.'
+            );
+        }
+
         // The `processed` global scope hides the tracks whose
         // waveform is not ready -- and this track is exactly one
         // of them (the job is what makes it ready). The scope is
