@@ -25,6 +25,24 @@
      which only carried the account half and was rendered from the
      in-app header only. --}}
 <flux:dropdown position="bottom" align="end">
+    {{-- The audio storage quota of the account. It is a status
+         row, not a destination, so it is a plain block in the
+         menu (no link, no button). The numbers come from
+         `App\Support\StorageQuota` -- the same service the
+         upload guard uses. --}}
+    @php
+        $quota = new \App\Support\StorageQuota;
+        $storageUsed = $quota->usedSeconds(auth()->user());
+        $storageLimit = $quota->limitSeconds(auth()->user());
+        $storagePercent = $storageLimit > 0
+            ? min(100, (int) round($storageUsed / $storageLimit * 100))
+            : 0;
+
+        // A hairline so the meter is visible even when the account
+        // has barely used anything.
+        $storageBarWidth = $storageUsed > 0 ? max(2, $storagePercent) : 0;
+    @endphp
+
     <button
         type="button"
         class="flex items-center gap-1 rounded-full p-0.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
@@ -82,6 +100,35 @@
         @endforeach
 
         <flux:menu.separator />
+
+        {{-- How much of the account's audio allowance is in use.
+             A user who is close to the limit should be able to
+             see it before an upload is refused. --}}
+        <div class="px-3 py-2" data-test="overflow-storage">
+            <div class="flex items-center justify-between gap-3 text-xs text-zinc-500 dark:text-zinc-400">
+                <span class="inline-flex items-center gap-1.5">
+                    <flux:icon.musical-note class="size-3.5" />
+                    {{ __('Audio storage') }}
+                </span>
+                <span class="tabular-nums" data-test="overflow-storage-usage">
+                    @if ($storageLimit > 0)
+                        {{ $quota->durationLabel($storageUsed) }} / {{ $quota->durationLabel($storageLimit) }}
+                    @else
+                        {{ $quota->durationLabel($storageUsed) }} / {{ __('Unlimited') }}
+                    @endif
+                </span>
+            </div>
+
+            @if ($storageLimit > 0)
+                <div class="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700">
+                    <div
+                        class="h-full rounded-full {{ $storagePercent >= 90 ? 'bg-rose-600' : 'bg-rose-500' }}"
+                        style="width: {{ $storageBarWidth }}%"
+                        data-test="overflow-storage-bar"
+                    ></div>
+                </div>
+            @endif
+        </div>
 
         {{-- The uploads that are still being processed. A track
              whose waveform is not ready is hidden from every feed,

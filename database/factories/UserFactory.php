@@ -5,6 +5,7 @@ namespace Database\Factories;
 use App\Enums\TeamRole;
 use App\Models\Team;
 use App\Models\User;
+use App\Support\StorageQuota;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -35,6 +36,10 @@ class UserFactory extends Factory
             'two_factor_secret' => null,
             'two_factor_recovery_codes' => null,
             'two_factor_confirmed_at' => null,
+            // Eloquent does NOT read the column defaults back after
+            // an INSERT, so the default limit has to be spelled out
+            // here (see `App\Support\StorageQuota`).
+            'storage_limit_seconds' => StorageQuota::DEFAULT_LIMIT_SECONDS,
         ];
     }
 

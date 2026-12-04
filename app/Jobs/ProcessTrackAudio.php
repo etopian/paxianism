@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Models\Track;
+use App\Support\AudioProbe;
 use App\Support\PeakGenerator;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -13,7 +14,6 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
-use Symfony\Component\Process\Exception\ProcessFailedException;
 use Symfony\Component\Process\Process;
 
 /**
@@ -83,7 +83,7 @@ class ProcessTrackAudio implements ShouldQueue
             $absolutePath = $legacyPath;
         }
 
-        $durationMs = $this->probeDuration($absolutePath);
+        $durationMs = AudioProbe::durationMs($absolutePath);
         $peaks = $this->generatePeaks($absolutePath);
 
         $peaksRelativePath = sprintf('audio/%d/peaks.json', $track->id);
@@ -103,37 +103,6 @@ class ProcessTrackAudio implements ShouldQueue
             'duration_ms' => $durationMs,
             'waveform_path' => $peaksRelativePath,
         ])->save();
-    }
-
-    /**
-     * Use ffprobe to read the container's reported duration. Returns null
-     * if the binary is missing or returns unparseable output.
-     */
-    private function probeDuration(string $absolutePath): ?int
-    {
-        $binary = (string) config('media.ffmpeg.ffprobe_binary', 'ffprobe');
-
-        $process = new Process([
-            $binary,
-            '-v', 'error',
-            '-show_entries', 'format=duration',
-            '-of', 'default=noprint_wrappers=1:nokey=1',
-            $absolutePath,
-        ]);
-
-        try {
-            $process->mustRun();
-        } catch (ProcessFailedException) {
-            return null;
-        }
-
-        $output = trim($process->getOutput());
-
-        if ($output === '' || ! is_numeric($output)) {
-            return null;
-        }
-
-        return (int) round(((float) $output) * 1000);
     }
 
     /**

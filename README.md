@@ -225,6 +225,24 @@ is swapped, and the waveform is rebuilt in the background.
 The button is offered to the accounts that hold the
 **re-upload tracks** permission -- the `artist` role holds it.
 
+### The audio storage limit
+
+Every account may hold **three hours of audio** by default. The
+allowance is measured in the length of the recordings, not in the
+size of the files, and it is shown in the account menu (the avatar
+drop-down on the right): "Audio storage -- 5 min / 3 h", with a
+meter underneath.
+
+An upload that does not fit is refused before anything is written
+to the disk, with a plain message: *"Your storage limit is full:
+your account can hold 3 h of audio, and this recording is 1 h 20
+min long."*
+
+An administrator can change the allowance per account in
+**Admin -> Users -> Edit -> "Audio storage limit (hours)"** (the
+field also shows how much the account is using). **Zero means no
+limit.**
+
 ### The front page a visitor sees
 
 The front page shows **different feeds** depending on the visitor:

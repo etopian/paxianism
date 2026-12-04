@@ -11,6 +11,7 @@ use App\Livewire\Admin\Actions\SetUserRoles;
 use App\Livewire\Admin\Actions\UpdateUserAccount;
 use App\Models\Role;
 use App\Models\User;
+use App\Support\StorageQuota;
 use Flux\Flux;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View;
@@ -48,6 +49,7 @@ use Livewire\WithPagination;
  * @property-read bool $canDisableUsers
  * @property-read bool $canManageUsers
  * @property-read bool $canImpersonate
+ * @property-read string $editingAccountStorageUsed
  */
 #[Layout('layouts.admin')]
 #[Title('Users')]
@@ -135,6 +137,15 @@ class Users extends Component
      * The location line of the account being edited.
      */
     public string $editLocation = '';
+
+    /**
+     * The audio storage limit of the account being edited, in
+     * HOURS ("3" is three hours, "0" is unlimited).
+     *
+     * A string, so the field can be emptied while it is being
+     * typed -- the validation turns it into a number.
+     */
+    public string $editStorageLimitHours = '';
 
     /**
      * The account being edited, loaded for the modal.
@@ -400,6 +411,7 @@ class Users extends Component
         $this->editEmail = (string) $user->email;
         $this->editBio = (string) $user->bio;
         $this->editLocation = (string) $user->location;
+        $this->editStorageLimitHours = $this->hoursFromSeconds((new StorageQuota)->limitSeconds($user));
         $this->showAccountModal = true;
 
         $this->resetValidation();
@@ -417,6 +429,7 @@ class Users extends Component
         $this->editEmail = '';
         $this->editBio = '';
         $this->editLocation = '';
+        $this->editStorageLimitHours = '';
 
         $this->resetValidation();
     }
@@ -447,6 +460,7 @@ class Users extends Component
             'editEmail' => $rules['email'],
             'editBio' => $rules['bio'],
             'editLocation' => $rules['location'],
+            'editStorageLimitHours' => ['required', 'numeric', 'min:0', 'max:8760'],
         ], UpdateUserAccount::flattenMessages(['username' => 'editUsername']));
 
         try {
@@ -456,6 +470,7 @@ class Users extends Component
                 'email' => $validated['editEmail'],
                 'bio' => $validated['editBio'],
                 'location' => $validated['editLocation'],
+                'storage_limit_seconds' => $this->secondsFromHours((float) $validated['editStorageLimitHours']),
             ]);
         } catch (AuthorizationException $exception) {
             Flux::toast(variant: 'danger', text: $exception->getMessage());
@@ -485,6 +500,49 @@ class Users extends Component
         return User::query()->find($this->editingAccountId);
     }
 
+    /**
+     * The audio the account being edited has already uploaded, as a
+     * human-readable string ("1 h 05 min").
+     *
+     * The administrator sees how much of the allowance is in use
+     * before they change it.
+     */
+    #[Computed]
+    public function editingAccountStorageUsed(): string
+    {
+        $account = $this->editingAccount;
+
+        if ($account === null) {
+            return StorageQuota::durationLabel(0);
+        }
+
+        return (new StorageQuota)->usedLabel($account);
+    }
+
+    /**
+     * The audio storage limit in hours, as it is typed in the form
+     * ("3", "1.5", "0").
+     *
+     * Two decimals -- a quota does not need a second of precision,
+     * and the value is stored in seconds.
+     */
+    private function hoursFromSeconds(int $seconds): string
+    {
+        $hours = round($seconds / 3600, 2);
+
+        return rtrim(rtrim(number_format($hours, 2, '.', ''), '0'), '.');
+    }
+
+    /**
+     * The audio storage limit in hours, as the seconds it is stored
+     * as. Rounded to the nearest minute -- the field is typed in
+     * hours, and a quota does not need a second of precision.
+     */
+    private function secondsFromHours(float $hours): int
+    {
+        return (int) round($hours * 60) * 60;
+    }
+
     public function render(): View
     {
         return view('livewire.admin.users', [
@@ -492,6 +550,7 @@ class Users extends Component
             'assignableRoles' => $this->assignableRoles,
             'editingUser' => $this->editingUser,
             'editingAccount' => $this->editingAccount,
+            'editingAccountStorageUsed' => $this->editingAccountStorageUsed,
             'canAssignRoles' => $this->canAssignRoles,
             'canDisableUsers' => $this->canDisableUsers,
             'canManageUsers' => $this->canManageUsers,

@@ -10,6 +10,7 @@ use App\Models\Genre;
 use App\Models\Track;
 use App\Rules\SupportedAudioMime;
 use App\Rules\SupportedImageMime;
+use App\Support\StorageQuota;
 use App\Support\Throttle;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Carbon;
@@ -339,6 +340,12 @@ class Upload extends Component
         // plus an ffmpeg run), so they get the tightest budget.
         Throttle::hit('uploads:'.(int) Auth::id(), 10, 3600);
 
+        // The account may only hold so much audio (three hours by
+        // default -- see `App\Support\StorageQuota`). The check runs
+        // BEFORE the file is written, so a refused upload does not
+        // leave anything on the disk.
+        $this->guardStorageQuota();
+
         // The audio goes on the PRIVATE `tracks` disk: it is never
         // served directly by the web server, only through
         // `AudioStreamController` (which 404s for a private track
@@ -504,6 +511,39 @@ class Upload extends Component
                 (int) $expectedSize,
             ));
         }
+    }
+
+    /**
+     * Refuse the upload when the account has no room left for it.
+     *
+     * The limit is the account's audio allowance (three hours by
+     * default, editable per account by an administrator). The
+     * duration of the incoming file is measured with `ffprobe`, so
+     * the check happens before anything is written to the disk.
+     *
+     * @throws ValidationException when the recording does not fit.
+     */
+    private function guardStorageQuota(): void
+    {
+        $user = Auth::user();
+
+        if ($user === null) {
+            return;
+        }
+
+        $path = $this->audio?->getRealPath();
+
+        if (! is_string($path)) {
+            return;
+        }
+
+        $reason = (new StorageQuota)->uploadBlockReason($user, $path);
+
+        if ($reason === null) {
+            return;
+        }
+
+        throw ValidationException::withMessages(['audio' => $reason]);
     }
 
     /**

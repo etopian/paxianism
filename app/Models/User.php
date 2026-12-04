@@ -38,6 +38,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property string $email
  * @property Carbon|null $email_verified_at
  * @property Carbon|null $disabled_at
+ * @property int|null $storage_limit_seconds
  * @property string $password
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
@@ -67,7 +68,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property-read MorphToMany<Role, $this> $roles
  * @property-read MorphToMany<Permission, $this> $permissions
  */
-#[Fillable(['name', 'username', 'bio', 'location', 'avatar_path', 'banner_path', 'email', 'password', 'current_team_id'])]
+#[Fillable(['name', 'username', 'bio', 'location', 'avatar_path', 'banner_path', 'email', 'password', 'current_team_id', 'storage_limit_seconds'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements LaratrustUser, MustVerifyEmail, PasskeyUser
 {
@@ -100,6 +101,7 @@ class User extends Authenticatable implements LaratrustUser, MustVerifyEmail, Pa
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
             'disabled_at' => 'datetime',
+            'storage_limit_seconds' => 'integer',
         ];
     }
 

@@ -380,6 +380,28 @@
                 @enderror
             </div>
 
+            <div>
+                <label for="admin-account-storage" class="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                    {{ __('Audio storage limit (hours)') }}
+                </label>
+                <input
+                    id="admin-account-storage"
+                    type="number"
+                    min="0"
+                    max="8760"
+                    step="0.25"
+                    wire:model="editStorageLimitHours"
+                    class="w-full rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-sm focus:border-zinc-400 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800"
+                    data-test="admin-account-storage-input"
+                />
+                <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                    {{ __('How much audio the account may hold. It is using :used. Zero means no limit.', ['used' => $editingAccountStorageUsed]) }}
+                </p>
+                @error('editStorageLimitHours')
+                    <p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>
+                @enderror
+            </div>
+
             <div class="flex justify-end gap-2">
                 <flux:button icon="x-mark" variant="ghost" type="button" wire:click="closeAccount" data-test="admin-account-cancel">
                     {{ __('Cancel') }}

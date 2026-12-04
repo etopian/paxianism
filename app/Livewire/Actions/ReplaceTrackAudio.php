@@ -7,11 +7,13 @@ namespace App\Livewire\Actions;
 use App\Jobs\ProcessTrackAudio;
 use App\Livewire\Tracks\Upload as UploadComponent;
 use App\Models\Track;
+use App\Support\StorageQuota;
 use App\Support\Throttle;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
 /**
@@ -52,6 +54,7 @@ class ReplaceTrackAudio
      * Replace the track's audio file.
      *
      * @throws AuthorizationException when the caller may not do this.
+     * @throws ValidationException when the account has no room left for the recording.
      */
     public function replace(Track $track, UploadedFile $audio): void
     {
@@ -72,6 +75,22 @@ class ReplaceTrackAudio
         // upload -- but its own bucket, so replacing a file cannot
         // lock somebody out of publishing.
         Throttle::hit('reuploads:'.(int) $user->id, 10, 3600);
+
+        // The account may only hold so much audio (see
+        // `App\Support\StorageQuota`). The room of the track that is
+        // being replaced is freed up, so a replacement is never
+        // blocked by the track it replaces.
+        $quota = new StorageQuota;
+        $replacedSeconds = $quota->trackSeconds($track);
+        $realPath = $audio->getRealPath();
+
+        if (is_string($realPath)) {
+            $reason = $quota->uploadBlockReason($user, $realPath, $replacedSeconds);
+
+            if ($reason !== null) {
+                throw ValidationException::withMessages(['audioFile' => $reason]);
+            }
+        }
 
         // The paths of the files we are about to replace. They are
         // captured BEFORE the row changes, because after the write

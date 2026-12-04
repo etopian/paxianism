@@ -7,6 +7,7 @@ namespace App\Livewire\Admin\Actions;
 use App\Enums\UserPermission;
 use App\Enums\UserRole;
 use App\Models\User;
+use App\Support\StorageQuota;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -23,6 +24,11 @@ use Illuminate\Validation\ValidationException;
  *               verified again)
  *   - bio       the free-form bio
  *   - location  the free-form location line
+ *   - storage_limit_seconds
+ *               the audio storage allowance of the account, in
+ *               seconds of audio (`0` means unlimited). The
+ *               default is three hours -- see
+ *               `App\Support\StorageQuota`.
  *
  * NOT editable here: the roles (see `SetUserRoles`), the account
  * status (see `SetUserDisabled`), the password and the avatar /
@@ -70,6 +76,10 @@ class UpdateUserAccount
             ],
             'bio' => ['nullable', 'string', 'max:2000'],
             'location' => ['nullable', 'string', 'max:255'],
+            // Ten years of audio, in seconds. The field is a quota,
+            // not a number of files -- anything beyond that is a
+            // typo.
+            'storage_limit_seconds' => ['required', 'integer', 'min:0', 'max:315360000'],
         ];
     }
 
@@ -84,6 +94,11 @@ class UpdateUserAccount
         return [
             'username' => [
                 'regex' => __('The username may only contain letters, numbers, dots, dashes and underscores.'),
+            ],
+            'storage_limit_seconds' => [
+                'integer' => __('The storage limit must be a whole number of seconds.'),
+                'min' => __('The storage limit cannot be negative.'),
+                'max' => __('The storage limit cannot be more than ten years.'),
             ],
         ];
     }
@@ -118,7 +133,7 @@ class UpdateUserAccount
     /**
      * Apply the given details to the account.
      *
-     * @param  array{name?: string, username?: string, email?: string, bio?: string|null, location?: string|null}  $data
+     * @param  array{name?: string, username?: string, email?: string, bio?: string|null, location?: string|null, storage_limit_seconds?: int}  $data
      *
      * @throws AuthorizationException when the actor is not allowed to do this.
      * @throws ValidationException when the details are not usable.
@@ -142,6 +157,7 @@ class UpdateUserAccount
                 'email' => $target->email,
                 'bio' => $target->bio,
                 'location' => $target->location,
+                'storage_limit_seconds' => (new StorageQuota)->limitSeconds($target),
             ], $data),
             self::rules($target->id),
             self::flattenMessages(),
@@ -151,6 +167,7 @@ class UpdateUserAccount
         $target->username = trim((string) $validated['username']);
         $target->bio = $this->nullable($validated['bio'] ?? null);
         $target->location = $this->nullable($validated['location'] ?? null);
+        $target->storage_limit_seconds = (int) $validated['storage_limit_seconds'];
 
         if ($email !== $target->email) {
             $target->email = $email;
