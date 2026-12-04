@@ -57,7 +57,10 @@
     wire:model="{{ $modalModel }}"
     name="{{ $modalName }}"
     focusable
-    class="max-w-2xl"
+    {{-- A FIXED WIDTH: the modal keeps the same width when the
+         user switches between the tabs (so the layout does not
+         jump around). The height follows the content. --}}
+    class="w-[min(42rem,calc(100vw-3rem))] max-w-none"
     data-test="{{ $testPrefix }}-modal"
 >
     <form wire:submit.prevent="{{ $saveMethod }}" class="space-y-4">
@@ -123,13 +126,13 @@
         }"
         x-on:playlist-order-saved.window="order = $event.detail.order; dirty = false"
     >
-        <div>
+        <div class="shrink-0">
             <flux:heading size="lg" data-test="{{ $testPrefix }}-modal-heading">{{ $heading }}</flux:heading>
         </div>
 
         {{-- The tabs --}}
         <div
-            class="flex gap-1 border-b border-zinc-200 dark:border-zinc-800"
+            class="flex shrink-0 gap-1 border-b border-zinc-200 dark:border-zinc-800"
             role="tablist"
             data-test="{{ $testPrefix }}-tabs"
         >
@@ -172,6 +175,9 @@
                 {{ __('Metadata') }}
             </button>
         </div>
+
+        {{-- The panels. --}}
+        <div data-test="{{ $testPrefix }}-panels">
 
         {{-- TAB: BASIC INFO --}}
         <div x-show="tab === 'basic'" class="space-y-4" data-test="{{ $testPrefix }}-panel-basic">
@@ -371,8 +377,10 @@
             @endif
         </div>
 
+        </div>
+
         {{-- The footer buttons --}}
-        <div class="flex justify-end gap-2 border-t border-zinc-200 pt-4 dark:border-zinc-800">
+        <div class="flex shrink-0 justify-end gap-2 border-t border-zinc-200 pt-4 dark:border-zinc-800">
             <button
                 type="button"
                 x-on:click="$wire.{{ $cancelMethod }}()"
