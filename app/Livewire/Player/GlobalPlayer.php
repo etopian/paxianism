@@ -287,21 +287,25 @@ class GlobalPlayer extends Component
 
     /**
      * Record a listen for the current track. Called by the Alpine
-     * globalPlayer once the position crosses the dedupe threshold
-     * (30 s). Returns silently for guests with no track; the
-     * RecordListen action handles dedupe.
+     * global player once the listener has been LISTENING for the
+     * threshold (30 s), or when the track ends -- whichever comes
+     * first. Returns the track's play count as the server now holds
+     * it, so the card that is on screen can show the new number
+     * without a reload. The RecordListen action handles dedupe.
      */
-    public function recordPlay(int $trackId): void
+    public function recordPlay(int $trackId): int
     {
         // The scope is dropped: the owner may listen to their own
         // track before the waveform is ready.
         $track = Track::withoutGlobalScope('processed')->find($trackId);
 
         if ($track === null) {
-            return;
+            return 0;
         }
 
         (new RecordListen)->record($track, request());
+
+        return (int) $track->fresh()->plays_count;
     }
 
     /**

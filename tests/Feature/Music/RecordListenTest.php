@@ -120,6 +120,66 @@ class RecordListenTest extends TestCase
         $this->assertSame(30, RecordListen::DEDUPE_THRESHOLD_SECONDS);
     }
 
+    /**
+     * The counter used to dedupe "once ever": a listener who played
+     * a track once could never move its number again. A replay
+     * AFTER the window counts again.
+     */
+    public function test_a_replay_after_the_window_counts_again(): void
+    {
+        $user = User::factory()->create();
+        $track = Track::factory()->create();
+
+        $this->actingAs($user);
+        (new RecordListen)->record($track);
+
+        // The first listen is older than the window now.
+        Listen::query()
+            ->where('track_id', $track->id)
+            ->update(['played_at' => now()->subSeconds(RecordListen::DEDUPE_WINDOW_SECONDS + 60)]);
+
+        (new RecordListen)->record($track);
+
+        $this->assertSame(2, Listen::query()->where('track_id', $track->id)->count());
+        $this->assertSame(2, $track->fresh()->plays_count);
+    }
+
+    public function test_the_window_is_thirty_minutes(): void
+    {
+        $this->assertSame(1800, RecordListen::DEDUPE_WINDOW_SECONDS);
+    }
+
+    public function test_record_play_returns_the_new_play_count(): void
+    {
+        $user = User::factory()->create();
+        $track = Track::factory()->create();
+
+        $this->actingAs($user);
+
+        $player = Livewire::test(GlobalPlayer::class)->instance();
+
+        // The first play counts; the second one is inside the
+        // window, so it does not count again -- and the answer is
+        // the count the server holds, so the card can show it.
+        $this->assertSame(1, $player->recordPlay($track->id));
+        $this->assertSame(1, $player->recordPlay($track->id));
+    }
+
+    /**
+     * The card shows the count the server holds, and follows a play
+     * without a reload.
+     */
+    public function test_the_card_shows_the_play_count(): void
+    {
+        $user = User::factory()->create();
+        Track::factory()->for($user)->create(['plays_count' => 7]);
+
+        $html = $this->actingAs($user)->get(route('home'))->assertOk()->getContent();
+
+        $this->assertStringContainsString('data-test="track-card-soundcloud-plays"', $html);
+        $this->assertStringContainsString('playCount: 7', $html);
+    }
+
     public function test_global_player_can_record_via_wire(): void
     {
         $user = User::factory()->create();

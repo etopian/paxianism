@@ -223,6 +223,12 @@ export function registerCardWaveform(Alpine) {
         // safe to call setTime.
         wavesurfer: null,
         isReady: false,
+        // The track's play count as the server holds it. It starts
+        // at the rendered value and follows the global player:
+        // the player tells the page when it counted a play
+        // (`track-play-counted`), so the number moves without a
+        // reload.
+        playCount: config.playCount ?? null,
         // Failed-state flag: set if the peaks fetch
         // rejected (404 because the file isn't on disk,
         // 500 because the storage disk is broken, etc)
@@ -257,6 +263,21 @@ export function registerCardWaveform(Alpine) {
         _lastSyncedPositionMs: null,
 
         init() {
+            // The global player counts a play when the listener
+            // has listened for 30 s (or the track ends) and
+            // announces the new number with a window event. The
+            // card shows it right away -- a play counter that only
+            // moves after a reload looks broken.
+            this._onPlayCounted = (event) => {
+                const detail = event && event.detail;
+                if (! detail) return;
+                if (Number(detail.id) !== Number(this.trackId)) return;
+                if (typeof detail.count === 'number') {
+                    this.playCount = detail.count;
+                }
+            };
+            window.addEventListener('track-play-counted', this._onPlayCounted);
+
             // Subscribe to the shared playerPosition
             // store. The store exposes
             //   { trackId, positionMs, isPlaying }
@@ -830,6 +851,17 @@ export function registerCardWaveform(Alpine) {
                 trackId: this.trackId,
                 positionMs: positionMs,
             }}));
+        },
+
+        // Alpine calls this when the card leaves the DOM. The
+        // window listener has to go with it -- a card replaced by a
+        // Livewire re-render would otherwise keep answering for a
+        // track it no longer shows.
+        destroy() {
+            if (this._onPlayCounted) {
+                window.removeEventListener('track-play-counted', this._onPlayCounted);
+                this._onPlayCounted = null;
+            }
         },
 
         _setup() {

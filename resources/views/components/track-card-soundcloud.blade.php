@@ -114,8 +114,9 @@
         class="sound__content sound min-w-0 flex-1"
         x-data="cardWaveform({
             trackId: @js($track->id),
-            peaksUrl: @js($track->waveform_path ? \App\Support\StorageUrl::public($track->waveform_path) : null),
+            peaksUrl: @js($track->peaksUrl()),
             duration: {{ (int) ($track->duration_ms ?? 0) / 1000 }},
+            playCount: {{ (int) $track->plays_count }},
         })"
     >
 
@@ -754,7 +755,7 @@
             <div class="sound__soundStats flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400">
                 <svg class="h-3 w-3" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M12.32 7.58a.5.5 0 0 1 0 .85l-6.56 4.1A.5.5 0 0 1 5 12.1V3.9a.5.5 0 0 1 .77-.42l6.55 4.1Z"/></svg>
                 <span class="sr-only">{{ __('Plays') }}</span>
-                <span class="tabular-nums" data-test="track-card-soundcloud-plays">{{ $track->plays_count }}</span>
+                <span class="tabular-nums" data-test="track-card-soundcloud-plays" x-text="playCount">{{ (int) $track->plays_count }}</span>
                 <span aria-hidden="true" class="text-zinc-300 dark:text-zinc-600">·</span>
                 <svg class="h-3 w-3" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2 3.5C2 2.67 2.67 2 3.5 2h9c.83 0 1.5.67 1.5 1.5v7c0 .83-.67 1.5-1.5 1.5H6.41l-2.7 2.7A.5.5 0 0 1 2.9 14V3.5z"/></svg>
                 <span class="sr-only">{{ __('Comments') }}</span>

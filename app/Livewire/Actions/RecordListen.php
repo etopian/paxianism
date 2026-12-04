@@ -10,21 +10,36 @@ use App\Support\Throttle;
 use Illuminate\Http\Request;
 
 /**
- * Records a single playback event after the user has been listening
- * for the dedupe threshold (30 s). The counter-cache is updated via
+ * Records a single playback event. The counter-cache is updated via
  * `Listen::created` — this action only inserts the row.
  *
- * Dedup strategy:
- *  - Authed user: one listen per (track_id, user_id) ever. If the row
- *    already exists, the action is a no-op.
- *  - Anonymous: one listen per (track_id, session_token) ever, where
- *    the token is a stable hash of IP + User-Agent. Resets when the
- *    listener signs in (their listen re-records against user_id).
+ * Dedup strategy — a listen counts once per WINDOW, not once ever:
+ *  - Authed user: one listen per (track_id, user_id) per window.
+ *  - Anonymous: one listen per (track_id, session_token) per window,
+ *    where the token is a stable hash of IP + User-Agent.
+ *
+ * The window (`DEDUPE_WINDOW_SECONDS`, 30 minutes) is what stops a
+ * page reload, a seek back and forth or a stuck tab from inflating
+ * the count, while letting a genuine replay -- the user coming back
+ * to a track tomorrow -- count again. The previous "once ever" rule
+ * made the counter look broken: a listener who played a track once
+ * could never move its number again.
  */
 class RecordListen
 {
+    /**
+     * How long a user has to have been listening before a play
+     * counts (the player measures LISTENING time, not the position,
+     * and counts a track that ends sooner as well).
+     */
     public const DEDUPE_THRESHOLD_SECONDS = 30;
 
+    /** A replay inside this window is the same listen. */
+    public const DEDUPE_WINDOW_SECONDS = 1800;
+
+    /**
+     * Record the play. Returns true when a NEW listen was counted.
+     */
     public function record(Track $track, ?Request $request = null): bool
     {
         $userId = auth()->id();
@@ -40,20 +55,26 @@ class RecordListen
             60,
         );
 
-        // For authed users, dedupe by (track, user). For guests, by
-        // (track, session_token). The firstOrCreate returns the
-        // existing row if one is found — `$created` is false in that
-        // case, so the counter is not incremented.
-        $created = Listen::query()->firstOrCreate(
-            array_filter([
-                'track_id' => $track->id,
-                'user_id' => $userId,
-                'session_token' => $sessionToken,
-            ], fn ($v) => $v !== null),
-            ['played_at' => now()],
-        )->wasRecentlyCreated;
+        $key = array_filter([
+            'track_id' => $track->id,
+            'user_id' => $userId,
+            'session_token' => $sessionToken,
+        ], fn ($v) => $v !== null);
 
-        return $created;
+        // The same listener inside the window: the play has already
+        // been counted, nothing to add.
+        $recent = Listen::query()
+            ->where($key)
+            ->where('played_at', '>=', now()->subSeconds(self::DEDUPE_WINDOW_SECONDS))
+            ->exists();
+
+        if ($recent) {
+            return false;
+        }
+
+        Listen::query()->create($key + ['played_at' => now()]);
+
+        return true;
     }
 
     private function tokenFor(?Request $request): string

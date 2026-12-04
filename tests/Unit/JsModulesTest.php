@@ -536,6 +536,41 @@ class JsModulesTest extends TestCase
         $this->assertStringContainsString('@click="toggleLike()"', $view);
     }
 
+    /**
+     * A play is counted after 30 s of LISTENING (not of position)
+     * or when the track ends, and the new number is pushed to the
+     * cards so the counter moves without a reload.
+     */
+    public function test_the_player_counts_a_play_by_listening_time_and_pushes_the_count_to_the_cards(): void
+    {
+        $module = file_get_contents(base_path('resources/js/player/global-player.js'));
+        $card = file_get_contents(base_path('resources/js/player/card-waveform.js'));
+
+        // The threshold is measured in LISTENING time: the clock
+        // runs while the wavesurfer plays and stops on pause.
+        $this->assertStringContainsString('_startListenClock()', $module);
+        $this->assertStringContainsString('_stopListenClock()', $module);
+        $this->assertStringContainsString('listened >= 30 * 1000', $module);
+
+        // The old rule counted on the POSITION crossing 30 s, so a
+        // track shorter than 30 s never counted and a resumed track
+        // counted instantly.
+        $this->assertStringNotContainsString('t >= 30', $module);
+
+        // A track that ends has been listened to, however short.
+        $finish = $this->extractMethod($module, "this.wavesurfer.on('finish'");
+        $this->assertStringContainsString('_countPlay(trackId)', $finish);
+
+        // The server is asked with a SCALAR id and answers with the
+        // new count, which is published to the page.
+        $this->assertStringContainsString("\$wire.call('recordPlay', trackId)", $module);
+        $this->assertStringContainsString("new CustomEvent('track-play-counted'", $module);
+
+        // The card listens for it and shows the number it carries.
+        $this->assertStringContainsString("addEventListener('track-play-counted'", $card);
+        $this->assertStringContainsString('this.playCount = detail.count', $card);
+    }
+
     public function test_blade_view_no_longer_inlines_a_dead_script(): void
     {
         $view = file_get_contents(

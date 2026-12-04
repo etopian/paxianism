@@ -243,6 +243,22 @@ An administrator can change the allowance per account in
 field also shows how much the account is using). **Zero means no
 limit.**
 
+### The play counter
+
+A track's play count moves when somebody actually listens to it:
+after **30 seconds of listening**, or when the track ends -- a
+three second jingle counts too. It is listening time, not the
+position, so a track you pick up again at 2:00 does not count the
+instant it starts.
+
+Reloading the page, seeking back and forth or leaving the tab open
+does not inflate the count: the same listener counts **once every
+30 minutes** per track. Come back tomorrow and the replay counts
+again.
+
+The number on the card updates on its own while the track plays --
+no reload needed.
+
 ### The front page a visitor sees
 
 The front page shows **different feeds** depending on the visitor:

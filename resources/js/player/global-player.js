@@ -197,6 +197,10 @@ export function registerGlobalPlayer(Alpine) {
         // the track changes.
         progressPercent: 0,
         playCounted: false,
+        // The listen clock (see `_maybeCountPlay`): what has been
+        // listened to so far, and when the current stretch started.
+        _listenedMs: 0,
+        _listeningSince: null,
 
         init() {
             // Restore the playback preferences. A missing (or
@@ -493,6 +497,10 @@ export function registerGlobalPlayer(Alpine) {
             // reads the per-track key and seeks to
             // it.
             this.playCounted = false;
+            // The listen clock starts empty for every track (see
+            // `_maybeCountPlay`).
+            this._listenedMs = 0;
+            this._listeningSince = null;
             this.progressPercent = 0;
             this.position = 0;
             this.duration = 0;
@@ -979,6 +987,60 @@ export function registerGlobalPlayer(Alpine) {
             );
         },
 
+        // ---- The play counter -------------------------------------
+        //
+        // A play is counted once the listener has been LISTENING
+        // for 30 s, or when the track ends -- whichever comes
+        // first. It is listening TIME, not the position: a track
+        // resumed at 2:00 must not count the instant it starts,
+        // and a track shorter than 30 s must still count when it
+        // finishes. The clock runs while the wavesurfer plays and
+        // stops on pause.
+
+        _startListenClock() {
+            if (this._listeningSince === null) {
+                this._listeningSince = Date.now();
+            }
+        },
+
+        _stopListenClock() {
+            if (this._listeningSince !== null) {
+                this._listenedMs += Date.now() - this._listeningSince;
+                this._listeningSince = null;
+            }
+        },
+
+        _maybeCountPlay(trackId) {
+            const listened = this._listenedMs
+                + (this._listeningSince !== null ? Date.now() - this._listeningSince : 0);
+
+            if (listened >= 30 * 1000) {
+                this._countPlay(trackId);
+            }
+        },
+
+        async _countPlay(trackId) {
+            if (this.playCounted) return;
+            this.playCounted = true;
+
+            try {
+                // A SCALAR id -- `[trackId]` would hand the method
+                // an array. The answer is the track's play count as
+                // the server holds it now; the cards on the page
+                // show it without a reload.
+                const count = await this.$wire.call('recordPlay', trackId);
+
+                if (typeof count === 'number') {
+                    window.dispatchEvent(new CustomEvent('track-play-counted', {
+                        detail: { id: trackId, count },
+                    }));
+                }
+            } catch {
+                // The counter is best effort -- playback must never
+                // suffer for it.
+            }
+        },
+
         _setupWaveSurfer(autoPlay) {
             if (! window.WaveSurfer) return;
             if (this.wavesurfer) {
@@ -1172,6 +1234,7 @@ export function registerGlobalPlayer(Alpine) {
                 if (! isCurrent()) return;
 
                 this.isPlaying = true;
+                this._startListenClock();
                 // Publish the playing state into the
                 // shared Alpine store so other
                 // components (the SoundCloud track
@@ -1195,6 +1258,7 @@ export function registerGlobalPlayer(Alpine) {
                 if (! isCurrent()) return;
 
                 this.isPlaying = false;
+                this._stopListenClock();
                 this._publishPlayingState();
                 // Publish the exact pause point
                 // so the card's waveform shows
@@ -1209,6 +1273,14 @@ export function registerGlobalPlayer(Alpine) {
                 if (! isCurrent()) return;
 
                 this.isPlaying = false;
+                this._stopListenClock();
+                // A track that plays to the end has been listened
+                // to, however short it is -- a 3 s jingle could
+                // never cross the 30 s threshold and was never
+                // counted before.
+                if (! this.playCounted) {
+                    this._countPlay(trackId);
+                }
                 this._publishPlayingState();
                 this.progressPercent = 0;
                 // A finished track should start from
@@ -1281,9 +1353,8 @@ export function registerGlobalPlayer(Alpine) {
                 // playback" publishes (see
                 // _publishPosition).
                 this._publishPosition();
-                if (! this.playCounted && t >= 30) {
-                    this.playCounted = true;
-                    this.$wire.call('recordPlay', this.currentTrack.id);
+                if (! this.playCounted) {
+                    this._maybeCountPlay(trackId);
                 }
             });
 
