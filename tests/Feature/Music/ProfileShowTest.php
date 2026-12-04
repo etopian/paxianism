@@ -483,6 +483,62 @@ class ProfileShowTest extends TestCase
         $this->assertSame(1, $track->fresh()->reposts_count);
     }
 
+    public function test_the_owner_sees_their_own_tracks_that_are_still_processing(): void
+    {
+        // The profile's "Tracks N" counter counts EVERY track, so
+        // the list has to show them all -- otherwise the profile
+        // said "Tracks 3" and listed NOTHING (the tracks were
+        // hidden by the `processed` global scope).
+        //
+        // The OWNER sees them (like the track page does); the
+        // other viewers do not.
+        $owner = User::factory()->create();
+        $viewer = User::factory()->create();
+
+        $ready = Track::factory()->for($owner)->create(['is_public' => true]);
+        $processing = Track::factory()->for($owner)->processing()->create(['is_public' => true]);
+
+        // The owner sees both.
+        Livewire::actingAs($owner)
+            ->test(ProfileShow::class, ['user' => $owner])
+            ->assertOk()
+            ->assertSeeHtml('data-track-id="'.$ready->id.'"')
+            ->assertSeeHtml('data-track-id="'.$processing->id.'"');
+
+        // A visitor only sees the ready one.
+        Livewire::actingAs($viewer)
+            ->test(ProfileShow::class, ['user' => $owner])
+            ->assertOk()
+            ->assertSeeHtml('data-track-id="'.$ready->id.'"')
+            ->assertDontSeeHtml('data-track-id="'.$processing->id.'"');
+    }
+
+    public function test_the_reposts_tab_skips_the_reposts_of_an_invisible_track(): void
+    {
+        // Regression: the tab used to render a card for EVERY
+        // repost, and the card reads `$track->id`. A track that is
+        // still being processed is hidden by the `processed` global
+        // scope, so the eager load handed the view a NULL track and
+        // the whole tab crashed with "Attempt to read property
+        // \"id\" on null".
+        $owner = User::factory()->create();
+        $reposter = User::factory()->create();
+        $track = Track::factory()->for($owner)->create(['is_public' => true]);
+        $processing = Track::factory()->for($owner)->processing()->create(['is_public' => true]);
+
+        Repost::create(['user_id' => $reposter->id, 'track_id' => $track->id]);
+        Repost::create(['user_id' => $reposter->id, 'track_id' => $processing->id]);
+
+        Livewire::test(ProfileShow::class, ['user' => $reposter, 'tab' => 'reposts'])
+            ->assertOk()
+            ->assertSeeHtml('data-test="profile-reposts"')
+            // The visible track is there ...
+            ->assertSeeHtml('data-track-id="'.$track->id.'"')
+            // ... and the processing one is not (it is not visible
+            // to anybody but its owner).
+            ->assertDontSeeHtml('data-track-id="'.$processing->id.'"');
+    }
+
     public function test_profile_reposts_tab_filled_with_track_cards_after_user_reposts(): void
     {
         // End-to-end: user A creates a

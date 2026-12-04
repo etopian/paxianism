@@ -202,6 +202,17 @@ class Show extends Component
 
         if (! $isOwner) {
             $query->where('is_public', true);
+        } else {
+            // The OWNER sees their own tracks that are still being
+            // processed. The `processed` global scope hides them
+            // from every feed, but the profile's "Tracks N" counter
+            // counts them -- so without this the profile said
+            // "Tracks 3" and listed NOTHING.
+            //
+            // The card renders a placeholder instead of a waveform
+            // for a track that has no peaks yet (the card's
+            // `loadFailed` state), so the row is not broken.
+            $query->withoutGlobalScope('processed');
         }
 
         return $query->latest('created_at')->paginate(self::PER_PAGE);
@@ -247,7 +258,14 @@ class Show extends Component
      */
     private function repostedTracks(?int $authId): LengthAwarePaginator
     {
-        $query = $this->user->reposts()->with('track.user:id,name,username,avatar_path');
+        // `whereHas('track')` keeps the reposts whose track is not
+        // VISIBLE out of the list: a track that is still being
+        // processed is hidden by the `processed` global scope, and
+        // the eager load then hands the view a NULL track (the
+        // card reads `$track->id` and crashed on it).
+        $query = $this->user->reposts()
+            ->with('track.user:id,name,username,avatar_path')
+            ->whereHas('track');
 
         // The viewer is always allowed to see the user's
         // own reposts. Reposts of private tracks should

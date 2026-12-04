@@ -712,7 +712,15 @@
                     data-test="profile-reposts"
                 >
                     @foreach ($paginator as $repost)
-                        <x-track-card-soundcloud :track="$repost->track" :show-uploader="true" />
+                        {{-- The track can be missing (it was deleted, or
+                             it is still being processed and the
+                             `processed` scope hides it). The query
+                             already filters those out, but the card
+                             reads `$track->id` -- so skip the row
+                             instead of crashing the whole tab. --}}
+                        @if ($repost->track)
+                            <x-track-card-soundcloud :track="$repost->track" :show-uploader="true" />
+                        @endif
                     @endforeach
                 </div>
                 <div class="mt-4">

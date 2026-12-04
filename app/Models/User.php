@@ -225,6 +225,48 @@ class User extends Authenticatable implements LaratrustUser, MustVerifyEmail, Pa
         return $this->hasUserPermission(UserPermission::ViewAdmin);
     }
 
+    /*
+    |--------------------------------------------------------------------------
+    | Impersonation
+    |--------------------------------------------------------------------------
+    |
+    | The `lab404/laravel-impersonate` package drives the feature; these
+    | two methods are the hooks it calls.
+    |
+    | ONLY a super admin may impersonate, and only while they are
+    | NOT impersonating somebody themselves (otherwise an
+    | impersonated account that holds the role could hop from
+    | account to account).
+    |
+    */
+
+    /**
+     * Whether this account may impersonate somebody.
+     *
+     * Called by the package (and by the admin panel's view).
+     */
+    public function canImpersonate(): bool
+    {
+        if (is_impersonating()) {
+            return false;
+        }
+
+        return $this->hasUserRole(UserRole::SuperAdmin);
+    }
+
+    /**
+     * Whether this account may be impersonated.
+     *
+     * A suspended account cannot be impersonated: the
+     * `EnsureUserIsEnabled` middleware terminates the session of a
+     * disabled account on the next request, so the impersonation
+     * would break the moment it starts.
+     */
+    public function canBeImpersonated(): bool
+    {
+        return ! $this->isDisabled();
+    }
+
     /**
      * Whether the user is a member of the staff (admin or super admin).
      */
