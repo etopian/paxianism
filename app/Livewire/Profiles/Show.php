@@ -6,6 +6,7 @@ namespace App\Livewire\Profiles;
 
 use App\Concerns\InteractsWithTrackPromotion;
 use App\Livewire\Actions\CreateEvent;
+use App\Livewire\Actions\CreatePlaylist;
 use App\Livewire\Actions\PostComment as PostCommentAction;
 use App\Livewire\Actions\ToggleFollow;
 use App\Livewire\Actions\ToggleRepost as ToggleRepostAction;
@@ -669,6 +670,134 @@ class Show extends Component
         $this->user->refresh();
 
         $this->closeEditProfileModal();
+    }
+
+    // -----------------------------------------------------------------
+    // Create playlist / album modal (owner only)
+    // -----------------------------------------------------------------
+    //
+    // The profile's "Playlists" and "Albums" tabs create their rows
+    // through this modal -- no separate page and no redirect. The
+    // fields are the playlist itself (title, description, privacy)
+    // plus the release date, which only an album carries.
+    //
+    // The cover (the banner) is edited on the playlist's own page,
+    // so the modal stays small.
+
+    public bool $showPlaylistModal = false;
+
+    /**
+     * Is the modal creating an ALBUM (a release) rather than a
+     * playlist (a curation)? The flavour decides the wording, the
+     * release-date field and the row's `is_album` flag.
+     */
+    public bool $creatingAlbum = false;
+
+    public string $playlistTitle = '';
+
+    public string $playlistDescription = '';
+
+    public bool $playlistIsPublic = true;
+
+    public string $playlistReleaseDate = '';
+
+    /**
+     * Open the "create playlist" (or "create album") modal.
+     * Owner-only: a non-owner hitting this method (e.g. through a
+     * hand-crafted Livewire call) is a no-op.
+     *
+     * @param  bool  $album  True for an album, false for a playlist.
+     */
+    public function openPlaylistModal(bool $album = false): void
+    {
+        if (! $this->isOwner()) {
+            return;
+        }
+
+        $this->resetPlaylistForm();
+        $this->creatingAlbum = $album;
+        $this->resetErrorBag();
+        $this->showPlaylistModal = true;
+    }
+
+    /**
+     * Close the modal and clear the form state.
+     */
+    public function closePlaylistModal(): void
+    {
+        $this->showPlaylistModal = false;
+        $this->resetPlaylistForm();
+    }
+
+    /**
+     * Create the playlist (or the album). Validates, writes it
+     * through the `CreatePlaylist` action and closes the modal.
+     *
+     * The list under the tab is re-read on the next render, so the
+     * new row shows up right away.
+     */
+    public function savePlaylist(): void
+    {
+        if (! $this->isOwner()) {
+            return;
+        }
+
+        $validated = $this->validate($this->playlistRules());
+
+        // The flavour is read BEFORE the form is reset.
+        $isAlbum = $this->creatingAlbum;
+
+        try {
+            (new CreatePlaylist)->create([
+                'title' => $validated['playlistTitle'],
+                'description' => $validated['playlistDescription'] ?? null,
+                'is_public' => (bool) ($validated['playlistIsPublic'] ?? true),
+                'is_album' => $isAlbum,
+                'release_date' => $isAlbum ? ($validated['playlistReleaseDate'] ?? null) : null,
+            ]);
+        } catch (ValidationException $exception) {
+            // The action refuses a title that is too long and the
+            // throttle refuses a burst of creates. Both messages
+            // arrive with a key that is not a field of this form
+            // (`title`, `throttle`), so they are moved to the title
+            // field -- otherwise the user would see nothing.
+            throw ValidationException::withMessages([
+                'playlistTitle' => $exception->validator->errors()->first() ?: $exception->getMessage(),
+            ]);
+        }
+
+        $this->closePlaylistModal();
+
+        Flux::toast(
+            variant: 'success',
+            text: $isAlbum
+                ? __('Your album has been created.')
+                : __('Your playlist has been created.'),
+        );
+    }
+
+    /**
+     * @return array<string, array<int, mixed>>
+     */
+    public function playlistRules(): array
+    {
+        return [
+            'playlistTitle' => ['required', 'string', 'min:1', 'max:255'],
+            'playlistDescription' => ['nullable', 'string', 'max:2000'],
+            'playlistReleaseDate' => ['nullable', 'date_format:Y-m-d'],
+            'playlistIsPublic' => ['boolean'],
+        ];
+    }
+
+    /**
+     * Clear every field of the playlist form.
+     */
+    private function resetPlaylistForm(): void
+    {
+        $this->playlistTitle = '';
+        $this->playlistDescription = '';
+        $this->playlistIsPublic = true;
+        $this->playlistReleaseDate = '';
     }
 
     // -----------------------------------------------------------------

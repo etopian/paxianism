@@ -284,6 +284,15 @@ The modal carries one extra field, the **release date**.
 Create one from **"Create your first album"** on the empty Albums
 tab, or from `/albums/new`.
 
+### Creating a playlist or an album
+
+Both tabs have their own **create modal**: the **"New playlist"**
+and **"New album"** buttons (above the list, and in the empty
+state) open a small form with the title, the description, whether
+it is public and -- for an album -- the **release date**. The row
+is created right there: no page reload, no detour through another
+page. The cover is added afterwards, on the playlist's own page.
+
 ### Events
 
 An artist announces their dates from their own profile. The

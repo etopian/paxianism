@@ -631,20 +631,42 @@
                         {{ $isOwner ? __('You haven\'t released any albums yet.') : __('No public albums yet.') }}
                     </p>
                     @if ($isOwner)
-                        <a
-                            href="{{ route('albums.create') }}"
-                            wire:navigate
+                        {{-- A real button, not a text link: the
+                             empty state is the one place an owner
+                             who has never released anything looks
+                             first. It opens the create modal. --}}
+                        <button
+                            type="button"
+                            wire:click="openPlaylistModal(true)"
                             class="mt-3 inline-flex items-center gap-1.5 rounded-full bg-rose-500 px-4 py-1.5 text-sm font-medium text-white shadow hover:bg-rose-600"
-                            data-test="profile-albums-create"
+                            data-test="profile-albums-empty-add"
                         >
                             <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <path d="M12 5v14M5 12h14" />
                             </svg>
                             <span>{{ __('Create your first album') }}</span>
-                        </a>
+                        </button>
                     @endif
                 </div>
             @else
+                {{-- The "New album" button sits right above the
+                     list, so an owner never has to hunt for it. --}}
+                @if ($isOwner)
+                    <div class="mb-3 flex justify-end">
+                        <button
+                            type="button"
+                            wire:click="openPlaylistModal(true)"
+                            class="inline-flex items-center gap-1.5 rounded-full bg-rose-500 px-4 py-1.5 text-sm font-medium text-white shadow hover:bg-rose-600"
+                            data-test="profile-albums-add-button"
+                        >
+                            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 5v14M5 12h14" />
+                            </svg>
+                            <span>{{ __('New album') }}</span>
+                        </button>
+                    </div>
+                @endif
+
                 <ul
                     class="space-y-2"
                     data-test="profile-albums"
@@ -686,13 +708,43 @@
                     data-test="profile-playlists-empty"
                 >
                     @if ($isOwner)
-                        {{ __('You haven\'t created any playlists yet.') }}
-                        <a href="{{ route('playlists.create') }}" wire:navigate class="font-medium underline">{{ __('Create your first playlist') }}</a>
+                        <span>{{ __('You haven\'t created any playlists yet.') }}</span>
+                        {{-- A real button that opens the create
+                             modal. --}}
+                        <button
+                            type="button"
+                            wire:click="openPlaylistModal"
+                            class="mt-3 inline-flex items-center gap-1.5 rounded-full bg-rose-500 px-4 py-1.5 text-sm font-medium text-white shadow hover:bg-rose-600"
+                            data-test="profile-playlists-empty-add"
+                        >
+                            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 5v14M5 12h14" />
+                            </svg>
+                            <span>{{ __('Create your first playlist') }}</span>
+                        </button>
                     @else
                         {{ __('No public playlists yet.') }}
                     @endif
                 </p>
             @else
+                {{-- The "New playlist" button sits right above the
+                     list, so an owner never has to hunt for it. --}}
+                @if ($isOwner)
+                    <div class="mb-3 flex justify-end">
+                        <button
+                            type="button"
+                            wire:click="openPlaylistModal"
+                            class="inline-flex items-center gap-1.5 rounded-full bg-rose-500 px-4 py-1.5 text-sm font-medium text-white shadow hover:bg-rose-600"
+                            data-test="profile-playlists-add-button"
+                        >
+                            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 5v14M5 12h14" />
+                            </svg>
+                            <span>{{ __('New playlist') }}</span>
+                        </button>
+                    </div>
+                @endif
+
                 <ul
                     class="space-y-2"
                     data-test="profile-playlists"
@@ -1121,6 +1173,105 @@
                     >
                         <span wire:loading.remove wire:target="saveProfileEdit">{{ __('Save changes') }}</span>
                         <span wire:loading wire:target="saveProfileEdit">{{ __('Saving…') }}</span>
+                    </flux:button>
+                </div>
+            </form>
+        </flux:modal>
+
+        {{-- Create a playlist or an album. The profile's
+             "Playlists" and "Albums" tabs create their rows
+             here -- no separate page, no redirect. The row is
+             written by the `CreatePlaylist` action; the release
+             date only exists for an album. --}}
+        <flux:modal
+            wire:model="showPlaylistModal"
+            focusable
+            class="max-w-xl"
+            data-test="profile-playlist-modal"
+        >
+            <form wire:submit.prevent="savePlaylist" class="space-y-4">
+                <div>
+                    <flux:heading size="lg" data-test="profile-playlist-modal-heading">
+                        {{ $creatingAlbum ? __('New album') : __('New playlist') }}
+                    </flux:heading>
+                    <flux:subheading>
+                        {{ $creatingAlbum
+                            ? __('A release: a fixed tracklist with a cover and a release date.')
+                            : __('A collection of tracks you keep curating.') }}
+                    </flux:subheading>
+                </div>
+
+                <flux:field>
+                    <flux:label>{{ __('Title') }} <span class="text-rose-500">*</span></flux:label>
+                    <flux:input
+                        wire:model="playlistTitle"
+                        required
+                        maxlength="255"
+                        :placeholder="$creatingAlbum ? __('e.g. Midnight Diaries') : __('e.g. Late night drives')"
+                        data-test="profile-playlist-title-input"
+                    />
+                    <flux:error name="playlistTitle" />
+                </flux:field>
+
+                <flux:field>
+                    <flux:label>{{ __('Description') }}</flux:label>
+                    <flux:textarea
+                        wire:model="playlistDescription"
+                        rows="3"
+                        maxlength="2000"
+                        :placeholder="$creatingAlbum ? __('What is this record about?') : __('What is this collection about?')"
+                        data-test="profile-playlist-description"
+                    />
+                    <flux:error name="playlistDescription" />
+                </flux:field>
+
+                @if ($creatingAlbum)
+                    {{-- The release date. An album has one; a
+                         playlist does not. --}}
+                    <flux:field>
+                        <flux:label>{{ __('Release date') }}</flux:label>
+                        <flux:input
+                            type="date"
+                            wire:model="playlistReleaseDate"
+                            data-test="profile-playlist-release-date"
+                        />
+                        <flux:error name="playlistReleaseDate" />
+                        <flux:description>{{ __('Optional. When the album came out.') }}</flux:description>
+                    </flux:field>
+                @endif
+
+                <label class="inline-flex items-center gap-2 text-sm">
+                    <input
+                        type="checkbox"
+                        wire:model="playlistIsPublic"
+                        class="rounded"
+                        data-test="profile-playlist-is-public"
+                    />
+                    <span>{{ __('Show this on my profile') }}</span>
+                </label>
+
+                <div class="flex justify-end gap-2">
+                    <flux:button icon="x-mark"
+                        variant="filled"
+                        type="button"
+                        wire:click="closePlaylistModal"
+                        data-test="profile-playlist-cancel"
+                    >
+                        {{ __('Cancel') }}
+                    </flux:button>
+                    <flux:button icon="check"
+                        variant="primary"
+                        type="submit"
+                        data-test="profile-playlist-save"
+                        wire:loading.attr="disabled"
+                        wire:target="savePlaylist"
+                    >
+                        <span wire:loading.remove wire:target="savePlaylist">
+                            {{ $creatingAlbum ? __('Create album') : __('Create playlist') }}
+                        </span>
+                        <span wire:loading wire:target="savePlaylist">
+                            {{ __('Creating…') }}
+                        </span>
                     </flux:button>
                 </div>
             </form>
