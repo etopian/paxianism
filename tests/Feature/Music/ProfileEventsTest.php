@@ -167,6 +167,42 @@ class ProfileEventsTest extends TestCase
         $this->assertStringContainsString('data-test="profile-add-event-button"', $html);
     }
 
+    public function test_the_add_event_button_sits_above_the_event_list(): void
+    {
+        $user = User::factory()->create(['username' => 'artist']);
+        Event::factory()->for($user)->create(['title' => 'Midnight Drive Tour']);
+
+        $html = (string) $this->actingAs($user)
+            ->get(route('profile.show', ['user' => 'artist', 'tab' => 'events']))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('data-test="profile-events-add-button"', $html);
+
+        // The button is ABOVE the list, not below it.
+        $this->assertLessThan(
+            strpos($html, 'data-test="profile-event-row"'),
+            strpos($html, 'data-test="profile-events-add-button"'),
+        );
+    }
+
+    public function test_the_empty_state_offers_a_real_button(): void
+    {
+        $user = User::factory()->create(['username' => 'artist']);
+
+        $html = (string) $this->actingAs($user)
+            ->get(route('profile.show', ['user' => 'artist', 'tab' => 'events']))
+            ->assertOk()
+            ->getContent();
+
+        // The empty state carries a <button> (not a text link) that
+        // opens the same modal.
+        $this->assertMatchesRegularExpression(
+            '/<button[^>]*data-test="profile-events-empty-add"[^>]*>/',
+            $html,
+        );
+    }
+
     public function test_the_add_event_button_is_not_rendered_for_a_guest(): void
     {
         $user = User::factory()->create(['username' => 'artist']);

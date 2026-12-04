@@ -701,28 +701,52 @@
                 $past = $events->filter(fn ($event) => $event->isPast())->reverse()->values();
             @endphp
             @if ($events->isEmpty())
-                <p
-                    class="rounded-lg border border-dashed border-zinc-300 p-8 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400"
+                <div
+                    class="rounded-lg border border-dashed border-zinc-300 p-8 text-center dark:border-zinc-700"
                     data-test="profile-events-empty"
                 >
+                    <p class="text-sm text-zinc-500 dark:text-zinc-400">
+                        {{ $isOwner ? __('No events yet.') : __('No events announced yet.') }}
+                    </p>
                     @if ($isOwner)
-                        {{ __('No events yet.') }}
+                        {{-- A real button, not a text link: the empty
+                             state is the one place an owner who has
+                             never announced a date looks first. --}}
                         <button
                             type="button"
                             wire:click="openEventModal"
-                            class="inline-flex items-center gap-1.5 font-medium underline"
+                            class="mt-3 inline-flex items-center gap-1.5 rounded-full bg-rose-500 px-4 py-1.5 text-sm font-medium text-white shadow hover:bg-rose-600"
                             data-test="profile-events-empty-add"
                         >
                             <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M12 5v14M5 12h14" />
+                                <rect x="3" y="4" width="18" height="18" rx="2" />
+                                <path d="M16 2v4M8 2v4M3 10h18" />
                             </svg>
-                            <span>{{ __('Add your first event') }}</span>
+                            <span>{{ __('Add event') }}</span>
                         </button>
-                    @else
-                        {{ __('No events announced yet.') }}
                     @endif
-                </p>
+                </div>
             @else
+                {{-- The "Add event" button sits right above the
+                     list, so an owner never has to hunt for it in
+                     the hero. --}}
+                @if ($isOwner)
+                    <div class="mb-3 flex justify-end">
+                        <button
+                            type="button"
+                            wire:click="openEventModal"
+                            class="inline-flex items-center gap-1.5 rounded-full bg-rose-500 px-4 py-1.5 text-sm font-medium text-white shadow hover:bg-rose-600"
+                            data-test="profile-events-add-button"
+                        >
+                            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="3" y="4" width="18" height="18" rx="2" />
+                                <path d="M16 2v4M8 2v4M3 10h18" />
+                            </svg>
+                            <span>{{ __('Add event') }}</span>
+                        </button>
+                    </div>
+                @endif
+
                 @if ($upcoming->isNotEmpty())
                     <div class="space-y-2" data-test="profile-events-upcoming">
                         @foreach ($upcoming as $event)
