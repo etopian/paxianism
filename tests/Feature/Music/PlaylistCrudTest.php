@@ -467,9 +467,9 @@ class PlaylistCrudTest extends TestCase
             ->assertSet('showEditModal', false)
             ->call('openEditModal')
             ->assertSet('showEditModal', true)
-            ->assertSet('editTitle', 'My set')
-            ->assertSet('editDescription', 'A description')
-            ->assertSet('editIsPublic', false);
+            ->assertSet('playlistTitle', 'My set')
+            ->assertSet('playlistDescription', 'A description')
+            ->assertSet('playlistIsPublic', false);
 
         $html = $component->html();
 
@@ -504,9 +504,9 @@ class PlaylistCrudTest extends TestCase
         Livewire::actingAs($owner)
             ->test(PlaylistShow::class, ['user' => $owner, 'playlist' => $playlist])
             ->call('openEditModal')
-            ->set('editTitle', 'New title')
-            ->set('editDescription', 'New description')
-            ->set('editIsPublic', false)
+            ->set('playlistTitle', 'New title')
+            ->set('playlistDescription', 'New description')
+            ->set('playlistIsPublic', false)
             ->call('saveEdit')
             ->assertSet('showEditModal', false)
             ->assertHasNoErrors();
@@ -581,10 +581,10 @@ class PlaylistCrudTest extends TestCase
             ->call('openEditModal')
             ->html();
 
-        // The shared cropper component, wired to the `editBanner`
-        // Livewire property, exactly like the profile's banner
-        // field.
-        $this->assertStringContainsString("property: 'editBanner'", $html);
+        // The shared cropper component, wired to the
+        // `playlistBanner` Livewire property, exactly like the
+        // profile's banner field.
+        $this->assertStringContainsString("property: 'playlistBanner'", $html);
         $this->assertStringContainsString('data-test="playlist-edit-banner"', $html);
         $this->assertStringContainsString('data-test="playlist-edit-banner-cropper"', $html);
         $this->assertStringContainsString('data-test="playlist-edit-banner-cropper-save"', $html);
@@ -602,7 +602,7 @@ class PlaylistCrudTest extends TestCase
         Livewire::actingAs($owner)
             ->test(PlaylistShow::class, ['user' => $owner, 'playlist' => $playlist])
             ->call('openEditModal')
-            ->set('editBanner', $upload)
+            ->set('playlistBanner', $upload)
             ->call('saveEdit')
             ->assertHasNoErrors();
 

@@ -57,18 +57,22 @@ class Show extends Component
      * The edit form's fields. They are loaded from the playlist
      * when the modal opens (so the form always starts from the
      * saved values) and written back by `saveEdit()`.
+     *
+     * The property names are the SHARED ones -- the profile's
+     * create modal uses the same names, which is what lets both
+     * use the `<x-playlist-editor-modal>` component.
      */
-    public string $editTitle = '';
+    public string $playlistTitle = '';
 
-    public string $editDescription = '';
+    public string $playlistDescription = '';
 
-    public bool $editIsPublic = true;
+    public bool $playlistIsPublic = true;
 
     /**
      * The release date of an album (`Y-m-d`). Empty for a
      * playlist -- a curation has no release date.
      */
-    public string $editReleaseDate = '';
+    public string $playlistReleaseDate = '';
 
     /**
      * The freshly cropped banner image (uploaded by the
@@ -76,7 +80,7 @@ class Show extends Component
      * Livewire temporary upload until `saveEdit()` moves it to
      * the public disk.
      */
-    public mixed $editBanner = null;
+    public mixed $playlistBanner = null;
 
     /**
      * Whether the current banner should be removed when the
@@ -268,10 +272,10 @@ class Show extends Component
             abort(403);
         }
 
-        $this->editTitle = $this->playlist->title;
-        $this->editDescription = (string) $this->playlist->description;
-        $this->editIsPublic = $this->playlist->is_public;
-        $this->editReleaseDate = $this->playlist->release_date?->format('Y-m-d') ?? '';
+        $this->playlistTitle = $this->playlist->title;
+        $this->playlistDescription = (string) $this->playlist->description;
+        $this->playlistIsPublic = $this->playlist->is_public;
+        $this->playlistReleaseDate = $this->playlist->release_date?->format('Y-m-d') ?? '';
         $this->removeBanner = false;
 
         $this->showEditModal = true;
@@ -283,8 +287,8 @@ class Show extends Component
     public function closeEditModal(): void
     {
         $this->showEditModal = false;
-        $this->reset(['editTitle', 'editDescription', 'editIsPublic', 'editReleaseDate', 'removeBanner']);
-        $this->editBanner = null;
+        $this->reset(['playlistTitle', 'playlistDescription', 'playlistIsPublic', 'playlistReleaseDate', 'removeBanner']);
+        $this->playlistBanner = null;
     }
 
     /**
@@ -299,21 +303,21 @@ class Show extends Component
         $bannerMaxKb = (int) ceil(((int) config('media.banner.max_bytes')) / 1024);
 
         $validated = $this->validate([
-            'editTitle' => ['required', 'string', 'max:255'],
-            'editDescription' => ['nullable', 'string', 'max:5000'],
-            'editReleaseDate' => ['nullable', 'date_format:Y-m-d'],
-            'editBanner' => ['nullable', 'file', 'max:'.$bannerMaxKb, new SupportedImageMime],
+            'playlistTitle' => ['required', 'string', 'max:255'],
+            'playlistDescription' => ['nullable', 'string', 'max:5000'],
+            'playlistReleaseDate' => ['nullable', 'date_format:Y-m-d'],
+            'playlistBanner' => ['nullable', 'file', 'max:'.$bannerMaxKb, new SupportedImageMime],
         ]);
 
         (new UpdatePlaylist)->update($this->playlist, [
-            'title' => $validated['editTitle'],
-            'description' => $validated['editDescription'] ?? null,
-            'is_public' => $this->editIsPublic,
+            'title' => $validated['playlistTitle'],
+            'description' => $validated['playlistDescription'] ?? null,
+            'is_public' => $this->playlistIsPublic,
             // The release date only exists for an album.
             'release_date' => $this->playlist->isAlbum()
-                ? ($validated['editReleaseDate'] ?? '')
+                ? ($validated['playlistReleaseDate'] ?? '')
                 : null,
-            'banner' => $validated['editBanner'] ?? null,
+            'banner' => $validated['playlistBanner'] ?? null,
             'removeBanner' => $this->removeBanner,
         ]);
 

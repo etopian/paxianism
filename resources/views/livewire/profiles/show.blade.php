@@ -1183,99 +1183,196 @@
              here -- no separate page, no redirect. The row is
              written by the `CreatePlaylist` action; the release
              date only exists for an album. --}}
-        <flux:modal
-            wire:model="showPlaylistModal"
-            focusable
-            class="max-w-xl"
-            data-test="profile-playlist-modal"
+        {{-- The create modal. It is the SHARED playlist editor
+             modal (`<x-playlist-editor-modal>`) -- the same modal
+             the playlist's own page opens to edit it -- so the
+             two can never drift apart: the same three tabs
+             (Basic info / Tracks / Metadata), the same cover
+             cropper, the same privacy radios and the same
+             release date field an album has.
+
+             The owner picks the tracks in the "Tracks" tab
+             (search, add, drag to reorder) and they go into the
+             playlist in that order when it is saved. --}}
+        <x-playlist-editor-modal
+            :noun="$creatingAlbum ? 'album' : 'playlist'"
+            :heading="$creatingAlbum ? __('New album') : __('New playlist')"
+            :isAlbum="$creatingAlbum"
+            :existing="false"
+            modalModel="showPlaylistModal"
+            modalName="create-playlist"
+            saveMethod="savePlaylist"
+            cancelMethod="closePlaylistModal"
+            :saveLabel="$creatingAlbum ? __('Create album') : __('Create playlist')"
+            :permalink="$this->playlistPermalinkPreview()"
+            permalinkPreview
+            :permalinkBase="'/u/'.$user->username.($creatingAlbum ? '/album' : '/playlist')"
+            :permalinkNote="__('This is the permalink the :noun will get. The slug may get a suffix when it is already taken.', ['noun' => $creatingAlbum ? 'album' : 'playlist'])"
+            :copyPermalink="false"
+            :editOrder="$this->playlistPickedTracks->pluck('id')->values()->all()"
+            testPrefix="profile-playlist"
+            :metadata="[
+                ['key' => 'tracks', 'label' => __('Tracks'), 'value' => $this->playlistPickedTracks->count()],
+                ['key' => 'visibility', 'label' => __('Visibility'), 'value' => $playlistIsPublic ? __('Public') : __('Private')],
+            ] + ($creatingAlbum ? [['key' => 'release', 'label' => __('Release date'), 'value' => $playlistReleaseDate !== '' ? $playlistReleaseDate : '—']] : [])"
         >
-            <form wire:submit.prevent="savePlaylist" class="space-y-4">
-                <div>
-                    <flux:heading size="lg" data-test="profile-playlist-modal-heading">
-                        {{ $creatingAlbum ? __('New album') : __('New playlist') }}
-                    </flux:heading>
-                    <flux:subheading>
-                        {{ $creatingAlbum
-                            ? __('A release: a fixed tracklist with a cover and a release date.')
-                            : __('A collection of tracks you keep curating.') }}
-                    </flux:subheading>
-                </div>
+            <x-slot:tracks>
+                <div
+                    class="space-y-4"
+                    x-data="{
+                        order: @js($this->playlistPickedTracks->pluck('id')->values()->all()),
+                        dragging: null,
+                        async drop(targetId) {
+                            if (! this.dragging || this.dragging === targetId) {
+                                this.dragging = null;
+                                return;
+                            }
 
-                <flux:field>
-                    <flux:label>{{ __('Title') }} <span class="text-rose-500">*</span></flux:label>
-                    <flux:input
-                        wire:model="playlistTitle"
-                        required
-                        maxlength="255"
-                        :placeholder="$creatingAlbum ? __('e.g. Midnight Diaries') : __('e.g. Late night drives')"
-                        data-test="profile-playlist-title-input"
-                    />
-                    <flux:error name="playlistTitle" />
-                </flux:field>
+                            const from = this.order.indexOf(this.dragging);
+                            const to = this.order.indexOf(targetId);
 
-                <flux:field>
-                    <flux:label>{{ __('Description') }}</flux:label>
-                    <flux:textarea
-                        wire:model="playlistDescription"
-                        rows="3"
-                        maxlength="2000"
-                        :placeholder="$creatingAlbum ? __('What is this record about?') : __('What is this collection about?')"
-                        data-test="profile-playlist-description"
-                    />
-                    <flux:error name="playlistDescription" />
-                </flux:field>
+                            if (from === -1 || to === -1) {
+                                this.dragging = null;
+                                return;
+                            }
 
-                @if ($creatingAlbum)
-                    {{-- The release date. An album has one; a
-                         playlist does not. --}}
-                    <flux:field>
-                        <flux:label>{{ __('Release date') }}</flux:label>
-                        <flux:input
-                            type="date"
-                            wire:model="playlistReleaseDate"
-                            data-test="profile-playlist-release-date"
+                            this.order.splice(from, 1);
+                            this.order.splice(to, 0, this.dragging);
+                            this.dragging = null;
+
+                            await $wire.setPlaylistTrackOrder(this.order);
+                        },
+                    }"
+                    x-on:playlist-order-saved.window="order = $event.detail.order"
+                >
+                    {{-- The search. Only PUBLIC tracks can go into
+                         a playlist. --}}
+                    <div class="space-y-1.5">
+                        <label for="create-playlist-track-search" class="text-sm font-medium">
+                            {{ __('Add tracks') }}
+                        </label>
+                        <input
+                            id="create-playlist-track-search"
+                            type="search"
+                            wire:model.live.debounce.400ms="playlistTrackSearch"
+                            placeholder="{{ __('Search for a track to add') }}"
+                            class="w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-700 placeholder-zinc-400 focus:border-rose-500 focus:ring-rose-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
+                            data-test="profile-playlist-track-search"
                         />
-                        <flux:error name="playlistReleaseDate" />
-                        <flux:description>{{ __('Optional. When the album came out.') }}</flux:description>
-                    </flux:field>
-                @endif
 
-                <label class="inline-flex items-center gap-2 text-sm">
-                    <input
-                        type="checkbox"
-                        wire:model="playlistIsPublic"
-                        class="rounded"
-                        data-test="profile-playlist-is-public"
-                    />
-                    <span>{{ __('Show this on my profile') }}</span>
-                </label>
+                        @if (trim($playlistTrackSearch) !== '')
+                            <ul
+                                class="divide-y divide-zinc-100 rounded-md border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-700"
+                                data-test="profile-playlist-track-results"
+                            >
+                                @forelse ($this->playlistTrackResults as $result)
+                                    <li
+                                        class="flex items-center gap-3 bg-white px-3 py-2 dark:bg-zinc-900"
+                                        data-test="profile-playlist-track-result"
+                                    >
+                                        @if ($result->cover_url)
+                                            <img
+                                                src="{{ $result->cover_url }}"
+                                                alt=""
+                                                class="h-8 w-8 shrink-0 rounded object-cover"
+                                            >
+                                        @endif
 
-                <div class="flex justify-end gap-2">
-                    <flux:button icon="x-mark"
-                        variant="filled"
-                        type="button"
-                        wire:click="closePlaylistModal"
-                        data-test="profile-playlist-cancel"
-                    >
-                        {{ __('Cancel') }}
-                    </flux:button>
-                    <flux:button icon="check"
-                        variant="primary"
-                        type="submit"
-                        data-test="profile-playlist-save"
-                        wire:loading.attr="disabled"
-                        wire:target="savePlaylist"
-                    >
-                        <span wire:loading.remove wire:target="savePlaylist">
-                            {{ $creatingAlbum ? __('Create album') : __('Create playlist') }}
-                        </span>
-                        <span wire:loading wire:target="savePlaylist">
-                            {{ __('Creating…') }}
-                        </span>
-                    </flux:button>
+                                        <div class="min-w-0 flex-1 truncate text-sm">
+                                            <span class="font-medium">{{ $result->title }}</span>
+                                            <span class="px-1 text-zinc-300 dark:text-zinc-600" aria-hidden="true">·</span>
+                                            <span class="text-zinc-500 dark:text-zinc-400">{{ $result->displayArtist() }}</span>
+                                        </div>
+
+                                        <button
+                                            type="button"
+                                            wire:click="addPlaylistTrack({{ $result->id }})"
+                                            class="inline-flex shrink-0 items-center gap-1 rounded-md border border-zinc-200 px-2 py-1 text-xs font-medium text-zinc-600 transition hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                                            data-test="profile-playlist-track-add"
+                                        >
+                                            <flux:icon.plus class="h-3.5 w-3.5" />
+                                            {{ __('Add') }}
+                                        </button>
+                                    </li>
+                                @empty
+                                    <li class="px-3 py-2 text-sm text-zinc-500 dark:text-zinc-400">
+                                        {{ __('No public tracks match that search.') }}
+                                    </li>
+                                @endforelse
+                            </ul>
+                        @endif
+                    </div>
+
+                    {{-- The picked tracks. The list is written by the
+                         server -- the drag & drop sends the whole
+                         new order back and the server re-renders
+                         it. --}}
+                    @if ($this->playlistPickedTracks->isNotEmpty())
+                        <div class="space-y-1.5">
+                            <p class="text-sm font-medium">{{ __('In this :noun', ['noun' => $creatingAlbum ? 'album' : 'playlist']) }}</p>
+                            <p class="text-xs text-zinc-500 dark:text-zinc-400">
+                                {{ __('Drag a track to reorder it.') }}
+                            </p>
+
+                            <ul
+                                class="divide-y divide-zinc-100 rounded-md border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-700"
+                                data-test="profile-playlist-track-list"
+                            >
+                                @foreach ($this->playlistPickedTracks as $picked)
+                                    <li
+                                        draggable="true"
+                                        x-on:dragstart="dragging = {{ $picked->id }}"
+                                        x-on:dragend="dragging = null"
+                                        x-on:dragover.prevent
+                                        x-on:drop.prevent="drop({{ $picked->id }})"
+                                        x-bind:class="dragging === {{ $picked->id }} ? 'opacity-40' : ''"
+                                        class="flex cursor-grab items-center gap-3 bg-white px-3 py-2 active:cursor-grabbing dark:bg-zinc-900"
+                                        data-test="profile-playlist-track-item"
+                                    >
+                                        <span class="text-zinc-300 dark:text-zinc-600" aria-hidden="true">
+                                            <svg class="h-4 w-4" viewBox="0 0 16 16" fill="currentColor"><path d="M2 4.5a.75.75 0 0 1 .75-.75h10.5a.75.75 0 0 1 0 1.5H2.75A.75.75 0 0 1 2 4.5Zm0 3.5a.75.75 0 0 1 .75-.75h10.5a.75.75 0 0 1 0 1.5H2.75A.75.75 0 0 1 2 8Zm.75 2.75a.75.75 0 0 0 0 1.5H2.75a.75.75 0 0 0 0-1.5Z"/></svg>
+                                        </span>
+
+                                        <span class="w-5 shrink-0 text-right text-xs tabular-nums text-zinc-400">
+                                            {{ $loop->iteration }}
+                                        </span>
+
+                                        @if ($picked->cover_url)
+                                            <img
+                                                src="{{ $picked->cover_url }}"
+                                                alt=""
+                                                class="h-8 w-8 shrink-0 rounded object-cover"
+                                            >
+                                        @endif
+
+                                        <div class="min-w-0 flex-1 truncate text-sm">
+                                            <span class="font-medium">{{ $picked->title }}</span>
+                                            <span class="px-1 text-zinc-300 dark:text-zinc-600" aria-hidden="true">·</span>
+                                            <span class="text-zinc-500 dark:text-zinc-400">{{ $picked->displayArtist() }}</span>
+                                        </div>
+
+                                        <button
+                                            type="button"
+                                            wire:click="removePlaylistTrack({{ $picked->id }})"
+                                            class="shrink-0 rounded p-1 text-zinc-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
+                                            aria-label="{{ __('Remove track from :noun', ['noun' => $creatingAlbum ? 'album' : 'playlist']) }}"
+                                            title="{{ __('Remove from :noun', ['noun' => $creatingAlbum ? 'album' : 'playlist']) }}"
+                                            data-test="profile-playlist-track-remove"
+                                        >
+                                            <svg class="h-4 w-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M6.94 8l-4.47 4.47 1.06 1.06L8 9.06l4.47 4.47 1.06-1.06L9.06 8l4.47-4.47-1.06-1.06L8 6.94 3.53 2.47 2.47 3.53 6.94 8z"/></svg>
+                                        </button>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    @else
+                        <p class="text-sm text-zinc-500 dark:text-zinc-400" data-test="profile-playlist-track-empty">
+                            {{ __('No tracks yet. Search above to add the first one.') }}
+                        </p>
+                    @endif
                 </div>
-            </form>
-        </flux:modal>
+            </x-slot:tracks>
+        </x-playlist-editor-modal>
 
         {{-- Add event. An artist announces their
              dates from their own profile. The row is

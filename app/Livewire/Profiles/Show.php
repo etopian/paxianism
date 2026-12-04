@@ -7,6 +7,7 @@ namespace App\Livewire\Profiles;
 use App\Concerns\InteractsWithTrackPromotion;
 use App\Livewire\Actions\CreateEvent;
 use App\Livewire\Actions\CreatePlaylist;
+use App\Livewire\Actions\ManagePlaylistTracks;
 use App\Livewire\Actions\PostComment as PostCommentAction;
 use App\Livewire\Actions\ToggleFollow;
 use App\Livewire\Actions\ToggleRepost as ToggleRepostAction;
@@ -27,6 +28,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
@@ -81,6 +83,8 @@ use Livewire\WithFileUploads;
  * @property-read LengthAwarePaginator<int, Track>|LengthAwarePaginator<int, Track&object{pivot: Pivot}>|Collection<int, Playlist> $tabContent
  * @property-read string $activeTab
  * @property-read bool $isFollowing
+ * @property-read Collection<int, Track> $playlistTrackResults
+ * @property-read Collection<int, Track> $playlistPickedTracks
  */
 #[Layout('layouts.landing')]
 #[Title('Profile')]
@@ -702,6 +706,27 @@ class Show extends Component
     public string $playlistReleaseDate = '';
 
     /**
+     * The cropped banner (the cover). A Livewire temporary
+     * upload until the playlist is saved.
+     */
+    public mixed $playlistBanner = null;
+
+    /**
+     * The tracks the owner picked for the new playlist, in the
+     * order they picked them. The ids are untrusted input: the
+     * server checks that every one of them is a public track
+     * before it is attached.
+     *
+     * @var list<int>
+     */
+    public array $playlistTrackIds = [];
+
+    /**
+     * The search query of the "add a track" picker.
+     */
+    public string $playlistTrackSearch = '';
+
+    /**
      * Open the "create playlist" (or "create album") modal.
      * Owner-only: a non-owner hitting this method (e.g. through a
      * hand-crafted Livewire call) is a no-op.
@@ -748,12 +773,13 @@ class Show extends Component
         $isAlbum = $this->creatingAlbum;
 
         try {
-            (new CreatePlaylist)->create([
+            $playlist = (new CreatePlaylist)->create([
                 'title' => $validated['playlistTitle'],
                 'description' => $validated['playlistDescription'] ?? null,
                 'is_public' => (bool) ($validated['playlistIsPublic'] ?? true),
                 'is_album' => $isAlbum,
                 'release_date' => $isAlbum ? ($validated['playlistReleaseDate'] ?? null) : null,
+                'banner' => $validated['playlistBanner'] ?? null,
             ]);
         } catch (ValidationException $exception) {
             // The action refuses a title that is too long and the
@@ -764,6 +790,14 @@ class Show extends Component
             throw ValidationException::withMessages([
                 'playlistTitle' => $exception->validator->errors()->first() ?: $exception->getMessage(),
             ]);
+        }
+
+        // The tracks the owner picked in the modal go in with the
+        // playlist, in the order they picked them.
+        $tracks = $this->playlistPickedTracks();
+
+        if ($tracks->isNotEmpty()) {
+            (new ManagePlaylistTracks)->addMany($playlist, array_values($tracks->all()));
         }
 
         $this->closePlaylistModal();
@@ -777,15 +811,182 @@ class Show extends Component
     }
 
     /**
+     * Add a track to the new playlist. Only PUBLIC tracks can go
+     * into a playlist, and the same track is never added twice.
+     */
+    public function addPlaylistTrack(int $trackId): void
+    {
+        if (! $this->isOwner()) {
+            return;
+        }
+
+        $track = Track::query()->where('is_public', true)->find($trackId);
+
+        if ($track === null) {
+            return;
+        }
+
+        if (! in_array($track->id, $this->playlistTrackIds, true)) {
+            $this->playlistTrackIds[] = $track->id;
+        }
+
+        $this->unsetPlaylistTrackCaches();
+    }
+
+    /**
+     * Take a track out of the new playlist.
+     */
+    public function removePlaylistTrack(int $trackId): void
+    {
+        if (! $this->isOwner()) {
+            return;
+        }
+
+        $this->playlistTrackIds = array_values(array_filter(
+            $this->playlistTrackIds,
+            fn (int $id): bool => $id !== $trackId,
+        ));
+
+        $this->unsetPlaylistTrackCaches();
+    }
+
+    /**
+     * The new order of the picked tracks. The drag & drop list
+     * sends the whole list of ids -- an id that was never picked
+     * is ignored.
+     *
+     * @param  list<int|string>  $order
+     */
+    public function setPlaylistTrackOrder(array $order): void
+    {
+        if (! $this->isOwner()) {
+            return;
+        }
+
+        $picked = array_map('intval', $this->playlistTrackIds);
+        $new = [];
+
+        foreach ($order as $id) {
+            $id = (int) $id;
+
+            if (in_array($id, $picked, true) && ! in_array($id, $new, true)) {
+                $new[] = $id;
+            }
+        }
+
+        // A track that the list forgot keeps its place at the
+        // end -- a track can never silently disappear.
+        foreach ($picked as $id) {
+            if (! in_array($id, $new, true)) {
+                $new[] = $id;
+            }
+        }
+
+        $this->playlistTrackIds = $new;
+
+        $this->unsetPlaylistTrackCaches();
+
+        // The drag & drop list keeps its own copy of the order
+        // (Alpine state), so it has to be told about the new one.
+        $this->dispatch('playlist-order-saved', order: $new);
+    }
+
+    /**
+     * The permalink the new playlist will get. It is a PREVIEW:
+     * the slug is derived from the title, but the model adds a
+     * suffix when the slug is already taken -- so the copy
+     * button stays hidden until the playlist is saved.
+     */
+    public function playlistPermalinkPreview(): string
+    {
+        $slug = Str::slug($this->playlistTitle) ?: 'playlist';
+
+        return route($this->creatingAlbum ? 'albums.show' : 'playlists.show', [
+            'user' => $this->user->username,
+            'playlist' => $slug,
+        ]);
+    }
+
+    /**
+     * The public tracks the picker offers. The tracks that are
+     * already picked are left out.
+     *
+     * @return Collection<int, Track>
+     */
+    #[Computed]
+    public function playlistTrackResults(): Collection
+    {
+        $query = trim($this->playlistTrackSearch);
+
+        if ($query === '') {
+            return new Collection;
+        }
+
+        return Track::query()
+            ->where('is_public', true)
+            ->where('title', 'like', '%'.$query.'%')
+            ->whereNotIn('id', $this->playlistTrackIds)
+            ->with('user:id,name,username,avatar_path')
+            ->orderByDesc('created_at')
+            ->limit(10)
+            ->get();
+    }
+
+    /**
+     * The tracks the owner picked, in order.
+     *
+     * @return Collection<int, Track>
+     */
+    #[Computed]
+    public function playlistPickedTracks(): Collection
+    {
+        if ($this->playlistTrackIds === []) {
+            return new Collection;
+        }
+
+        $tracks = Track::query()
+            ->where('is_public', true)
+            ->whereIn('id', $this->playlistTrackIds)
+            ->with('user:id,name,username,avatar_path')
+            ->get()
+            ->keyBy('id');
+
+        // The picked order wins over the database order.
+        $ordered = new Collection;
+
+        foreach ($this->playlistTrackIds as $id) {
+            $track = $tracks->get($id);
+
+            if ($track !== null) {
+                $ordered->push($track);
+            }
+        }
+
+        return $ordered;
+    }
+
+    /**
+     * The picked tracks are rendered by the server, so the
+     * computed caches have to go when the list changes.
+     */
+    private function unsetPlaylistTrackCaches(): void
+    {
+        unset($this->playlistTrackResults, $this->playlistPickedTracks);
+    }
+
+    /**
      * @return array<string, array<int, mixed>>
      */
     public function playlistRules(): array
     {
+        $bannerMaxKb = (int) ceil(((int) config('media.banner.max_bytes')) / 1024);
+
         return [
             'playlistTitle' => ['required', 'string', 'min:1', 'max:255'],
             'playlistDescription' => ['nullable', 'string', 'max:2000'],
             'playlistReleaseDate' => ['nullable', 'date_format:Y-m-d'],
             'playlistIsPublic' => ['boolean'],
+            'playlistBanner' => ['nullable', 'file', 'max:'.$bannerMaxKb, new SupportedImageMime],
         ];
     }
 
@@ -798,6 +999,11 @@ class Show extends Component
         $this->playlistDescription = '';
         $this->playlistIsPublic = true;
         $this->playlistReleaseDate = '';
+        $this->playlistTrackSearch = '';
+        $this->playlistTrackIds = [];
+        $this->playlistBanner = null;
+
+        $this->unsetPlaylistTrackCaches();
     }
 
     // -----------------------------------------------------------------

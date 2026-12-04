@@ -7,6 +7,7 @@ namespace App\Livewire\Actions;
 use App\Models\Playlist;
 use App\Models\User;
 use App\Support\Throttle;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 
@@ -18,7 +19,7 @@ use Illuminate\Validation\ValidationException;
 class CreatePlaylist
 {
     /**
-     * @param  array{title: string, description?: string|null, is_public?: bool, is_album?: bool, release_date?: string|null}  $data
+     * @param  array{title: string, description?: string|null, is_public?: bool, is_album?: bool, release_date?: string|null, banner?: UploadedFile|null}  $data
      */
     public function create(array $data): Playlist
     {
@@ -39,7 +40,7 @@ class CreatePlaylist
             ]);
         }
 
-        return Playlist::create([
+        $playlist = Playlist::create([
             'user_id' => $user->id,
             'title' => $title,
             'description' => isset($data['description']) ? trim((string) $data['description']) ?: null : null,
@@ -49,6 +50,16 @@ class CreatePlaylist
             'is_album' => (bool) ($data['is_album'] ?? false),
             'release_date' => $this->normaliseReleaseDate($data['release_date'] ?? null),
         ]);
+
+        // The cover (the banner). The upload is re-encoded and
+        // stored by `UpdatePlaylist` -- the same code path the
+        // playlist's own edit modal uses, so a banner looks the
+        // same whether it was set at creation time or later.
+        if (($data['banner'] ?? null) instanceof UploadedFile) {
+            (new UpdatePlaylist)->update($playlist, ['banner' => $data['banner']]);
+        }
+
+        return $playlist;
     }
 
     /**

@@ -298,263 +298,34 @@
     </div>
 
 @if ($isOwner)
-    {{-- The "edit playlist" modal. SoundCloud opens a modal with
-         three tabs (Basic info / Tracks / Metadata) instead of
-         sending the owner to a separate page; this is the same
-         shape.
-
-         The "Tracks" tab holds a drag & drop list: the order lives
-         in Alpine (`order`) while the user drags, and "Save
-         changes" sends it to `saveTrackOrder()`, which rewrites
-         the playlist's positions. --}}
-    <flux:modal
-        wire:model="showEditModal"
-        name="edit-playlist"
-        focusable
-        class="max-w-2xl"
-        data-test="edit-playlist-modal"
+    {{-- The "edit playlist" modal. The SHARED editor modal
+         (`<x-playlist-editor-modal>`): the same modal the
+         profile's create button opens, so the two can never
+         drift apart. The tracks tab is filled with the drag &
+         drop list of the tracks this playlist holds. --}}
+    <x-playlist-editor-modal
+        :noun="$noun"
+        :heading="__('Edit :noun', ['noun' => $noun])"
+        :isAlbum="$isAlbum"
+        :existing="true"
+        modalModel="showEditModal"
+        modalName="edit-playlist"
+        saveMethod="saveEdit"
+        cancelMethod="closeEditModal"
+        saveLabel="__('Save changes')"
+        :permalink="$this->pageUrl()"
+        :editTracks="$editTracks"
+        :editOrder="$editOrder"
+        :currentBanner="$playlist->banner_path"
+        :bannerVersion="$playlist->updated_at?->getTimestamp()"
+        :metadata="[
+            ['key' => 'tracks', 'label' => __('Tracks'), 'value' => $playlist->tracks_count],
+            ['key' => 'duration', 'label' => __('Duration'), 'value' => $this->playlistDurationLabel()],
+            ['key' => 'created', 'label' => __('Created'), 'value' => $playlist->created_at?->diffForHumans()],
+            ['key' => 'updated', 'label' => __('Updated'), 'value' => $playlist->updated_at?->diffForHumans()],
+        ]"
     >
-        <div
-            class="space-y-4"
-            x-data="{
-                tab: 'basic',
-                order: @js($editOrder),
-                tracks: @js($editTracks),
-                dragging: null,
-                dirty: false,
-                drop(targetId) {
-                    if (! this.dragging || this.dragging === targetId) {
-                        this.dragging = null;
-                        return;
-                    }
-
-                    const from = this.order.indexOf(this.dragging);
-                    const to = this.order.indexOf(targetId);
-
-                    if (from === -1 || to === -1) {
-                        this.dragging = null;
-                        return;
-                    }
-
-                    this.order.splice(from, 1);
-                    this.order.splice(to, 0, this.dragging);
-                    this.dragging = null;
-                    this.dirty = true;
-                },
-                track(id) {
-                    return this.tracks.find((t) => t.id === id) ?? null;
-                },
-                durationLabel(milliseconds) {
-                    if (! milliseconds) return '';
-                    const seconds = Math.floor(milliseconds / 1000);
-                    const minutes = Math.floor(seconds / 60);
-                    return minutes + ':' + String(seconds % 60).padStart(2, '0');
-                },
-                async remove(id) {
-                    await $wire.removeTrack(id);
-                    this.order = this.order.filter((trackId) => trackId !== id);
-                    this.tracks = this.tracks.filter((t) => t.id !== id);
-                    this.dirty = true;
-                },
-            }"
-            x-on:playlist-order-saved.window="order = $event.detail.order; dirty = false"
-        >
-            <div>
-                <flux:heading size="lg">{{ __('Edit :noun', ['noun' => $noun]) }}</flux:heading>
-            </div>
-
-            {{-- The tabs --}}
-            <div
-                class="flex gap-1 border-b border-zinc-200 dark:border-zinc-800"
-                role="tablist"
-                data-test="edit-playlist-tabs"
-            >
-                <button
-                    type="button"
-                    role="tab"
-                    x-on:click="tab = 'basic'"
-                    x-bind:aria-selected="tab === 'basic' ? 'true' : 'false'"
-                    x-bind:class="tab === 'basic' ? 'border-rose-500 text-zinc-900 dark:text-zinc-100' : 'border-transparent text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200'"
-                    class="inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition"
-                    data-test="edit-playlist-tab-basic"
-                >
-                    <flux:icon.information-circle class="h-4 w-4" />
-                    {{ __('Basic info') }}
-                </button>
-
-                <button
-                    type="button"
-                    role="tab"
-                    x-on:click="tab = 'tracks'"
-                    x-bind:aria-selected="tab === 'tracks' ? 'true' : 'false'"
-                    x-bind:class="tab === 'tracks' ? 'border-rose-500 text-zinc-900 dark:text-zinc-100' : 'border-transparent text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200'"
-                    class="inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition"
-                    data-test="edit-playlist-tab-tracks"
-                >
-                    <flux:icon.musical-note class="h-4 w-4" />
-                    {{ __('Tracks') }}
-                </button>
-
-                <button
-                    type="button"
-                    role="tab"
-                    x-on:click="tab = 'metadata'"
-                    x-bind:aria-selected="tab === 'metadata' ? 'true' : 'false'"
-                    x-bind:class="tab === 'metadata' ? 'border-rose-500 text-zinc-900 dark:text-zinc-100' : 'border-transparent text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200'"
-                    class="inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition"
-                    data-test="edit-playlist-tab-metadata"
-                >
-                    <flux:icon.tag class="h-4 w-4" />
-                    {{ __('Metadata') }}
-                </button>
-            </div>
-
-            {{-- TAB: BASIC INFO --}}
-            <div x-show="tab === 'basic'" class="space-y-4" data-test="edit-playlist-panel-basic">
-                <div class="space-y-1.5">
-                    <label for="edit-playlist-title" class="text-sm font-medium">{{ __('Title') }}</label>
-                    <input
-                        id="edit-playlist-title"
-                        type="text"
-                        wire:model="editTitle"
-                        maxlength="255"
-                        placeholder="{{ __('Name your :noun', ['noun' => $noun]) }}"
-                        class="w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-700 placeholder-zinc-400 focus:border-rose-500 focus:ring-rose-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
-                        data-test="edit-playlist-title"
-                    >
-                    @error('editTitle')
-                        <p class="text-sm text-rose-600 dark:text-rose-400">{{ $message }}</p>
-                    @enderror
-                </div>
-
-                <div class="space-y-1.5">
-                    <label for="edit-playlist-description" class="text-sm font-medium">{{ __('Description') }}</label>
-                    <textarea
-                        id="edit-playlist-description"
-                        rows="3"
-                        wire:model="editDescription"
-                        maxlength="5000"
-                        placeholder="{{ __('Describe your :noun', ['noun' => $noun]) }}"
-                        class="w-full resize-y rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-700 placeholder-zinc-400 focus:border-rose-500 focus:ring-rose-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
-                        data-test="edit-playlist-description"
-                    ></textarea>
-                    @error('editDescription')
-                        <p class="text-sm text-rose-600 dark:text-rose-400">{{ $message }}</p>
-                    @enderror
-                </div>
-
-                @if ($isAlbum)
-                    {{-- The release date. An album has one; a
-                         playlist does not. --}}
-                    <div class="space-y-1.5">
-                        <label for="edit-album-release-date" class="text-sm font-medium">{{ __('Release date') }}</label>
-                        <input
-                            id="edit-album-release-date"
-                            type="date"
-                            wire:model="editReleaseDate"
-                            class="w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-700 focus:border-rose-500 focus:ring-rose-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
-                            data-test="edit-album-release-date"
-                        >
-                        @error('editReleaseDate')
-                            <p class="text-sm text-rose-600 dark:text-rose-400">{{ $message }}</p>
-                        @enderror
-                    </div>
-                @endif
-
-                {{-- The banner. Same upload + crop flow as the
-                     profile's banner field (the shared
-                     `<x-image-cropper>` component): the user picks
-                     a file, Cropt locks it to the 6:1 banner ratio,
-                     and the cropped Blob is uploaded to the
-                     `editBanner` Livewire property. --}}
-                <div class="space-y-1.5">
-                    <span class="text-sm font-medium">{{ __('Banner image') }}</span>
-
-                    @if ($playlist->banner_path)
-                        <div
-                            class="flex items-center gap-3 rounded-md border border-zinc-200 p-2 dark:border-zinc-700"
-                            data-test="edit-playlist-current-banner"
-                        >
-                            <img
-                                src="{{ \App\Support\StorageUrl::public($playlist->banner_path, $playlist->updated_at?->getTimestamp()) }}"
-                                alt="{{ __('Current banner') }}"
-                                class="h-12 w-full max-w-xs shrink-0 rounded object-cover"
-                            >
-                            <label class="inline-flex shrink-0 items-center gap-2 text-sm">
-                                <input
-                                    type="checkbox"
-                                    wire:model="removeBanner"
-                                    class="rounded border-zinc-300 text-rose-500 focus:ring-rose-500 dark:border-zinc-600 dark:bg-zinc-900"
-                                    data-test="edit-playlist-remove-banner"
-                                >
-                                <span>{{ __('Remove current banner') }}</span>
-                            </label>
-                        </div>
-                    @endif
-
-                    <x-image-cropper
-                        property="editBanner"
-                        dataTest="playlist-edit-banner"
-                        :viewportWidth="(int) config('media.banner.viewport_width')"
-                        :viewportHeight="(int) config('media.banner.viewport_height')"
-                        :boundaryWidth="(int) config('media.banner.boundary_width')"
-                        :boundaryHeight="(int) config('media.banner.boundary_height')"
-                        :outputSize="(int) config('media.banner.output_size')"
-                        :outputQuality="(float) config('media.banner.output_quality') / 100"
-                        :label="__('Banner image')"
-                    />
-
-                    <p class="text-xs text-zinc-500 dark:text-zinc-400">
-                        {{ __('6:1 crop. JPEG or PNG, up to :size. The image is centered and resized to :w×:h on upload.', [
-                            'size' => \App\Support\HumanFileSize::forHumans((int) config('media.banner.max_bytes')),
-                            'w' => config('media.banner.output_width'),
-                            'h' => config('media.banner.output_height'),
-                        ]) }}
-                    </p>
-
-                    <flux:error name="editBanner" />
-                </div>
-
-                {{-- Privacy --}}
-                <fieldset class="space-y-2">
-                    <legend class="text-sm font-medium">{{ __('Privacy') }}</legend>
-
-                    <label class="flex cursor-pointer items-start gap-2">
-                        <input
-                            type="radio"
-                            wire:model="editIsPublic"
-                            value="1"
-                            class="mt-0.5 border-zinc-300 text-rose-500 focus:ring-rose-500 dark:border-zinc-600 dark:bg-zinc-900"
-                            data-test="edit-playlist-privacy-public"
-                        >
-                        <span class="text-sm">
-                            <span class="font-medium">{{ __('Public') }}</span>
-                            <span class="block text-zinc-500 dark:text-zinc-400">
-                                {{ __('Anyone will be able to listen to this :noun.', ['noun' => $noun]) }}
-                            </span>
-                        </span>
-                    </label>
-
-                    <label class="flex cursor-pointer items-start gap-2">
-                        <input
-                            type="radio"
-                            wire:model="editIsPublic"
-                            value="0"
-                            class="mt-0.5 border-zinc-300 text-rose-500 focus:ring-rose-500 dark:border-zinc-600 dark:bg-zinc-900"
-                            data-test="edit-playlist-privacy-private"
-                        >
-                        <span class="text-sm">
-                            <span class="font-medium">{{ __('Private') }}</span>
-                            <span class="block text-zinc-500 dark:text-zinc-400">
-                                {{ __('Only you can see this :noun.', ['noun' => $noun]) }}
-                            </span>
-                        </span>
-                    </label>
-                </fieldset>
-            </div>
-
-            {{-- TAB: TRACKS (drag & drop) --}}
-            <div x-show="tab === 'tracks'" class="space-y-3" x-cloak data-test="edit-playlist-panel-tracks">
+        <x-slot:tracks>
                 <p class="text-xs text-zinc-500 dark:text-zinc-400">
                     {{ __('Drag a track to reorder it.') }}
                 </p>
@@ -630,83 +401,12 @@
                         data-test="edit-playlist-save-order"
                     >
                         <flux:icon.check class="h-4 w-4" />
-                        {{ __('Save changes') }}
+                        {{ __('Save order') }}
                     </button>
                 </div>
-            </div>
-
-            {{-- TAB: METADATA --}}
-            <div x-show="tab === 'metadata'" class="space-y-4" x-cloak data-test="edit-playlist-panel-metadata">
-                <div class="space-y-1.5">
-                    <label class="text-sm font-medium">{{ __('Permalink') }}</label>
-                    <div class="flex items-center gap-2">
-                        <input
-                            type="text"
-                            readonly
-                            value="{{ $this->pageUrl() }}"
-                            onclick="this.select()"
-                            class="min-w-0 flex-1 rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2 font-mono text-xs text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
-                            data-test="edit-playlist-permalink"
-                        >
-                        <button
-                            type="button"
-                            x-on:click="copyToClipboard($el.previousElementSibling.value, @js(__('Permalink copied to the clipboard.')))"
-                            class="inline-flex shrink-0 items-center gap-1 rounded-md border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                            data-test="edit-playlist-copy-permalink"
-                        >
-                            <flux:icon.clipboard class="h-3.5 w-3.5" />
-                            {{ __('Copy') }}
-                        </button>
-                    </div>
-                    <p class="text-xs text-zinc-500 dark:text-zinc-400">
-                        {{ __('The permalink follows the owner and the playlist slug.') }}
-                    </p>
-                </div>
-
-                <dl class="grid grid-cols-2 gap-3 text-sm">
-                    <div>
-                        <dt class="text-zinc-500 dark:text-zinc-400">{{ __('Tracks') }}</dt>
-                        <dd class="font-medium tabular-nums" data-test="edit-playlist-metadata-tracks">{{ $playlist->tracks_count }}</dd>
-                    </div>
-                    <div>
-                        <dt class="text-zinc-500 dark:text-zinc-400">{{ __('Duration') }}</dt>
-                        <dd class="font-medium tabular-nums" data-test="edit-playlist-metadata-duration">{{ $this->playlistDurationLabel() }}</dd>
-                    </div>
-                    <div>
-                        <dt class="text-zinc-500 dark:text-zinc-400">{{ __('Created') }}</dt>
-                        <dd class="font-medium">{{ $playlist->created_at?->diffForHumans() }}</dd>
-                    </div>
-                    <div>
-                        <dt class="text-zinc-500 dark:text-zinc-400">{{ __('Updated') }}</dt>
-                        <dd class="font-medium">{{ $playlist->updated_at?->diffForHumans() }}</dd>
-                    </div>
-                </dl>
-            </div>
-
-            {{-- The footer buttons --}}
-            <div class="flex justify-end gap-2 border-t border-zinc-200 pt-4 dark:border-zinc-800">
-                <button
-                    type="button"
-                    x-on:click="$wire.closeEditModal()"
-                    class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium text-zinc-600 transition hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                    data-test="edit-playlist-cancel"
-                >
-                    <flux:icon.x-mark class="h-4 w-4" />
-                    {{ __('Cancel') }}
-                </button>
-
-                <button
-                    type="button"
-                    wire:click="saveEdit"
-                    class="inline-flex items-center gap-1.5 rounded-md bg-rose-500 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-rose-600 focus:outline-none focus:ring-2 focus:ring-rose-500"
-                    data-test="edit-playlist-save"
-                >
-                    <flux:icon.check class="h-4 w-4" />
-                    {{ __('Save changes') }}
-                </button>
-            </div>
-        </div>
-    </flux:modal>
+            
+        </x-slot:tracks>
+    </x-playlist-editor-modal>
 @endif
 
 @if ($isOwner)

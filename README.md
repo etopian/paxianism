@@ -281,17 +281,28 @@ the same look as a playlist: the banner, the tracklist, the
 **"Add track"** search, the share menu and the **"Edit"** modal.
 The modal carries one extra field, the **release date**.
 
-Create one from **"Create your first album"** on the empty Albums
-tab, or from `/albums/new`.
+Create one from **"New album"** on the Albums tab, or from
+`/albums/new`.
 
 ### Creating a playlist or an album
 
 Both tabs have their own **create modal**: the **"New playlist"**
 and **"New album"** buttons (above the list, and in the empty
-state) open a small form with the title, the description, whether
-it is public and -- for an album -- the **release date**. The row
-is created right there: no page reload, no detour through another
-page. The cover is added afterwards, on the playlist's own page.
+state) open the **same modal the playlist's own page uses to
+edit it** -- three tabs, like SoundCloud:
+
+- **Basic info** -- the title, the description, the **cover**
+  (upload it and crop it to the 6:1 banner ratio), whether the
+  playlist is public or private and -- for an album -- the
+  **release date**.
+- **Tracks** -- search for a track, add it, and drag the tracks
+  into the order you want them in. They go into the new playlist
+  in that order.
+- **Metadata** -- the permalink the playlist will get (it follows
+  the title) plus a summary of what it will contain.
+
+The row is created right there: no page reload, no detour through
+another page.
 
 ### Events
 
