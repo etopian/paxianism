@@ -1,0 +1,195 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature\Music;
+
+use App\Livewire\Profiles\Show;
+use App\Models\Event;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+/**
+ * The "Events" tab of a profile and the "Add event" modal that
+ * fills it.
+ */
+class ProfileEventsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_the_tab_is_in_the_profile_tab_bar(): void
+    {
+        $user = User::factory()->create(['username' => 'artist']);
+
+        $html = (string) $this->get(route('profile.show', $user->username))->assertOk()->getContent();
+
+        $this->assertStringContainsString(
+            'href="'.route('profile.show', ['user' => 'artist', 'tab' => 'events']).'"',
+            $html,
+        );
+    }
+
+    public function test_the_tab_lists_the_public_events(): void
+    {
+        $user = User::factory()->create(['username' => 'artist']);
+        $event = Event::factory()->for($user)->create([
+            'title' => 'Midnight Drive Tour',
+            'venue' => 'Koko',
+            'city' => 'London',
+        ]);
+
+        $html = (string) $this->get(route('profile.show', ['user' => 'artist', 'tab' => 'events']))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('Midnight Drive Tour', $html);
+        $this->assertStringContainsString('Koko, London', $html);
+        $this->assertStringContainsString('data-test="profile-event-row"', $html);
+    }
+
+    public function test_a_private_event_is_not_listed(): void
+    {
+        $user = User::factory()->create(['username' => 'artist']);
+        Event::factory()->for($user)->private()->create(['title' => 'Secret rehearsal']);
+
+        $html = (string) $this->get(route('profile.show', ['user' => 'artist', 'tab' => 'events']))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringNotContainsString('Secret rehearsal', $html);
+    }
+
+    public function test_the_upcoming_events_come_before_the_past_ones(): void
+    {
+        $user = User::factory()->create(['username' => 'artist']);
+
+        Event::factory()->for($user)->create([
+            'title' => 'Later show',
+            'starts_at' => now()->addMonth(),
+        ]);
+        Event::factory()->for($user)->past()->create([
+            'title' => 'Earlier show',
+            'starts_at' => now()->subMonth(),
+        ]);
+
+        $html = (string) $this->get(route('profile.show', ['user' => 'artist', 'tab' => 'events']))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertLessThan(
+            strpos($html, 'Earlier show'),
+            strpos($html, 'Later show'),
+            'The upcoming event must be listed before the past one.',
+        );
+    }
+
+    public function test_the_owner_can_announce_an_event(): void
+    {
+        $user = User::factory()->create(['username' => 'artist']);
+
+        Livewire::actingAs($user)
+            ->test(Show::class, ['user' => $user])
+            ->call('openEventModal')
+            ->assertSet('showEventModal', true)
+            ->set('eventTitle', 'Midnight Drive Tour')
+            ->set('eventVenue', 'Koko')
+            ->set('eventCity', 'London')
+            ->set('eventStartsAt', now()->addWeek()->format('Y-m-d\TH:i'))
+            ->set('eventTicketUrl', 'https://tickets.example.com/night')
+            ->call('saveEvent')
+            ->assertHasNoErrors()
+            ->assertSet('showEventModal', false);
+
+        $this->assertDatabaseHas('events', [
+            'user_id' => $user->id,
+            'title' => 'Midnight Drive Tour',
+            'venue' => 'Koko',
+            'city' => 'London',
+            'is_public' => true,
+        ]);
+    }
+
+    public function test_the_event_belongs_to_the_signed_in_user(): void
+    {
+        $user = User::factory()->create(['username' => 'artist']);
+        $other = User::factory()->create(['username' => 'someone-else']);
+
+        Livewire::actingAs($other)
+            ->test(Show::class, ['user' => $user])
+            ->call('openEventModal')
+            ->assertSet('showEventModal', false)
+            ->set('eventTitle', 'Not mine')
+            ->set('eventStartsAt', now()->addWeek()->format('Y-m-d\TH:i'))
+            ->call('saveEvent')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseMissing('events', ['title' => 'Not mine']);
+    }
+
+    public function test_the_event_needs_a_title_and_a_date(): void
+    {
+        $user = User::factory()->create(['username' => 'artist']);
+
+        Livewire::actingAs($user)
+            ->test(Show::class, ['user' => $user])
+            ->call('saveEvent')
+            ->assertHasErrors(['eventTitle' => 'required', 'eventStartsAt' => 'required']);
+
+        $this->assertDatabaseCount('events', 0);
+    }
+
+    public function test_the_event_cannot_end_before_it_starts(): void
+    {
+        $user = User::factory()->create(['username' => 'artist']);
+
+        Livewire::actingAs($user)
+            ->test(Show::class, ['user' => $user])
+            ->set('eventTitle', 'Backwards')
+            ->set('eventStartsAt', now()->addWeek()->format('Y-m-d\TH:i'))
+            ->set('eventEndsAt', now()->addDay()->format('Y-m-d\TH:i'))
+            ->call('saveEvent')
+            ->assertHasErrors(['eventEndsAt']);
+
+        $this->assertDatabaseCount('events', 0);
+    }
+
+    public function test_the_add_event_button_is_rendered_for_the_owner(): void
+    {
+        $user = User::factory()->create(['username' => 'artist']);
+
+        $html = (string) $this->actingAs($user)
+            ->get(route('profile.show', $user->username))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('data-test="profile-add-event-button"', $html);
+    }
+
+    public function test_the_add_event_button_is_not_rendered_for_a_guest(): void
+    {
+        $user = User::factory()->create(['username' => 'artist']);
+
+        $html = (string) $this->get(route('profile.show', $user->username))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringNotContainsString('data-test="profile-add-event-button"', $html);
+    }
+
+    public function test_a_guest_cannot_announce_an_event(): void
+    {
+        $user = User::factory()->create(['username' => 'artist']);
+
+        Livewire::test(Show::class, ['user' => $user])
+            ->call('openEventModal')
+            ->assertSet('showEventModal', false)
+            ->set('eventTitle', 'Nope')
+            ->set('eventStartsAt', now()->addWeek()->format('Y-m-d\TH:i'))
+            ->call('saveEvent')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseCount('events', 0);
+    }
+}

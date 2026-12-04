@@ -415,6 +415,16 @@ class User extends Authenticatable implements LaratrustUser, MustVerifyEmail, Pa
     }
 
     /**
+     * Get the events announced by this user.
+     *
+     * @return HasMany<Event, $this>
+     */
+    public function events(): HasMany
+    {
+        return $this->hasMany(Event::class);
+    }
+
+    /**
      * Get the follow rows where this user is the followed user.
      *
      * @return HasMany<Follow, $this>

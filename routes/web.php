@@ -120,7 +120,7 @@ Route::get('/u/{user:username}/articles/{article:slug}', ArticleShow::class)
 // the same component -- `Profiles\Show` reads the segment via
 // `mount(User $user, ?string $tab = null)` and swaps the data layer.
 Route::get('/u/{user:username}/{tab?}', ProfileShow::class)
-    ->where('tab', 'popular-tracks|tracks|albums|sets|articles|reposts')
+    ->where('tab', 'popular-tracks|tracks|albums|sets|articles|events|reposts')
     ->name('profile.show');
 
 // Search + tag facet. Public; anonymous users see the same results

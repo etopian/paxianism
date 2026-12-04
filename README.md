@@ -266,6 +266,15 @@ title -- with a **Follow** button. One click follows the artist (or
 unfollows them); the button is hidden on your own tracks and
 disabled for visitors who are not signed in.
 
+### Events
+
+An artist announces their dates from their own profile. The
+**"Add event"** button (next to "Write article") opens a small
+form for the name of the show, the date, the venue and where the
+tickets are sold; the events then show up in the **"Events" tab**
+of the profile, with the upcoming dates first and the ones that
+already happened below them.
+
 ### Articles live on the profile
 
 An artist's articles are a **tab of their profile**

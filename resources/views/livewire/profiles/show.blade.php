@@ -298,6 +298,18 @@
             <div class="absolute right-4 top-4 flex items-center gap-2 sm:right-6 sm:top-6">
                 @auth
                     @if ($isOwner)
+                        <button
+                            type="button"
+                            wire:click="openEventModal"
+                            class="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-sm font-medium text-zinc-900 shadow hover:bg-zinc-100"
+                            data-test="profile-add-event-button"
+                        >
+                            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="3" y="4" width="18" height="18" rx="2" />
+                                <path d="M16 2v4M8 2v4M3 10h18" />
+                            </svg>
+                            <span>{{ __('Add event') }}</span>
+                        </button>
                         <a
                             href="{{ route('articles.create') }}"
                             wire:navigate
@@ -442,6 +454,18 @@
                     <div class="flex shrink-0 flex-wrap items-center justify-center gap-2 sm:justify-end">
                         @auth
                             @if ($isOwner)
+                                <button
+                                    type="button"
+                                    wire:click="openEventModal"
+                                    class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-4 py-1.5 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                                    data-test="profile-add-event-button"
+                                >
+                                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <rect x="3" y="4" width="18" height="18" rx="2" />
+                                        <path d="M16 2v4M8 2v4M3 10h18" />
+                                    </svg>
+                                    <span>{{ __('Add event') }}</span>
+                                </button>
                                 <a
                                     href="{{ route('articles.create') }}"
                                     wire:navigate
@@ -664,6 +688,105 @@
                 :user="$user"
                 :show-header="false"
             />
+        @elseif ($this->tab === 'events')
+            {{-- Events. The artist's calendar: the
+                 upcoming shows first, then the archive
+                 of the ones that already happened. The
+                 list is a plain collection -- an artist
+                 announces a handful of dates, not
+                 hundreds. --}}
+            @php
+                $events = $this->tabContent;
+                $upcoming = $events->filter(fn ($event) => ! $event->isPast())->values();
+                $past = $events->filter(fn ($event) => $event->isPast())->reverse()->values();
+            @endphp
+            @if ($events->isEmpty())
+                <p
+                    class="rounded-lg border border-dashed border-zinc-300 p-8 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400"
+                    data-test="profile-events-empty"
+                >
+                    @if ($isOwner)
+                        {{ __('No events yet.') }}
+                        <button
+                            type="button"
+                            wire:click="openEventModal"
+                            class="inline-flex items-center gap-1.5 font-medium underline"
+                            data-test="profile-events-empty-add"
+                        >
+                            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 5v14M5 12h14" />
+                            </svg>
+                            <span>{{ __('Add your first event') }}</span>
+                        </button>
+                    @else
+                        {{ __('No events announced yet.') }}
+                    @endif
+                </p>
+            @else
+                @if ($upcoming->isNotEmpty())
+                    <div class="space-y-2" data-test="profile-events-upcoming">
+                        @foreach ($upcoming as $event)
+                            <div
+                                class="flex items-start justify-between gap-3 rounded-md border border-zinc-200 p-3 dark:border-zinc-700"
+                                data-test="profile-event-row"
+                            >
+                                <div class="min-w-0 flex-1">
+                                    <p class="font-medium" data-test="profile-event-title">{{ $event->title }}</p>
+                                    <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400" data-test="profile-event-date">
+                                        {{ $event->startsAtLabel() }}
+                                    </p>
+                                    @if ($event->locationLabel() !== '')
+                                        <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400" data-test="profile-event-location">
+                                            {{ $event->locationLabel() }}
+                                        </p>
+                                    @endif
+                                </div>
+                                @if ($event->ticket_url)
+                                    <a
+                                        href="{{ $event->ticket_url }}"
+                                        target="_blank"
+                                        rel="noopener noreferrer nofollow"
+                                        class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-zinc-200 px-3 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                                        data-test="profile-event-tickets"
+                                    >
+                                        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M2 9V7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v2a3 3 0 0 0 0 6v2a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-2a3 3 0 0 0 0-6Z" />
+                                        </svg>
+                                        <span>{{ __('Tickets') }}</span>
+                                    </a>
+                                @endif
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
+
+                @if ($past->isNotEmpty())
+                    <h3 class="mt-6 text-sm font-medium text-zinc-500 dark:text-zinc-400" data-test="profile-events-past-heading">
+                        {{ __('Past events') }}
+                    </h3>
+                    <div class="mt-2 space-y-2" data-test="profile-events-past">
+                        @foreach ($past as $event)
+                            <div
+                                class="flex items-start justify-between gap-3 rounded-md border border-zinc-200 p-3 opacity-70 dark:border-zinc-700"
+                                data-test="profile-event-row"
+                                data-past="1"
+                            >
+                                <div class="min-w-0 flex-1">
+                                    <p class="font-medium" data-test="profile-event-title">{{ $event->title }}</p>
+                                    <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400" data-test="profile-event-date">
+                                        {{ $event->startsAtLabel() }}
+                                    </p>
+                                    @if ($event->locationLabel() !== '')
+                                        <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400" data-test="profile-event-location">
+                                            {{ $event->locationLabel() }}
+                                        </p>
+                                    @endif
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
+            @endif
         @elseif ($this->tab === 'reposts')
             {{-- Reposts. The paginator items are Repost
                  models; pass `$repost->track` to the
@@ -899,6 +1022,155 @@
                     >
                         <span wire:loading.remove wire:target="saveProfileEdit">{{ __('Save changes') }}</span>
                         <span wire:loading wire:target="saveProfileEdit">{{ __('Saving…') }}</span>
+                    </flux:button>
+                </div>
+            </form>
+        </flux:modal>
+
+        {{-- Add event. An artist announces their
+             dates from their own profile. The row is
+             written by the `CreateEvent` action; the
+             dates are `datetime-local` values, so they
+             arrive as "Y-m-d\TH:i". --}}
+        <flux:modal
+            wire:model="showEventModal"
+            focusable
+            class="max-w-2xl"
+            data-test="profile-event-modal"
+        >
+            <form wire:submit.prevent="saveEvent" class="space-y-4">
+                <div>
+                    <flux:heading size="lg">{{ __('Add event') }}</flux:heading>
+                    <flux:subheading>{{ __('Announce a show, a gig or a release party.') }}</flux:subheading>
+                </div>
+
+                <flux:field>
+                    <flux:label>{{ __('Event name') }} <span class="text-rose-500">*</span></flux:label>
+                    <flux:input
+                        wire:model="eventTitle"
+                        required
+                        maxlength="255"
+                        :placeholder="__('e.g. Midnight Drive Tour')"
+                        data-test="profile-event-title-input"
+                    />
+                    <flux:error name="eventTitle" />
+                </flux:field>
+
+                {{-- `items-start` keeps the two fields aligned:
+                     a Flux field is a grid, so a stretched cell
+                     would push the shorter field's label down. --}}
+                <div class="grid items-start gap-4 sm:grid-cols-2">
+                    <flux:field>
+                        <flux:label>{{ __('Starts') }} <span class="text-rose-500">*</span></flux:label>
+                        <flux:input
+                            type="datetime-local"
+                            wire:model="eventStartsAt"
+                            required
+                            data-test="profile-event-starts-at"
+                        />
+                        <flux:error name="eventStartsAt" />
+                    </flux:field>
+
+                    <flux:field>
+                        <flux:label>{{ __('Ends') }}</flux:label>
+                        <flux:input
+                            type="datetime-local"
+                            wire:model="eventEndsAt"
+                            data-test="profile-event-ends-at"
+                        />
+                        <flux:error name="eventEndsAt" />
+                        <flux:description>{{ __('Optional. Leave empty if the event has no fixed end.') }}</flux:description>
+                    </flux:field>
+                </div>
+
+                <div class="grid items-start gap-4 sm:grid-cols-3">
+                    <flux:field>
+                        <flux:label>{{ __('Venue') }}</flux:label>
+                        <flux:input
+                            wire:model="eventVenue"
+                            maxlength="255"
+                            :placeholder="__('e.g. Koko')"
+                            data-test="profile-event-venue"
+                        />
+                        <flux:error name="eventVenue" />
+                    </flux:field>
+
+                    <flux:field>
+                        <flux:label>{{ __('City') }}</flux:label>
+                        <flux:input
+                            wire:model="eventCity"
+                            maxlength="120"
+                            :placeholder="__('e.g. London')"
+                            data-test="profile-event-city"
+                        />
+                        <flux:error name="eventCity" />
+                    </flux:field>
+
+                    <flux:field>
+                        <flux:label>{{ __('Country') }}</flux:label>
+                        <flux:input
+                            wire:model="eventCountry"
+                            maxlength="120"
+                            :placeholder="__('e.g. United Kingdom')"
+                            data-test="profile-event-country"
+                        />
+                        <flux:error name="eventCountry" />
+                    </flux:field>
+                </div>
+
+                <flux:field>
+                    <flux:label>{{ __('Tickets') }}</flux:label>
+                    <flux:input
+                        wire:model="eventTicketUrl"
+                        type="url"
+                        maxlength="2048"
+                        :placeholder="__('https://')"
+                        data-test="profile-event-ticket-url"
+                    />
+                    <flux:error name="eventTicketUrl" />
+                    <flux:description>{{ __('Optional. Where the tickets are sold.') }}</flux:description>
+                </flux:field>
+
+                <flux:field>
+                    <flux:label>{{ __('Details') }}</flux:label>
+                    <flux:textarea
+                        wire:model="eventDescription"
+                        rows="3"
+                        maxlength="2000"
+                        :placeholder="__('The lineup, the door time, the support acts…')"
+                        data-test="profile-event-description"
+                    />
+                    <flux:error name="eventDescription" />
+                </flux:field>
+
+                <label class="inline-flex items-center gap-2 text-sm">
+                    <input
+                        type="checkbox"
+                        wire:model="eventIsPublic"
+                        class="rounded"
+                        data-test="profile-event-is-public"
+                    />
+                    <span>{{ __('Show this event on my profile') }}</span>
+                </label>
+
+                <div class="flex justify-end gap-2">
+                    <flux:button icon="x-mark"
+                        variant="filled"
+                        type="button"
+                        wire:click="closeEventModal"
+                        data-test="profile-event-cancel"
+                    >
+                        {{ __('Cancel') }}
+                    </flux:button>
+                    <flux:button icon="check"
+                        variant="primary"
+                        type="submit"
+                        data-test="profile-event-save"
+                        wire:loading.attr="disabled"
+                        wire:target="saveEvent"
+                    >
+                        <span wire:loading.remove wire:target="saveEvent">{{ __('Announce event') }}</span>
+                        <span wire:loading wire:target="saveEvent">{{ __('Announcing…') }}</span>
                     </flux:button>
                 </div>
             </form>

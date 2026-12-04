@@ -5,20 +5,24 @@ declare(strict_types=1);
 namespace App\Livewire\Profiles;
 
 use App\Concerns\InteractsWithTrackPromotion;
+use App\Livewire\Actions\CreateEvent;
 use App\Livewire\Actions\PostComment as PostCommentAction;
 use App\Livewire\Actions\ToggleFollow;
 use App\Livewire\Actions\ToggleRepost as ToggleRepostAction;
 use App\Livewire\Actions\ToggleTrackLike as ToggleTrackLikeAction;
 use App\Livewire\Actions\UpdateProfile;
+use App\Models\Event;
 use App\Models\Like;
 use App\Models\Playlist;
 use App\Models\Repost;
 use App\Models\Track;
 use App\Models\User;
 use App\Rules\SupportedImageMime;
+use Flux\Flux;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -100,6 +104,7 @@ class Show extends Component
         'albums' => ['slug' => 'albums', 'label' => 'Albums', 'url' => 'albums'],
         'sets' => ['slug' => 'sets', 'label' => 'Playlists', 'url' => 'sets'],
         'articles' => ['slug' => 'articles', 'label' => 'Articles', 'url' => 'articles'],
+        'events' => ['slug' => 'events', 'label' => 'Events', 'url' => 'events'],
         'reposts' => ['slug' => 'reposts', 'label' => 'Reposts', 'url' => 'reposts'],
     ];
 
@@ -164,7 +169,7 @@ class Show extends Component
      * LengthAwarePaginator` to choose between `links()`
      * and a plain `count()`.
      *
-     * @return LengthAwarePaginator<int, Track>|LengthAwarePaginator<int, Repost>|Collection<int, Playlist>
+     * @return LengthAwarePaginator<int, Track>|LengthAwarePaginator<int, Repost>|Collection<int, Playlist>|Collection<int, Event>
      */
     #[Computed]
     public function tabContent(): mixed
@@ -182,6 +187,7 @@ class Show extends Component
             'tracks' => $this->ownTracks($isOwner),
             'reposts' => $this->repostedTracks($authIdInt),
             'sets' => $this->ownedPlaylists(),
+            'events' => $this->ownedEvents(),
             // 'albums' and the default "All" share the
             // own-tracks data layer for now. Albums is a
             // placeholder; All is "all of the user's
@@ -306,6 +312,24 @@ class Show extends Component
             // lazy-loading it once per row.
             ->with('user:id,name,username')
             ->latest('created_at')
+            ->get();
+    }
+
+    /**
+     * The events the user announced, soonest first.
+     *
+     * The list is split in two by the view: the upcoming events
+     * (the ones you can still go to) and the past ones (the
+     * archive). A private event is a reminder for its owner --
+     * it never shows on the public tab.
+     *
+     * @return Collection<int, Event>
+     */
+    private function ownedEvents(): Collection
+    {
+        return $this->user->events()
+            ->where('is_public', true)
+            ->orderBy('starts_at')
             ->get();
     }
 
@@ -612,6 +636,165 @@ class Show extends Component
         $this->user->refresh();
 
         $this->closeEditProfileModal();
+    }
+
+    // -----------------------------------------------------------------
+    // Add event modal (owner only)
+    // -----------------------------------------------------------------
+    //
+    // An artist announces their dates from their own profile:
+    // the "Add event" button next to "Write article" opens this
+    // modal. The fields are the event itself (what, where, when),
+    // and the row is written by the `CreateEvent` action.
+    //
+    // The dates are plain strings in the `Y-m-d\TH:i` shape a
+    // `datetime-local` input posts -- the action parses them.
+
+    public bool $showEventModal = false;
+
+    public string $eventTitle = '';
+
+    public string $eventVenue = '';
+
+    public string $eventCity = '';
+
+    public string $eventCountry = '';
+
+    public string $eventStartsAt = '';
+
+    public string $eventEndsAt = '';
+
+    public string $eventDescription = '';
+
+    public string $eventTicketUrl = '';
+
+    public bool $eventIsPublic = true;
+
+    /**
+     * Open the "Add event" modal. Owner-only: a non-owner
+     * hitting this method (e.g. via a hand-crafted Livewire
+     * call) is a no-op.
+     */
+    public function openEventModal(): void
+    {
+        if (! $this->isOwner()) {
+            return;
+        }
+
+        $this->resetEventForm();
+        $this->resetErrorBag();
+        $this->showEventModal = true;
+    }
+
+    /**
+     * Close the modal and clear the form state.
+     */
+    public function closeEventModal(): void
+    {
+        $this->showEventModal = false;
+        $this->resetEventForm();
+    }
+
+    /**
+     * Announce the event. Validates, writes it through the
+     * `CreateEvent` action and closes the modal.
+     *
+     * The list under the tab is re-read on the next render, so
+     * the new event shows up right away.
+     */
+    public function saveEvent(): void
+    {
+        if (! $this->isOwner()) {
+            return;
+        }
+
+        $validated = $this->validate($this->eventRules());
+
+        (new CreateEvent)->create([
+            'title' => $validated['eventTitle'],
+            'venue' => $validated['eventVenue'] ?? null,
+            'city' => $validated['eventCity'] ?? null,
+            'country' => $validated['eventCountry'] ?? null,
+            'starts_at' => $validated['eventStartsAt'],
+            'ends_at' => $validated['eventEndsAt'] ?? null,
+            'description' => $validated['eventDescription'] ?? null,
+            'ticket_url' => $validated['eventTicketUrl'] ?? null,
+            'is_public' => (bool) ($validated['eventIsPublic'] ?? true),
+        ]);
+
+        $this->closeEventModal();
+
+        Flux::toast(
+            variant: 'success',
+            text: __('Your event has been announced.'),
+        );
+    }
+
+    /**
+     * @return array<string, array<int, mixed>>
+     */
+    public function eventRules(): array
+    {
+        return [
+            'eventTitle' => ['required', 'string', 'min:1', 'max:255'],
+            'eventVenue' => ['nullable', 'string', 'max:255'],
+            'eventCity' => ['nullable', 'string', 'max:120'],
+            'eventCountry' => ['nullable', 'string', 'max:120'],
+            'eventStartsAt' => ['required', 'date_format:Y-m-d\TH:i'],
+            'eventEndsAt' => [
+                'nullable',
+                'date_format:Y-m-d\TH:i',
+                // The end cannot be before the start. This is a
+                // cross-field rule, so it lives here (the
+                // action checks it again as a defence in depth,
+                // for callers that skip the component).
+                function (string $attribute, mixed $value, callable $fail): void {
+                    if (! is_string($value) || $value === '' || $this->eventStartsAt === '') {
+                        return;
+                    }
+
+                    $ends = Carbon::createFromFormat('Y-m-d\TH:i', $value);
+                    $starts = Carbon::createFromFormat('Y-m-d\TH:i', $this->eventStartsAt);
+
+                    if ($ends === null || $starts === null) {
+                        return;
+                    }
+
+                    if ($ends->lessThan($starts)) {
+                        $fail(__('The event cannot end before it starts.'));
+                    }
+                },
+            ],
+            'eventDescription' => ['nullable', 'string', 'max:2000'],
+            'eventTicketUrl' => ['nullable', 'string', 'url', 'max:2048'],
+            'eventIsPublic' => ['boolean'],
+        ];
+    }
+
+    /**
+     * Clear every field of the event form.
+     */
+    private function resetEventForm(): void
+    {
+        $this->eventTitle = '';
+        $this->eventVenue = '';
+        $this->eventCity = '';
+        $this->eventCountry = '';
+        $this->eventStartsAt = '';
+        $this->eventEndsAt = '';
+        $this->eventDescription = '';
+        $this->eventTicketUrl = '';
+        $this->eventIsPublic = true;
+    }
+
+    /**
+     * Is the signed-in user the owner of this profile?
+     */
+    private function isOwner(): bool
+    {
+        $authId = Auth::id();
+
+        return $authId !== null && (int) $authId === (int) $this->user->id;
     }
 
     /**
