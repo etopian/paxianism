@@ -47,6 +47,7 @@ use Livewire\WithPagination;
  * @property-read bool $canAssignRoles
  * @property-read bool $canDisableUsers
  * @property-read bool $canManageUsers
+ * @property-read bool $canImpersonate
  */
 #[Layout('layouts.admin')]
 #[Title('Users')]
@@ -351,6 +352,20 @@ class Users extends Component
     }
 
     /**
+     * Whether the signed-in administrator may impersonate accounts.
+     *
+     * ONLY a super admin may impersonate, and only while they are
+     * not impersonating somebody themselves.
+     */
+    #[Computed]
+    public function canImpersonate(): bool
+    {
+        $actor = Auth::user();
+
+        return $actor !== null && $actor->canImpersonate();
+    }
+
+    /**
      * Whether the signed-in administrator may edit the details of an
      * account.
      */
@@ -480,6 +495,7 @@ class Users extends Component
             'canAssignRoles' => $this->canAssignRoles,
             'canDisableUsers' => $this->canDisableUsers,
             'canManageUsers' => $this->canManageUsers,
+            'canImpersonate' => $this->canImpersonate,
         ]);
     }
 }

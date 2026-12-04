@@ -54,6 +54,38 @@
     class="sticky top-0 z-40 [grid-area:header] border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-[#191919]"
     data-test="app-header"
 >
+    {{-- The impersonation banner. It is INSIDE the header (so it
+         sticks to the top of the viewport) and it is the only
+         thing that tells the signed-in administrator that they are
+         not in their own account -- without it, an administrator
+         who is debugging somebody else's profile could act (and
+         upload, like, comment) as that account without noticing.
+
+         The "stop" button is a POST form: leaving the
+         impersonation changes the session. --}}
+    @if (is_impersonating())
+        <div
+            class="flex flex-wrap items-center justify-center gap-2 bg-amber-400 px-4 py-1.5 text-xs font-medium text-zinc-900"
+            data-test="impersonation-banner"
+        >
+            <flux:icon.user-circle class="h-4 w-4" />
+            <span>
+                {{ __('You are signed in as :name.', ['name' => auth()->user()->name]) }}
+            </span>
+            <form method="POST" action="{{ route('impersonate.leave') }}" class="inline-flex">
+                @csrf
+                <button
+                    type="submit"
+                    class="inline-flex items-center gap-1 rounded-md bg-zinc-900 px-2 py-0.5 font-semibold text-white transition hover:bg-zinc-700"
+                    data-test="impersonation-stop"
+                >
+                    <flux:icon.x-mark class="h-3 w-3" />
+                    {{ __('Stop impersonating') }}
+                </button>
+            </form>
+        </div>
+    @endif
+
     <div class="mx-auto flex h-14 w-full max-w-[1240px] items-center gap-1 px-4 sm:gap-2">
 
         {{-- Brand. The dove mark plus the site name. --}}

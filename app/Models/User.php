@@ -255,6 +255,22 @@ class User extends Authenticatable implements LaratrustUser, MustVerifyEmail, Pa
     }
 
     /**
+     * Whether the signed-in account is the IMPERSONATED one (the
+     * package's hook).
+     *
+     * The session remembers the id of the account that started the
+     * impersonation (`impersonated_by`); when it is there and it is
+     * not this account's id, this account is the one being
+     * impersonated.
+     */
+    public function isImpersonated(): bool
+    {
+        $impersonatorId = session(config('laravel-impersonate.session_key'));
+
+        return $impersonatorId !== null && (int) $impersonatorId !== $this->id;
+    }
+
+    /**
      * Whether this account may be impersonated.
      *
      * A suspended account cannot be impersonated: the

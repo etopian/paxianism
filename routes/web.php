@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\ImpersonateController;
 use App\Http\Controllers\AudioStreamController;
 use App\Http\Controllers\EmbedController;
 use App\Http\Controllers\SitemapController;
@@ -274,6 +275,30 @@ Route::get('/c/{community:slug}/post/{post}', CommunityPostShow::class)
 // place so the build-out can wire the rest.
 Route::get('/c/{community:slug}/modlog', CommunityModLog::class)->name('communities.modlog');
 Route::get('/c/{community:slug}/banned', CommunityBanned::class)->name('communities.banned');
+
+// Impersonation ("sign in as"). The `lab404/laravel-impersonate`
+// package does the session juggling; the controller is the
+// authorization layer in front of it -- ONLY a super admin may
+// impersonate, and an account that is already impersonating
+// somebody may not impersonate again.
+//
+// The routes are POST routes: impersonation changes the session,
+// so it must not be a GET (a link an attacker could make an
+// administrator click).
+Route::middleware(['auth', 'verified', EnsureUserCanAccessAdmin::class])
+    ->group(function (): void {
+        Route::post('/admin/users/{user}/impersonate', [ImpersonateController::class, 'take'])
+            ->name('admin.users.impersonate');
+    });
+
+// "Stop impersonating". It lives OUTSIDE the admin group: the
+// account being impersonated does not necessarily hold the
+// `view-admin` permission, and it still has to be able to go back.
+Route::middleware(['auth'])
+    ->group(function (): void {
+        Route::post('/impersonate/leave', [ImpersonateController::class, 'leave'])
+            ->name('impersonate.leave');
+    });
 
 // The XML sitemap. `/sitemap.xml` is the INDEX (the list of the
 // parts) and `/sitemap-{part}.xml` is one part. The site is split

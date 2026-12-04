@@ -188,6 +188,31 @@
                                         {{ $user->isDisabled() ? __('Restore') : __('Suspend') }}
                                     </button>
                                 @endif
+
+                                {{-- Impersonate ("sign in as"). Only a super
+                                     admin may do it, and never their own
+                                     account. It is a POST form (not a
+                                     Livewire action): the impersonation
+                                     swaps the session, and the redirect
+                                     back to the admin panel is a plain
+                                     page load. --}}
+                                @if ($canImpersonate && ! $user->isDisabled() && ! $user->is(auth()->user()))
+                                    <form
+                                        method="POST"
+                                        action="{{ route('admin.users.impersonate', ['user' => $user]) }}"
+                                        class="inline-flex"
+                                    >
+                                        @csrf
+                                        <button
+                                            type="submit"
+                                            class="inline-flex items-center gap-1 rounded-md border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                                            data-test="admin-user-impersonate"
+                                        >
+                                            <flux:icon.user-circle class="h-3.5 w-3.5" />
+                                            {{ __('Impersonate') }}
+                                        </button>
+                                    </form>
+                                @endif
                             </div>
                         </td>
                     </tr>
