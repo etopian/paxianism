@@ -1,0 +1,63 @@
+# The shared front door: nginx-proxy (https://github.com/nginx-proxy/nginx-proxy).
+#
+# Skip this file entirely if a nginx-proxy already runs on the host --
+# the application stack only needs to be attached to the SAME network
+# (see `networks: nginx-proxy: external: true` in docker-compose.yml)
+# and to carry VIRTUAL_HOST / VIRTUAL_PORT.
+#
+#   docker compose -f docker-compose.nginx-proxy.yml up -d
+#
+# The optional acme-companion issues Let's Encrypt certificates for the
+# containers that declare LETSENCRYPT_HOST / LETSENCRYPT_EMAIL; it is
+# only useful once the domain points at this host.
+
+name: nginx-proxy
+
+services:
+  nginx-proxy:
+    image: nginxproxy/nginx-proxy:${NGINX_PROXY_VERSION:-latest}
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/tmp/docker.sock:ro
+      - nginx-proxy-certs:/etc/nginx/certs
+      - nginx-proxy-vhost:/etc/nginx/vhost.d
+      - nginx-proxy-html:/usr/share/nginx/html
+      # nginx-proxy never sets client_max_body_size, so its default of
+      # 1 MB would reject a track upload before it reached PHP.
+      - ./resources/nginx-proxy/zz-uploads.conf:/etc/nginx/conf.d/zz-uploads.conf:ro
+    networks:
+      - nginx-proxy
+
+  # Uncomment together with LETSENCRYPT_HOST in docker/.env.
+  # acme-companion:
+  #   image: nginxproxy/acme-companion
+  #   restart: unless-stopped
+  #   environment:
+  #     DEFAULT_EMAIL: ${LETSENCRYPT_EMAIL:-}
+  #   volumes:
+  #     - /var/run/docker.sock:/var/run/docker.sock:ro
+  #     - nginx-proxy-certs:/etc/nginx/certs
+  #     - nginx-proxy-vhost:/etc/nginx/vhost.d
+  #     - nginx-proxy-html:/usr/share/nginx/html
+  #     - acme-state:/etc/acme.sh
+  #   depends_on:
+  #     - nginx-proxy
+  #   networks:
+  #     - nginx-proxy
+
+volumes:
+  nginx-proxy-certs:
+  nginx-proxy-vhost:
+  nginx-proxy-html:
+  acme-state:
+
+networks:
+  # External on purpose: `docker compose down` would otherwise REMOVE a
+  # network the application stack depends on. Create it once:
+  #   docker network create nginx-proxy
+  nginx-proxy:
+    name: nginx-proxy
+    external: true

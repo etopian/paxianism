@@ -1,0 +1,190 @@
+# Running Paxianism in Docker
+
+The application is **bind-mounted, not baked into the image**: the
+container only carries the runtime (php-fpm + nginx + supervisord +
+ffmpeg) and its configuration, and `docker-compose.yml` mounts the
+project directory at `/app`. An edit on the host is live in the
+container, and everything PHP writes (uploads, logs, compiled views)
+stays owned by your host user.
+
+```
+docker/
+  Dockerfile                     php-fpm + nginx + supervisor + ffmpeg (no app code)
+  docker-compose.yml             app + worker + scheduler + typesense
+  docker-compose.mysql.yml       MySQL -- its own container and stack
+  docker-compose.nginx-proxy.yml the shared front door (optional)
+  .env.example                   -> copy to .env
+  build.sh                       build / push the runtime image
+  resources/
+    entrypoint.sh                waits for MySQL, optional migrations, execs supervisord
+    nginx/nginx.conf             non-root nginx (pid + temp paths in /tmp)
+    nginx/laravel.conf           the Laravel site, incl. the /storage alias
+    php/php.ini                  upload limits (config/media.php caps at 50 MB)
+    php/opcache.ini              validate_timestamps = 1 (the code is bind-mounted)
+    php/fpm-pool.conf            clear_env = no, so compose env reaches PHP
+    php-fpm/php-fpm-healthcheck  the container HEALTHCHECK
+    supervisor/                  one supervisord per container
+```
+
+## Services
+
+| Service     | Container runs                                | Network                 |
+| ----------- | --------------------------------------------- | ----------------------- |
+| `app`       | supervisord → `php-fpm` + `nginx` (:8080)     | `paxianism`, `nginx-proxy` |
+| `worker`    | supervisord → `php artisan queue:work`        | `paxianism`             |
+| `scheduler` | supervisord → `php artisan schedule:work`     | `paxianism`             |
+| `typesense` | `typesense/typesense:28.0`                    | `paxianism`             |
+| `mysql`     | `mysql:8.4` (separate compose file)           | `paxianism`             |
+| `nginx-proxy` | `nginxproxy/nginx-proxy` (separate file)    | `nginx-proxy`           |
+
+Supervisord is what keeps the processes alive: it restarts `queue:work`
+when it exits (`--max-time`, a crash, a deploy) and stops it as a
+**process group**, so a job that is still running gets the signal
+instead of being orphaned.
+
+```
+docker compose exec app      supervisorctl status
+docker compose exec worker   supervisorctl status
+docker compose exec worker   supervisorctl restart laravel-worker:*
+docker compose exec scheduler supervisorctl status
+```
+
+## First run
+
+```bash
+cd ~/paxianism/docker
+
+# 0. the two shared networks (external, so `down` can never delete them)
+docker network create paxianism
+docker network create nginx-proxy
+
+# 1. the container environment
+cp .env.example .env
+$EDITOR .env                       # passwords, VIRTUAL_HOST, APP_URL
+php ../artisan key:generate --show # put the key into APP_KEY
+
+# 2. the dependencies live on the HOST (the project is bind-mounted)
+cd .. && composer install && npm ci && npm run build && cd docker
+
+# 3. the front door and the database
+docker compose -f docker-compose.nginx-proxy.yml up -d
+docker compose -f docker-compose.mysql.yml up -d
+
+# 4. the application
+docker compose up -d --build
+docker compose exec app php artisan migrate --force
+docker compose exec app php artisan db:seed --class=Database\\Seeders\\LaratrustSeeder
+```
+
+Then open `http://paxianism.localhost` (or whatever `VIRTUAL_HOST` says).
+
+`RUN_MIGRATIONS=true` in `.env` makes the app container migrate on every
+start; leave it off and run migrations by hand when you deploy.
+
+## MySQL and the migrations
+
+The project has only ever been migrated on SQLite, and one migration
+assumed SQLite's rules: `2026_12_11_000002_move_content_to_personas`
+dropped the indexes that use a column before dropping the column. MySQL
+refuses that when a SURVIVING foreign key still needs the index
+(`SQLSTATE[HY000]: 1553 Cannot drop index
+'community_post_votes_post_id_user_id_unique'`), and it does not need
+the drop at all -- `DROP COLUMN` shrinks the index by itself.
+
+That migration now only removes the indexes by hand on SQLite. A fresh
+`php artisan migrate` runs clean on MySQL 8.4 (and still on SQLite).
+
+## Filling the search index
+
+Typesense is reachable from the containers at `http://typesense:8108`
+(`TYPESENSE_HOST=typesense` in `.env`); it is **not** published to the
+host. The collections are created by Scout on first write, so:
+
+```bash
+docker compose exec app php artisan scout:import "App\Models\Track"
+docker compose exec app php artisan scout:import "App\Models\Persona"
+docker compose exec app php artisan scout:import "App\Models\Playlist"
+```
+
+`App\Support\SearchEngine` falls back to the database when the search
+server is unreachable, so a stopped Typesense degrades the search page
+instead of breaking it.
+
+## Why the containers run as PUID:PGID
+
+The project directory is bind-mounted, so its files belong to your host
+user. If the container ran as root (or as `www-data`), PHP could not
+write to `storage/` or `bootstrap/cache`, and every upload would land on
+your disk owned by someone else. `user: "${PUID}:${PGID}"` in compose
+solves both; set them to `id -u` / `id -g` if you are not 1000:1000.
+
+That is also why nginx listens on **8080** (not 80), keeps its pid file
+and temp paths in `/tmp`, and has no `user` directive -- nothing in the
+image needs root.
+
+## `/storage` and the public disk
+
+`public/storage` on the host is a symlink to a **host** path
+(`/home/<you>/paxianism/storage/app/public`), which is dead inside the
+container. Because the project is bind-mounted, `php artisan
+storage:link` would rewrite a file in your working copy -- so nginx
+serves it with an alias instead:
+
+```nginx
+location /storage/ { alias /app/storage/app/public/; }
+```
+
+`Storage::disk('public')->url()` still returns `APP_URL/storage/...` and
+resolves there. No symlink surgery on the host.
+
+## Uploads
+
+`config/media.php` allows 50 MB per file, so the image sets
+`upload_max_filesize=64M`, `post_max_size=80M` and nginx
+`client_max_body_size 100M`. nginx-proxy in front has **no**
+`client_max_body_size` in its template, so its nginx default of 1 MB
+applies -- an upload would fail with `413 Request Entity Too Large`
+before it ever reaches PHP.
+
+`docker-compose.nginx-proxy.yml` therefore mounts
+`resources/nginx-proxy/zz-uploads.conf` into the proxy's
+`/etc/nginx/conf.d/`, where it is read in the http context and inherited
+by every generated vhost. If you run your own nginx-proxy, add the
+equivalent there.
+
+## Environment precedence
+
+The project's own `.env` is bind-mounted and still read by Laravel, but
+the container environment wins: Laravel loads `.env` with an immutable
+dotenv, so `DB_HOST=mysql`, `TYPESENSE_HOST=typesense`, `APP_KEY`, ...
+from `docker/.env` override the same keys in `~/paxianism/.env`. Keep
+the project's `.env` for the host-side tooling (`php artisan test`,
+`composer lint`, tinker); `docker/.env` is what the containers see.
+
+## The test suite
+
+The suite runs on the **host**, against
+`database/database.testing.sqlite` -- not inside these containers. Keep
+using `composer test` there.
+
+## Troubleshooting
+
+```bash
+docker compose logs -f app                 # nginx + php-fpm + entrypoint
+docker compose exec app sh                 # a shell in the container
+docker compose exec app php artisan about
+docker compose ps                          # health of every service
+```
+
+* **`413 Request Entity Too Large`** -- nginx-proxy is missing the
+  `client_max_body_size` override (see **Uploads**).
+* **`500` with "No application encryption key has been specified"** --
+  `APP_KEY` is empty in `docker/.env`.
+* **Typesense container restarts with "Data directory /data does not
+  exist"** -- only happens when `/data` is not a volume; keep the
+  `typesense-data` volume.
+* **A stale `public/hot` file** blanks the page (see the project's
+  `AGENTS.md`): `rm -f ../public/hot && npm run build`.
+* **The queue worker never picks anything up** -- the container needs
+  `QUEUE_CONNECTION=database` and the `jobs` table
+  (`php artisan migrate`).

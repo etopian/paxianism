@@ -1,0 +1,166 @@
+# The Paxianism application stack.
+#
+#   app        nginx + php-fpm (supervisord) -- reached through nginx-proxy
+#   worker     php artisan queue:work        (supervisord, auto-restart)
+#   scheduler  php artisan schedule:work     (supervisord, auto-restart)
+#   typesense  the search server (Laravel Scout)
+#
+# NOT in this file, on purpose:
+#   * MySQL       -> docker-compose.mysql.yml   (its own container/service)
+#   * nginx-proxy -> docker-compose.nginx-proxy.yml (the shared front door)
+#
+# The application code is BIND-MOUNTED (`..:/app`), never copied into the
+# image, so an edit on the host is live in the container. The containers
+# run as PUID:PGID so whatever PHP writes stays owned by you.
+
+name: paxianism
+
+# Shared bits of the three application containers.
+x-app: &app-common
+  build:
+    context: .
+    dockerfile: Dockerfile
+    args:
+      PHP_VERSION: ${PHP_VERSION:-8.5}
+  image: paxianism/app:latest
+  restart: unless-stopped
+  # The bind-mounted storage/, bootstrap/cache and public/storage have to
+  # stay writable by the host user -- and the queue worker's uploads must
+  # not end up owned by root.
+  user: "${PUID:-1000}:${PGID:-1000}"
+  env_file:
+    - .env
+  volumes:
+    # The whole Laravel project. vendor/ and public/build come from the
+    # host: run `composer install` and `npm run build` there.
+    - ..:/app
+  networks:
+    - paxianism
+
+services:
+  # ------------------------------------------------------------------
+  # The web container. nginx-proxy discovers it through VIRTUAL_HOST /
+  # VIRTUAL_PORT on the shared `nginx-proxy` network.
+  # ------------------------------------------------------------------
+  app:
+    <<: *app-common
+    command: ["/usr/bin/supervisord", "-c", "/etc/supervisor/supervisord-app.conf"]
+    environment:
+      VIRTUAL_HOST: ${VIRTUAL_HOST:-paxianism.localhost}
+      VIRTUAL_PORT: "8080"
+      LETSENCRYPT_HOST: ${LETSENCRYPT_HOST:-}
+      LETSENCRYPT_EMAIL: ${LETSENCRYPT_EMAIL:-}
+      WAIT_FOR_DB: "true"
+      RUN_MIGRATIONS: ${RUN_MIGRATIONS:-false}
+      CACHE_CONFIG: ${CACHE_CONFIG:-false}
+    networks:
+      - paxianism
+      - nginx-proxy
+    depends_on:
+      typesense:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "php-fpm-healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    # Handy while debugging the proxy; remove it in production.
+    ports:
+      - "${APP_PORT:-8080}:8080"
+
+  # ------------------------------------------------------------------
+  # The queue worker: ProcessTrackAudio (ffmpeg), Scout indexing, mail.
+  # It is NOT on the nginx-proxy network -- nothing may route to it.
+  # ------------------------------------------------------------------
+  worker:
+    <<: *app-common
+    command: ["/usr/bin/supervisord", "-c", "/etc/supervisor/supervisord-worker.conf"]
+    environment:
+      WORKER_PROCESSES: ${WORKER_PROCESSES:-2}
+      WAIT_FOR_DB: "true"
+    depends_on:
+      typesense:
+        condition: service_healthy
+    healthcheck:
+      # `laravel-worker:*` is the whole group; supervisorctl exits 3 when
+      # ANY of the processes is not RUNNING.
+      test: ["CMD", "supervisorctl", "status", "laravel-worker:*"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    # A job may need a lot of memory (ffmpeg decode) -- give the worker
+    # its own ceiling instead of the web container's.
+    deploy:
+      resources:
+        limits:
+          memory: ${WORKER_MEMORY:-2g}
+
+  # ------------------------------------------------------------------
+  # The scheduler: routes/console.php (expired invitations, publishing
+  # the scheduled tracks every minute).
+  # ------------------------------------------------------------------
+  scheduler:
+    <<: *app-common
+    command: ["/usr/bin/supervisord", "-c", "/etc/supervisor/supervisord-scheduler.conf"]
+    depends_on:
+      typesense:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "supervisorctl", "status", "laravel-scheduler"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  # ------------------------------------------------------------------
+  # Typesense (https://hub.docker.com/r/typesense/typesense).
+  # The application connects to http://typesense:8108 with the API key
+  # from .env (TYPESENSE_API_KEY). It is deliberately NOT published to
+  # the host: only the app stack talks to it.
+  # ------------------------------------------------------------------
+  typesense:
+    image: typesense/typesense:${TYPESENSE_VERSION:-28.0}
+    restart: unless-stopped
+    command:
+      - "--data-dir=/data"
+      - "--api-key=${TYPESENSE_API_KEY:?set TYPESENSE_API_KEY in docker/.env}"
+      - "--api-address=0.0.0.0"
+      - "--api-port=8108"
+      - "--enable-cors"
+    volumes:
+      - typesense-data:/data
+    networks:
+      - paxianism
+    # The image ships neither curl nor wget, but it does have bash --
+    # so the probe speaks HTTP over a bash TCP socket. (Verified against
+    # typesense/typesense:28.0: GET /health answers {"ok":true}.)
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          bash -c 'exec 3<>/dev/tcp/127.0.0.1/8108 &&
+          printf "GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" >&3 &&
+          grep -q "\"ok\":true" <&3'
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+volumes:
+  typesense-data:
+
+networks:
+  # Both networks are EXTERNAL: they are shared by three compose
+  # stacks, and `docker compose down` would delete a network the other
+  # stacks still need. Create them once:
+  #   docker network create paxianism
+  #   docker network create nginx-proxy
+  paxianism:
+    name: paxianism
+    external: true
+  # The network nginx-proxy is attached to.
+  nginx-proxy:
+    name: nginx-proxy
+    external: true

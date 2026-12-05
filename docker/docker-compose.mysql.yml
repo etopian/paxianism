@@ -1,0 +1,55 @@
+# MySQL, as its own container and its own compose stack -- the
+# application stack (docker-compose.yml) only needs the network and the
+# credentials in docker/.env.
+#
+#   docker compose -f docker-compose.mysql.yml up -d
+#
+# The database is NOT published to the host by default: only containers
+# on the `paxianism` network reach it (the app, the worker, the
+# scheduler). Uncomment `ports` to attach a client such as TablePlus or
+# `mysql` from the host.
+#
+# The application connects with DB_HOST=mysql -- the service name is
+# the DNS name on the shared network.
+
+name: paxianism-mysql
+
+services:
+  mysql:
+    image: mysql:${MYSQL_VERSION:-8.4}
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      # The app stores tags / artists as JSON and uses long indexes.
+      - --max_allowed_packet=64M
+      - --innodb_buffer_pool_size=512M
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:-paxianism}
+      MYSQL_USER: ${DB_USERNAME:-paxianism}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in docker/.env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in docker/.env}
+      TZ: UTC
+    volumes:
+      - mysql-data:/var/lib/mysql
+    networks:
+      - paxianism
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    # ports:
+    #   - "3306:3306"
+
+volumes:
+  mysql-data:
+
+networks:
+  # External on purpose: `docker compose down` would otherwise REMOVE the
+  # network the application stack depends on. Create it once:
+  #   docker network create paxianism
+  paxianism:
+    name: paxianism
+    external: true
