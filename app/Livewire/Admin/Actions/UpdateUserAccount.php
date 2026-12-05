@@ -17,13 +17,11 @@ use Illuminate\Validation\ValidationException;
  *
  * Editable fields:
  *   - name      the display name
- *   - username  the profile slug (`/u/{username}`) -- the admin may
- *               repair a username, the account owner may not
+ *   - username  the internal login handle -- the admin may repair
+ *               it, the account owner may not
  *   - email     the email address (a change resets
  *               `email_verified_at`, so the new address has to be
  *               verified again)
- *   - bio       the free-form bio
- *   - location  the free-form location line
  *   - storage_limit_seconds
  *               the audio storage allowance of the account, in
  *               seconds of audio (`0` means unlimited). The
@@ -31,8 +29,17 @@ use Illuminate\Validation\ValidationException;
  *               `App\Support\StorageQuota`.
  *
  * NOT editable here: the roles (see `SetUserRoles`), the account
- * status (see `SetUserDisabled`), the password and the avatar /
- * banner (the owner changes those in their own settings).
+ * status (see `SetUserDisabled`), the password, and anything the
+ * PUBLIC sees (name on the profile, bio, avatar, banner) -- those
+ * belong to the account's personas.
+
+ * The guards:
+ *
+ *  1. The actor needs the `manage-users` permission.
+ *  2. The EMAIL ADDRESS of a `super_admin` may only be changed by a
+ *     `super_admin`. Changing the address of somebody else is a
+ *     takeover: the actor would receive the password-reset mail and
+ *     own the account.
  *
  * The guards:
  *
@@ -74,12 +81,14 @@ class UpdateUserAccount
                 'max:255',
                 Rule::unique(User::class, 'email')->ignore($userId),
             ],
-            'bio' => ['nullable', 'string', 'max:2000'],
-            'location' => ['nullable', 'string', 'max:255'],
             // Ten years of audio, in seconds. The field is a quota,
             // not a number of files -- anything beyond that is a
             // typo.
             'storage_limit_seconds' => ['required', 'integer', 'min:0', 'max:315360000'],
+            // How many personas the account may own. 0 means
+            // UNLIMITED (the same convention as the audio storage
+            // limit above).
+            'personas_limit' => ['required', 'integer', 'min:0', 'max:100'],
         ];
     }
 
@@ -99,6 +108,11 @@ class UpdateUserAccount
                 'integer' => __('The storage limit must be a whole number of seconds.'),
                 'min' => __('The storage limit cannot be negative.'),
                 'max' => __('The storage limit cannot be more than ten years.'),
+            ],
+            'personas_limit' => [
+                'integer' => __('The persona limit must be a whole number.'),
+                'min' => __('The persona limit cannot be negative.'),
+                'max' => __('The persona limit cannot be more than a hundred personas.'),
             ],
         ];
     }
@@ -133,7 +147,7 @@ class UpdateUserAccount
     /**
      * Apply the given details to the account.
      *
-     * @param  array{name?: string, username?: string, email?: string, bio?: string|null, location?: string|null, storage_limit_seconds?: int}  $data
+     * @param  array{name?: string, username?: string, email?: string, storage_limit_seconds?: int, personas_limit?: int}  $data
      *
      * @throws AuthorizationException when the actor is not allowed to do this.
      * @throws ValidationException when the details are not usable.
@@ -155,9 +169,8 @@ class UpdateUserAccount
                 'name' => $target->name,
                 'username' => $target->username,
                 'email' => $target->email,
-                'bio' => $target->bio,
-                'location' => $target->location,
                 'storage_limit_seconds' => (new StorageQuota)->limitSeconds($target),
+                'personas_limit' => $target->personaLimit(),
             ], $data),
             self::rules($target->id),
             self::flattenMessages(),
@@ -165,9 +178,9 @@ class UpdateUserAccount
 
         $target->name = trim((string) $validated['name']);
         $target->username = trim((string) $validated['username']);
-        $target->bio = $this->nullable($validated['bio'] ?? null);
-        $target->location = $this->nullable($validated['location'] ?? null);
         $target->storage_limit_seconds = (int) $validated['storage_limit_seconds'];
+        // The persona allowance of the account (0 = unlimited).
+        $target->personas_limit = (int) $validated['personas_limit'];
 
         if ($email !== $target->email) {
             $target->email = $email;
@@ -188,19 +201,5 @@ class UpdateUserAccount
         return $target->roles()
             ->where('name', UserRole::SuperAdmin->value)
             ->exists();
-    }
-
-    /**
-     * An empty string is stored as NULL.
-     */
-    private function nullable(?string $value): ?string
-    {
-        if ($value === null) {
-            return null;
-        }
-
-        $value = trim($value);
-
-        return $value === '' ? null : $value;
     }
 }

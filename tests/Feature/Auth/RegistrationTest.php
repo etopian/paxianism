@@ -24,6 +24,7 @@ class RegistrationTest extends TestCase
             'email' => 'test@example.com',
             'password' => 'password',
             'password_confirmation' => 'password',
+            'terms' => '1',
         ]);
 
         $user = User::where('email', 'test@example.com')->first();
@@ -32,5 +33,35 @@ class RegistrationTest extends TestCase
             ->assertRedirect(route('dashboard', absolute: false));
 
         $this->assertAuthenticated();
+
+        $this->assertNotNull(
+            $user?->terms_accepted_at,
+            'The moment the terms were accepted has to be recorded on the account.',
+        );
+    }
+
+    public function test_registration_requires_the_terms_to_be_accepted(): void
+    {
+        $response = $this->post(route('register.store'), [
+            'name' => 'John Doe',
+            'email' => 'test@example.com',
+            'password' => 'password',
+            'password_confirmation' => 'password',
+        ]);
+
+        $response->assertSessionHasErrors('terms');
+
+        $this->assertGuest();
+        $this->assertDatabaseMissing('users', ['email' => 'test@example.com']);
+    }
+
+    public function test_the_registration_form_asks_for_the_agreement(): void
+    {
+        $response = $this->get(route('register'));
+
+        $response->assertOk()
+            ->assertSee('name="terms"', false)
+            ->assertSee(route('terms.show'), false)
+            ->assertSee(route('policy.show'), false);
     }
 }

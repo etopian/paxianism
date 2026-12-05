@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Admin;
 
+use App\Enums\PersonaType;
 use App\Enums\UserPermission;
 use App\Enums\UserRole;
 use App\Livewire\Admin\Roles as AdminRoles;
 use App\Livewire\Admin\Users as AdminUsers;
 use App\Models\Permission;
+use App\Models\Persona;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\LaratrustSeeder;
@@ -428,6 +430,7 @@ class AdminPanelTest extends TestCase
             'email' => 'ford@example.com',
             'password' => 'password',
             'password_confirmation' => 'password',
+            'terms' => '1',
         ]);
 
         $user = User::query()->where('email', 'ford@example.com')->firstOrFail();
@@ -463,8 +466,6 @@ class AdminPanelTest extends TestCase
             ->set('editName', 'Grace Hopper')
             ->set('editUsername', 'grace-hopper')
             ->set('editEmail', 'grace@example.com')
-            ->set('editBio', 'Compiler pioneer')
-            ->set('editLocation', 'New York')
             ->call('saveAccount')
             ->assertHasNoErrors()
             ->assertSet('showAccountModal', false);
@@ -474,8 +475,6 @@ class AdminPanelTest extends TestCase
         $this->assertSame('Grace Hopper', $target->name);
         $this->assertSame('grace-hopper', $target->username);
         $this->assertSame('grace@example.com', $target->email);
-        $this->assertSame('Compiler pioneer', $target->bio);
-        $this->assertSame('New York', $target->location);
     }
 
     public function test_editing_an_account_validates_the_input(): void
@@ -585,13 +584,16 @@ class AdminPanelTest extends TestCase
 
     public function test_the_artist_role_shows_a_badge_on_the_profile(): void
     {
-        $artist = $this->makeUserWithRole(UserRole::Artist);
-        $listener = $this->makeUserWithRole(UserRole::Listener);
+        // The badge reflects the PERSONA's type, not the managing
+        // account's role: an artist-type persona carries it, a
+        // label-type one does not.
+        $artistPersona = Persona::factory()->create(['type' => PersonaType::Artist]);
+        $labelPersona = Persona::factory()->create(['type' => PersonaType::Label]);
 
-        $this->get(route('profile.show', ['user' => $artist->username]))
+        $this->get(route('persona.show', ['persona' => $artistPersona->slug]))
             ->assertSee('profile-artist-badge');
 
-        $this->get(route('profile.show', ['user' => $listener->username]))
+        $this->get(route('persona.show', ['persona' => $labelPersona->slug]))
             ->assertDontSee('profile-artist-badge');
     }
 

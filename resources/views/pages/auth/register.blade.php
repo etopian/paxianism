@@ -58,6 +58,53 @@
                 viewable
             />
 
+            <!-- The agreement. The checkbox is REQUIRED: the rule
+                 lives in `App\Actions\Fortify\CreateNewUser`
+                 ('terms' => ['accepted', 'required']), and the
+                 moment it was accepted is stored on the account
+                 (users.terms_accepted_at).
+
+                 A plain <input type="checkbox"> on purpose: the
+                 registration form is a plain POST (no Livewire), so
+                 the browser has to post the value itself. -->
+            <div class="space-y-2" data-test="register-terms">
+                <div class="flex items-start gap-2">
+                    <input
+                        type="checkbox"
+                        name="terms"
+                        id="terms"
+                        value="1"
+                        required
+                        @checked(old('terms'))
+                        class="mt-0.5 size-4 shrink-0 rounded border-zinc-300 accent-rose-500 focus:ring-2 focus:ring-rose-500 focus:ring-offset-0 dark:border-white/10 dark:bg-white/10"
+                        data-test="register-terms-checkbox"
+                    >
+
+                    <label for="terms" class="text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
+                        {{ __('I agree to the') }}
+                        <flux:link
+                            :href="route('terms.show')"
+                            wire:navigate
+                            class="font-medium"
+                            data-test="register-terms-link"
+                        >
+                            {{ __('Terms of Service') }}
+                        </flux:link>
+                        {{ __('and the') }}
+                        <flux:link
+                            :href="route('policy.show')"
+                            wire:navigate
+                            class="font-medium"
+                            data-test="register-policy-link"
+                        >
+                            {{ __('Privacy Policy') }}
+                        </flux:link>.
+                    </label>
+                </div>
+
+                <flux:error name="terms" />
+            </div>
+
             <div class="flex items-center justify-end">
                 <flux:button icon="user-plus" type="submit" variant="primary" class="w-full" data-test="register-user-button">
                     {{ __('Create account') }}

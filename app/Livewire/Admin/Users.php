@@ -6,6 +6,7 @@ namespace App\Livewire\Admin;
 
 use App\Enums\UserPermission;
 use App\Enums\UserRole;
+use App\Livewire\Admin\Actions\CreateUserAccount;
 use App\Livewire\Admin\Actions\SetUserDisabled;
 use App\Livewire\Admin\Actions\SetUserRoles;
 use App\Livewire\Admin\Actions\UpdateUserAccount;
@@ -18,6 +19,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -50,6 +52,7 @@ use Livewire\WithPagination;
  * @property-read bool $canManageUsers
  * @property-read bool $canImpersonate
  * @property-read string $editingAccountStorageUsed
+ * @property-read int $editingAccountPersonasUsed
  */
 #[Layout('layouts.admin')]
 #[Title('Users')]
@@ -129,16 +132,6 @@ class Users extends Component
     public string $editEmail = '';
 
     /**
-     * The bio of the account being edited.
-     */
-    public string $editBio = '';
-
-    /**
-     * The location line of the account being edited.
-     */
-    public string $editLocation = '';
-
-    /**
      * The audio storage limit of the account being edited, in
      * HOURS ("3" is three hours, "0" is unlimited).
      *
@@ -146,6 +139,203 @@ class Users extends Component
      * typed -- the validation turns it into a number.
      */
     public string $editStorageLimitHours = '';
+
+    /**
+     * How many personas the account being edited may own.
+     *
+     * A number ("5" is five personas, "0" is unlimited -- the same
+     * convention as the audio storage limit).
+     *
+     * A string, so the field can be emptied while it is being
+     * typed -- the validation turns it into a number.
+     */
+    public string $editPersonasLimit = '';
+
+    /*
+    |--------------------------------------------------------------------------
+    | Creating an account
+    |--------------------------------------------------------------------------
+    |
+    | The "create user" modal. The fields are public properties, so
+    | they are untrusted input -- the action re-validates them (see
+    | `App\Livewire\Admin\Actions\CreateUserAccount`).
+    |
+    */
+
+    /**
+     * Whether the "create user" modal is open. Bound to the modal
+     * with `wire:model`, so it cannot be `#[Locked]`.
+     */
+    public bool $showCreateModal = false;
+
+    /**
+     * The display name of the account being created.
+     */
+    public string $createName = '';
+
+    /**
+     * The profile slug of the account being created.
+     */
+    public string $createUsername = '';
+
+    /**
+     * The email address of the account being created.
+     */
+    public string $createEmail = '';
+
+    /**
+     * The password of the account being created.
+     *
+     * It is a plain (not `.live`) binding, so the value travels
+     * with the submit request only, and the property is emptied the
+     * moment the account is created -- the password never reaches
+     * the next snapshot.
+     */
+    public string $createPassword = '';
+
+    /**
+     * The confirmation of the password.
+     */
+    public string $createPasswordConfirmation = '';
+
+    /**
+     * Whether the administrator vouches for the email address.
+     *
+     * An account that was created by an administrator has not
+     * received the verification mail, so it would be stuck at the
+     * "verify your email" screen. The administrator ticks the box
+     * to mark the address as verified.
+     */
+    public bool $createEmailVerified = true;
+
+    /**
+     * The names of the roles the new account gets (besides the
+     * default `listener`).
+     *
+     * @var array<int, string>
+     */
+    public array $createRoles = [];
+
+    /**
+     * Open the "create user" modal.
+     */
+    public function openCreateModal(): void
+    {
+        $actor = Auth::user();
+
+        if ($actor === null || ! $actor->hasUserPermission(UserPermission::ManageUsers)) {
+            return;
+        }
+
+        $this->reset([
+            'createName',
+            'createUsername',
+            'createEmail',
+            'createPassword',
+            'createPasswordConfirmation',
+            'createRoles',
+        ]);
+
+        $this->createEmailVerified = true;
+        $this->showCreateModal = true;
+
+        $this->resetValidation();
+    }
+
+    /**
+     * Close the modal without creating anything.
+     */
+    public function closeCreateModal(): void
+    {
+        $this->showCreateModal = false;
+
+        $this->reset([
+            'createName',
+            'createUsername',
+            'createEmail',
+            'createPassword',
+            'createPasswordConfirmation',
+            'createRoles',
+        ]);
+
+        $this->resetValidation();
+    }
+
+    /**
+     * Create the account the modal describes.
+     */
+    public function saveCreate(): void
+    {
+        $actor = Auth::user();
+
+        if ($actor === null || ! $actor->hasUserPermission(UserPermission::ManageUsers)) {
+            $this->closeCreateModal();
+
+            return;
+        }
+
+        // The rules live in the action (so it can never be called
+        // with garbage), but the component validates against its OWN
+        // property names -- that way the error bag keys match the
+        // form fields the messages are rendered under.
+        $rules = CreateUserAccount::rules();
+
+        $validated = $this->validate([
+            'createName' => $rules['name'],
+            'createUsername' => $rules['username'],
+            'createEmail' => $rules['email'],
+            'createPassword' => $rules['password'],
+            'createPasswordConfirmation' => ['required', 'same:createPassword'],
+            'createRoles' => ['array'],
+            'createRoles.*' => ['string'],
+        ], CreateUserAccount::flattenMessages([
+            'name' => 'createName',
+            'username' => 'createUsername',
+            'email' => 'createEmail',
+            'password' => 'createPassword',
+        ]));
+
+        $created = null;
+
+        try {
+            $created = app(CreateUserAccount::class)->handle($actor, [
+                'name' => $validated['createName'],
+                'username' => $validated['createUsername'],
+                'email' => $validated['createEmail'],
+                'password' => $validated['createPassword'],
+                'password_confirmation' => $validated['createPasswordConfirmation'],
+                'email_verified' => $this->createEmailVerified,
+                // Handing out roles needs the `assign-roles`
+                // permission -- without it the roles are simply not
+                // passed on (the action refuses a request that
+                // carries them).
+                'roles' => $this->canAssignRoles ? $validated['createRoles'] : [],
+            ]);
+        } catch (AuthorizationException $exception) {
+            Flux::toast(variant: 'danger', text: $exception->getMessage());
+
+            return;
+        } catch (ValidationException $exception) {
+            foreach ($exception->errors() as $key => $messages) {
+                $field = match ($key) {
+                    'name' => 'createName',
+                    'username' => 'createUsername',
+                    'email' => 'createEmail',
+                    'password', 'password_confirmation' => 'createPassword',
+                    default => 'createName',
+                };
+
+                throw ValidationException::withMessages([$field => $messages]);
+            }
+        }
+
+        $this->closeCreateModal();
+
+        Flux::toast(
+            variant: 'success',
+            text: __('The account of :name has been created.', ['name' => $created->name]),
+        );
+    }
 
     /**
      * The account being edited, loaded for the modal.
@@ -409,9 +599,11 @@ class Users extends Component
         $this->editName = (string) $user->name;
         $this->editUsername = (string) $user->username;
         $this->editEmail = (string) $user->email;
-        $this->editBio = (string) $user->bio;
-        $this->editLocation = (string) $user->location;
         $this->editStorageLimitHours = $this->hoursFromSeconds((new StorageQuota)->limitSeconds($user));
+        // The EFFECTIVE allowance: a NULL column falls back to the
+        // default, and the field has to show what the account
+        // really gets.
+        $this->editPersonasLimit = (string) $user->personaLimit();
         $this->showAccountModal = true;
 
         $this->resetValidation();
@@ -427,9 +619,8 @@ class Users extends Component
         $this->editName = '';
         $this->editUsername = '';
         $this->editEmail = '';
-        $this->editBio = '';
-        $this->editLocation = '';
         $this->editStorageLimitHours = '';
+        $this->editPersonasLimit = '';
 
         $this->resetValidation();
     }
@@ -458,9 +649,8 @@ class Users extends Component
             'editName' => $rules['name'],
             'editUsername' => $rules['username'],
             'editEmail' => $rules['email'],
-            'editBio' => $rules['bio'],
-            'editLocation' => $rules['location'],
             'editStorageLimitHours' => ['required', 'numeric', 'min:0', 'max:8760'],
+            'editPersonasLimit' => ['required', 'integer', 'min:0', 'max:100'],
         ], UpdateUserAccount::flattenMessages(['username' => 'editUsername']));
 
         try {
@@ -468,9 +658,8 @@ class Users extends Component
                 'name' => $validated['editName'],
                 'username' => $validated['editUsername'],
                 'email' => $validated['editEmail'],
-                'bio' => $validated['editBio'],
-                'location' => $validated['editLocation'],
                 'storage_limit_seconds' => $this->secondsFromHours((float) $validated['editStorageLimitHours']),
+                'personas_limit' => (int) $validated['editPersonasLimit'],
             ]);
         } catch (AuthorizationException $exception) {
             Flux::toast(variant: 'danger', text: $exception->getMessage());
@@ -520,6 +709,18 @@ class Users extends Component
     }
 
     /**
+     * How many personas the account being edited OWNS.
+     *
+     * The administrator sees how much of the allowance is in use
+     * before they change it.
+     */
+    #[Computed]
+    public function editingAccountPersonasUsed(): int
+    {
+        return $this->editingAccount?->ownedPersonasCount() ?? 0;
+    }
+
+    /**
      * The audio storage limit in hours, as it is typed in the form
      * ("3", "1.5", "0").
      *
@@ -551,6 +752,7 @@ class Users extends Component
             'editingUser' => $this->editingUser,
             'editingAccount' => $this->editingAccount,
             'editingAccountStorageUsed' => $this->editingAccountStorageUsed,
+            'editingAccountPersonasUsed' => $this->editingAccountPersonasUsed,
             'canAssignRoles' => $this->canAssignRoles,
             'canDisableUsers' => $this->canDisableUsers,
             'canManageUsers' => $this->canManageUsers,

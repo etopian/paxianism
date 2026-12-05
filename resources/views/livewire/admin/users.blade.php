@@ -19,6 +19,21 @@
                 {{ __('Give the accounts their roles and suspend the ones that have to go.') }}
             </p>
         </div>
+
+        {{-- The "create user" button. It is only VISIBLE when the
+             signed-in administrator holds the `manage-users`
+             permission -- the action behind it re-checks the
+             permission on the server. --}}
+        @if ($canManageUsers)
+            <flux:button
+                variant="primary"
+                icon="plus"
+                wire:click="openCreateModal"
+                data-test="admin-create-user-button"
+            >
+                {{ __('Create user') }}
+            </flux:button>
+        @endif
     </header>
 
     {{-- The filters. They are part of the URL (`#[Url]`), so a
@@ -282,6 +297,146 @@
         </div>
     </flux:modal>
 
+    {{-- The "create user" modal. --}}
+    <flux:modal wire:model="showCreateModal" class="max-w-lg" data-test="admin-create-user-modal">
+        <form wire:submit="saveCreate" class="space-y-4">
+            <div>
+                <h2 class="text-lg font-semibold">{{ __('Create a user') }}</h2>
+                <p class="text-sm text-zinc-500 dark:text-zinc-400">
+                    {{ __('The account gets its own persona and can sign in with the password below.') }}
+                </p>
+            </div>
+
+            <div>
+                <label for="admin-create-user-name" class="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                    {{ __('Name') }}
+                </label>
+                <input
+                    id="admin-create-user-name"
+                    type="text"
+                    wire:model="createName"
+                    class="w-full rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-sm focus:border-zinc-400 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800"
+                    data-test="admin-create-user-name-input"
+                />
+                @error('createName')
+                    <p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>
+                @enderror
+            </div>
+
+            <div>
+                <label for="admin-create-user-username" class="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                    {{ __('Username') }}
+                </label>
+                <input
+                    id="admin-create-user-username"
+                    type="text"
+                    wire:model="createUsername"
+                    class="w-full rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-sm focus:border-zinc-400 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800"
+                    data-test="admin-create-user-username-input"
+                />
+                @error('createUsername')
+                    <p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>
+                @enderror
+            </div>
+
+            <div>
+                <label for="admin-create-user-email" class="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                    {{ __('Email') }}
+                </label>
+                <input
+                    id="admin-create-user-email"
+                    type="email"
+                    wire:model="createEmail"
+                    class="w-full rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-sm focus:border-zinc-400 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800"
+                    data-test="admin-create-user-email-input"
+                />
+                @error('createEmail')
+                    <p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>
+                @enderror
+            </div>
+
+            <div>
+                <label for="admin-create-user-password" class="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                    {{ __('Password') }}
+                </label>
+                <input
+                    id="admin-create-user-password"
+                    type="password"
+                    autocomplete="new-password"
+                    wire:model="createPassword"
+                    class="w-full rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-sm focus:border-zinc-400 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800"
+                    data-test="admin-create-user-password-input"
+                />
+                @error('createPassword')
+                    <p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>
+                @enderror
+            </div>
+
+            <div>
+                <label for="admin-create-user-password-confirmation" class="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                    {{ __('Confirm the password') }}
+                </label>
+                <input
+                    id="admin-create-user-password-confirmation"
+                    type="password"
+                    autocomplete="new-password"
+                    wire:model="createPasswordConfirmation"
+                    class="w-full rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-sm focus:border-zinc-400 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800"
+                    data-test="admin-create-user-password-confirmation-input"
+                />
+                @error('createPasswordConfirmation')
+                    <p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>
+                @enderror
+            </div>
+
+            @if ($canAssignRoles)
+                <fieldset class="space-y-2">
+                    <legend class="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                        {{ __('Roles') }}
+                    </legend>
+
+                    @foreach ($assignableRoles as $role)
+                        <label class="flex items-start gap-2 rounded-md border border-zinc-200 px-3 py-2 text-sm dark:border-zinc-700">
+                            <input
+                                type="checkbox"
+                                wire:model="createRoles"
+                                value="{{ $role->name }}"
+                                class="mt-0.5 rounded border-zinc-300 text-zinc-900 focus:ring-zinc-400 dark:border-zinc-600 dark:bg-zinc-800"
+                                data-test="admin-create-user-role-checkbox"
+                            />
+                            <span>
+                                <span class="font-medium">{{ $role->display_name ?? $role->name }}</span>
+                                @if ($role->description)
+                                    <span class="block text-xs text-zinc-500 dark:text-zinc-400">{{ $role->description }}</span>
+                                @endif
+                            </span>
+                        </label>
+                    @endforeach
+                </fieldset>
+            @endif
+
+            <label class="flex items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400">
+                <input
+                    type="checkbox"
+                    wire:model="createEmailVerified"
+                    class="rounded border-zinc-300 text-zinc-900 focus:ring-zinc-400 dark:border-zinc-600 dark:bg-zinc-800"
+                    data-test="admin-create-user-verified-input"
+                />
+                {{ __('The email address is verified') }}
+            </label>
+
+            <div class="flex justify-end gap-2">
+                <flux:button icon="x-mark" variant="ghost" type="button" wire:click="closeCreateModal" data-test="admin-create-user-cancel">
+                    {{ __('Cancel') }}
+                </flux:button>
+
+                <flux:button icon="check" variant="primary" type="submit" data-test="admin-create-user-save">
+                    {{ __('Create user') }}
+                </flux:button>
+            </div>
+        </form>
+    </flux:modal>
+
     {{-- The "edit account" modal. --}}
     <flux:modal wire:model="showAccountModal" class="max-w-lg" data-test="admin-account-modal">
         <form wire:submit="saveAccount" class="space-y-4">
@@ -348,38 +503,9 @@
                 @enderror
             </div>
 
-            <div>
-                <label for="admin-account-location" class="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                    {{ __('Location') }}
-                </label>
-                <input
-                    id="admin-account-location"
-                    type="text"
-                    wire:model="editLocation"
-                    class="w-full rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-sm focus:border-zinc-400 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800"
-                    data-test="admin-account-location-input"
-                />
-                @error('editLocation')
-                    <p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>
-                @enderror
-            </div>
-
-            <div>
-                <label for="admin-account-bio" class="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
-                    {{ __('Bio') }}
-                </label>
-                <textarea
-                    id="admin-account-bio"
-                    rows="3"
-                    wire:model="editBio"
-                    class="w-full rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-sm focus:border-zinc-400 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800"
-                    data-test="admin-account-bio-input"
-                ></textarea>
-                @error('editBio')
-                    <p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>
-                @enderror
-            </div>
-
+            {{-- The public fields (bio, location, avatar) belong
+                 to the account's PERSONAS -- the admin edits only
+                 the account itself here. --}}
             <div>
                 <label for="admin-account-storage" class="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
                     {{ __('Audio storage limit (hours)') }}
@@ -398,6 +524,28 @@
                     {{ __('How much audio the account may hold. It is using :used. Zero means no limit.', ['used' => $editingAccountStorageUsed]) }}
                 </p>
                 @error('editStorageLimitHours')
+                    <p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>
+                @enderror
+            </div>
+
+            <div>
+                <label for="admin-account-personas-limit" class="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                    {{ __('Persona limit') }}
+                </label>
+                <input
+                    id="admin-account-personas-limit"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="1"
+                    wire:model="editPersonasLimit"
+                    class="w-full rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-sm focus:border-zinc-400 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800"
+                    data-test="admin-account-personas-limit-input"
+                />
+                <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                    {{ __('How many personas the account may own. It owns :used. Zero means no limit.', ['used' => $editingAccountPersonasUsed]) }}
+                </p>
+                @error('editPersonasLimit')
                     <p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{{ $message }}</p>
                 @enderror
             </div>

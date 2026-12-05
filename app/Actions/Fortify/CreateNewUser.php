@@ -2,6 +2,7 @@
 
 namespace App\Actions\Fortify;
 
+use App\Actions\Personas\CreatePersona;
 use App\Actions\Roles\AssignRole;
 use App\Actions\Teams\CreateTeam;
 use App\Concerns\PasswordValidationRules;
@@ -16,8 +17,11 @@ class CreateNewUser implements CreatesNewUsers
 {
     use PasswordValidationRules, ProfileValidationRules;
 
-    public function __construct(private CreateTeam $createTeam, private AssignRole $assignRole)
-    {
+    public function __construct(
+        private CreateTeam $createTeam,
+        private AssignRole $assignRole,
+        private CreatePersona $createPersona,
+    ) {
         //
     }
 
@@ -31,6 +35,11 @@ class CreateNewUser implements CreatesNewUsers
         Validator::make($input, [
             ...$this->profileRules(),
             'password' => $this->passwordRules(),
+            // The Terms of Service and the Privacy Policy are not
+            // optional: the checkbox on the registration form has to
+            // be ticked. `accepted` is the rule that knows about a
+            // checkbox ("1", "on", "yes", "true").
+            'terms' => ['accepted', 'required'],
         ])->validate();
 
         return DB::transaction(function () use ($input) {
@@ -38,6 +47,8 @@ class CreateNewUser implements CreatesNewUsers
                 'name' => $input['name'],
                 'email' => $input['email'],
                 'password' => $input['password'],
+                // When the terms were accepted -- the audit trail.
+                'terms_accepted_at' => now(),
             ]);
 
             $this->createTeam->handle($user, $user->name."'s Team", isPersonal: true);
@@ -46,6 +57,11 @@ class CreateNewUser implements CreatesNewUsers
             // roles (artist, admin, super admin) are handed out from
             // the admin panel.
             $this->assignRole->handle($user, UserRole::Listener);
+
+            // Every account gets a DEFAULT PERSONA: the public
+            // identity it acts as until it switches. The account
+            // itself never appears on the site -- the persona does.
+            $this->createPersona->handle($user, ['name' => $user->name], makeDefault: true);
 
             return $user;
         });
