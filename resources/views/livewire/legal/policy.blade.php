@@ -33,9 +33,9 @@
 
     {{-- 1. What we collect --}}
     <section class="space-y-4" data-test="legal-policy-collect">
-        <h2 class="text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+        <x-section-heading icon="document-text">
             {{ __('1. What we collect') }}
-        </h2>
+        </x-section-heading>
 
         <ul class="space-y-3">
             @foreach ([
@@ -58,9 +58,9 @@
 
     {{-- 2. Cookies --}}
     <section class="space-y-4" data-test="legal-policy-cookies">
-        <h2 class="text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+        <x-section-heading icon="circle-stack">
             {{ __('2. Cookies and local storage') }}
-        </h2>
+        </x-section-heading>
 
         <p class="text-base leading-relaxed text-zinc-700 dark:text-zinc-300">
             {{ __('The platform stores a few things in your browser: the session cookie that keeps you signed in, the appearance you picked, and the place in the track you were listening to. They are ours, they are not shared with advertisers, and clearing them only means signing in again or losing your playback position.') }}
@@ -69,9 +69,9 @@
 
     {{-- 3. Why --}}
     <section class="space-y-4" data-test="legal-policy-usage">
-        <h2 class="text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+        <x-section-heading icon="light-bulb">
             {{ __('3. Why we use it') }}
-        </h2>
+        </x-section-heading>
 
         <ul class="space-y-3">
             @foreach ([
@@ -94,9 +94,9 @@
 
     {{-- 4. Sharing --}}
     <section class="space-y-4" data-test="legal-policy-sharing">
-        <h2 class="text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+        <x-section-heading icon="users">
             {{ __('4. Who else sees it') }}
-        </h2>
+        </x-section-heading>
 
         <p class="text-base leading-relaxed text-zinc-700 dark:text-zinc-300">
             {{ __('Public content is public: anybody can read your public tracks, your public playlists and your public comments, and the embeds we hand out let a site put your track in an iframe. Private content is not — a private track is a 404 for everybody but you.') }}
@@ -109,9 +109,9 @@
 
     {{-- 5. Retention --}}
     <section class="space-y-4" data-test="legal-policy-retention">
-        <h2 class="text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+        <x-section-heading icon="clock">
             {{ __('5. How long we keep it') }}
-        </h2>
+        </x-section-heading>
 
         <p class="text-base leading-relaxed text-zinc-700 dark:text-zinc-300">
             {{ __('Your content stays as long as you keep it. When you delete an account, we remove the profile and the personal data with it; the records the law asks us to keep — moderation decisions, the acceptance of the Terms, security logs — stay for as long as the law requires.') }}
@@ -120,9 +120,9 @@
 
     {{-- 6. Security --}}
     <section class="space-y-4" data-test="legal-policy-security">
-        <h2 class="text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+        <x-section-heading icon="lock-closed">
             {{ __('6. Security') }}
-        </h2>
+        </x-section-heading>
 
         <p class="text-base leading-relaxed text-zinc-700 dark:text-zinc-300">
             {{ __('Passwords are hashed, sessions are protected, the audio you upload is kept on a private disk and served only through a stream that checks who is asking. Two-factor authentication and passkeys are available for your account. No system is perfect, so if something goes wrong, tell us.') }}
@@ -131,9 +131,9 @@
 
     {{-- 7. Your rights --}}
     <section class="space-y-4" data-test="legal-policy-rights">
-        <h2 class="text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+        <x-section-heading icon="hand-raised">
             {{ __('7. Your rights') }}
-        </h2>
+        </x-section-heading>
 
         <ul class="space-y-3">
             @foreach ([
@@ -156,9 +156,9 @@
 
     {{-- 8. Children --}}
     <section class="space-y-4" data-test="legal-policy-children">
-        <h2 class="text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+        <x-section-heading icon="user-group">
             {{ __('8. Children') }}
-        </h2>
+        </x-section-heading>
 
         <p class="text-base leading-relaxed text-zinc-700 dark:text-zinc-300">
             {{ __('The platform is for people who are at least 16. We do not knowingly collect the personal data of children, and if you believe a child has created an account, tell us and we will remove it.') }}
@@ -167,9 +167,9 @@
 
     {{-- 9. Changes --}}
     <section class="space-y-4" data-test="legal-policy-changes">
-        <h2 class="text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+        <x-section-heading icon="arrow-path">
             {{ __('9. Changes to this policy') }}
-        </h2>
+        </x-section-heading>
 
         <p class="text-base leading-relaxed text-zinc-700 dark:text-zinc-300">
             {{ __('We may update this policy. The date at the top of this page says when it last changed, and the moment you accepted it is recorded on your account.') }}
@@ -181,9 +181,9 @@
         class="space-y-4 rounded-lg border border-zinc-200 bg-zinc-50 p-6 sm:p-8 dark:border-zinc-700 dark:bg-zinc-800/40"
         data-test="legal-policy-contact"
     >
-        <h2 class="text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+        <x-section-heading icon="question-mark-circle">
             {{ __('Questions') }}
-        </h2>
+        </x-section-heading>
 
         <p class="text-base leading-relaxed text-zinc-700 dark:text-zinc-300">
             {{ __('Ask us anything about your data, or read the rest of the agreement.') }}

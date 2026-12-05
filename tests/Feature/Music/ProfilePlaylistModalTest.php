@@ -57,7 +57,7 @@ class ProfilePlaylistModalTest extends TestCase
             ->assertDontSee('data-test="profile-albums-add-button"', false);
     }
 
-    public function test_the_empty_state_has_a_real_button(): void
+    public function test_the_empty_state_has_a_real_button_and_no_text(): void
     {
         $user = User::factory()->create(['username' => 'artist']);
 
@@ -70,6 +70,10 @@ class ProfilePlaylistModalTest extends TestCase
         $this->assertStringContainsString('data-test="profile-playlists-empty-add"', $html);
         $this->assertStringNotContainsString('route(\'playlists.create\')', $html);
 
+        // ONLY the button: an owner with no playlists gets no
+        // "you haven't created anything" text either.
+        $this->assertStringNotContainsString("You haven't created any playlists yet.", $html);
+
         $html = (string) $this->actingAs($user)
             ->get('/p/'.PersonaTest::personaOf($user)->slug.'/albums')
             ->assertOk()
@@ -77,6 +81,22 @@ class ProfilePlaylistModalTest extends TestCase
 
         $this->assertStringContainsString('data-test="profile-albums-empty-add"', $html);
         $this->assertStringNotContainsString('route(\'albums.create\')', $html);
+        $this->assertStringNotContainsString("You haven't released any albums yet.", $html);
+    }
+
+    public function test_a_guest_still_gets_an_empty_state_line(): void
+    {
+        // A visitor has no create button; without the line the tab
+        // would be silently blank.
+        $user = User::factory()->create(['username' => 'artist']);
+
+        $this->get('/p/'.PersonaTest::personaOf($user)->slug.'/sets')
+            ->assertOk()
+            ->assertSee('No public playlists yet.');
+
+        $this->get('/p/'.PersonaTest::personaOf($user)->slug.'/albums')
+            ->assertOk()
+            ->assertSee('No public albums yet.');
     }
 
     public function test_the_modal_opens_in_the_playlist_flavour(): void

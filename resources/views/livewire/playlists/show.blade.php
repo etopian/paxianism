@@ -122,7 +122,7 @@
                         title="{{ __('Share') }}"
                         data-test="playlist-toolbar-share"
                     >
-                        <svg class="h-4 w-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 .94l3.03 3.03-1.06 1.06-1.22-1.22V10h-1.5V3.81L6.03 5.03 4.97 3.97 8 .94z"/><path d="M3.25 6v6c0 .69.56 1.25 1.25 1.25h7c.69 0 1.25-.56 1.25-1.25V6h1.5v6a2.75 2.75 0 0 1-2.75 2.75h-7A2.75 2.75 0 0 1 1.75 12V6h1.5z"/></svg>
+                        <x-share-nodes-icon />
                     </button>
 
                     <div

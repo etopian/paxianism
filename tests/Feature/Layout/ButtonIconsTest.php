@@ -83,12 +83,14 @@ class ButtonIconsTest extends TestCase
 
             foreach ($this->buttons($source, 'flux:button') as $button) {
                 // The icon can be an attribute (`icon="plus"`) or
-                // a slot (`<flux:icon ... />` inside the button).
+                // a slot (`<flux:icon ... />` -- or an icon Blade
+                // component such as `<x-share-nodes-icon />` --
+                // inside the button).
                 if (preg_match('/\bicon(:[a-z]+)?=/', $button)) {
                     continue;
                 }
 
-                if (str_contains($button, '<flux:icon')) {
+                if (str_contains($button, '<flux:icon') || $this->hasIconComponent($button)) {
                     continue;
                 }
 
@@ -163,6 +165,21 @@ class ButtonIconsTest extends TestCase
      */
     private function hasIcon(string $button): bool
     {
-        return str_contains($button, '<svg') || str_contains($button, '<flux:icon');
+        return str_contains($button, '<svg')
+            || str_contains($button, '<flux:icon')
+            || $this->hasIconComponent($button);
+    }
+
+    /**
+     * Whether the button carries an icon BLADE COMPONENT
+     * (`<x-share-nodes-icon />`, `<x-share-icon name="x" />`).
+     *
+     * The app inlines some glyphs in a component instead of an
+     * `<svg>` (the share mark, the brand glyphs of the share
+     * targets), and those are icons just the same.
+     */
+    private function hasIconComponent(string $button): bool
+    {
+        return (bool) preg_match('/<x-[a-z0-9-]*icon\b/', $button);
     }
 }

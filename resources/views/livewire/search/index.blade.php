@@ -22,7 +22,7 @@
 
         @if ($this->tracks->isNotEmpty())
             <section class="space-y-2">
-                <h2 class="text-lg font-medium">{{ __('Tracks') }} <span class="text-sm text-zinc-500">·</span> <span class="text-sm text-zinc-500">{{ $this->tracks->count() }}</span></h2>
+                <x-section-heading icon="musical-note">{{ __('Tracks') }} <span class="text-zinc-300">&middot;</span> <span class="text-zinc-300">{{ $this->tracks->count() }}</span></x-section-heading>
                 <div class="space-y-2" data-test="search-tracks">
                     @foreach ($this->tracks as $track)
                         <x-track-card-soundcloud :track="$track" />
@@ -33,7 +33,7 @@
 
         @if ($this->personas->isNotEmpty())
             <section class="space-y-2">
-                <h2 class="text-lg font-medium">{{ __('Personas') }} <span class="text-sm text-zinc-500">·</span> <span class="text-sm text-zinc-500">{{ $this->personas->count() }}</span></h2>
+                <x-section-heading icon="users">{{ __('Personas') }} <span class="text-zinc-300">&middot;</span> <span class="text-zinc-300">{{ $this->personas->count() }}</span></x-section-heading>
                 <ul class="grid grid-cols-1 gap-1 sm:grid-cols-2" data-test="search-users">
                     @foreach ($this->personas as $persona)
                         <li class="flex items-center gap-3 rounded-md p-2 transition hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
@@ -54,7 +54,7 @@
 
         @if ($this->playlists->isNotEmpty())
             <section class="space-y-2">
-                <h2 class="text-lg font-medium">{{ __('Playlists') }} <span class="text-sm text-zinc-500">·</span> <span class="text-sm text-zinc-500">{{ $this->playlists->count() }}</span></h2>
+                <x-section-heading icon="rectangle-stack">{{ __('Playlists') }} <span class="text-zinc-300">&middot;</span> <span class="text-zinc-300">{{ $this->playlists->count() }}</span></x-section-heading>
                 <ul class="grid grid-cols-1 gap-1 sm:grid-cols-2" data-test="search-playlists">
                     @foreach ($this->playlists as $playlist)
                         <li class="flex items-center gap-3 rounded-md p-2 transition hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
@@ -75,7 +75,7 @@
 
         @if ($this->tags->isNotEmpty())
             <section class="space-y-2">
-                <h2 class="text-lg font-medium">{{ __('Tags') }}</h2>
+                <x-section-heading icon="tag">{{ __('Tags') }}</x-section-heading>
                 <div class="flex flex-wrap gap-2" data-test="search-tags">
                     @foreach ($this->tags as $tag)
                         <a

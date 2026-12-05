@@ -651,31 +651,34 @@
                  the `is_album` flag, so it carries the
                  same tracks and the same visibility. --}}
             @php $albums = $this->tabContent; @endphp
-            @if ($albums->isEmpty())
+            @if ($albums->isEmpty() && $canManageContent)
+                {{-- An owner with no albums sees ONLY the create
+                     button -- no "you haven't released anything"
+                     text. Right-aligned, exactly where the "New
+                     album" button of a filled list sits. --}}
+                <div class="flex justify-end" data-test="profile-albums-empty">
+                    <button
+                        type="button"
+                        wire:click="openPlaylistModal(true)"
+                        class="inline-flex items-center gap-1.5 rounded-full bg-rose-500 px-4 py-1.5 text-sm font-medium text-white shadow hover:bg-rose-600"
+                        data-test="profile-albums-empty-add"
+                    >
+                        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 5v14M5 12h14" />
+                        </svg>
+                        <span>{{ __('New album') }}</span>
+                    </button>
+                </div>
+            @elseif ($albums->isEmpty())
+                {{-- A visitor has no create button, so the tab says
+                     (quietly) why the list is empty. --}}
                 <div
                     class="rounded-lg border border-dashed border-zinc-300 p-8 text-center dark:border-zinc-700"
                     data-test="profile-albums-empty"
                 >
                     <p class="text-sm text-zinc-500 dark:text-zinc-400">
-                        {{ $canManageContent ? __('You haven\'t released any albums yet.') : __('No public albums yet.') }}
+                        {{ __('No public albums yet.') }}
                     </p>
-                    @if ($canManageContent)
-                        {{-- A real button, not a text link: the
-                             empty state is the one place an owner
-                             who has never released anything looks
-                             first. It opens the create modal. --}}
-                        <button
-                            type="button"
-                            wire:click="openPlaylistModal(true)"
-                            class="mt-3 inline-flex items-center gap-1.5 rounded-full bg-rose-500 px-4 py-1.5 text-sm font-medium text-white shadow hover:bg-rose-600"
-                            data-test="profile-albums-empty-add"
-                        >
-                            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M12 5v14M5 12h14" />
-                            </svg>
-                            <span>{{ __('Create your first album') }}</span>
-                        </button>
-                    @endif
                 </div>
             @else
                 {{-- The "New album" button sits right above the
@@ -719,29 +722,32 @@
                  column. Each card is a link to the
                  playlist show page. --}}
             @php $playlists = $this->tabContent; @endphp
-            @if ($playlists->isEmpty())
+            @if ($playlists->isEmpty() && $canManageContent)
+                {{-- An owner with no playlists sees ONLY the create
+                     button -- no "you haven't created anything"
+                     text. Right-aligned, exactly where the "New
+                     playlist" button of a filled list sits. --}}
+                <div class="flex justify-end" data-test="profile-playlists-empty">
+                    <button
+                        type="button"
+                        wire:click="openPlaylistModal"
+                        class="inline-flex items-center gap-1.5 rounded-full bg-rose-500 px-4 py-1.5 text-sm font-medium text-white shadow hover:bg-rose-600"
+                        data-test="profile-playlists-empty-add"
+                    >
+                        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 5v14M5 12h14" />
+                        </svg>
+                        <span>{{ __('New playlist') }}</span>
+                    </button>
+                </div>
+            @elseif ($playlists->isEmpty())
+                {{-- A visitor has no create button, so the tab says
+                     (quietly) why the list is empty. --}}
                 <p
                     class="rounded-lg border border-dashed border-zinc-300 p-8 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400"
                     data-test="profile-playlists-empty"
                 >
-                    @if ($canManageContent)
-                        <span>{{ __('You haven\'t created any playlists yet.') }}</span>
-                        {{-- A real button that opens the create
-                             modal. --}}
-                        <button
-                            type="button"
-                            wire:click="openPlaylistModal"
-                            class="mt-3 inline-flex items-center gap-1.5 rounded-full bg-rose-500 px-4 py-1.5 text-sm font-medium text-white shadow hover:bg-rose-600"
-                            data-test="profile-playlists-empty-add"
-                        >
-                            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M12 5v14M5 12h14" />
-                            </svg>
-                            <span>{{ __('Create your first playlist') }}</span>
-                        </button>
-                    @else
-                        {{ __('No public playlists yet.') }}
-                    @endif
+                    {{ __('No public playlists yet.') }}
                 </p>
             @else
                 {{-- The "New playlist" button sits right above the

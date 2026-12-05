@@ -732,12 +732,7 @@
                         class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
                         data-test="share-button"
                     >
-                        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <circle cx="18" cy="5" r="2.5"/>
-                            <circle cx="6" cy="12" r="2.5"/>
-                            <circle cx="18" cy="19" r="2.5"/>
-                            <path d="M8.2 10.8 15.8 6.2M8.2 13.2l7.6 4.6"/>
-                        </svg>
+                        <x-share-nodes-icon class="h-3.5 w-3.5" />
                         <span>{{ __('Share') }}</span>
                     </button>
                 @endif
@@ -1066,7 +1061,7 @@
               the left column of a 2-col grid).
             --}}
             <section class="space-y-2 pt-2" data-test="track-page-comment-composer-section">
-                <h2 class="text-lg font-medium">{{ __('Comments') }} <span class="text-zinc-500">·</span> <span class="text-zinc-500">{{ $track->comments_count }}</span></h2>
+                <x-section-heading icon="chat-bubble-left-right">{{ __('Comments') }} <span class="text-zinc-300">&middot;</span> <span class="text-zinc-300">{{ $track->comments_count }}</span></x-section-heading>
 
                 @if (! $track->commentable)
                     {{-- The owner closed the comments on this track
@@ -1466,11 +1461,11 @@
           the comments.
         --}}
         <section class="mt-8 space-y-4">
-            <h2 id="comments" class="text-lg font-medium scroll-mt-4">
+            <x-section-heading id="comments" class="scroll-mt-4" icon="chat-bubble-left-right">
                 {{ __('Comments') }}
-                <span class="text-zinc-500">·</span>
-                <span class="text-zinc-500">{{ $track->comments_count }}</span>
-            </h2>
+                <span class="text-zinc-300">&middot;</span>
+                <span class="text-zinc-300">{{ $track->comments_count }}</span>
+            </x-section-heading>
             <ul id="comments-list" class="space-y-3" data-test="comments-list">
                 @forelse ($this->comments as $comment)
                     <li class="flex gap-3 rounded-md border border-zinc-200 p-3 dark:border-zinc-700" data-test="comment-row">

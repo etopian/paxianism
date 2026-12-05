@@ -73,9 +73,9 @@
          The public profile
          --------------------------------------------------------- --}}
     <div class="mt-8 rounded-lg border border-zinc-200 bg-white p-6 dark:border-zinc-700 dark:bg-zinc-900" data-test="personas-manage-profile">
-        <h2 class="text-lg font-medium text-zinc-900 dark:text-zinc-100">
+        <x-section-heading icon="user">
             {{ __('Public profile') }}
-        </h2>
+        </x-section-heading>
 
         @if ($this->canEditProfile())
             <form wire:submit="saveProfile" class="mt-4 space-y-6">
@@ -181,9 +181,9 @@
          artist switches off.
          --------------------------------------------------------- --}}
     <div class="mt-8 rounded-lg border border-zinc-200 bg-white p-6 dark:border-zinc-700 dark:bg-zinc-900" data-test="personas-manage-sections">
-        <h2 class="text-lg font-medium text-zinc-900 dark:text-zinc-100">
+        <x-section-heading icon="list-bullet">
             {{ __('Profile sections') }}
-        </h2>
+        </x-section-heading>
         <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
             {{ __('Tick a section to hide it from your public profile. A section you hide is not listed in the profile tabs, and its address falls back to the profile itself.') }}
         </p>
@@ -215,9 +215,9 @@
          The team
          --------------------------------------------------------- --}}
     <div class="mt-8 rounded-lg border border-zinc-200 bg-white p-6 dark:border-zinc-700 dark:bg-zinc-900" data-test="personas-manage-team">
-        <h2 class="text-lg font-medium text-zinc-900 dark:text-zinc-100">
+        <x-section-heading icon="users">
             {{ __('Team') }}
-        </h2>
+        </x-section-heading>
 
         @if ($this->canManageTeam())
             <form wire:submit="invite" class="mt-4 flex flex-wrap items-end gap-3" data-test="personas-invite-form">
@@ -339,9 +339,9 @@
          --------------------------------------------------------- --}}
     @if ($this->isOwner())
         <div class="mt-8 rounded-lg border border-zinc-200 bg-white p-6 dark:border-zinc-700 dark:bg-zinc-900" data-test="personas-manage-ownership">
-            <h2 class="text-lg font-medium text-zinc-900 dark:text-zinc-100">
+            <x-section-heading icon="key">
                 {{ __('Ownership') }}
-            </h2>
+            </x-section-heading>
             <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
                 {{ __('Hand the persona to another account. You stay on the team as an admin; the transfer is recorded below.') }}
             </p>
@@ -384,9 +384,9 @@
         </div>
 
         <div class="mt-8 rounded-lg border border-red-300 bg-red-50 p-6 dark:border-red-800 dark:bg-red-900/20" data-test="personas-manage-danger">
-            <h2 class="text-lg font-medium text-red-700 dark:text-red-300">
+            <x-section-heading icon="exclamation-triangle" tone="red">
                 {{ __('Danger zone') }}
-            </h2>
+            </x-section-heading>
             <p class="mt-1 text-sm text-red-600/80 dark:text-red-300/80">
                 {{ __('Deleting the persona removes its public page, tracks and playlists. This cannot be undone.') }}
             </p>

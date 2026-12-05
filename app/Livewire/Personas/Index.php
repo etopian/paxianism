@@ -252,6 +252,12 @@ class Index extends Component
         // the checkbox promised.
         if ((bool) ($validated['makeActive'] ?? false)) {
             $user->setActivePersona($persona);
+
+            // The header (the "acting as" banner and the account
+            // menu) lives OUTSIDE this component, so it has to be
+            // told that the identity changed -- otherwise it keeps
+            // showing the previous persona until the next reload.
+            $this->announcePersonaChange($persona);
         }
 
         $this->closeCreateModal();
@@ -293,9 +299,35 @@ class Index extends Component
 
         $user->setActivePersona($persona);
 
+        // The header lives outside this component: tell it that the
+        // acting identity changed so the banner updates in place.
+        $this->announcePersonaChange($persona);
+
         Flux::toast(
             variant: 'success',
             text: __('You are now acting as ":name".', ['name' => $persona->name]),
+        );
+    }
+
+    /**
+     * Tell the rest of the page that the acting persona changed.
+     *
+     * `App\Livewire\Personas\Banner` (the "acting as" strip in the
+     * header) listens for this Livewire event and re-renders from
+     * the session. The same name is ALSO a browser event, which is
+     * what the account menu's "View :persona" entry listens for --
+     * it is server-rendered markup inside a `<flux:menu>` that must
+     * not be wrapped in a Livewire component (the menu aligns its
+     * icons with a direct-child selector), so it updates itself
+     * with Alpine instead.
+     */
+    protected function announcePersonaChange(Persona $persona): void
+    {
+        $this->dispatch(
+            'persona-changed',
+            name: $persona->name,
+            slug: $persona->slug,
+            url: route('persona.show', ['persona' => $persona->slug]),
         );
     }
 

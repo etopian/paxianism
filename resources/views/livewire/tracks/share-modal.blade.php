@@ -111,7 +111,7 @@
                     class="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition"
                     data-test="share-modal-tab-share"
                 >
-                    <flux:icon.share class="h-4 w-4" />
+                    <x-share-nodes-icon />
                     {{ __('Share') }}
                 </button>
                 @if ($embedUrl !== null)
@@ -201,7 +201,7 @@
                         x-on:click="share()"
                         data-test="share-modal-native"
                     >
-                        <flux:icon.share class="h-4 w-4" />
+                        <x-share-nodes-icon />
                         {{ __('Share via device') }}
                     </flux:button>
                 </div>

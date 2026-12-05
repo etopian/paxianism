@@ -13,7 +13,7 @@
      Communities, Upload) and stay visible in the bar. Everything
      else (Dashboard, the Library pages, Notifications, Settings,
      Log out) lives in the "More" popup next to the avatar -- see
-     `resources/views/components/header-overflow-menu.blade.php`.
+     `App\Livewire\Header\OverflowMenu`.
 
      Which items are primary and which are overflow is NOT decided
      here: `App\Navigation\MainMenu` is the single source of truth
@@ -195,8 +195,9 @@
 
         @auth
             {{-- The overflow popup: everything that is not a
-                 primary destination. --}}
-            <x-header-overflow-menu />
+                 primary destination. It is a Livewire component so
+                 a persona switch re-renders it in place. --}}
+            <livewire:header.overflow-menu />
         @else
             {{-- The front page's HERO banner. A visitor can dismiss
                  it (the decision lives in the local storage), so
@@ -262,5 +263,8 @@
 
          The header's own bottom border separates the banner from
          the page, so the banner does not draw a border of its own. --}}
-    <x-persona-banner />
+    {{-- It is a Livewire component so a persona switch (a Livewire
+         action on the personas page) updates the strip in place --
+         no refresh needed. --}}
+    <livewire:personas.banner />
 </header>

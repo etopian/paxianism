@@ -5,14 +5,19 @@ declare(strict_types=1);
 namespace Tests\Feature\Personas;
 
 use App\Actions\Personas\CreatePersona;
+use App\Livewire\Header\OverflowMenu;
+use App\Livewire\Personas\Banner;
+use App\Livewire\Personas\Index;
 use App\Models\Persona;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
 use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
- * The "acting as" banner (`resources/views/components/persona-banner.blade.php`).
+ * The "acting as" banner (`App\Livewire\Personas\Banner` +
+ * `resources/views/livewire/personas/banner.blade.php`).
  *
  * It names the identity every public action is attributed to, so it
  * has to be VISIBLE -- and it has to wear the site's palette: the
@@ -88,7 +93,7 @@ class PersonaBannerTest extends TestCase
         // The component on its own -- the rest of the page has its
         // own amber surfaces (the pinned badge, the promoted
         // badge), and this test is about the banner.
-        $html = (string) view('components.persona-banner')->render();
+        $html = (string) Livewire::test(Banner::class)->html();
 
         // The surface: a rose tint in light mode, a deep rose in
         // dark mode.
@@ -104,5 +109,77 @@ class PersonaBannerTest extends TestCase
         // No amber survives -- the banner is part of the site's
         // palette now.
         $this->assertStringNotContainsString('amber', $html);
+    }
+
+    /**
+     * Switching the persona from the personas page must update the
+     * header WITHOUT a page reload.
+     */
+    public function test_switching_the_persona_dispatches_the_event_the_banner_listens_for(): void
+    {
+        $user = User::factory()->create();
+        $persona = (new CreatePersona)->handle($user, ['name' => 'The Midnight Echoes']);
+
+        $this->actingAs($user);
+        PersonaTest::actAs($user);
+
+        Livewire::test(Index::class)
+            ->call('activate', $persona->id)
+            ->assertDispatched('persona-changed', name: 'The Midnight Echoes');
+    }
+
+    public function test_the_banner_re_renders_with_the_new_persona_when_the_event_arrives(): void
+    {
+        $user = User::factory()->create();
+        $persona = (new CreatePersona)->handle($user, ['name' => 'The Midnight Echoes']);
+
+        $this->actingAs($user);
+        PersonaTest::actAs($user);
+
+        // Nothing to show yet: the account acts as its default
+        // persona.
+        $banner = Livewire::test(Banner::class)
+            ->assertDontSeeHtml('data-test="persona-banner"');
+
+        // The switch happens in ANOTHER component; the banner hears
+        // about it through the event and re-reads the session on
+        // the re-render.
+        $user->setActivePersona($persona);
+
+        $banner->dispatch('persona-changed')
+            ->assertSeeHtml('data-test="persona-banner"')
+            ->assertSee('The Midnight Echoes');
+    }
+
+    /**
+     * The account menu (the right dropdown) names the acting
+     * persona too, so it has to follow a switch as well.
+     */
+    public function test_the_account_menu_re_renders_with_the_new_persona(): void
+    {
+        $user = User::factory()->create();
+        $persona = (new CreatePersona)->handle($user, ['name' => 'The Midnight Echoes']);
+
+        $this->actingAs($user);
+        PersonaTest::actAs($user);
+
+        $menu = Livewire::test(OverflowMenu::class)
+            ->assertDontSee('The Midnight Echoes');
+
+        $user->setActivePersona($persona);
+
+        $menu->dispatch('persona-changed')
+            ->assertSeeHtml('data-test="overflow-persona-page"')
+            ->assertSee('The Midnight Echoes');
+    }
+
+    public function test_the_account_menu_is_closed_to_a_guest(): void
+    {
+        // The header only renders the popup for a signed-in
+        // account; a hand-crafted Livewire request must not get it
+        // either. The harness turns the mount() abort into the
+        // rendered 403 page instead of throwing.
+        Livewire::test(OverflowMenu::class)
+            ->assertSee('Forbidden');
     }
 }

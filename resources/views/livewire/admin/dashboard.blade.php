@@ -35,7 +35,7 @@
     </div>
 
     <section class="space-y-3">
-        <h2 class="text-lg font-semibold">{{ __('Newest accounts') }}</h2>
+        <x-section-heading icon="users">{{ __('Newest accounts') }}</x-section-heading>
 
         @if ($recentUsers->isEmpty())
             <p class="rounded-lg border border-dashed border-zinc-300 p-8 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">

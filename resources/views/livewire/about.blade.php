@@ -45,9 +45,9 @@
 
     {{-- Our Mission --}}
     <section class="space-y-4" data-test="about-mission">
-        <h2 class="text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+        <x-section-heading icon="flag">
             {{ __('Our Mission') }}
-        </h2>
+        </x-section-heading>
 
         <p class="text-base leading-relaxed text-zinc-700 dark:text-zinc-300">
             {{ __('Paxianism is a music platform dedicated to promoting meaningful, morally conscious, and culturally responsible music.') }}
@@ -64,9 +64,9 @@
 
     {{-- Music Beyond Entertainment --}}
     <section class="space-y-4" data-test="about-beyond">
-        <h2 class="text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+        <x-section-heading icon="musical-note">
             {{ __('Music Beyond Entertainment') }}
-        </h2>
+        </x-section-heading>
 
         <p class="text-base leading-relaxed text-zinc-700 dark:text-zinc-300">
             {{ __('We believe that art carries responsibility. Every song tells a story, communicates an idea, and leaves an impression.') }}
@@ -98,9 +98,9 @@
 
     {{-- A Different Voice in a Changing Culture --}}
     <section class="space-y-4" data-test="about-voice">
-        <h2 class="text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+        <x-section-heading icon="megaphone">
             {{ __('A Different Voice in a Changing Culture') }}
-        </h2>
+        </x-section-heading>
 
         <p class="text-base leading-relaxed text-zinc-700 dark:text-zinc-300">
             {{ __('We recognize that today’s cultural landscape is complex. Not every popular trend represents progress, and not everything presented as freedom contributes to human dignity.') }}
@@ -123,9 +123,9 @@
          platform itself works: discovery is curated and
          chronological, never algorithmic. --}}
     <section class="space-y-4" data-test="about-discovery">
-        <h2 class="text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+        <x-section-heading icon="sparkles">
             {{ __('Discovery Without Algorithms') }}
-        </h2>
+        </x-section-heading>
 
         <p class="text-base leading-relaxed text-zinc-700 dark:text-zinc-300">
             {{ __('At Paxianism, we believe music discovery should remain a human experience.') }}
@@ -170,9 +170,9 @@
 
     {{-- Our Vision --}}
     <section class="space-y-4" data-test="about-vision">
-        <h2 class="text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+        <x-section-heading icon="eye">
             {{ __('Our Vision') }}
-        </h2>
+        </x-section-heading>
 
         <p class="text-base leading-relaxed text-zinc-700 dark:text-zinc-300">
             {{ __('We envision a global community of conscious artists and listeners who see music as an instrument of positive cultural influence.') }}
@@ -189,9 +189,9 @@
 
     {{-- Why Paxianism? --}}
     <section class="space-y-4" data-test="about-name">
-        <h2 class="text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+        <x-section-heading icon="question-mark-circle">
             {{ __('Why Paxianism?') }}
-        </h2>
+        </x-section-heading>
 
         <p class="text-base leading-relaxed text-zinc-700 dark:text-zinc-300">
             {{ __('The name represents our aspiration for a more peaceful, thoughtful, and morally conscious culture.') }}
@@ -211,9 +211,9 @@
         class="space-y-4 rounded-lg border border-zinc-200 bg-zinc-50 p-6 sm:p-8 dark:border-zinc-700 dark:bg-zinc-800/40"
         data-test="about-join"
     >
-        <h2 class="text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+        <x-section-heading icon="hand-raised">
             {{ __('Join the Movement') }}
-        </h2>
+        </x-section-heading>
 
         <p class="text-base leading-relaxed text-zinc-700 dark:text-zinc-300">
             {{ __('Whether you are an artist creating meaningful music or a listener searching for something beyond the ordinary, there is a place for you here.') }}

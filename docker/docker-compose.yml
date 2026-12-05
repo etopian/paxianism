@@ -1,13 +1,13 @@
 # The Paxianism application stack.
 #
-#   app        nginx + php-fpm (supervisord) -- reached through nginx-proxy
+#   app        nginx + php-fpm (supervisord) -- reached through proxy
 #   worker     php artisan queue:work        (supervisord, auto-restart)
 #   scheduler  php artisan schedule:work     (supervisord, auto-restart)
 #   typesense  the search server (Laravel Scout)
 #
 # NOT in this file, on purpose:
 #   * MySQL       -> docker-compose.mysql.yml   (its own container/service)
-#   * nginx-proxy -> docker-compose.nginx-proxy.yml (the shared front door)
+#   * proxy -> docker-compose.proxy.yml (the shared front door)
 #
 # The application code is BIND-MOUNTED (`..:/app`), never copied into the
 # image, so an edit on the host is live in the container. The containers
@@ -39,8 +39,8 @@ x-app: &app-common
 
 services:
   # ------------------------------------------------------------------
-  # The web container. nginx-proxy discovers it through VIRTUAL_HOST /
-  # VIRTUAL_PORT on the shared `nginx-proxy` network.
+  # The web container. proxy discovers it through VIRTUAL_HOST /
+  # VIRTUAL_PORT on the shared `proxy` network.
   # ------------------------------------------------------------------
   app:
     <<: *app-common
@@ -55,7 +55,7 @@ services:
       CACHE_CONFIG: ${CACHE_CONFIG:-false}
     networks:
       - paxianism
-      - nginx-proxy
+      - proxy
     depends_on:
       typesense:
         condition: service_healthy
@@ -71,7 +71,7 @@ services:
 
   # ------------------------------------------------------------------
   # The queue worker: ProcessTrackAudio (ffmpeg), Scout indexing, mail.
-  # It is NOT on the nginx-proxy network -- nothing may route to it.
+  # It is NOT on the proxy network -- nothing may route to it.
   # ------------------------------------------------------------------
   worker:
     <<: *app-common
@@ -156,11 +156,11 @@ networks:
   # stacks, and `docker compose down` would delete a network the other
   # stacks still need. Create them once:
   #   docker network create paxianism
-  #   docker network create nginx-proxy
+  #   docker network create proxy
   paxianism:
     name: paxianism
     external: true
-  # The network nginx-proxy is attached to.
-  nginx-proxy:
-    name: nginx-proxy
+  # The network proxy is attached to.
+  proxy:
+    name: proxy
     external: true

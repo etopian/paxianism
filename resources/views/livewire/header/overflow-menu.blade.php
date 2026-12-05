@@ -1,8 +1,15 @@
 {{-- The header's "More" popup.
 
-     Everything that is NOT a primary destination lives here, so the
-     bar itself stays short and the destinations people actually use
-     stay one click away.
+     This is the view of `App\Livewire\Header\OverflowMenu` -- it
+     is a Livewire component so a persona switch (a Livewire action
+     on the personas page) re-renders the popup in place: the
+     "View :persona" entry would otherwise keep naming the
+     PREVIOUS persona until the next full page load.
+
+     The root element is the `<flux:dropdown>` itself, so the menu
+     items stay DIRECT children of `<flux:menu>` -- the menu aligns
+     the icons of the items that have none with a direct-child
+     selector, and a wrapper element would break it.
 
      Two groups:
 

@@ -123,10 +123,10 @@
     @endguest
 
     <section class="space-y-4">
-        <header class="flex items-baseline justify-between">
-            <h2 class="text-xl font-semibold">
+        <header class="flex flex-wrap items-center justify-between gap-3">
+            <x-section-heading icon="musical-note">
                 {{ $showsPromotedOnly ? __('Featured tracks') : __('Latest tracks') }}
-            </h2>
+            </x-section-heading>
             <span class="text-sm text-zinc-500 dark:text-zinc-400">
                 {{ $this->tracks->total() }} {{ __('tracks') }}
             </span>

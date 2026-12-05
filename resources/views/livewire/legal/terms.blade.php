@@ -33,9 +33,9 @@
 
     {{-- 1. The agreement --}}
     <section class="space-y-4" data-test="legal-terms-agreement">
-        <h2 class="text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+        <x-section-heading icon="document-text">
             {{ __('1. The agreement') }}
-        </h2>
+        </x-section-heading>
 
         <p class="text-base leading-relaxed text-zinc-700 dark:text-zinc-300">
             {{ __('These Terms of Service ("the Terms") are the agreement between you and Paxianism ("we", "us") about your use of the platform. By creating an account, ticking the agreement checkbox on the registration form or using the platform in any other way, you accept these Terms.') }}
@@ -48,9 +48,9 @@
 
     {{-- 2. The account --}}
     <section class="space-y-4" data-test="legal-terms-account">
-        <h2 class="text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+        <x-section-heading icon="user">
             {{ __('2. Your account') }}
-        </h2>
+        </x-section-heading>
 
         <ul class="space-y-3">
             @foreach ([
@@ -70,9 +70,9 @@
 
     {{-- 3. The content --}}
     <section class="space-y-4" data-test="legal-terms-content">
-        <h2 class="text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+        <x-section-heading icon="musical-note">
             {{ __('3. Your content') }}
-        </h2>
+        </x-section-heading>
 
         <p class="text-base leading-relaxed text-zinc-700 dark:text-zinc-300">
             {{ __('You keep every right you already had in the music, the artwork, the writing and the recordings you upload. You grant us the licence we need to host, copy, transmit, display and make that content available on the platform — including to the people who listen to it, in the embeds we hand out and in the playlists we build.') }}
@@ -89,9 +89,9 @@
 
     {{-- 4. What we accept --}}
     <section class="space-y-4" data-test="legal-terms-acceptable-use">
-        <h2 class="text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+        <x-section-heading icon="check-badge">
             {{ __('4. Acceptable use') }}
-        </h2>
+        </x-section-heading>
 
         <p class="text-base leading-relaxed text-zinc-700 dark:text-zinc-300">
             {{ __('The platform exists for music that lifts people up. Content that is unlawful, that harasses people, that infringes somebody else’s rights, that is deceptive, or that is uploaded to impersonate or to harass anybody is not welcome here.') }}
@@ -104,9 +104,9 @@
 
     {{-- 5. Moderation --}}
     <section class="space-y-4" data-test="legal-terms-moderation">
-        <h2 class="text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+        <x-section-heading icon="shield-check">
             {{ __('5. Moderation and removal') }}
-        </h2>
+        </x-section-heading>
 
         <p class="text-base leading-relaxed text-zinc-700 dark:text-zinc-300">
             {{ __('We may remove content, suspend accounts or block personas that break these Terms, that break the law, or that put the platform or another person at risk. Where we can, we tell you why and we give you a way to appeal.') }}
@@ -119,9 +119,9 @@
 
     {{-- 6. Availability --}}
     <section class="space-y-4" data-test="legal-terms-availability">
-        <h2 class="text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+        <x-section-heading icon="arrow-path">
             {{ __('6. Availability and changes') }}
-        </h2>
+        </x-section-heading>
 
         <p class="text-base leading-relaxed text-zinc-700 dark:text-zinc-300">
             {{ __('We aim to keep the platform running, but we do not promise that it will be available all the time, that every upload will be processed immediately, or that a feature will stay exactly as it is today. We may change or withdraw any part of the service.') }}
@@ -134,9 +134,9 @@
 
     {{-- 7. Liability --}}
     <section class="space-y-4" data-test="legal-terms-liability">
-        <h2 class="text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+        <x-section-heading icon="scale">
             {{ __('7. Liability') }}
-        </h2>
+        </x-section-heading>
 
         <p class="text-base leading-relaxed text-zinc-700 dark:text-zinc-300">
             {{ __('The service is provided "as is". To the fullest extent the law allows, we are not responsible for indirect or consequential loss, and our total liability for anything to do with the platform is limited to the larger of the amount you paid us in the last twelve months, or fifty US dollars.') }}
@@ -149,9 +149,9 @@
 
     {{-- 8. The law --}}
     <section class="space-y-4" data-test="legal-terms-law">
-        <h2 class="text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+        <x-section-heading icon="building-library">
             {{ __('8. Governing law') }}
-        </h2>
+        </x-section-heading>
 
         <p class="text-base leading-relaxed text-zinc-700 dark:text-zinc-300">
             {{ __('These Terms are governed by the laws that apply where we are based, and the courts there have jurisdiction over a dispute. If you live somewhere else, you keep the protection of the consumer law of your own country.') }}
@@ -163,9 +163,9 @@
         class="space-y-4 rounded-lg border border-zinc-200 bg-zinc-50 p-6 sm:p-8 dark:border-zinc-700 dark:bg-zinc-800/40"
         data-test="legal-terms-contact"
     >
-        <h2 class="text-xl font-semibold text-zinc-900 dark:text-zinc-100">
+        <x-section-heading icon="question-mark-circle">
             {{ __('Questions') }}
-        </h2>
+        </x-section-heading>
 
         <p class="text-base leading-relaxed text-zinc-700 dark:text-zinc-300">
             {{ __('Something in these Terms unclear, or a right you think we got wrong? Write to us and we will read it.') }}

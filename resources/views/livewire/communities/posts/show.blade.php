@@ -190,9 +190,9 @@
             </article>
 
             <section class="space-y-3" data-test="community-post-show-comments">
-                <h2 class="text-lg font-semibold">
+                <x-section-heading icon="chat-bubble-left-right">
                     {{ $post->comments_count }} {{ \Illuminate\Support\Str::plural('comment', $post->comments_count) }}
-                </h2>
+                </x-section-heading>
 
                 @auth
                     @if (! $community->userIsBanned(auth()->user()) && $community->allowComments() && ! $post->is_locked)
