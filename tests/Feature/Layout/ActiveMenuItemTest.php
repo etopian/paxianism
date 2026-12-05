@@ -6,6 +6,7 @@ namespace Tests\Feature\Layout;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -243,24 +244,22 @@ class ActiveMenuItemTest extends TestCase
 
     public function test_landing_my_profile_link_highlight_only_when_on_my_profile(): void
     {
-        // The "My profile" entry lives in the header's overflow
-        // popup now (it is not a primary destination), so it is
-        // matched by its `overflow-profile` marker rather than by
-        // a landing-nav marker.
+        // The "My personas" entry lives in the header's overflow
+        // popup (it is not a primary destination), matched by its
+        // `overflow-profile` marker.
         //
-        // The `:aria-current` binding uses both
-        // `request()->routeIs('profile.show')` AND
-        // a `request()->route('user')` check so a
-        // visitor to a different user's profile
-        // page does NOT have their own "My
-        // profile" link highlighted (it would
-        // otherwise be misleading).
+        // It is highlighted on the PERSONA MANAGEMENT pages
+        // (`personas.*`) -- NOT on a persona's public profile:
+        // managing your personas and visiting a profile are two
+        // different destinations, and a visitor to somebody
+        // else's profile must not see their own management link
+        // marked current.
         $user = User::factory()->create();
         $other = User::factory()->create();
 
-        // On my OWN profile, the link should be current.
+        // On the persona management page, the link is current.
         $response = $this->actingAs($user)
-            ->get(route('profile.show', ['user' => $user->username]));
+            ->get(route('personas.index'));
         $response->assertOk();
         $html = (string) $response->getContent();
         $items = $this->extractDesktopNavbarItems($html);
@@ -272,15 +271,13 @@ class ActiveMenuItemTest extends TestCase
         $this->assertCount(
             1,
             $myProfile,
-            "On my own profile ({$user->username}), the My profile link should be marked aria-current=\"page\".",
+            'On the persona management page, the My personas link should be marked aria-current="page".',
         );
 
-        // On a DIFFERENT user's profile, the
-        // authed user's "My profile" link should
-        // NOT be highlighted -- the user is
-        // visiting someone else, not themselves.
+        // On a persona's PUBLIC profile (any persona, even the
+        // acting one), the management link is NOT highlighted.
         $response = $this->actingAs($user)
-            ->get(route('profile.show', ['user' => $other->username]));
+            ->get(route('persona.show', PersonaTest::personaOf($other)));
         $response->assertOk();
         $html = (string) $response->getContent();
         $items = $this->extractDesktopNavbarItems($html);
@@ -292,7 +289,7 @@ class ActiveMenuItemTest extends TestCase
         $this->assertCount(
             0,
             $myProfile,
-            "On another user's profile ({$other->username}), the My profile link must NOT be marked aria-current=\"page\".",
+            "On a persona's public profile, the My personas link must NOT be marked aria-current=\"page\".",
         );
     }
 

@@ -36,6 +36,13 @@ namespace App\Navigation;
  *                           MainMenu::overflowItems().
  *   authed           bool    When true the item is only rendered
  *                           for signed-in users. Defaults to false.
+ *   guest            bool    When true the item is only rendered
+ *                           for GUESTS (the counterpart of
+ *                           `authed`). Defaults to false. A page
+ *                           that lives in BOTH surfaces needs two
+ *                           entries: one with `guest` (the bar) and
+ *                           one with `authed` (the popup) -- the
+ *                           keys have to differ.
  *   route            string  Laravel route name. The Blade template
  *                           calls route($item['route']) to render
  *                           the href. Omit for placeholder / non-
@@ -120,6 +127,18 @@ final class MainMenu
                 ],
             ],
             [
+                'key' => 'about',
+                'label' => 'About',
+                'icon' => 'information-circle',
+                'route' => 'about',
+                // The mission statement is written for the visitor
+                // who has NOT signed in yet, so it lives in the bar
+                // for guests -- it is the one destination a guest
+                // has besides Stream and Communities.
+                'placement' => self::PLACEMENT_PRIMARY,
+                'guest' => true,
+            ],
+            [
                 'key' => 'upload',
                 'label' => 'Upload',
                 'icon' => 'arrow-up-tray',
@@ -174,6 +193,18 @@ final class MainMenu
                     ],
                 ],
             ],
+            [
+                'key' => 'about.account',
+                'label' => 'About',
+                'icon' => 'information-circle',
+                'route' => 'about',
+                // A signed-in user finds the mission statement in
+                // the "More" popup: the bar is for the
+                // destinations people use while they browse, and
+                // the About page is read once, not lived in.
+                'placement' => self::PLACEMENT_OVERFLOW,
+                'authed' => true,
+            ],
             // Repository and Documentation were removed in
             // a follow-up to c0bd78c -- the in-app SoundCloud
             // MVP doesn't need external links to the
@@ -213,13 +244,22 @@ final class MainMenu
     /**
      * Whether an item should be rendered for the current visitor.
      *
-     * Items flagged `authed` are hidden from guests.
+     * Items flagged `authed` are hidden from guests, items flagged
+     * `guest` are hidden from signed-in users.
      *
      * @param  array<string, mixed>  $item
      */
     public static function isVisibleTo(array $item, bool $authenticated): bool
     {
-        return ! ($item['authed'] ?? false) || $authenticated;
+        if ($item['authed'] ?? false) {
+            return $authenticated;
+        }
+
+        if ($item['guest'] ?? false) {
+            return ! $authenticated;
+        }
+
+        return true;
     }
 
     /**

@@ -463,7 +463,7 @@
                                 id: @js($track->id),
                                 slug: @js($track->slug),
                                 title: @js($track->title),
-                                artist: @js($track->user->name),
+                                artist: @js($track->persona->name),
                                 duration_ms: @js($track->duration_ms),
                                 cover_url: @js($track->cover_image_path ? \App\Support\StorageUrl::public($track->cover_image_path) : null),
                             })"
@@ -532,16 +532,16 @@
                             --}}
                             <div class="mt-2 flex items-center gap-2">
                                 <a
-                                    href="/u/{{ $track->user->username }}"
+                                    href="/p/{{ $track->persona->slug }}"
                                     class="shrink-0"
-                                    aria-label="{{ __('View :name\'s profile', ['name' => $track->user->name]) }}"
+                                    aria-label="{{ __('View :name\'s profile', ['name' => $track->persona->name]) }}"
                                     wire:navigate
                                     data-test="track-artist-avatar-link"
                                 >
-                                    @if ($track->user->avatar_path)
+                                    @if ($track->persona->avatar_path)
                                         <img
-                                            src="{{ \App\Support\StorageUrl::public($track->user->avatar_path, $track->user->avatarVersion()) }}"
-                                            alt="{{ $track->user->name }}"
+                                            src="{{ \App\Support\StorageUrl::public($track->persona->avatar_path, $track->persona->avatarVersion()) }}"
+                                            alt="{{ $track->persona->name }}"
                                             class="h-8 w-8 rounded-full object-cover"
                                             data-test="track-artist-avatar-image"
                                         />
@@ -550,11 +550,11 @@
                                             class="flex h-8 w-8 items-center justify-center rounded-full bg-rose-500 text-xs font-semibold text-white"
                                             aria-hidden="true"
                                             data-test="track-artist-avatar-initials"
-                                        >{{ $track->user->initials() }}</span>
+                                        >{{ $track->persona->initials() }}</span>
                                     @endif
                                 </a>
                                 <p class="min-w-0 truncate text-sm text-zinc-500 dark:text-zinc-400">
-                                    <a href="/u/{{ $track->user->username }}" class="font-medium text-zinc-900 underline dark:text-zinc-100" wire:navigate>{{ $track->displayArtist() }}</a>
+                                    <a href="/p/{{ $track->persona->slug }}" class="font-medium text-zinc-900 underline dark:text-zinc-100" wire:navigate>{{ $track->displayArtist() }}</a>
                                     @if ($track->primaryGenre)
                                         ·
                                         <span data-test="track-genre">{{ $track->primaryGenre->name }}</span>
@@ -657,13 +657,18 @@
             <div class="flex flex-wrap items-center gap-2">
                 <button
                     type="button"
-                    wire:click="toggleLike"
-                    @disabled(auth()->id() === null)
+                    @if (auth()->id() === null)
+                        {{-- A guest gets the "sign in to continue" modal
+                             instead of a like that does nothing. --}}
+                        data-auth-required="like"
+                    @else
+                        wire:click="toggleLike"
+                    @endif
                     class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
                     data-test="like-button"
                 >
                     @php
-                        $liked = $authId !== null && $track->likes()->where('user_id', $authId)->exists();
+                        $liked = \App\Support\ActingPersona::id() !== null && $track->likes()->where('persona_id', \App\Support\ActingPersona::id())->exists();
                     @endphp
                     <flux:icon.heart class="h-4 w-4 {{ $liked ? 'text-rose-500' : 'text-zinc-400' }}" />
                     <span>{{ $track->likes_count }}</span>
@@ -672,14 +677,20 @@
                 @if (! $isOwner)
                     <button
                         type="button"
-                        wire:click="toggleFollow"
-                        @disabled(auth()->id() === null)
+                        @if (auth()->id() === null)
+                            {{-- A guest gets the "sign in to continue"
+                                 modal instead of a follow that does
+                                 nothing. --}}
+                            data-auth-required="follow"
+                        @else
+                            wire:click="toggleFollow"
+                        @endif
                         class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
                         data-test="follow-button"
                     >
                         @php
                             $following = $authId !== null
-                                && $track->user->followers()->where('follower_id', $authId)->exists();
+                                && \App\Support\ActingPersona::id() !== null && $track->persona->followers()->where('follower_persona_id', \App\Support\ActingPersona::id())->exists();
                         @endphp
                         @if ($following)
                             <flux:icon.check class="h-4 w-4" />
@@ -688,7 +699,7 @@
                         @endif
                         <span>{{ $following ? __('Following') : __('Follow') }}</span>
                         <span class="text-zinc-500">·</span>
-                        <span>{{ $track->user->followers_count }}</span>
+                        <span>{{ $track->persona->followers_count }}</span>
                     </button>
                 @endif
 
@@ -1152,10 +1163,10 @@
                                 <span class="truncate">
                                     {{ __('Replying to') }}
                                     <a
-                                        href="/u/{{ $this->replyTarget->user->username }}"
+                                        href="/p/{{ $this->replyTarget->persona->slug }}"
                                         class="font-medium text-rose-600 hover:underline dark:text-rose-400"
                                         wire:navigate
-                                    >{{ '@' }}{{ $this->replyTarget->user->username }}</a>
+                                    >{{ '@' }}{{ $this->replyTarget->persona->slug }}</a>
                                 </span>
                                 <button
                                     type="button"
@@ -1464,16 +1475,16 @@
                 @forelse ($this->comments as $comment)
                     <li class="flex gap-3 rounded-md border border-zinc-200 p-3 dark:border-zinc-700" data-test="comment-row">
                         <a
-                            href="/u/{{ $comment->user->username }}"
+                            href="/p/{{ $comment->persona->slug }}"
                             wire:navigate
                             class="shrink-0"
-                            aria-label="{{ __('View :name\'s profile', ['name' => $comment->user->name]) }}"
+                            aria-label="{{ __('View :name\'s profile', ['name' => $comment->persona->name]) }}"
                             data-test="comment-avatar-link"
                         >
-                            @if ($comment->user->avatar_path)
+                            @if ($comment->persona->avatar_path)
                                 <img
-                                    src="{{ \App\Support\StorageUrl::public($comment->user->avatar_path, $comment->user->avatarVersion()) }}"
-                                    alt="{{ $comment->user->name }}"
+                                    src="{{ \App\Support\StorageUrl::public($comment->persona->avatar_path, $comment->persona->avatarVersion()) }}"
+                                    alt="{{ $comment->persona->name }}"
                                     class="h-10 w-10 rounded-full object-cover"
                                     data-test="comment-avatar-image"
                                 />
@@ -1482,13 +1493,13 @@
                                     class="flex h-10 w-10 items-center justify-center rounded-full bg-rose-500 text-sm font-medium text-white"
                                     data-test="comment-avatar-initials"
                                 >
-                                    {{ $comment->user->initials() }}
+                                    {{ $comment->persona->initials() }}
                                 </div>
                             @endif
                         </a>
                         <div class="min-w-0 flex-1">
                             <p class="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
-                                <a href="/u/{{ $comment->user->username }}" class="font-medium underline" wire:navigate>{{ $comment->user->name }}</a>
+                                <a href="/p/{{ $comment->persona->slug }}" class="font-medium underline" wire:navigate>{{ $comment->persona->name }}</a>
 
                                 @if ($comment->timestamp_ms !== null)
                                     {{-- Timestamp pill: click to seek whichever
@@ -1582,16 +1593,16 @@
                                     @foreach ($comment->replies as $reply)
                                         <li class="flex gap-3" data-test="comment-row">
                                             <a
-                                                href="/u/{{ $reply->user->username }}"
+                                                href="/p/{{ $reply->persona->slug }}"
                                                 wire:navigate
                                                 class="shrink-0"
-                                                aria-label="{{ __('View :name\'s profile', ['name' => $reply->user->name]) }}"
+                                                aria-label="{{ __('View :name\'s profile', ['name' => $reply->persona->name]) }}"
                                                 data-test="comment-avatar-link"
                                             >
-                                                @if ($reply->user->avatar_path)
+                                                @if ($reply->persona->avatar_path)
                                                     <img
-                                                        src="{{ \App\Support\StorageUrl::public($reply->user->avatar_path, $reply->user->avatarVersion()) }}"
-                                                        alt="{{ $reply->user->name }}"
+                                                        src="{{ \App\Support\StorageUrl::public($reply->persona->avatar_path, $reply->persona->avatarVersion()) }}"
+                                                        alt="{{ $reply->persona->name }}"
                                                         class="h-8 w-8 rounded-full object-cover"
                                                         data-test="comment-avatar-image"
                                                     />
@@ -1600,13 +1611,13 @@
                                                         class="flex h-8 w-8 items-center justify-center rounded-full bg-rose-500 text-xs font-medium text-white"
                                                         data-test="comment-avatar-initials"
                                                     >
-                                                        {{ $reply->user->initials() }}
+                                                        {{ $reply->persona->initials() }}
                                                     </div>
                                                 @endif
                                             </a>
                                             <div class="min-w-0 flex-1">
                                                 <p class="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
-                                                    <a href="/u/{{ $reply->user->username }}" class="font-medium underline" wire:navigate>{{ $reply->user->name }}</a>
+                                                    <a href="/p/{{ $reply->persona->slug }}" class="font-medium underline" wire:navigate>{{ $reply->persona->name }}</a>
                                                     <span class="text-zinc-500">· {{ $reply->created_at->diffForHumans() }}</span>
                                                 </p>
                                                 <p class="mt-1 break-words whitespace-pre-wrap text-sm text-zinc-800 dark:text-zinc-200" data-test="comment-body">{!! $reply->renderedBody() !!}</p>
@@ -1622,7 +1633,7 @@
                                                             {{ __('Reply') }}
                                                         </button>
                                                     @endauth
-                                                    @if ($authId === $reply->user_id || $authId === $track->user_id)
+                                                    @if (auth()->user() !== null && (auth()->user()->can('update', $track) || $reply->persona->isManagedBy(auth()->user())))
                                                         <button
                                                             type="button"
                                                             wire:click="deleteComment({{ $reply->id }})"
@@ -1642,7 +1653,7 @@
                                 </ul>
                             @endif
                         </div>
-                        @if ($authId === $comment->user_id || $authId === $track->user_id)
+                        @if (auth()->user() !== null && (auth()->user()->can('update', $track) || $comment->persona->isManagedBy(auth()->user())))
                             {{-- Comment-level delete.
 
                                  Renders only for the comment author
@@ -1924,7 +1935,7 @@
                             />
                             <flux:description>
                                 {{ __('The public URL of this track is :url. The slug must be unique (no other track can have the same slug). Use lowercase letters, numbers, and hyphens.', [
-                                    'url' => route('tracks.show', ['user' => $track->user->username, 'track' => '<slug>'], absolute: false),
+                                    'url' => route('tracks.show', ['persona' => $track->persona->slug, 'track' => '<slug>'], absolute: false),
                                 ]) }}
                             </flux:description>
                             <flux:error name="editSlug" />
@@ -2030,7 +2041,7 @@
         <div class="lg:col-span-4" data-test="track-page-sidebar-cell">
             <x-track-sidebar
                 :track="$track"
-                :owner="$track->user"
+                :owner="$track->persona"
                 :stats="[
                     'plays' => $track->plays_count,
                     'likes' => $track->likes_count,

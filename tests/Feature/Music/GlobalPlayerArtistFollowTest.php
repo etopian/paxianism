@@ -11,6 +11,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -40,7 +41,7 @@ class GlobalPlayerArtistFollowTest extends TestCase
     {
         $artist = User::factory()->create();
         $listener = User::factory()->create();
-        $track = Track::factory()->for($artist)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($artist))->create();
 
         $this->actingAs($listener);
 
@@ -51,8 +52,8 @@ class GlobalPlayerArtistFollowTest extends TestCase
         $this->assertFalse($state['is_self']);
 
         Follow::create([
-            'follower_id' => $listener->id,
-            'followed_id' => $artist->id,
+            'follower_persona_id' => PersonaTest::personaOf($listener)->id,
+            'followed_persona_id' => PersonaTest::personaOf($artist)->id,
         ]);
 
         $state = Livewire::test(GlobalPlayer::class)->instance()->artistState($track->id);
@@ -64,7 +65,7 @@ class GlobalPlayerArtistFollowTest extends TestCase
     {
         $artist = User::factory()->create();
         $listener = User::factory()->create();
-        $track = Track::factory()->for($artist)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($artist))->create();
 
         $this->actingAs($listener);
 
@@ -74,17 +75,17 @@ class GlobalPlayerArtistFollowTest extends TestCase
 
         $this->assertTrue($state['following']);
         $this->assertDatabaseHas('follows', [
-            'follower_id' => $listener->id,
-            'followed_id' => $artist->id,
+            'follower_persona_id' => PersonaTest::personaOf($listener)->id,
+            'followed_persona_id' => PersonaTest::personaOf($artist)->id,
         ]);
-        $this->assertSame(1, (int) $artist->fresh()->followers_count);
+        $this->assertSame(1, (int) PersonaTest::personaOf($artist)->fresh()->followers_count);
     }
 
     public function test_toggle_follow_again_unfollows_the_artist(): void
     {
         $artist = User::factory()->create();
         $listener = User::factory()->create();
-        $track = Track::factory()->for($artist)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($artist))->create();
 
         $this->actingAs($listener);
 
@@ -95,15 +96,15 @@ class GlobalPlayerArtistFollowTest extends TestCase
 
         $this->assertFalse($state['following']);
         $this->assertDatabaseMissing('follows', [
-            'follower_id' => $listener->id,
-            'followed_id' => $artist->id,
+            'follower_persona_id' => PersonaTest::personaOf($listener)->id,
+            'followed_persona_id' => PersonaTest::personaOf($artist)->id,
         ]);
     }
 
     public function test_a_guest_cannot_follow_the_artist(): void
     {
         $artist = User::factory()->create();
-        $track = Track::factory()->for($artist)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($artist))->create();
 
         $component = Livewire::test(GlobalPlayer::class);
 
@@ -111,14 +112,14 @@ class GlobalPlayerArtistFollowTest extends TestCase
 
         $this->assertFalse($state['following']);
         $this->assertDatabaseMissing('follows', [
-            'followed_id' => $artist->id,
+            'followed_persona_id' => PersonaTest::personaOf($artist)->id,
         ]);
     }
 
     public function test_the_state_marks_ones_own_track_as_self(): void
     {
         $artist = User::factory()->create();
-        $track = Track::factory()->for($artist)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($artist))->create();
 
         $this->actingAs($artist);
 
@@ -132,7 +133,7 @@ class GlobalPlayerArtistFollowTest extends TestCase
     {
         $owner = User::factory()->create();
         $stranger = User::factory()->create();
-        $track = Track::factory()->for($owner)->create(['is_public' => false]);
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => false]);
 
         $this->actingAs($stranger);
 
@@ -144,8 +145,8 @@ class GlobalPlayerArtistFollowTest extends TestCase
 
         $this->assertFalse($state['following']);
         $this->assertDatabaseMissing('follows', [
-            'follower_id' => $stranger->id,
-            'followed_id' => $owner->id,
+            'follower_persona_id' => PersonaTest::personaOf($stranger)->id,
+            'followed_persona_id' => PersonaTest::personaOf($owner)->id,
         ]);
     }
 
@@ -159,14 +160,24 @@ class GlobalPlayerArtistFollowTest extends TestCase
             ->assertSee('global-player-follow', escape: false);
     }
 
-    public function test_the_follow_button_is_disabled_for_a_guest(): void
+    public function test_the_follow_button_asks_a_guest_to_sign_in(): void
     {
+        // A guest CANNOT follow anybody -- but the button is not a
+        // dead one either: it opens the "sign in to continue"
+        // modal (the `data-auth-required` marker is what the
+        // delegated listener in resources/js/auth-required.js
+        // listens for).
         $guestHtml = Livewire::test(GlobalPlayer::class)->html();
 
         $this->assertStringContainsString('global-player-follow', $guestHtml);
-        $this->assertTrue(
+        $this->assertFalse(
             $this->followButtonIsDisabled($guestHtml),
-            'A guest cannot follow anybody, so the button must be disabled for them.',
+            'The follow button must stay clickable for a guest -- it opens the sign-in modal.',
+        );
+        $this->assertStringContainsString(
+            'data-auth-required="follow"',
+            $guestHtml,
+            'The follow button must ask for an account instead of doing nothing.',
         );
 
         $user = User::factory()->create();
@@ -177,6 +188,11 @@ class GlobalPlayerArtistFollowTest extends TestCase
         $this->assertFalse(
             $this->followButtonIsDisabled($memberHtml),
             'A signed-in user can follow an artist, so the button must be enabled for them.',
+        );
+        $this->assertStringNotContainsString(
+            'data-auth-required="follow"',
+            $memberHtml,
+            'A signed-in user follows for real -- no sign-in prompt.',
         );
     }
 

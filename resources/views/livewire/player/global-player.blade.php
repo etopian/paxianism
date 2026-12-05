@@ -99,11 +99,17 @@
                             type="button"
                             x-show="artistId && ! artistIsSelf"
                             x-cloak
-                            @click="toggleArtistFollow()"
+                            @if (auth()->guest())
+                                {{-- A guest gets the "sign in to continue"
+                                     modal instead of a follow that does
+                                     nothing. --}}
+                                data-auth-required="follow"
+                            @else
+                                @click="toggleArtistFollow()"
+                            @endif
                             :aria-pressed="followingArtist ? 'true' : 'false'"
                             :aria-label="followingArtist ? `Unfollow ${currentTrack?.artist ?? ''}` : `Follow ${currentTrack?.artist ?? ''}`"
                             :title="followingArtist ? 'Unfollow' : 'Follow'"
-                            @disabled(auth()->guest())
                             class="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium transition disabled:cursor-not-allowed disabled:opacity-50"
                             :class="followingArtist
                                 ? 'bg-rose-500 text-white'
@@ -178,9 +184,14 @@
                      `_syncLikeState()` in the player). --}}
                 <button
                     type="button"
-                    @click="toggleLike()"
-                    @disabled(auth()->guest())
-                    class="inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs font-medium text-zinc-600 transition hover:bg-zinc-50 disabled:opacity-40 disabled:hover:bg-transparent dark:text-zinc-300 dark:hover:bg-zinc-800"
+                    @if (auth()->guest())
+                        {{-- A guest gets the "sign in to continue" modal
+                             instead of a like that does nothing. --}}
+                        data-auth-required="like"
+                    @else
+                        @click="toggleLike()"
+                    @endif
+                    class="inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs font-medium text-zinc-600 transition hover:bg-zinc-50 disabled:hover:bg-transparent dark:text-zinc-300 dark:hover:bg-zinc-800"
                     :class="liked ? 'text-rose-500' : ''"
                     :aria-label="liked ? `${@js(__('Unlike'))} ${currentTrack?.title ?? ''}` : `${@js(__('Like'))} ${currentTrack?.title ?? ''}`"
                     :aria-pressed="liked ? 'true' : 'false'"

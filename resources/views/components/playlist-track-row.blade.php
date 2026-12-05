@@ -22,7 +22,7 @@
         'id' => $track->id,
         'slug' => $track->slug,
         'title' => $track->title,
-        'artist' => $track->user->name ?? '',
+        'artist' => $track->persona->name ?? '',
         'duration_ms' => $track->duration_ms,
         'cover_url' => $track->cover_image_path
             ? \App\Support\StorageUrl::public($track->cover_image_path)
@@ -30,7 +30,7 @@
     ];
 
     $trackUrl = route('tracks.show', [
-        'user' => $track->user->username,
+        'persona' => $track->persona->slug,
         'track' => $track->slug,
     ]);
 @endphp
@@ -79,11 +79,11 @@
     {{-- Uploader · title --}}
     <div class="min-w-0 flex-1 truncate text-sm">
         <a
-            href="{{ route('profile.show', ['user' => $track->user->username]) }}"
+            href="{{ route('persona.show', ['persona' => $track->persona->slug]) }}"
             wire:navigate
             class="text-zinc-500 hover:text-zinc-900 hover:underline dark:text-zinc-400 dark:hover:text-zinc-100"
             data-test="playlist-track-row-uploader"
-        >{{ $track->user->name ?? __('Unknown') }}</a>
+        >{{ $track->persona->name ?? __('Unknown') }}</a>
         <span class="px-1 text-zinc-300 dark:text-zinc-600" aria-hidden="true">·</span>
         <a
             href="{{ $trackUrl }}"
@@ -105,9 +105,14 @@
         {{-- Like --}}
         <button
             type="button"
-            wire:click="toggleLike({{ $track->id }})"
+            @if (auth()->id() === null)
+                {{-- A guest gets the "sign in to continue" modal
+                     instead of a like that does nothing. --}}
+                data-auth-required="like"
+            @else
+                wire:click="toggleLike({{ $track->id }})"
+            @endif
             @click.stop
-            @if (auth()->id() === null) disabled @endif
             @class([
                 'inline-flex h-7 w-7 items-center justify-center rounded transition',
                 'text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40' => $liked,
@@ -128,15 +133,21 @@
         {{-- Repost --}}
         <button
             type="button"
-            wire:click="toggleRepost({{ $track->id }})"
+            @if (auth()->id() === null)
+                {{-- A guest gets the "sign in to continue" modal
+                     instead of a repost that does nothing. --}}
+                data-auth-required="repost"
+            @else
+                wire:click="toggleRepost({{ $track->id }})"
+            @endif
             @click.stop
-            @if (auth()->id() === null || auth()->id() === $track->user_id) disabled @endif
+            @if (\App\Support\ActingPersona::id() === (int) $track->persona_id) disabled @endif
             @class([
                 'inline-flex h-7 w-7 items-center justify-center rounded transition',
                 'text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40' => $reposted,
                 'text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100' => ! $reposted,
             ])
-            @if (auth()->id() === null || auth()->id() === $track->user_id) aria-disabled="true" @endif
+            @if (auth()->id() === null || \App\Support\ActingPersona::id() === (int) $track->persona_id) aria-disabled="true" @endif
             aria-label="{{ __('Repost :title', ['title' => $track->title]) }}"
             title="{{ __('Repost') }}"
             data-test="playlist-track-row-repost"

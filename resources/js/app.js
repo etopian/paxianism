@@ -6,6 +6,8 @@ import { registerCardWaveform } from './player/card-waveform.js';
 import { registerImageCropper } from './player/image-cropper.js';
 import { registerArticleGallery } from './player/article-gallery.js';
 import { registerCommunityTrackCard } from './player/community-track-card.js';
+import { registerHeroBannerStore } from './hero-banner.js';
+import { registerAuthRequiredListener } from './auth-required.js';
 
 // Cropt is the image cropper used by the
 // profile edit modal. The library ships its
@@ -62,6 +64,13 @@ window.copyToClipboard = async (text, message) => {
     return ok;
 };
 
+// A guest who clicks a control that needs an account (the heart on
+// a track card, the repost button, the follow button) gets the
+// "sign in to continue" modal instead of a silent no-op. ONE
+// delegated listener handles every such control -- see
+// resources/js/auth-required.js.
+registerAuthRequiredListener();
+
 // Expose WaveSurfer globally so the Alpine data components in
 // resources/views/livewire/player/global-player.blade.php and
 // resources/views/livewire/tracks/show.blade.php can use it without
@@ -86,5 +95,10 @@ document.addEventListener('alpine:init', () => {
         registerImageCropper(window.Alpine);
         registerArticleGallery();
         registerCommunityTrackCard(window.Alpine);
+
+        // The front page's hero banner: the banner itself and the
+        // header button that brings it back live in different
+        // Alpine scopes, so the state travels through this store.
+        registerHeroBannerStore(window.Alpine);
     }
 });

@@ -51,7 +51,7 @@
     // the card is being rendered with `showUploader=false`
     // (we still need the name for the player event, so
     // capture it into a local first).
-    $artist = $track->user->name ?? '';
+    $artist = $track->persona->name ?? '';
 @endphp
 
 <div
@@ -71,7 +71,7 @@
         data-test="track-card-soundcloud-artwork"
     >
         <a
-            href="{{ route('tracks.show', ['user' => $track->user->username, 'track' => $track->slug]) }}"
+            href="{{ route('tracks.show', ['persona' => $track->persona->slug, 'track' => $track->slug]) }}"
             wire:navigate
             draggable="true"
             class="sound__coverArt relative block h-20 w-20 shrink-0 overflow-hidden rounded bg-zinc-200 sm:h-28 sm:w-28 dark:bg-zinc-800"
@@ -184,7 +184,7 @@
                         id: @js($track->id),
                         slug: @js($track->slug),
                         title: @js($track->title),
-                        artist: @js($track->user->name),
+                        artist: @js($track->persona->name),
                         duration_ms: @js($track->duration_ms),
                         cover_url: @js($track->cover_image_path ? \App\Support\StorageUrl::public($track->cover_image_path) : null),
                     })"
@@ -247,17 +247,17 @@
                     @if ($showUploader)
                         <div class="soundTitle__secondary text-xs text-zinc-500 dark:text-zinc-400">
                             <a
-                                href="{{ route('profile.show', ['user' => $track->user->username]) }}"
+                                href="{{ route('persona.show', ['persona' => $track->persona->slug]) }}"
                                 wire:navigate
                                 class="soundTitle__username hover:underline"
                                 data-test="track-card-soundcloud-uploader"
                             >
-                                {{ $track->user->name }}
+                                {{ $track->persona->name }}
                             </a>
                         </div>
                     @endif
                     <a
-                        href="{{ route('tracks.show', ['user' => $track->user->username, 'track' => $track->slug]) }}"
+                        href="{{ route('tracks.show', ['persona' => $track->persona->slug, 'track' => $track->slug]) }}"
                         wire:navigate
                         class="soundTitle__title block truncate text-base font-semibold text-zinc-900 hover:underline sm:text-lg dark:text-zinc-100"
                         data-test="track-card-soundcloud-title"
@@ -425,9 +425,14 @@
                      refreshes the track instance. --}}
                 <button
                     type="button"
-                    wire:click="toggleLike({{ $track->id }})"
+                    @if (auth()->id() === null)
+                        {{-- A guest gets the "sign in to continue" modal
+                             instead of a like that does nothing. --}}
+                        data-auth-required="like"
+                    @else
+                        wire:click="toggleLike({{ $track->id }})"
+                    @endif
                     @click.stop
-                    @if (auth()->id() === null) disabled @endif
                     @class([
                         'inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition',
                         'text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40' => $this->likedTrackIds !== null && in_array($track->id, $this->likedTrackIds, true),
@@ -454,15 +459,21 @@
                      immediate visual feedback. --}}
                 <button
                     type="button"
-                    wire:click="toggleRepost({{ $track->id }})"
+                    @if (auth()->id() === null)
+                        {{-- A guest gets the "sign in to continue" modal
+                             instead of a repost that does nothing. --}}
+                        data-auth-required="repost"
+                    @else
+                        wire:click="toggleRepost({{ $track->id }})"
+                    @endif
                     @click.stop
-                    @if (auth()->id() === null || auth()->id() === $track->user_id) disabled @endif
+                    @if (\App\Support\ActingPersona::id() === (int) $track->persona_id) disabled @endif
                     @class([
                         'inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition',
                         'text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40' => $this->repostedTrackIds !== null && in_array($track->id, $this->repostedTrackIds, true),
                         'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100' => $this->repostedTrackIds === null || ! in_array($track->id, $this->repostedTrackIds, true),
                     ])
-                    @if (auth()->id() === null || auth()->id() === $track->user_id) aria-disabled="true" @endif
+                    @if (auth()->id() === null || \App\Support\ActingPersona::id() === (int) $track->persona_id) aria-disabled="true" @endif
                     aria-label="{{ __('Repost :title', ['title' => $track->title]) }}"
                     title="{{ __('Repost') }}"
                     data-test="track-card-soundcloud-repost"
@@ -538,9 +549,9 @@
                      only fires when the user clicks
                      the waveform area; clicking the
                      edit button just navigates. --}}
-                @if (auth()->id() === $track->user_id)
+                @if (auth()->user()?->can('update', $track))
                     <a
-                        href="{{ route('tracks.show', ['user' => $track->user->username, 'track' => $track->slug]) }}?edit=1"
+                        href="{{ route('tracks.show', ['persona' => $track->persona->slug, 'track' => $track->slug]) }}?edit=1"
                         wire:navigate
                         @click.stop
                         class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
@@ -742,7 +753,7 @@
                                     window.dispatchEvent(new CustomEvent('post-track-to-community', { detail: {
                                         trackId: @js($track->id),
                                         trackTitle: @js($track->title),
-                                        trackUploaderUsername: @js($track->user->username),
+                                        trackUploaderSlug: @js($track->persona->slug),
                                         trackCoverPath: @js($track->cover_image_path),
                                     }}))
                                 "

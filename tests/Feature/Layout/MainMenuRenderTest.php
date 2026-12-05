@@ -51,6 +51,18 @@ class MainMenuRenderTest extends TestCase
         $html = (string) $response->getContent();
 
         foreach (MainMenu::primaryItems() as $item) {
+            if (! MainMenu::isVisibleTo($item, true)) {
+                // The About page's bar entry is for GUESTS; a
+                // signed-in user finds it in the "More" popup.
+                $this->assertStringNotContainsString(
+                    'data-test="header-nav-'.$item['key'].'"',
+                    $html,
+                    "Guest-only primary item '{$item['key']}' must not render in the header bar of a signed-in user.",
+                );
+
+                continue;
+            }
+
             $this->assertStringContainsString(
                 'data-test="header-nav-'.$item['key'].'"',
                 $html,
@@ -86,15 +98,26 @@ class MainMenuRenderTest extends TestCase
         }
 
         // And nothing renders twice: there is a single header,
-        // not a bar plus a mirrored drawer.
+        // not a bar plus a mirrored drawer. The marker follows the
+        // item's PLACEMENT -- the bar renders `header-nav-{key}`,
+        // the popup `overflow-{key}` -- so an item that moved from
+        // one surface to the other is still counted exactly once.
         foreach (MainMenu::appItems() as $item) {
             if (! empty($item['children'])) {
                 continue;
             }
+
+            if (! MainMenu::isVisibleTo($item, true)) {
+                continue;
+            }
+
+            $marker = ($item['placement'] ?? MainMenu::PLACEMENT_PRIMARY) === MainMenu::PLACEMENT_OVERFLOW
+                ? 'data-test="overflow-'.$item['key'].'"'
+                : 'data-test="header-nav-'.$item['key'].'"';
+
             $this->assertSame(
                 1,
-                substr_count($html, 'data-test="header-nav-'.$item['key'].'"')
-                    + substr_count($html, 'data-test="overflow-'.$item['key'].'"'),
+                substr_count($html, $marker),
                 "Menu item '{$item['key']}' must render exactly once in the header.",
             );
         }

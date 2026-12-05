@@ -191,3 +191,11 @@ select:focus[data-flux-control] {
 .playlist-banner-hero .playlist-toolbar a:hover {
     background-color: rgba(255, 255, 255, 0.24);
 }
+
+/* The "acting as" banner lives INSIDE the sticky header, so the
+   header is taller on the pages that show it. The admin side panel
+   measures itself against a 3.5rem header, so without this the
+   panel would run a little under the player bar on those pages. */
+body:has([data-test='persona-banner']) [data-test='admin-sidebar'] {
+    max-height: calc(100dvh - 5.75rem - var(--player-height, 3rem) - 0.5rem) !important;
+}

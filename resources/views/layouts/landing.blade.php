@@ -37,6 +37,15 @@
              community" item. --}}
         <livewire:communities.post-track-to-community-modal />
 
+        {{-- The "sign in to continue" modal. A guest who clicks a
+             control that needs an account (the heart on a track
+             card, the repost button, the follow button) gets this
+             modal instead of a button that silently does nothing.
+             It only lives on the PUBLIC layout: the in-app layout
+             is behind `auth`, so a signed-in user never needs
+             it. --}}
+        <livewire:auth.auth-modal />
+
         {{-- The lyrics modal (see the in-app layout). --}}
         <livewire:tracks.lyrics-modal />
 

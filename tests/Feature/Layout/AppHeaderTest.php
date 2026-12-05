@@ -128,6 +128,19 @@ class AppHeaderTest extends TestCase
             ->getContent();
 
         foreach (MainMenu::primaryItems() as $item) {
+            if (! MainMenu::isVisibleTo($item, true)) {
+                // A GUEST-only destination (the About page) must
+                // NOT be in the bar of a signed-in user -- it lives
+                // in the "More" popup for them.
+                $this->assertStringNotContainsString(
+                    'data-test="header-nav-'.$item['key'].'"',
+                    $html,
+                    "Guest-only destination '{$item['key']}' must not be visible in the header bar of a signed-in user.",
+                );
+
+                continue;
+            }
+
             $this->assertStringContainsString(
                 'data-test="header-nav-'.$item['key'].'"',
                 $html,
@@ -290,12 +303,23 @@ class AppHeaderTest extends TestCase
                 continue;
             }
 
-            $inBar = substr_count($html, 'data-test="header-nav-'.$item['key'].'"');
-            $inPopup = substr_count($html, 'data-test="overflow-'.$item['key'].'"');
+            if (! MainMenu::isVisibleTo($item, true)) {
+                // Not for signed-in users (the About page's bar
+                // entry is for guests) -- it is not rendered at
+                // all here.
+                continue;
+            }
+
+            // The marker follows the item's PLACEMENT: the bar
+            // renders `header-nav-{key}`, the popup
+            // `overflow-{key}`.
+            $marker = ($item['placement'] ?? MainMenu::PLACEMENT_PRIMARY) === MainMenu::PLACEMENT_OVERFLOW
+                ? 'data-test="overflow-'.$item['key'].'"'
+                : 'data-test="header-nav-'.$item['key'].'"';
 
             $this->assertSame(
                 1,
-                $inBar + $inPopup,
+                substr_count($html, $marker),
                 "Destination '{$item['key']}' must be rendered exactly once across the whole page.",
             );
         }

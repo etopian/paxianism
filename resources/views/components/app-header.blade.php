@@ -198,6 +198,39 @@
                  primary destination. --}}
             <x-header-overflow-menu />
         @else
+            {{-- The front page's HERO banner. A visitor can dismiss
+                 it (the decision lives in the local storage), so
+                 once it is gone this little button brings it back.
+                 It is only rendered for GUESTS -- a signed-in user
+                 never sees the hero at all, so the button would
+                 have nothing to restore.
+
+                 The button is a LINK to the front page: on the front
+                 page it only restores the banner, and from any
+                 other page it takes the visitor there as well. The
+                 state travels through the `streamHero` Alpine
+                 store (resources/js/hero-banner.js), which the
+                 banner itself reads. --}}
+            <a
+                href="{{ route('home') }}"
+                wire:navigate
+                x-on:click="$store.streamHero.restore()"
+                x-show="$store.streamHero.dismissed"
+                x-cloak
+                x-transition:enter="transition ease-out duration-300"
+                x-transition:enter-start="opacity-0 scale-90"
+                x-transition:enter-end="opacity-100 scale-100"
+                x-transition:leave="transition ease-in duration-200"
+                x-transition:leave-start="opacity-100 scale-100"
+                x-transition:leave-end="opacity-0 scale-90"
+                class="inline-flex h-8 w-8 items-center justify-center rounded-md text-zinc-600 transition hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                title="{{ __('Show the banner again') }}"
+                aria-label="{{ __('Show the banner again') }}"
+                data-test="header-show-hero"
+            >
+                <flux:icon.megaphone class="size-5" />
+            </a>
+
             <a
                 href="{{ route('login') }}"
                 wire:navigate
@@ -212,4 +245,22 @@
             >{{ __('Sign up') }}</a>
         @endauth
     </div>
+
+    {{-- The "acting as" banner. It lives INSIDE the header, so it
+         is a full-width strip directly under the navigation bar on
+         EVERY page -- the public ones and the in-app ones alike.
+
+         It used to be a SIBLING of the header, rendered by each
+         layout. That put it in the wrong place on the in-app
+         pages: the body there is a Flux grid (it has a
+         `<flux:main>` child), so a grid item that declares no area
+         is auto-placed -- and the banner landed in the SIDEBAR
+         column, squeezed into a narrow strip beside the content
+         (and inside the admin panel's side panel). Inside the
+         header it inherits the header's `[grid-area:header]` area
+         and spans the whole row.
+
+         The header's own bottom border separates the banner from
+         the page, so the banner does not draw a border of its own. --}}
+    <x-persona-banner />
 </header>

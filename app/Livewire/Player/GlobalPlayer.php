@@ -14,6 +14,7 @@ use App\Models\Like;
 use App\Models\Playlist;
 use App\Models\Track;
 use App\Player\PlayQueue;
+use App\Support\ActingPersona;
 use App\Support\StorageUrl;
 use App\Support\Throttle;
 use Flux\Flux;
@@ -157,12 +158,12 @@ class GlobalPlayer extends Component
             return ['liked' => false, 'count' => 0];
         }
 
-        $userId = Auth::id();
+        $actingPersonaId = ActingPersona::id();
 
         return [
-            'liked' => $userId !== null
+            'liked' => $actingPersonaId !== null
                 && Like::query()
-                    ->where('user_id', $userId)
+                    ->where('persona_id', $actingPersonaId)
                     ->where('track_id', $track->id)
                     ->exists(),
             'count' => (int) $track->likes_count,
@@ -211,7 +212,7 @@ class GlobalPlayer extends Component
             'id' => $track->id,
             'slug' => $track->slug,
             'title' => $track->title,
-            'artist' => $track->user->name,
+            'artist' => $track->persona->name,
             'duration_ms' => $track->duration_ms,
             // The player's heart button.
             'liked' => $like['liked'],
@@ -313,20 +314,20 @@ class GlobalPlayer extends Component
             ];
         }
 
-        $userId = Auth::id();
-        $artistId = (int) $track->user_id;
+        $actingPersonaId = ActingPersona::id();
+        $artistId = (int) $track->persona_id;
 
         return [
             'artist_id' => $artistId,
-            'following' => $userId !== null
+            'following' => $actingPersonaId !== null
                 && Follow::query()
-                    ->where('follower_id', $userId)
-                    ->where('followed_id', $artistId)
+                    ->where('follower_persona_id', $actingPersonaId)
+                    ->where('followed_persona_id', $artistId)
                     ->exists(),
-            'followers_count' => (int) $track->user->followers_count,
-            // The signed-in user cannot follow themselves, so the
+            'followers_count' => (int) $track->persona->followers_count,
+            // The active persona cannot follow itself, so the
             // button is hidden for one's own track.
-            'is_self' => $userId !== null && $userId === $artistId,
+            'is_self' => $actingPersonaId !== null && $actingPersonaId === $artistId,
         ];
     }
 
@@ -346,7 +347,7 @@ class GlobalPlayer extends Component
         }
 
         // The action is a no-op for a guest and for oneself.
-        (new ToggleFollow)->toggle($track->user);
+        (new ToggleFollow)->toggle($track->persona);
 
         return $this->artistState($trackId);
     }
@@ -363,7 +364,7 @@ class GlobalPlayer extends Component
     {
         // The scope is dropped: the owner may listen to their own
         // track before the waveform is ready.
-        $track = Track::withoutGlobalScope('processed')->find($trackId);
+        $track = Track::withoutGlobalScope('processed')->withoutGlobalScope('persona_not_blocked')->find($trackId);
 
         if ($track === null) {
             return 0;
@@ -562,7 +563,7 @@ class GlobalPlayer extends Component
         // The `processed` global scope is dropped: the queued tracks
         // were visible when they were queued, and the owner's own
         // track may still be waiting for its waveform.
-        $tracks = Track::withoutGlobalScope('processed')
+        $tracks = Track::withoutGlobalScope('processed')->withoutGlobalScope('persona_not_blocked')
             ->whereIn('id', $trackIds)
             ->get()
             ->keyBy('id');
@@ -784,13 +785,23 @@ class GlobalPlayer extends Component
      */
     private function visibleTrack(int $trackId): ?Track
     {
-        $track = Track::with('user:id,name,username,followers_count')->find($trackId);
+        // The scopes are dropped: the owner may reach a PROCESSING
+        // track (the upload redirects to its page) and a BLOCKED
+        // persona's own track. The visibility predicate below (and
+        // `isVisibleTo()` where the callers batch-check) decides
+        // who actually gets the data.
+        $track = Track::withoutGlobalScope('processed')
+            ->withoutGlobalScope('persona_not_blocked')
+            ->with('persona:id,name,slug,followers_count,blocked_at')
+            ->find($trackId);
 
         if ($track === null) {
             return null;
         }
 
-        if (! $track->is_public && $track->user_id !== Auth::id()) {
+        $viewer = Auth::user();
+
+        if (! $track->isVisibleTo($viewer)) {
             return null;
         }
 
@@ -816,14 +827,17 @@ class GlobalPlayer extends Component
             return [];
         }
 
-        $viewerId = Auth::id();
+        $viewer = Auth::user();
         $visible = [];
 
-        // The scope is dropped for the same reason as in the queue
+        // The scopes are dropped for the same reason as in the queue
         // rows: a track that was queued while it was visible stays
-        // in the queue.
-        foreach (Track::withoutGlobalScope('processed')->whereIn('id', $ids)->get() as $track) {
-            if ($track->is_public || $track->user_id === $viewerId) {
+        // in the queue. The per-row predicate is `isVisibleTo()`:
+        // public + unblocked persona, OR the viewer manages the
+        // persona (a blocked persona behaves like a private one
+        // towards its owners).
+        foreach (Track::withoutGlobalScope('processed')->withoutGlobalScope('persona_not_blocked')->with('persona:id,slug,blocked_at')->whereIn('id', $ids)->get() as $track) {
+            if ($track->isVisibleTo($viewer)) {
                 $visible[(int) $track->id] = $track;
             }
         }

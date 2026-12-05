@@ -32,7 +32,7 @@ class MainMenuTest extends TestCase
         $keys = array_column(MainMenu::appItems(), 'key');
 
         $this->assertSame(
-            ['stream', 'communities', 'upload', 'dashboard', 'library'],
+            ['stream', 'communities', 'about', 'upload', 'dashboard', 'library', 'about.account'],
             $keys,
         );
     }
@@ -100,18 +100,45 @@ class MainMenuTest extends TestCase
     {
         // The whole point of the split: the destinations people
         // use most stay one click away in the bar. Stream is the
-        // discovery surface, Communities is the flagship feature
-        // and Upload is the primary action.
+        // discovery surface, Communities is the flagship feature,
+        // About is the public mission statement (for guests) and
+        // Upload is the primary action.
         $this->assertSame(
-            ['stream', 'communities', 'upload'],
+            ['stream', 'communities', 'about', 'upload'],
             array_column(MainMenu::primaryItems(), 'key'),
         );
 
         // The long tail lives in the popup.
         $this->assertSame(
-            ['dashboard', 'library'],
+            ['dashboard', 'library', 'about.account'],
             array_column(MainMenu::overflowItems(), 'key'),
         );
+    }
+
+    public function test_the_about_page_is_in_the_bar_for_guests_and_in_the_popup_for_signed_in_users(): void
+    {
+        // The mission statement is written for the visitor who has
+        // not signed in yet: for a guest it is one of the few
+        // destinations in the bar...
+        $guest = MainMenu::find('about');
+
+        $this->assertIsArray($guest);
+        $this->assertSame(MainMenu::PLACEMENT_PRIMARY, $guest['placement']);
+        $this->assertTrue($guest['guest'] ?? false, 'The bar entry of About is for guests.');
+        $this->assertTrue(MainMenu::isVisibleTo($guest, false));
+        $this->assertFalse(MainMenu::isVisibleTo($guest, true));
+
+        // ... and a signed-in user finds it in the "More" popup.
+        $member = MainMenu::find('about.account');
+
+        $this->assertIsArray($member);
+        $this->assertSame(MainMenu::PLACEMENT_OVERFLOW, $member['placement']);
+        $this->assertTrue($member['authed'] ?? false, 'The popup entry of About is for signed-in users.');
+        $this->assertFalse(MainMenu::isVisibleTo($member, false));
+        $this->assertTrue(MainMenu::isVisibleTo($member, true));
+
+        // Both point at the same page.
+        $this->assertSame($guest['route'], $member['route']);
     }
 
     public function test_authed_only_items_are_hidden_from_guests(): void
