@@ -49,7 +49,7 @@ trait InteractsWithTrackPromotion
             return;
         }
 
-        $track = Track::find($trackId);
+        $track = Track::withoutGlobalScope('processed')->withoutGlobalScope('persona_not_blocked')->find($trackId);
 
         if ($track === null) {
             return;

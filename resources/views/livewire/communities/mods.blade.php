@@ -11,12 +11,7 @@
     <ul class="space-y-2">
         @foreach ($mods as $mod)
             <li class="flex items-center justify-between rounded border border-zinc-200 bg-white p-3 dark:border-zinc-700 dark:bg-zinc-800" data-test="community-mods-row">
-                <a
-                    href="{{ route('profile.show', ['user' => $mod->user->username]) }}"
-                    class="hover:underline"
-                >
-                    @u{{ $mod->user->username }}
-                </a>
+                <span>{{ $mod->user->name }}</span>
                 <span class="rounded bg-zinc-100 px-2 py-0.5 text-xs uppercase tracking-wide text-zinc-600 dark:bg-zinc-700 dark:text-zinc-300">
                     {{ $mod->role }}
                 </span>

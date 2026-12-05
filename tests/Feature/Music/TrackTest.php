@@ -7,27 +7,31 @@ use App\Models\Track;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 class TrackTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_track_belongs_to_a_user(): void
+    public function test_track_belongs_to_a_persona(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $persona = PersonaTest::personaOf($user);
+        $track = Track::factory()->for($persona)->create();
 
-        $this->assertTrue($track->user->is($user));
+        $this->assertTrue($track->persona->is($persona));
+        $this->assertTrue($track->persona->isManagedBy($user));
     }
 
-    public function test_user_has_many_tracks(): void
+    public function test_a_persona_has_many_tracks(): void
     {
         $user = User::factory()->create();
-        Track::factory()->for($user)->count(3)->create();
+        $persona = PersonaTest::personaOf($user);
+        Track::factory()->for($persona)->count(3)->create();
 
-        $this->assertCount(3, $user->fresh()->tracks);
-        $this->assertInstanceOf(Collection::class, $user->tracks);
+        $this->assertCount(3, $persona->fresh()->tracks);
+        $this->assertInstanceOf(Collection::class, $persona->tracks);
     }
 
     public function test_track_has_many_likes_and_comments(): void
@@ -38,8 +42,8 @@ class TrackTest extends TestCase
         $userOne = User::factory()->create();
         $userTwo = User::factory()->create();
         $track->comments()->createMany([
-            ['user_id' => $userOne->id, 'body' => 'great'],
-            ['user_id' => $userTwo->id, 'body' => 'wow'],
+            ['persona_id' => PersonaTest::personaOf($userOne)->id, 'body' => 'great'],
+            ['persona_id' => PersonaTest::personaOf($userTwo)->id, 'body' => 'wow'],
         ]);
 
         $this->assertCount(2, $track->fresh()->likes);
@@ -97,16 +101,17 @@ class TrackTest extends TestCase
         $this->assertFalse($private->fresh()->is_public);
     }
 
-    public function test_user_tracks_count_increments_on_create_and_decrements_on_delete(): void
+    public function test_persona_tracks_count_increments_on_create_and_decrements_on_delete(): void
     {
         $user = User::factory()->create();
-        $this->assertSame(0, $user->fresh()->tracks_count);
+        $persona = PersonaTest::personaOf($user);
+        $this->assertSame(0, $persona->fresh()->tracks_count);
 
-        $track = Track::factory()->for($user)->create();
-        $this->assertSame(1, $user->fresh()->tracks_count);
+        $track = Track::factory()->for($persona)->create();
+        $this->assertSame(1, $persona->fresh()->tracks_count);
 
         $track->delete();
-        $this->assertSame(0, $user->fresh()->tracks_count);
+        $this->assertSame(0, $persona->fresh()->tracks_count);
     }
 
     public function test_track_delete_cascades_to_likes_and_comments(): void
@@ -115,7 +120,7 @@ class TrackTest extends TestCase
         $track = Track::factory()->create();
         Like::factory()->for($track)->create();
         $track->comments()->create([
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'body' => 'cool',
         ]);
 

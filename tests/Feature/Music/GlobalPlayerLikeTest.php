@@ -11,6 +11,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -42,7 +43,7 @@ class GlobalPlayerLikeTest extends TestCase
     public function test_the_like_state_reports_whether_the_user_likes_the_track(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         $this->actingAs($user);
 
@@ -52,7 +53,7 @@ class GlobalPlayerLikeTest extends TestCase
         $this->assertSame(0, $state['count']);
 
         Like::create([
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'track_id' => $track->id,
         ]);
 
@@ -65,7 +66,7 @@ class GlobalPlayerLikeTest extends TestCase
     public function test_toggle_like_likes_the_track_and_updates_the_count(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         $this->actingAs($user);
 
@@ -76,7 +77,7 @@ class GlobalPlayerLikeTest extends TestCase
         $this->assertTrue($state['liked']);
         $this->assertSame(1, $state['count']);
         $this->assertDatabaseHas('likes', [
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'track_id' => $track->id,
         ]);
         $this->assertSame(1, (int) $track->fresh()->likes_count);
@@ -85,7 +86,7 @@ class GlobalPlayerLikeTest extends TestCase
     public function test_toggle_like_again_removes_the_like(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         $this->actingAs($user);
 
@@ -97,7 +98,7 @@ class GlobalPlayerLikeTest extends TestCase
         $this->assertFalse($state['liked']);
         $this->assertSame(0, $state['count']);
         $this->assertDatabaseMissing('likes', [
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'track_id' => $track->id,
         ]);
         $this->assertSame(0, (int) $track->fresh()->likes_count);
@@ -106,7 +107,7 @@ class GlobalPlayerLikeTest extends TestCase
     public function test_a_guest_cannot_like_a_track(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         $component = Livewire::test(GlobalPlayer::class);
 
@@ -123,7 +124,7 @@ class GlobalPlayerLikeTest extends TestCase
     {
         $owner = User::factory()->create();
         $stranger = User::factory()->create();
-        $track = Track::factory()->for($owner)->create(['is_public' => false]);
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => false]);
 
         $this->actingAs($stranger);
 
@@ -139,7 +140,7 @@ class GlobalPlayerLikeTest extends TestCase
         $this->assertFalse($state['liked']);
         $this->assertSame(0, $state['count']);
         $this->assertDatabaseMissing('likes', [
-            'user_id' => $stranger->id,
+            'persona_id' => PersonaTest::personaOf($stranger)->id,
             'track_id' => $track->id,
         ]);
     }
@@ -147,7 +148,7 @@ class GlobalPlayerLikeTest extends TestCase
     public function test_the_track_summary_carries_the_like_state(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         $this->actingAs($user);
 
@@ -173,14 +174,24 @@ class GlobalPlayerLikeTest extends TestCase
             ->assertSee('global-player-likes-count', escape: false);
     }
 
-    public function test_the_like_button_is_disabled_for_a_guest(): void
+    public function test_the_like_button_asks_a_guest_to_sign_in(): void
     {
+        // A guest CANNOT like anything -- but the heart is not a
+        // dead button either: it opens the "sign in to continue"
+        // modal (the `data-auth-required` marker is what the
+        // delegated listener in resources/js/auth-required.js
+        // listens for).
         $guestHtml = Livewire::test(GlobalPlayer::class)->html();
 
         $this->assertStringContainsString('global-player-like', $guestHtml);
-        $this->assertTrue(
+        $this->assertFalse(
             $this->likeButtonIsDisabled($guestHtml),
-            'A guest cannot like anything, so the heart must be disabled for them.',
+            'The heart must stay clickable for a guest -- it opens the sign-in modal.',
+        );
+        $this->assertStringContainsString(
+            'data-auth-required="like"',
+            $guestHtml,
+            'The heart must ask for an account instead of doing nothing.',
         );
 
         $user = User::factory()->create();
@@ -191,6 +202,11 @@ class GlobalPlayerLikeTest extends TestCase
         $this->assertFalse(
             $this->likeButtonIsDisabled($memberHtml),
             'A signed-in user can like a track, so the heart must be enabled for them.',
+        );
+        $this->assertStringNotContainsString(
+            'data-auth-required="like"',
+            $memberHtml,
+            'A signed-in user likes the track for real -- no sign-in prompt.',
         );
     }
 

@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -293,12 +294,12 @@ class TrackUploadFormTest extends TestCase
     {
         $user = User::factory()->create();
 
-        $due = Track::factory()->for($user)->create([
+        $due = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'is_public' => false,
             'scheduled_release_at' => now()->subMinute(),
         ]);
 
-        $notDue = Track::factory()->for($user)->create([
+        $notDue = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'is_public' => false,
             'scheduled_release_at' => now()->addHour(),
         ]);
@@ -369,7 +370,7 @@ class TrackUploadFormTest extends TestCase
     public function test_comments_can_be_closed_on_a_track(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->commentsClosed()->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->commentsClosed()->create();
 
         $this->assertFalse($track->commentable);
 
@@ -383,20 +384,20 @@ class TrackUploadFormTest extends TestCase
     public function test_the_embed_tab_is_hidden_when_the_embed_code_is_off(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create(['embeddable' => false]);
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create(['embeddable' => false]);
 
         Livewire::actingAs($user)
             ->test(ShareModal::class)
             ->call('openShare', $track->id)
             ->assertSet('embedUrl', null);
 
-        $embeddable = Track::factory()->for($user)->create(['embeddable' => true]);
+        $embeddable = Track::factory()->for(PersonaTest::personaOf($user))->create(['embeddable' => true]);
 
         Livewire::actingAs($user)
             ->test(ShareModal::class)
             ->call('openShare', $embeddable->id)
             ->assertSet('embedUrl', route('tracks.embed', [
-                'user' => $user->username,
+                'persona' => PersonaTest::personaOf($user),
                 'track' => $embeddable->slug,
             ]));
     }

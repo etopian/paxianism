@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Notifications;
 
 use App\Models\CommunityComment;
+use App\Models\Persona;
 use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Notification;
@@ -24,7 +25,7 @@ class CommunityCommentReplied extends Notification
     use Queueable;
 
     public function __construct(
-        public User $replier,
+        public Persona $replier,
         public CommunityComment $parent,
         public CommunityComment $reply,
     ) {}
@@ -44,8 +45,9 @@ class CommunityCommentReplied extends Notification
     {
         return [
             'type' => 'community_comment_replied',
-            'replier_id' => $this->replier->id,
-            'replier_username' => $this->replier->username,
+            'replier_persona_id' => $this->replier->id,
+            'replier_name' => $this->replier->name,
+            'replier_slug' => $this->replier->slug,
             'parent_comment_id' => $this->parent->id,
             'reply_comment_id' => $this->reply->id,
             'post_id' => $this->parent->post_id,

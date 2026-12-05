@@ -6,7 +6,7 @@ namespace Database\Factories;
 
 use App\Models\Article;
 use App\Models\ArticleRepost;
-use App\Models\User;
+use App\Models\Persona;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -19,7 +19,7 @@ class ArticleRepostFactory extends Factory
     public function definition(): array
     {
         return [
-            'user_id' => User::factory(),
+            'persona_id' => Persona::factory(),
             'article_id' => Article::factory(),
             'created_at' => now(),
         ];

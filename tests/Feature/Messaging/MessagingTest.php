@@ -14,6 +14,7 @@ use App\Models\MessengerThread;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -416,7 +417,7 @@ class MessagingTest extends TestCase
         $profile = User::factory()->create(['username' => 'ada']);
 
         $html = $this->actingAs($viewer)
-            ->get(route('profile.show', ['user' => $profile->username]))
+            ->get(route('persona.show', PersonaTest::personaOf($profile)))
             ->assertOk()
             ->getContent();
 
@@ -433,7 +434,7 @@ class MessagingTest extends TestCase
         $profile = User::factory()->create();
 
         $html = $this->actingAs($profile)
-            ->get(route('profile.show', ['user' => $profile->username]))
+            ->get(route('persona.show', PersonaTest::personaOf($profile)))
             ->assertOk()
             ->getContent();
 

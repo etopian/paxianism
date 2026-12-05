@@ -17,6 +17,7 @@ use App\Notifications\CommunityBanned;
 use App\Notifications\CommunityPostRemoved;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -108,7 +109,7 @@ class CommunityModToolsTest extends TestCase
             'role' => CommunityRole::Moderator->value, 'joined_at' => now(),
         ]);
         $post = CommunityPost::factory()->create([
-            'community_id' => $community->id, 'user_id' => $author->id,
+            'community_id' => $community->id, 'persona_id' => PersonaTest::personaOf($author)->id,
         ]);
         $this->actingAs($mod);
 

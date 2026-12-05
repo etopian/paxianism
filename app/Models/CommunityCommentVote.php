@@ -22,16 +22,16 @@ use Illuminate\Support\Carbon;
  *
  * @property int $id
  * @property int $comment_id
- * @property int $user_id
+ * @property int $persona_id
  * @property int $value
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read CommunityComment $comment
- * @property-read User $user
+ * @property-read Persona $persona
  */
 #[Fillable([
     'comment_id',
-    'user_id',
+    'persona_id',
     'value',
 ])]
 class CommunityCommentVote extends Model
@@ -107,10 +107,12 @@ class CommunityCommentVote extends Model
     }
 
     /**
-     * @return BelongsTo<User, $this>
+     * The persona that cast this vote.
+     *
+     * @return BelongsTo<Persona, $this>
      */
-    public function user(): BelongsTo
+    public function persona(): BelongsTo
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(Persona::class);
     }
 }

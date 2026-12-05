@@ -9,6 +9,7 @@ use App\Models\Playlist;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -24,10 +25,10 @@ class ProfilePlaylistModalTest extends TestCase
     public function test_the_owner_sees_a_create_button_on_the_playlists_tab(): void
     {
         $user = User::factory()->create(['username' => 'artist']);
-        Playlist::factory()->for($user)->create(['title' => 'Road Trip']);
+        Playlist::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'Road Trip']);
 
         $this->actingAs($user)
-            ->get(route('profile.show', ['user' => 'artist', 'tab' => 'sets']))
+            ->get('/p/'.PersonaTest::personaOf($user)->slug.'/sets')
             ->assertOk()
             ->assertSee('data-test="profile-playlists-add-button"', false);
     }
@@ -35,10 +36,10 @@ class ProfilePlaylistModalTest extends TestCase
     public function test_the_owner_sees_a_create_button_on_the_albums_tab(): void
     {
         $user = User::factory()->create(['username' => 'artist']);
-        Playlist::factory()->for($user)->album()->create(['title' => 'Midnight Diaries']);
+        Playlist::factory()->for(PersonaTest::personaOf($user))->album()->create(['title' => 'Midnight Diaries']);
 
         $this->actingAs($user)
-            ->get(route('profile.show', ['user' => 'artist', 'tab' => 'albums']))
+            ->get('/p/'.PersonaTest::personaOf($user)->slug.'/albums')
             ->assertOk()
             ->assertSee('data-test="profile-albums-add-button"', false);
     }
@@ -47,11 +48,11 @@ class ProfilePlaylistModalTest extends TestCase
     {
         $user = User::factory()->create(['username' => 'artist']);
 
-        $this->get(route('profile.show', ['user' => 'artist', 'tab' => 'sets']))
+        $this->get('/p/'.PersonaTest::personaOf($user)->slug.'/sets')
             ->assertOk()
             ->assertDontSee('data-test="profile-playlists-add-button"', false);
 
-        $this->get(route('profile.show', ['user' => 'artist', 'tab' => 'albums']))
+        $this->get('/p/'.PersonaTest::personaOf($user)->slug.'/albums')
             ->assertOk()
             ->assertDontSee('data-test="profile-albums-add-button"', false);
     }
@@ -61,7 +62,7 @@ class ProfilePlaylistModalTest extends TestCase
         $user = User::factory()->create(['username' => 'artist']);
 
         $html = (string) $this->actingAs($user)
-            ->get(route('profile.show', ['user' => 'artist', 'tab' => 'sets']))
+            ->get('/p/'.PersonaTest::personaOf($user)->slug.'/sets')
             ->assertOk()
             ->getContent();
 
@@ -70,7 +71,7 @@ class ProfilePlaylistModalTest extends TestCase
         $this->assertStringNotContainsString('route(\'playlists.create\')', $html);
 
         $html = (string) $this->actingAs($user)
-            ->get(route('profile.show', ['user' => 'artist', 'tab' => 'albums']))
+            ->get('/p/'.PersonaTest::personaOf($user)->slug.'/albums')
             ->assertOk()
             ->getContent();
 
@@ -83,7 +84,7 @@ class ProfilePlaylistModalTest extends TestCase
         $user = User::factory()->create(['username' => 'artist']);
 
         Livewire::actingAs($user)
-            ->test(ProfileShow::class, ['user' => $user, 'tab' => 'sets'])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user), 'tab' => 'sets'])
             ->assertSet('showPlaylistModal', false)
             ->call('openPlaylistModal')
             ->assertSet('showPlaylistModal', true)
@@ -97,7 +98,7 @@ class ProfilePlaylistModalTest extends TestCase
         $user = User::factory()->create(['username' => 'artist']);
 
         Livewire::actingAs($user)
-            ->test(ProfileShow::class, ['user' => $user, 'tab' => 'albums'])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user), 'tab' => 'albums'])
             ->call('openPlaylistModal', true)
             ->assertSet('showPlaylistModal', true)
             ->assertSet('creatingAlbum', true);
@@ -109,7 +110,7 @@ class ProfilePlaylistModalTest extends TestCase
         $other = User::factory()->create(['username' => 'someone-else']);
 
         Livewire::actingAs($other)
-            ->test(ProfileShow::class, ['user' => $user, 'tab' => 'sets'])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user), 'tab' => 'sets'])
             ->call('openPlaylistModal')
             ->assertSet('showPlaylistModal', false);
     }
@@ -118,7 +119,7 @@ class ProfilePlaylistModalTest extends TestCase
     {
         $user = User::factory()->create(['username' => 'artist']);
 
-        Livewire::test(ProfileShow::class, ['user' => $user, 'tab' => 'sets'])
+        Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user), 'tab' => 'sets'])
             ->call('openPlaylistModal')
             ->assertSet('showPlaylistModal', false);
     }
@@ -128,7 +129,7 @@ class ProfilePlaylistModalTest extends TestCase
         $user = User::factory()->create(['username' => 'artist']);
 
         Livewire::actingAs($user)
-            ->test(ProfileShow::class, ['user' => $user, 'tab' => 'sets'])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user), 'tab' => 'sets'])
             ->call('openPlaylistModal')
             ->set('playlistTitle', 'Late night drives')
             ->set('playlistDescription', 'The 2am ones.')
@@ -145,7 +146,7 @@ class ProfilePlaylistModalTest extends TestCase
         $this->assertTrue($playlist->is_public);
         $this->assertFalse($playlist->is_album);
         $this->assertNull($playlist->release_date);
-        $this->assertSame($user->id, $playlist->user_id);
+        $this->assertSame(PersonaTest::personaOf($user)->id, $playlist->persona_id);
     }
 
     public function test_the_modal_creates_an_album(): void
@@ -153,7 +154,7 @@ class ProfilePlaylistModalTest extends TestCase
         $user = User::factory()->create(['username' => 'artist']);
 
         Livewire::actingAs($user)
-            ->test(ProfileShow::class, ['user' => $user, 'tab' => 'albums'])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user), 'tab' => 'albums'])
             ->call('openPlaylistModal', true)
             ->set('playlistTitle', 'Midnight Diaries')
             ->set('playlistReleaseDate', '2026-11-14')
@@ -174,13 +175,13 @@ class ProfilePlaylistModalTest extends TestCase
         $user = User::factory()->create(['username' => 'artist']);
 
         Livewire::actingAs($user)
-            ->test(ProfileShow::class, ['user' => $user, 'tab' => 'sets'])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user), 'tab' => 'sets'])
             ->call('openPlaylistModal')
             ->set('playlistTitle', 'Late night drives')
             ->call('savePlaylist');
 
         $html = (string) $this->actingAs($user)
-            ->get(route('profile.show', ['user' => 'artist', 'tab' => 'sets']))
+            ->get('/p/'.PersonaTest::personaOf($user)->slug.'/sets')
             ->assertOk()
             ->getContent();
 
@@ -192,7 +193,7 @@ class ProfilePlaylistModalTest extends TestCase
         $user = User::factory()->create(['username' => 'artist']);
 
         Livewire::actingAs($user)
-            ->test(ProfileShow::class, ['user' => $user, 'tab' => 'sets'])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user), 'tab' => 'sets'])
             ->call('openPlaylistModal')
             ->call('savePlaylist')
             ->assertHasErrors(['playlistTitle']);
@@ -206,7 +207,7 @@ class ProfilePlaylistModalTest extends TestCase
         $other = User::factory()->create(['username' => 'someone-else']);
 
         Livewire::actingAs($other)
-            ->test(ProfileShow::class, ['user' => $user, 'tab' => 'sets'])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user), 'tab' => 'sets'])
             ->call('savePlaylist')
             ->assertSet('showPlaylistModal', false);
 
@@ -217,7 +218,7 @@ class ProfilePlaylistModalTest extends TestCase
     {
         $user = User::factory()->create(['username' => 'artist']);
 
-        Livewire::test(ProfileShow::class, ['user' => $user, 'tab' => 'sets'])
+        Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user), 'tab' => 'sets'])
             ->call('savePlaylist');
 
         $this->assertSame(0, Playlist::query()->count());

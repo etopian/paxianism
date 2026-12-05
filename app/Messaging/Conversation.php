@@ -155,7 +155,7 @@ final class Conversation
      * generics, so static analysis only knows it returns a plain
      * `Model`.
      *
-     * @return array{actor_id: int, actor_name: string, actor_username: string, body: string, thread_id: int, avatar_path: string|null, avatar_version: int|string|null}|null
+     * @return array{actor_id: int, actor_name: string, actor_username: string, body: string, thread_id: int}|null
      */
     public function latestArrival(User $user): ?array
     {
@@ -187,8 +187,8 @@ final class Conversation
             'actor_username' => $author->username,
             'body' => Str::limit($message->body, 140),
             'thread_id' => $message->thread_id,
-            'avatar_path' => $author->avatar_path,
-            'avatar_version' => $author->avatarVersion(),
+            // Accounts have no avatar: the message surface shows
+            // initials, computed by the consumer from `actor_name`.
         ];
     }
 

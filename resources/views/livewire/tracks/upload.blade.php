@@ -130,7 +130,7 @@
                         <flux:error name="slug" />
                         <flux:description>
                             <span class="break-all" data-test="upload-permalink">
-                                {{ rtrim(config('app.url'), '/') }}/u/{{ auth()->user()?->username }}/{{ $slug !== '' ? $slug : __('your-track') }}
+                                {{ rtrim(config('app.url'), '/') }}/p/{{ \App\Support\ActingPersona::current()?->slug }}/{{ $slug !== '' ? $slug : __('your-track') }}
                             </span>
                         </flux:description>
                     </flux:field>

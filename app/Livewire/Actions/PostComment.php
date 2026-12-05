@@ -6,6 +6,7 @@ namespace App\Livewire\Actions;
 
 use App\Models\Comment;
 use App\Models\Track;
+use App\Support\ActingPersona;
 use App\Support\Throttle;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -50,6 +51,9 @@ class PostComment
                 'body' => [__('You must be signed in to comment.')],
             ]);
         }
+
+        // The comment is posted AS the active persona.
+        $persona = ActingPersona::require('body', __('You need a persona to comment.'));
 
         // The owner can close the comments on their track (the
         // "Allow people to comment on your track" switch in the
@@ -99,7 +103,7 @@ class PostComment
         }
 
         return Comment::create([
-            'user_id' => $userId,
+            'persona_id' => $persona->id,
             'track_id' => $track->id,
             'body' => $validated['body'],
             'timestamp_ms' => $capturedMs,

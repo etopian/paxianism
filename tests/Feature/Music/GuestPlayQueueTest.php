@@ -12,6 +12,7 @@ use App\Player\PlayQueue;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -202,7 +203,7 @@ class GuestPlayQueueTest extends TestCase
     public function test_a_guest_cannot_queue_somebody_elses_private_track(): void
     {
         $owner = User::factory()->create();
-        $private = Track::factory()->for($owner)->private()->create();
+        $private = Track::factory()->for(PersonaTest::personaOf($owner))->private()->create();
 
         Livewire::test(GlobalPlayer::class)
             ->call('addToQueue', $private->id)
@@ -214,7 +215,7 @@ class GuestPlayQueueTest extends TestCase
     public function test_a_guest_cannot_queue_a_private_track_through_the_playlist_route(): void
     {
         $owner = User::factory()->create();
-        $private = Track::factory()->for($owner)->private()->create();
+        $private = Track::factory()->for(PersonaTest::personaOf($owner))->private()->create();
 
         Livewire::test(GlobalPlayer::class)
             ->call('addTracksToQueue', [$private->id])
@@ -234,7 +235,7 @@ class GuestPlayQueueTest extends TestCase
     public function test_the_owner_can_queue_their_own_private_track(): void
     {
         $owner = User::factory()->create();
-        $private = Track::factory()->for($owner)->private()->create();
+        $private = Track::factory()->for(PersonaTest::personaOf($owner))->private()->create();
 
         Livewire::actingAs($owner)
             ->test(GlobalPlayer::class)
@@ -246,7 +247,7 @@ class GuestPlayQueueTest extends TestCase
     {
         $owner = User::factory()->create();
         $other = User::factory()->create();
-        $private = Track::factory()->for($owner)->private()->create();
+        $private = Track::factory()->for(PersonaTest::personaOf($owner))->private()->create();
 
         Livewire::actingAs($other)
             ->test(GlobalPlayer::class)

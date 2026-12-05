@@ -13,6 +13,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -51,7 +52,7 @@ class PlaylistEditorModalTest extends TestCase
         $owner = User::factory()->create();
 
         $html = Livewire::actingAs($owner)
-            ->test(ProfileShow::class, ['user' => $owner])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner)])
             ->call('openPlaylistModal')
             ->html();
 
@@ -65,7 +66,7 @@ class PlaylistEditorModalTest extends TestCase
         $owner = User::factory()->create();
 
         $html = Livewire::actingAs($owner)
-            ->test(ProfileShow::class, ['user' => $owner])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner)])
             ->call('openPlaylistModal')
             ->html();
 
@@ -82,7 +83,7 @@ class PlaylistEditorModalTest extends TestCase
         $owner = User::factory()->create();
 
         $html = Livewire::actingAs($owner)
-            ->test(ProfileShow::class, ['user' => $owner])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner)])
             ->call('openPlaylistModal')
             ->html();
 
@@ -95,14 +96,14 @@ class PlaylistEditorModalTest extends TestCase
         $owner = User::factory()->create();
 
         $playlistHtml = Livewire::actingAs($owner)
-            ->test(ProfileShow::class, ['user' => $owner])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner)])
             ->call('openPlaylistModal')
             ->html();
 
         $this->assertStringNotContainsString('data-test="profile-playlist-release-date"', $playlistHtml);
 
         $albumHtml = Livewire::actingAs($owner)
-            ->test(ProfileShow::class, ['user' => $owner])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner)])
             ->call('openPlaylistModal', true)
             ->html();
 
@@ -114,7 +115,7 @@ class PlaylistEditorModalTest extends TestCase
         $owner = User::factory()->create();
 
         $html = Livewire::actingAs($owner)
-            ->test(ProfileShow::class, ['user' => $owner])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner)])
             ->call('openPlaylistModal')
             ->set('playlistTitle', 'Late Night Drives')
             ->html();
@@ -135,7 +136,7 @@ class PlaylistEditorModalTest extends TestCase
         $owner = User::factory()->create();
 
         Livewire::actingAs($owner)
-            ->test(ProfileShow::class, ['user' => $owner])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner)])
             ->call('openPlaylistModal')
             ->set('playlistTitle', 'With A Cover')
             ->set('playlistBanner', UploadedFile::fake()->image('cover.png', 1240, 200))
@@ -151,16 +152,16 @@ class PlaylistEditorModalTest extends TestCase
     public function test_a_track_can_be_picked_for_the_new_playlist(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create(['title' => 'Picked Track']);
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create(['title' => 'Picked Track']);
 
         Livewire::actingAs($owner)
-            ->test(ProfileShow::class, ['user' => $owner])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner)])
             ->call('openPlaylistModal')
             ->call('addPlaylistTrack', $track->id)
             ->assertSet('playlistTrackIds', [$track->id]);
 
         $html = Livewire::actingAs($owner)
-            ->test(ProfileShow::class, ['user' => $owner])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner)])
             ->call('openPlaylistModal')
             ->call('addPlaylistTrack', $track->id)
             ->html();
@@ -173,10 +174,10 @@ class PlaylistEditorModalTest extends TestCase
     {
         $owner = User::factory()->create();
         $other = User::factory()->create();
-        $private = Track::factory()->for($other)->create(['is_public' => false]);
+        $private = Track::factory()->for(PersonaTest::personaOf($other))->create(['is_public' => false]);
 
         Livewire::actingAs($owner)
-            ->test(ProfileShow::class, ['user' => $owner])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner)])
             ->call('openPlaylistModal')
             ->call('addPlaylistTrack', $private->id)
             ->assertSet('playlistTrackIds', []);
@@ -185,9 +186,9 @@ class PlaylistEditorModalTest extends TestCase
     public function test_a_guest_cannot_pick_a_track(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
-        Livewire::test(ProfileShow::class, ['user' => $owner])
+        Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner)])
             ->call('openPlaylistModal')
             ->call('addPlaylistTrack', $track->id)
             ->assertSet('playlistTrackIds', []);
@@ -196,11 +197,11 @@ class PlaylistEditorModalTest extends TestCase
     public function test_the_picked_tracks_go_into_the_playlist_in_order(): void
     {
         $owner = User::factory()->create();
-        $first = Track::factory()->for($owner)->create();
-        $second = Track::factory()->for($owner)->create();
+        $first = Track::factory()->for(PersonaTest::personaOf($owner))->create();
+        $second = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
         Livewire::actingAs($owner)
-            ->test(ProfileShow::class, ['user' => $owner])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner)])
             ->call('openPlaylistModal')
             ->call('addPlaylistTrack', $first->id)
             ->call('addPlaylistTrack', $second->id)
@@ -220,10 +221,10 @@ class PlaylistEditorModalTest extends TestCase
     public function test_a_track_can_be_taken_out_again(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
         Livewire::actingAs($owner)
-            ->test(ProfileShow::class, ['user' => $owner])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner)])
             ->call('openPlaylistModal')
             ->call('addPlaylistTrack', $track->id)
             ->call('removePlaylistTrack', $track->id)
@@ -233,13 +234,13 @@ class PlaylistEditorModalTest extends TestCase
     public function test_the_save_button_shows_a_translated_label(): void
     {
         $owner = User::factory()->create();
-        $playlist = Playlist::factory()->for($owner)->create(['is_public' => true]);
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => true]);
 
         // A plain attribute (`saveLabel="__('Save changes')"`) would
         // render the SOURCE of the translation, not the
         // translation itself.
         $html = Livewire::actingAs($owner)
-            ->test(PlaylistShow::class, ['user' => $owner, 'playlist' => $playlist])
+            ->test(PlaylistShow::class, ['persona' => PersonaTest::personaOf($owner), 'playlist' => $playlist])
             ->call('openEditModal')
             ->html();
 
@@ -251,10 +252,10 @@ class PlaylistEditorModalTest extends TestCase
     public function test_the_edit_modal_still_uses_the_shared_component(): void
     {
         $owner = User::factory()->create();
-        $playlist = Playlist::factory()->for($owner)->create(['is_public' => true]);
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => true]);
 
         $html = Livewire::actingAs($owner)
-            ->test(PlaylistShow::class, ['user' => $owner, 'playlist' => $playlist])
+            ->test(PlaylistShow::class, ['persona' => PersonaTest::personaOf($owner), 'playlist' => $playlist])
             ->call('openEditModal')
             ->html();
 

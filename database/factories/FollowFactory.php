@@ -3,7 +3,7 @@
 namespace Database\Factories;
 
 use App\Models\Follow;
-use App\Models\User;
+use App\Models\Persona;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -22,8 +22,8 @@ class FollowFactory extends Factory
     public function definition(): array
     {
         return [
-            'follower_id' => User::factory(),
-            'followed_id' => User::factory(),
+            'follower_persona_id' => Persona::factory(),
+            'followed_persona_id' => Persona::factory(),
         ];
     }
 }

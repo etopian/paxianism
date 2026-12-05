@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Livewire\Profiles;
 
 use App\Concerns\InteractsWithTrackPromotion;
+use App\Enums\PersonaType;
 use App\Livewire\Actions\CreateEvent;
 use App\Livewire\Actions\CreatePlaylist;
 use App\Livewire\Actions\ManagePlaylistTracks;
@@ -13,14 +14,15 @@ use App\Livewire\Actions\ToggleFollow;
 use App\Livewire\Actions\ToggleRepost as ToggleRepostAction;
 use App\Livewire\Actions\ToggleTrackLike as ToggleTrackLikeAction;
 use App\Livewire\Actions\UpdateEvent;
-use App\Livewire\Actions\UpdateProfile;
+use App\Livewire\Actions\UpdatePersona;
 use App\Models\Event;
 use App\Models\Like;
+use App\Models\Persona;
 use App\Models\Playlist;
 use App\Models\Repost;
 use App\Models\Track;
-use App\Models\User;
 use App\Rules\SupportedImageMime;
+use App\Support\ActingPersona;
 use Flux\Flux;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Relations\Pivot;
@@ -38,25 +40,32 @@ use Livewire\Component;
 use Livewire\WithFileUploads;
 
 /**
- * Public user profile. Both authed and guest visitors see the same
- * page; only the follow button is conditional.
+ * Public PERSONA profile -- the page behind `/p/{slug}`. Both authed
+ * and guest visitors see the same page; only the follow button is
+ * conditional.
  *
- * Privacy: private tracks are hidden from everyone except the owner.
- * On the owner's own profile, both public and private tracks are
- * shown. The follow action is a no-op for guests and the owner
- * viewing their own profile.
+ * A persona is the public identity; the accounts that manage it are
+ * never on the page. "Owner" means "a manager of this persona" from
+ * here on: what a visitor may DO on the page follows the visitor's
+ * persona role (`PersonaRole`), not the account they signed in with.
+ *
+ * Privacy: private tracks are hidden from everyone except the
+ * persona's managers. On a manager's own view, both public and
+ * private tracks are shown. The follow action follows personas, so
+ * it is a no-op for guests and for the active persona viewing its
+ * own profile.
  *
  * The page has a SoundCloud-style tab bar driven by the optional
  * `tab` route segment:
  *
- *   - /u/{username}                "All"      mixed feed (today:
+ *   - /p/{slug}                    "All"      mixed feed (today:
  *                                                own tracks; future
  *                                                work: own tracks +
  *                                                reposts merged by
  *                                                date).
- *   - /u/{username}/popular-tracks "Popular"  own tracks ordered by
+ *   - /p/{slug}/popular-tracks     "Popular"  own tracks ordered by
  *                                                likes_count desc.
- *   - /u/{username}/tracks         "Tracks"   own tracks ordered by
+ *   - /p/{slug}/tracks             "Tracks"   own tracks ordered by
  *                                                created_at desc
  *                                                (same shape as "All"
  *                                                for now, separate
@@ -64,16 +73,16 @@ use Livewire\WithFileUploads;
  *                                                layer can diverge
  *                                                later without a
  *                                                migration).
- *   - /u/{username}/albums         "Albums"   the user's albums (a
+ *   - /p/{slug}/albums             "Albums"   the persona's albums (a
  *                                                release: a fixed
  *                                                tracklist with a
  *                                                cover and a release
  *                                                date).
- *   - /u/{username}/sets           "Playlists" owned playlists (the
+ *   - /p/{slug}/sets               "Playlists" owned playlists (the
  *                                                curations -- the
  *                                                albums are NOT in
  *                                                here).
- *   - /u/{username}/reposts        "Reposts"  tracks the user has
+ *   - /p/{slug}/reposts            "Reposts"  tracks the persona has
  *                                                reposted.
  *
  * The route's `where('tab', ...)` constraint means a misspelled
@@ -81,7 +90,8 @@ use Livewire\WithFileUploads;
  * one of the known values (or null for the default "All" view).
  *
  * @property-read LengthAwarePaginator<int, Track>|LengthAwarePaginator<int, Track&object{pivot: Pivot}>|Collection<int, Playlist> $tabContent
- * @property-read string $activeTab
+ * @property-read string|null $activeTab
+ * @property-read array<string, array{slug: string|null, label: string, url: string|null}> $visibleTabs
  * @property-read bool $isFollowing
  * @property-read Collection<int, Track> $playlistTrackResults
  * @property-read Collection<int, Track> $playlistPickedTracks
@@ -93,7 +103,7 @@ class Show extends Component
     use InteractsWithTrackPromotion, WithFileUploads;
 
     #[Locked]
-    public User $user;
+    public Persona $persona;
 
     /**
      * Tab key from the URL. `null` means "All" (the default
@@ -122,12 +132,17 @@ class Show extends Component
 
     private const PER_PAGE = 12;
 
-    public function mount(User $user, ?string $tab = null): void
+    public function mount(Persona $persona, ?string $tab = null): void
     {
-        // The roles are eager-loaded: the profile header shows the
-        // "Artist" badge, and a lazy load would add a query to every
-        // profile view.
-        $this->user = $user->loadMissing('roles:id,name');
+        // A BLOCKED persona is hidden from the public: everybody
+        // except its managing accounts and a `moderate-content`
+        // holder gets a 404 (not a 403, so the block does not even
+        // confirm the persona's existence to a stranger). The
+        // owners keep the page so they can see why their content
+        // vanished from the feeds.
+        abort_unless($persona->visibleTo(Auth::user()), 404);
+
+        $this->persona = $persona;
         $this->tab = $this->normaliseTab($tab);
     }
 
@@ -151,16 +166,80 @@ class Show extends Component
     }
 
     /**
+     * The tabs this persona SHOWS, in order.
+     *
+     * An artist can switch sections off (see
+     * `App\Support\ProfileSections`); a section that is off is
+     * not in the tab bar at all.
+     *
+     * The LANDING tab ("All") shows the tracks, so it goes with
+     * the "Tracks" section: switching the tracks off takes the
+     * landing tab with it, and the first visible section takes
+     * its place.
+     *
+     * @return array<string, array{slug: string|null, label: string, url: string|null}>
+     */
+    #[Computed]
+    public function visibleTabs(): array
+    {
+        $tabs = [];
+
+        foreach (self::TABS as $key => $def) {
+            // The key is the slug for every tab but the landing
+            // one ("all", whose slug is null).
+            $slug = $def['slug'] ?? $key;
+
+            if (! $this->persona->sectionVisible($slug)) {
+                continue;
+            }
+
+            $tabs[$key] = $def;
+        }
+
+        return $tabs;
+    }
+
+    /**
      * The active tab key, in the same form as the URL segment
      * (or null for the default "All"). The Blade view uses
      * this to set the `aria-current="page"` attribute on the
      * corresponding tab and to choose which data slice to
      * render below the header.
+     *
+     * A section the artist switched off is not reachable: the
+     * address falls back to the profile itself, and when the
+     * landing tab is gone too (because the tracks are hidden) the
+     * first visible section takes its place.
      */
     #[Computed]
     public function activeTab(): ?string
     {
+        $visible = $this->visibleTabs;
+
+        if ($this->tab !== null && ! array_key_exists($this->tab, $visible)) {
+            return $this->firstVisibleSlug($visible);
+        }
+
+        if ($this->tab === null && ! array_key_exists('all', $visible)) {
+            return $this->firstVisibleSlug($visible);
+        }
+
         return $this->tab;
+    }
+
+    /**
+     * The slug of the first visible tab (null when the landing tab
+     * is the first one, or when nothing is visible at all).
+     *
+     * @param  array<string, array{slug: string|null, label: string, url: string|null}>  $visible
+     */
+    private function firstVisibleSlug(array $visible): ?string
+    {
+        foreach ($visible as $def) {
+            return $def['slug'];
+        }
+
+        return null;
     }
 
     /**
@@ -186,25 +265,19 @@ class Show extends Component
     #[Computed]
     public function tabContent(): mixed
     {
-        $authId = Auth::id();
-        // PHPStan's view of `Auth::id()` is `int|string|null`
-        // (the Authenticatable contract uses a generic TKey),
-        // but our User model keys are always int. Coerce so
-        // the `repostedTracks` parameter type is honoured.
-        $authIdInt = $authId === null ? null : (int) $authId;
-        $isOwner = $authIdInt === $this->user->id;
+        $isManager = $this->isManager();
 
-        return match ($this->tab) {
-            'popular-tracks' => $this->popularTracks($isOwner),
-            'tracks' => $this->ownTracks($isOwner),
-            'reposts' => $this->repostedTracks($authIdInt),
+        return match ($this->activeTab) {
+            'popular-tracks' => $this->popularTracks($isManager),
+            'tracks' => $this->ownTracks($isManager),
+            'reposts' => $this->repostedTracks($isManager),
             'sets' => $this->ownedPlaylists(),
             'albums' => $this->ownedAlbums(),
             'events' => $this->ownedEvents(),
-            // The default "All" is "all of the user's tracks"
+            // The default "All" is "all of the persona's tracks"
             // today and may merge in reposts in a future
             // iteration.
-            default => $this->ownTracks($isOwner),
+            default => $this->ownTracks($isManager),
         };
     }
 
@@ -214,11 +287,11 @@ class Show extends Component
      *
      * @return LengthAwarePaginator<int, Track>
      */
-    private function ownTracks(bool $isOwner): LengthAwarePaginator
+    private function ownTracks(bool $isManager): LengthAwarePaginator
     {
-        $query = $this->user->tracks()->with('user:id,name,username,avatar_path');
+        $query = $this->persona->tracks()->with('persona:id,name,slug,avatar_path');
 
-        if (! $isOwner) {
+        if (! $isManager) {
             $query->where('is_public', true);
         } else {
             // The OWNER sees their own tracks that are still being
@@ -230,7 +303,12 @@ class Show extends Component
             // The card renders a placeholder instead of a waveform
             // for a track that has no peaks yet (the card's
             // `loadFailed` state), so the row is not broken.
-            $query->withoutGlobalScope('processed');
+            //
+            // The `persona_not_blocked` scope is dropped too: the
+            // page is only reachable for a blocked persona by its
+            // managers / a reviewer, and THEY must see the content.
+            $query->withoutGlobalScope('processed')
+                ->withoutGlobalScope('persona_not_blocked');
         }
 
         return $query->latest('created_at')->paginate(self::PER_PAGE);
@@ -247,12 +325,17 @@ class Show extends Component
      *
      * @return LengthAwarePaginator<int, Track>
      */
-    private function popularTracks(bool $isOwner): LengthAwarePaginator
+    private function popularTracks(bool $isManager): LengthAwarePaginator
     {
-        $query = $this->user->tracks()->with('user:id,name,username,avatar_path');
+        $query = $this->persona->tracks()->with('persona:id,name,slug,avatar_path');
 
-        if (! $isOwner) {
+        if (! $isManager) {
             $query->where('is_public', true);
+        } else {
+            // A manager of a BLOCKED persona may still see the
+            // page, so their own tracks must not vanish here
+            // either (same as in `ownTracks()`).
+            $query->withoutGlobalScope('persona_not_blocked');
         }
 
         return $query
@@ -274,24 +357,31 @@ class Show extends Component
      *
      * @return LengthAwarePaginator<int, Repost>
      */
-    private function repostedTracks(?int $authId): LengthAwarePaginator
+    private function repostedTracks(bool $isManager): LengthAwarePaginator
     {
         // `whereHas('track')` keeps the reposts whose track is not
         // VISIBLE out of the list: a track that is still being
         // processed is hidden by the `processed` global scope, and
         // the eager load then hands the view a NULL track (the
         // card reads `$track->id` and crashed on it).
-        $query = $this->user->reposts()
-            ->with('track.user:id,name,username,avatar_path')
+        $query = $this->persona->reposts()
+            ->with('track.persona:id,name,slug,avatar_path')
             ->whereHas('track');
 
-        // The viewer is always allowed to see the user's
+        // The persona's managers always see the persona's
         // own reposts. Reposts of private tracks should
-        // still 404 for non-owners (the visibility rule
+        // still 404 for non-managers (the visibility rule
         // matches the track page: a private track is
-        // private regardless of who reposted it).
-        if ($authId !== $this->user->id) {
+        // private regardless of who reposted it). A
+        // manager of a BLOCKED persona must keep their own
+        // reposts too, so the blocked-persona scope is
+        // lifted for them -- the page is only reachable
+        // for a blocked persona by its managers / a
+        // reviewer anyway (see mount()).
+        if (! $isManager) {
             $query->whereHas('track', fn ($q) => $q->where('is_public', true));
+        } else {
+            $query->whereHas('track', fn ($q) => $q->withoutGlobalScope('persona_not_blocked'));
         }
 
         $paginator = $query->latest('reposts.created_at')->paginate(self::PER_PAGE);
@@ -317,14 +407,14 @@ class Show extends Component
     private function ownedPlaylists(): Collection
     {
         return Playlist::query()
-            ->where('user_id', $this->user->id)
+            ->where('persona_id', $this->persona->id)
             // The scope: a playlist is a curation, NOT an album.
             ->playlists()
             ->withCount('tracks')
-            // The playlist URL carries the owner's username, so the
+            // The playlist URL carries the owner's slug, so the
             // view needs the relation -- eager-load it instead of
             // lazy-loading it once per row.
-            ->with('user:id,name,username')
+            ->with('persona:id,name,slug,avatar_path')
             ->latest('created_at')
             ->get();
     }
@@ -341,14 +431,14 @@ class Show extends Component
     private function ownedAlbums(): Collection
     {
         return Playlist::query()
-            ->where('user_id', $this->user->id)
+            ->where('persona_id', $this->persona->id)
             // The scope: an album is a release.
             ->albums()
             ->withCount('tracks')
-            // The album URL carries the owner's username, so the
+            // The album URL carries the owner's slug, so the
             // view needs the relation -- eager-load it instead of
             // lazy-loading it once per row.
-            ->with('user:id,name,username')
+            ->with('persona:id,name,slug,avatar_path')
             ->latest('created_at')
             ->get();
     }
@@ -365,7 +455,7 @@ class Show extends Component
      */
     private function ownedEvents(): Collection
     {
-        return $this->user->events()
+        return $this->persona->events()
             ->where('is_public', true)
             ->orderBy('starts_at')
             ->get();
@@ -374,19 +464,15 @@ class Show extends Component
     #[Computed]
     public function isFollowing(): bool
     {
-        $authId = Auth::id();
+        $follower = ActingPersona::current();
 
-        // Auth::id() is generically typed as int|string|null
-        // by the Authenticatable contract; our User PK is
-        // always int. Coerce so the where('follower_id', ...)
-        // parameter matches and PHPStan is happy.
-        $authIdInt = $authId === null ? null : (int) $authId;
-
-        if ($authIdInt === null || $authIdInt === $this->user->id) {
+        if ($follower === null || (int) $follower->id === (int) $this->persona->id) {
             return false;
         }
 
-        return $this->user->followers()->where('follower_id', $authIdInt)->exists();
+        return $this->persona->followers()
+            ->where('follower_persona_id', $follower->id)
+            ->exists();
     }
 
     public function toggleFollow(): void
@@ -395,15 +481,15 @@ class Show extends Component
             return;
         }
 
-        (new ToggleFollow)->toggle($this->user);
+        (new ToggleFollow)->toggle($this->persona);
 
         // The Follow model's `created` / `deleted` event
-        // issues an `UPDATE users SET followers_count = ...` on
-        // the DB but doesn't update the in-memory $this->user
-        // instance. The view reads `{{ $user->followers_count }}`
+        // issues an `UPDATE personas SET followers_count = ...` on
+        // the DB but doesn't update the in-memory $this->persona
+        // instance. The view reads `{{ $persona->followers_count }}`
         // directly, so without a refresh the count lags by one
         // cycle (follow shows 0, unfollow shows 1).
-        $this->user->refresh();
+        $this->persona->refresh();
         unset($this->isFollowing);
     }
 
@@ -451,8 +537,7 @@ class Show extends Component
      */
     public function toggleRepost(int $trackId): void
     {
-        $authId = Auth::id();
-        if ($authId === null) {
+        if (Auth::id() === null) {
             return;
         }
 
@@ -461,7 +546,12 @@ class Show extends Component
             return;
         }
 
-        if ($track->user_id === $authId) {
+        // Self-reposts are blocked by the action; this guard
+        // compares against the ACTIVE persona, which is the
+        // identity the repost would belong to.
+        $acting = ActingPersona::current();
+
+        if ($acting !== null && (int) $track->persona_id === (int) $acting->id) {
             return;
         }
 
@@ -528,8 +618,7 @@ class Show extends Component
      */
     public function postCommentFromCard(int $trackId, string $body): void
     {
-        $authId = Auth::id();
-        if ($authId === null) {
+        if (Auth::id() === null) {
             // Guest submissions shouldn't
             // happen because the form is
             // hidden for guests in the
@@ -553,35 +642,37 @@ class Show extends Component
     }
 
     // -----------------------------------------------------------------
-    // Edit profile modal (owner only)
+    // Edit profile modal (managers with the profile permission only)
     // -----------------------------------------------------------------
     //
-    // The owner of the profile can open a Flux modal
-    // that mirrors the settings-page profile form:
-    // display name, location, profile image (avatar),
-    // and banner image. The same `UpdateProfile` action
-    // is used as the settings page so the validation
-    // shape and side-effects (file storage, deletion of
-    // the old file, etc.) stay in one place.
+    // The persona's managers edit the PUBLIC identity here:
+    // display name, link (slug), type, bio, location,
+    // avatar and banner. The account's own settings
+    // (email, password) are untouched -- they live on the
+    // settings page and are not public.
     //
-    // The `?edit=1` query-string deep-link from the
-    // settings page (or a future "Edit profile" entry
-    // point) is handled in `mount()` -- it just calls
-    // `openEditProfileModal()` for an owner who arrived
-    // with the flag set.
+    // The same `UpdatePersona` action is used as the
+    // persona management page so the validation shape
+    // and side-effects (file storage, deletion of the
+    // old file, ...) stay in one place.
     //
-    // State mirrors the input shape: name + location
-    // are strings (location is optional), avatar +
-    // banner are nullable `WithFileUploads` slots
-    // (null when the user hasn't picked a new file),
-    // and `removeBanner` is the boolean flag for the
-    // "Remove current banner" checkbox.
+    // State mirrors the input shape: name, slug and
+    // location are strings, avatar + banner are nullable
+    // `WithFileUploads` slots, and `removeBanner` is the
+    // boolean flag for the "Remove current banner"
+    // checkbox.
 
     public bool $showEditProfileModal = false;
 
     public string $editName = '';
 
-    public ?string $editLocation = null;
+    public string $editSlug = '';
+
+    public string $editType = 'artist';
+
+    public string $editBio = '';
+
+    public string $editLocation = '';
 
     public mixed $editAvatar = null;
 
@@ -591,18 +682,23 @@ class Show extends Component
 
     /**
      * Open the edit profile modal and pre-fill the
-     * form with the user's current values. Owner-only:
-     * a non-owner hitting this method (e.g. via a
-     * hand-crafted Livewire call) is a no-op.
+     * form with the persona's current values.
+     * Restricted to managers whose role may edit the
+     * public profile; anybody else hitting this
+     * method (e.g. via a hand-crafted Livewire
+     * call) gets a no-op.
      */
     public function openEditProfileModal(): void
     {
-        if (Auth::id() === null || Auth::id() !== $this->user->id) {
+        if (! $this->canEditProfile()) {
             return;
         }
 
-        $this->editName = $this->user->name;
-        $this->editLocation = $this->user->location;
+        $this->editName = $this->persona->name;
+        $this->editSlug = $this->persona->slug;
+        $this->editType = $this->persona->type->value;
+        $this->editBio = (string) $this->persona->bio;
+        $this->editLocation = (string) $this->persona->location;
         $this->editAvatar = null;
         $this->editBanner = null;
         $this->removeBanner = false;
@@ -618,7 +714,10 @@ class Show extends Component
     {
         $this->showEditProfileModal = false;
         $this->editName = '';
-        $this->editLocation = null;
+        $this->editSlug = '';
+        $this->editType = 'artist';
+        $this->editBio = '';
+        $this->editLocation = '';
         $this->editAvatar = null;
         $this->editBanner = null;
         $this->removeBanner = false;
@@ -635,6 +734,9 @@ class Show extends Component
 
         return [
             'editName' => ['required', 'string', 'min:1', 'max:255'],
+            'editSlug' => ['required', 'string', 'min:1', 'max:120', 'alpha_dash'],
+            'editType' => ['required', 'string', 'in:'.implode(',', array_column(PersonaType::cases(), 'value'))],
+            'editBio' => ['nullable', 'string', 'max:2000'],
             'editLocation' => ['nullable', 'string', 'max:120'],
             'editAvatar' => ['nullable', 'file', 'max:'.$avatarMaxKb, new SupportedImageMime],
             'editBanner' => ['nullable', 'file', 'max:'.$bannerMaxKb, new SupportedImageMime],
@@ -654,24 +756,35 @@ class Show extends Component
      */
     public function saveProfileEdit(): void
     {
-        if (Auth::id() === null || Auth::id() !== $this->user->id) {
+        if (! $this->canEditProfile()) {
             return;
         }
 
         $validated = $this->validate($this->profileEditRules());
 
-        (new UpdateProfile)->update($this->user, [
-            'name' => $validated['editName'],
-            'location' => $validated['editLocation'] ?? null,
-            'avatar' => $validated['editAvatar'] ?? null,
-            'banner' => $validated['editBanner'] ?? null,
-            'removeBanner' => (bool) ($validated['removeBanner'] ?? false),
-        ]);
+        try {
+            (new UpdatePersona)->update($this->persona, [
+                'name' => $validated['editName'],
+                'slug' => $validated['editSlug'],
+                'type' => $validated['editType'],
+                'bio' => $validated['editBio'] ?? null,
+                'location' => $validated['editLocation'] ?? null,
+                'avatar' => $validated['editAvatar'] ?? null,
+                'banner' => $validated['editBanner'] ?? null,
+                'removeBanner' => (bool) ($validated['removeBanner'] ?? false),
+            ]);
+        } catch (ValidationException $exception) {
+            // A taken slug arrives with the action's own key; move
+            // it onto the form's field so the user actually sees it.
+            throw ValidationException::withMessages([
+                'editSlug' => $exception->validator->errors()->first(),
+            ]);
+        }
 
-        // Refresh so the page's header (name, location,
+        // Refresh so the page's header (name, bio, location,
         // avatar, banner) reflects the new values
         // without a full page reload.
-        $this->user->refresh();
+        $this->persona->refresh();
 
         $this->closeEditProfileModal();
     }
@@ -735,7 +848,7 @@ class Show extends Component
      */
     public function openPlaylistModal(bool $album = false): void
     {
-        if (! $this->isOwner()) {
+        if (! $this->canManageContent()) {
             return;
         }
 
@@ -763,7 +876,7 @@ class Show extends Component
      */
     public function savePlaylist(): void
     {
-        if (! $this->isOwner()) {
+        if (! $this->canManageContent()) {
             return;
         }
 
@@ -780,7 +893,7 @@ class Show extends Component
                 'is_album' => $isAlbum,
                 'release_date' => $isAlbum ? ($validated['playlistReleaseDate'] ?? null) : null,
                 'banner' => $validated['playlistBanner'] ?? null,
-            ]);
+            ], $this->persona);
         } catch (ValidationException $exception) {
             // The action refuses a title that is too long and the
             // throttle refuses a burst of creates. Both messages
@@ -813,16 +926,25 @@ class Show extends Component
     /**
      * Add a track to the new playlist. Only PUBLIC tracks can go
      * into a playlist, and the same track is never added twice.
+     *
+     * An ALBUM holds the OWNER persona's tracks only (it is a
+     * release, not a curation), so a track that belongs to another
+     * persona is refused -- the check is on the server, because the
+     * picked ids are untrusted input.
      */
     public function addPlaylistTrack(int $trackId): void
     {
-        if (! $this->isOwner()) {
+        if (! $this->canManageContent()) {
             return;
         }
 
         $track = Track::query()->where('is_public', true)->find($trackId);
 
         if ($track === null) {
+            return;
+        }
+
+        if ($this->creatingAlbum && (int) $track->persona_id !== (int) $this->persona->id) {
             return;
         }
 
@@ -838,7 +960,7 @@ class Show extends Component
      */
     public function removePlaylistTrack(int $trackId): void
     {
-        if (! $this->isOwner()) {
+        if (! $this->canManageContent()) {
             return;
         }
 
@@ -859,7 +981,7 @@ class Show extends Component
      */
     public function setPlaylistTrackOrder(array $order): void
     {
-        if (! $this->isOwner()) {
+        if (! $this->canManageContent()) {
             return;
         }
 
@@ -902,7 +1024,7 @@ class Show extends Component
         $slug = Str::slug($this->playlistTitle) ?: 'playlist';
 
         return route($this->creatingAlbum ? 'albums.show' : 'playlists.show', [
-            'user' => $this->user->username,
+            'persona' => $this->persona->slug,
             'playlist' => $slug,
         ]);
     }
@@ -910,6 +1032,12 @@ class Show extends Component
     /**
      * The public tracks the picker offers. The tracks that are
      * already picked are left out.
+     *
+     * An ALBUM is a release by one persona, so its tracks have to
+     * belong to that persona -- the picker only suggests the
+     * profile's own tracks. A PLAYLIST is a curation and may hold
+     * anybody's public track, so there every public track is
+     * offered.
      *
      * @return Collection<int, Track>
      */
@@ -922,18 +1050,27 @@ class Show extends Component
             return new Collection;
         }
 
-        return Track::query()
+        $tracks = Track::query()
             ->where('is_public', true)
             ->where('title', 'like', '%'.$query.'%')
             ->whereNotIn('id', $this->playlistTrackIds)
-            ->with('user:id,name,username,avatar_path')
-            ->orderByDesc('created_at')
-            ->limit(10)
-            ->get();
+            ->with('persona:id,name,slug,avatar_path')
+            ->orderByDesc('created_at');
+
+        if ($this->creatingAlbum) {
+            $tracks->where('persona_id', $this->persona->id);
+        }
+
+        return $tracks->limit(10)->get();
     }
 
     /**
      * The tracks the owner picked, in order.
+     *
+     * The picked ids are untrusted input (a public property), so
+     * the list is read back from the database -- and for an ALBUM
+     * only the owner persona's tracks survive the filter, which is
+     * what ends up in the album.
      *
      * @return Collection<int, Track>
      */
@@ -944,12 +1081,16 @@ class Show extends Component
             return new Collection;
         }
 
-        $tracks = Track::query()
+        $query = Track::query()
             ->where('is_public', true)
             ->whereIn('id', $this->playlistTrackIds)
-            ->with('user:id,name,username,avatar_path')
-            ->get()
-            ->keyBy('id');
+            ->with('persona:id,name,slug,avatar_path');
+
+        if ($this->creatingAlbum) {
+            $query->where('persona_id', $this->persona->id);
+        }
+
+        $tracks = $query->get()->keyBy('id');
 
         // The picked order wins over the database order.
         $ordered = new Collection;
@@ -1051,7 +1192,7 @@ class Show extends Component
      */
     public function openEventModal(): void
     {
-        if (! $this->isOwner()) {
+        if (! $this->canManageContent()) {
             return;
         }
 
@@ -1069,12 +1210,12 @@ class Show extends Component
      */
     public function openEditEventModal(int $eventId): void
     {
-        if (! $this->isOwner()) {
+        if (! $this->canManageContent()) {
             return;
         }
 
         $event = Event::query()
-            ->where('user_id', $this->user->id)
+            ->where('persona_id', $this->persona->id)
             ->find($eventId);
 
         if ($event === null) {
@@ -1114,7 +1255,7 @@ class Show extends Component
      */
     public function saveEvent(): void
     {
-        if (! $this->isOwner()) {
+        if (! $this->canManageContent()) {
             return;
         }
 
@@ -1134,7 +1275,7 @@ class Show extends Component
 
         if ($this->editingEventId !== null) {
             $event = Event::query()
-                ->where('user_id', $this->user->id)
+                ->where('persona_id', $this->persona->id)
                 ->find($this->editingEventId);
 
             if ($event === null) {
@@ -1155,7 +1296,7 @@ class Show extends Component
             return;
         }
 
-        (new CreateEvent)->create($payload);
+        (new CreateEvent)->create($payload, $this->persona);
 
         $this->closeEventModal();
 
@@ -1223,13 +1364,45 @@ class Show extends Component
     }
 
     /**
-     * Is the signed-in user the owner of this profile?
+     * Does the signed-in user manage this persona (any role)?
      */
-    private function isOwner(): bool
+    private function isManager(): bool
     {
-        $authId = Auth::id();
+        $user = Auth::user();
 
-        return $authId !== null && (int) $authId === (int) $this->user->id;
+        return $user !== null && $this->persona->isManagedBy($user);
+    }
+
+    /**
+     * May the signed-in user edit this persona's PUBLIC profile?
+     */
+    private function canEditProfile(): bool
+    {
+        $user = Auth::user();
+
+        if ($user === null) {
+            return false;
+        }
+
+        $role = $this->persona->roleFor($user);
+
+        return $role !== null && $role->canManageProfile();
+    }
+
+    /**
+     * May the signed-in user publish content for this persona?
+     */
+    private function canManageContent(): bool
+    {
+        $user = Auth::user();
+
+        if ($user === null) {
+            return false;
+        }
+
+        $role = $this->persona->roleFor($user);
+
+        return $role !== null && $role->canManageContent();
     }
 
     /**
@@ -1248,13 +1421,13 @@ class Show extends Component
     #[Computed]
     public function likedTrackIds(): ?array
     {
-        $authId = Auth::id();
-        if ($authId === null) {
+        $acting = ActingPersona::current();
+        if ($acting === null) {
             return null;
         }
 
         return array_values(Like::query()
-            ->where('user_id', $authId)
+            ->where('persona_id', $acting->id)
             ->pluck('track_id')
             ->map(fn ($id): int => (int) $id)
             ->all());
@@ -1270,13 +1443,13 @@ class Show extends Component
     #[Computed]
     public function repostedTrackIds(): ?array
     {
-        $authId = Auth::id();
-        if ($authId === null) {
+        $acting = ActingPersona::current();
+        if ($acting === null) {
             return null;
         }
 
         return array_values(Repost::query()
-            ->where('user_id', $authId)
+            ->where('persona_id', $acting->id)
             ->pluck('track_id')
             ->map(fn ($id): int => (int) $id)
             ->all());
@@ -1284,13 +1457,19 @@ class Show extends Component
 
     public function render(): View
     {
-        $authId = Auth::id();
-        $authIdInt = $authId === null ? null : (int) $authId;
+        $acting = ActingPersona::current();
 
         return view('livewire.profiles.show', [
-            'tabs' => self::TABS,
-            'isOwner' => $authIdInt === $this->user->id,
-            'authId' => $authIdInt,
+            'tabs' => $this->visibleTabs,
+            'isManager' => $this->isManager(),
+            'canEditProfile' => $this->canEditProfile(),
+            'canManageContent' => $this->canManageContent(),
+            'actingPersona' => $acting,
+            'isFollowing' => $acting !== null
+                && (int) $acting->id !== (int) $this->persona->id
+                && $this->persona->followers()
+                    ->where('follower_persona_id', $acting->id)
+                    ->exists(),
         ]);
     }
 }

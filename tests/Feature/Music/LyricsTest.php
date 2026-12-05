@@ -15,6 +15,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -157,11 +158,11 @@ class LyricsTest extends TestCase
     public function test_the_owner_can_edit_the_lyrics_from_the_edit_modal(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
         $this->actingAs($owner);
 
-        Livewire::test(TracksShow::class, ['user' => $owner, 'track' => $track])
+        Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->call('openEditModal')
             ->assertSet('editLyrics', '')
             ->set('editLyrics', "Verse one\nVerse two")
@@ -174,14 +175,14 @@ class LyricsTest extends TestCase
     public function test_editing_the_lyrics_keeps_the_other_fields_intact(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'title' => 'Midnight Drive',
             'description' => 'A late night drive.',
         ]);
 
         $this->actingAs($owner);
 
-        Livewire::test(TracksShow::class, ['user' => $owner, 'track' => $track])
+        Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->call('openEditModal')
             ->set('editLyrics', 'La la la')
             ->call('saveEdit');
@@ -196,11 +197,11 @@ class LyricsTest extends TestCase
     public function test_clearing_the_lyrics_stores_null(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create(['lyrics' => 'Something']);
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create(['lyrics' => 'Something']);
 
         $this->actingAs($owner);
 
-        Livewire::test(TracksShow::class, ['user' => $owner, 'track' => $track])
+        Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->call('openEditModal')
             ->set('editLyrics', '   ')
             ->call('saveEdit');
@@ -212,11 +213,11 @@ class LyricsTest extends TestCase
     {
         $owner = User::factory()->create();
         $other = User::factory()->create();
-        $track = Track::factory()->for($owner)->create(['lyrics' => 'Original']);
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create(['lyrics' => 'Original']);
 
         $this->actingAs($other);
 
-        Livewire::test(TracksShow::class, ['user' => $owner, 'track' => $track])
+        Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->call('openEditModal')
             ->assertSet('showEditModal', false)
             ->call('saveEdit');
@@ -227,10 +228,10 @@ class LyricsTest extends TestCase
     public function test_the_edit_modal_has_a_lyrics_tab(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
         $html = Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->html();
 
         $this->assertStringContainsString('data-test="edit-tab-lyrics"', $html);
@@ -241,7 +242,7 @@ class LyricsTest extends TestCase
     public function test_the_lyrics_modal_shows_the_lyrics(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'title' => 'Midnight Drive',
             'lyrics' => "Verse one\nVerse two",
         ]);
@@ -258,7 +259,7 @@ class LyricsTest extends TestCase
     public function test_the_lyrics_modal_says_so_when_a_track_has_no_lyrics(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
         $component = Livewire::test(LyricsModal::class)
             ->call('openLyrics', $track->id)
@@ -270,7 +271,7 @@ class LyricsTest extends TestCase
     public function test_the_lyrics_modal_closes_again(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create(['lyrics' => 'Something']);
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create(['lyrics' => 'Something']);
 
         Livewire::test(LyricsModal::class)
             ->call('openLyrics', $track->id)
@@ -291,10 +292,10 @@ class LyricsTest extends TestCase
     {
         $owner = User::factory()->create();
         $visitor = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
         $html = Livewire::actingAs($visitor)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->html();
 
         $this->assertStringContainsString('data-test="follow-button"', $html);
@@ -307,11 +308,11 @@ class LyricsTest extends TestCase
     public function test_the_track_card_shows_a_lyrics_button_when_the_track_has_lyrics(): void
     {
         $owner = User::factory()->create();
-        $withLyrics = Track::factory()->for($owner)->create([
+        $withLyrics = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'title' => 'Has Lyrics',
             'lyrics' => 'La la la',
         ]);
-        $withoutLyrics = Track::factory()->for($owner)->create(['title' => 'No Lyrics']);
+        $withoutLyrics = Track::factory()->for(PersonaTest::personaOf($owner))->create(['title' => 'No Lyrics']);
 
         $html = Livewire::actingAs($owner)
             ->test(StreamIndex::class)

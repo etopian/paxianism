@@ -84,7 +84,7 @@ class Show extends Component
         // only renders the card when the post has a
         // pinned track, but the eager-load is cheap on
         // a single-row page and avoids the roundtrip.
-        $post->loadMissing(['pinnedTrack.user', 'user']);
+        $post->loadMissing(['pinnedTrack.persona:id,name,slug', 'persona:id,name,slug']);
 
         $this->community = $community;
         $this->post = $post;
@@ -240,7 +240,7 @@ class Show extends Component
     {
         return $this->post->comments()
             ->whereNull('parent_id')
-            ->with(['user', 'replies.user', 'replies.replies.user'])
+            ->with(['persona:id,name,slug', 'replies.persona:id,name,slug', 'replies.replies.persona:id,name,slug'])
             ->orderByDesc('score')
             ->orderBy('created_at', 'asc')
             ->get();

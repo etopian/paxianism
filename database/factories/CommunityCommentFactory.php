@@ -6,6 +6,7 @@ namespace Database\Factories;
 
 use App\Models\CommunityComment;
 use App\Models\CommunityPost;
+use App\Models\Persona;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -20,7 +21,7 @@ class CommunityCommentFactory extends Factory
     {
         return [
             'post_id' => CommunityPost::factory(),
-            'user_id' => User::factory(),
+            'persona_id' => Persona::factory(),
             'parent_id' => null,
             'body' => fake()->paragraph(),
             'depth' => 1,

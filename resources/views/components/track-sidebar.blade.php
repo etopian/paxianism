@@ -171,7 +171,7 @@
             >
                 <dt class="text-xs text-zinc-500 dark:text-zinc-400">
                     <a
-                        href="{{ route('profile.show', ['user' => $owner]) }}?tab=reposts"
+                        href="{{ route('persona.show', ['persona' => $owner, 'tab' => 'reposts']) }}"
                         wire:navigate
                         class="hover:underline"
                     >

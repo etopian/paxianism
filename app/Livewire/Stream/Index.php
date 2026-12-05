@@ -61,7 +61,7 @@ class Index extends Component
     {
         $query = Track::query()
             ->where('is_public', true)
-            ->with('user:id,name,username,avatar_path');
+            ->with('persona:id,name,slug,avatar_path,type');
 
         if ($this->showsPromotedOnly) {
             $query->promoted();

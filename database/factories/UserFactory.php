@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Actions\Personas\CreatePersona;
 use App\Enums\TeamRole;
 use App\Models\Team;
 use App\Models\User;
@@ -58,6 +59,12 @@ class UserFactory extends Factory
             ]);
 
             $user->switchTeam($team);
+
+            // Every account gets a DEFAULT PERSONA, exactly like
+            // registration does (`CreateNewUser`). Tests that need a
+            // second identity add one with
+            // `Persona::factory()->forUser($user)->create()`.
+            (new CreatePersona)->handle($user, ['name' => $user->name], makeDefault: true);
         });
     }
 

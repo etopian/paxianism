@@ -7,6 +7,7 @@ namespace Tests\Feature\Music;
 use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -25,7 +26,7 @@ class TrackCardMoreMenuTest extends TestCase
     public function test_download_link_appears_in_more_menu_when_is_downloadable_is_true(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->promoted()->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->promoted()->create([
             'is_public' => true,
             'is_downloadable' => true,
         ]);
@@ -53,7 +54,7 @@ class TrackCardMoreMenuTest extends TestCase
     public function test_download_link_is_absent_from_more_menu_when_is_downloadable_is_false(): void
     {
         $owner = User::factory()->create();
-        Track::factory()->for($owner)->notDownloadable()->promoted()->create([
+        Track::factory()->for(PersonaTest::personaOf($owner))->notDownloadable()->promoted()->create([
             'is_public' => true,
         ]);
 
@@ -80,7 +81,7 @@ class TrackCardMoreMenuTest extends TestCase
         // attribute and the relative positioning
         // needed for the absolute-positioned panel.
         $owner = User::factory()->create();
-        Track::factory()->for($owner)->promoted()->create(['is_public' => true]);
+        Track::factory()->for(PersonaTest::personaOf($owner))->promoted()->create(['is_public' => true]);
 
         $html = $this->get(route('stream.index'))->getContent();
 
@@ -102,7 +103,7 @@ class TrackCardMoreMenuTest extends TestCase
         // gated, so the menu item is too).
         $user = User::factory()->create();
         $owner = User::factory()->create();
-        Track::factory()->for($owner)->promoted()->create(['is_public' => true]);
+        Track::factory()->for(PersonaTest::personaOf($owner))->promoted()->create(['is_public' => true]);
 
         $html = $this->actingAs($user)
             ->get(route('stream.index'))
@@ -127,7 +128,7 @@ class TrackCardMoreMenuTest extends TestCase
         // able to share a track anywhere from
         // the more menu.
         $owner = User::factory()->create();
-        Track::factory()->for($owner)->promoted()->create(['is_public' => true]);
+        Track::factory()->for(PersonaTest::personaOf($owner))->promoted()->create(['is_public' => true]);
 
         $html = $this->get(route('stream.index'))->getContent();
 

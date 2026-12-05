@@ -7,6 +7,7 @@ namespace Tests\Feature\Music;
 use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -34,7 +35,7 @@ class WaveformPeaksUrlTest extends TestCase
     public function test_the_cards_never_point_at_the_public_disk(): void
     {
         $user = User::factory()->create();
-        Track::factory()->for($user)->create();
+        Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         // Signed in: the front page shows the latest public tracks.
         $html = $this->actingAs($user)->get(route('home'))->assertOk()->getContent();

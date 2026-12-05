@@ -6,11 +6,12 @@ namespace App\Livewire\Actions;
 
 use App\Models\Repost;
 use App\Models\Track;
+use App\Support\ActingPersona;
 use App\Support\Throttle;
 use Illuminate\Support\Facades\Auth;
 
 /**
- * Toggle a repost for the authenticated user. Idempotent: calling
+ * Toggle a repost for the ACTIVE PERSONA. Idempotent: calling
  * twice is a no-op. Self-reposts are silently rejected (the
  * `Repost::creating` model hook throws for the same case, but the
  * action checks first to avoid a 500 on a known-invalid input).
@@ -24,16 +25,19 @@ class ToggleRepost
         // Rate limit: 60 toggles a minute per user.
         Throttle::hit('reposts:'.$userId, 60, 60);
 
-        if ($userId === null) {
+        $persona = ActingPersona::current();
+
+        if ($persona === null) {
             return null;
         }
 
-        if ($userId === $track->user_id) {
+        // A persona cannot repost its own track.
+        if ((int) $persona->id === (int) $track->persona_id) {
             return null;
         }
 
         $existing = Repost::query()
-            ->where('user_id', $userId)
+            ->where('persona_id', $persona->id)
             ->where('track_id', $track->id)
             ->first();
 
@@ -44,7 +48,7 @@ class ToggleRepost
         }
 
         return Repost::create([
-            'user_id' => $userId,
+            'persona_id' => $persona->id,
             'track_id' => $track->id,
             'created_at' => now(),
         ]);

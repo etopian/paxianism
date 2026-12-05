@@ -11,6 +11,7 @@ use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -65,7 +66,7 @@ class SitemapTest extends TestCase
     public function test_a_part_is_a_urlset_with_the_public_content(): void
     {
         $user = User::factory()->create(['username' => 'sitemap-owner']);
-        $track = Track::factory()->for($user)->create(['title' => 'Sitemap Track']);
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'Sitemap Track']);
 
         $xml = $this->get('/sitemap-tracks-1.xml')->assertOk()->getContent();
 
@@ -76,7 +77,7 @@ class SitemapTest extends TestCase
 
         $this->assertStringContainsString(
             '<loc>'.route('tracks.show', [
-                'user' => $user->username,
+                'persona' => PersonaTest::personaOf($user),
                 'track' => $track->slug,
             ]).'</loc>',
             $xml,
@@ -98,12 +99,12 @@ class SitemapTest extends TestCase
 
     public function test_the_users_part_lists_the_public_profiles(): void
     {
-        $user = User::factory()->create(['username' => 'sitemap-profile']);
+        $user = User::factory()->create();
 
         $xml = $this->get('/sitemap-users-1.xml')->assertOk()->getContent();
 
         $this->assertStringContainsString(
-            '<loc>'.route('profile.show', ['user' => 'sitemap-profile']).'</loc>',
+            '<loc>'.route('persona.show', PersonaTest::personaOf($user)).'</loc>',
             $xml,
         );
     }
@@ -112,14 +113,14 @@ class SitemapTest extends TestCase
     {
         $owner = User::factory()->create(['username' => 'sitemap-private']);
 
-        $publicTrack = Track::factory()->for($owner)->create(['is_public' => true]);
-        $privateTrack = Track::factory()->for($owner)->create(['is_public' => false]);
+        $publicTrack = Track::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => true]);
+        $privateTrack = Track::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => false]);
 
-        $publicPlaylist = Playlist::factory()->for($owner)->create(['is_public' => true]);
-        $privatePlaylist = Playlist::factory()->for($owner)->create(['is_public' => false]);
+        $publicPlaylist = Playlist::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => true]);
+        $privatePlaylist = Playlist::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => false]);
 
-        $publicArticle = Article::factory()->for($owner)->create(['is_public' => true]);
-        $privateArticle = Article::factory()->for($owner)->create(['is_public' => false]);
+        $publicArticle = Article::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => true]);
+        $privateArticle = Article::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => false]);
 
         $tracks = $this->get('/sitemap-tracks-1.xml')->assertOk()->getContent();
         $playlists = $this->get('/sitemap-playlists-1.xml')->assertOk()->getContent();
@@ -142,8 +143,8 @@ class SitemapTest extends TestCase
         // 404 for anybody but the owner.
         $owner = User::factory()->create(['username' => 'sitemap-processing']);
 
-        Track::factory()->for($owner)->create(['is_public' => true]);
-        Track::factory()->for($owner)->processing()->create(['is_public' => true]);
+        Track::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => true]);
+        Track::factory()->for(PersonaTest::personaOf($owner))->processing()->create(['is_public' => true]);
 
         $xml = $this->get('/sitemap-tracks-1.xml')->assertOk()->getContent();
 
@@ -171,7 +172,7 @@ class SitemapTest extends TestCase
 
         $user = User::factory()->create(['username' => 'sitemap-chunks']);
 
-        Track::factory()->count(5)->for($user)->create(['is_public' => true]);
+        Track::factory()->count(5)->for(PersonaTest::personaOf($user))->create(['is_public' => true]);
 
         // The index lists every chunk of the tracks part.
         $index = $this->get('/sitemap.xml')->assertOk()->getContent();

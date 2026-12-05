@@ -60,17 +60,11 @@
             data-test="message-notification"
         >
             <div class="flex items-start gap-2">
-                @if ($arrival['avatar_path'])
-                    <img
-                        src="{{ \App\Support\StorageUrl::public($arrival['avatar_path'], $arrival['avatar_version']) }}"
-                        alt="{{ $arrival['actor_name'] }}"
-                        class="h-8 w-8 shrink-0 rounded-full object-cover"
-                    />
-                @else
-                    <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-rose-500 text-xs font-semibold text-white">
-                        {{ mb_strtoupper(mb_substr($arrival['actor_name'], 0, 1)) }}
-                    </span>
-                @endif
+                {{-- Accounts have no avatar: senders are shown by
+                     their initial, never their public persona. --}}
+                <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-rose-500 text-xs font-semibold text-white">
+                    {{ mb_strtoupper(mb_substr($arrival['actor_name'], 0, 1)) }}
+                </span>
 
                 <div class="min-w-0 flex-1">
                     <p class="text-sm text-zinc-900 dark:text-zinc-100">

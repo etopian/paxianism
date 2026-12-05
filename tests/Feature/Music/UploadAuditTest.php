@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Symfony\Component\Process\Process;
 use Tests\Support\AudioFixture;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -76,6 +77,13 @@ class UploadAuditTest extends TestCase
             // never a wildcard, never a directory, never
             // another user's file.
             'app/Livewire/Actions/UpdatePlaylist.php',
+            // Persona profile update: the avatar + banner live at
+            // deterministic paths (`avatars/{persona_id}.{ext}`,
+            // `banners/{persona_id}.{ext}`); a fresh upload (or a
+            // "remove banner") deletes ONLY the previous file of
+            // that persona, whose path comes from the persona row
+            // itself -- never a wildcard, never another file.
+            'app/Livewire/Actions/UpdatePersona.php',
             // Community post delete: the only path
             // that can wipe a community-post
             // image. Bounded to a single
@@ -475,7 +483,7 @@ class UploadAuditTest extends TestCase
 
     private function makeTrack(User $user, string $slug): Track
     {
-        $track = Track::factory()->for($user)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'slug' => $slug,
             'audio_path' => 'tracks/'.$slug.'.wav',
             'waveform_path' => 'tracks/'.$slug.'-peaks.json',

@@ -32,10 +32,17 @@
         <div class="flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
             <span>
                 Posted by
-                <a
-                    href="{{ route('profile.show', ['user' => $post->user->username]) }}"
-                    class="hover:underline"
-                >@u{{ $post->user->username }}</a>
+                @if ($post->persona->isBlocked())
+                    {{-- A BLOCKED persona is not linked: its profile
+                         page 404s, so the name renders as plain
+                         text (the moderation-surface rule). --}}
+                    <span class="text-zinc-500 dark:text-zinc-400">{{ $post->persona->name }}</span>
+                @else
+                    <a
+                        href="{{ route('persona.show', ['persona' => $post->persona->slug]) }}"
+                        class="hover:underline"
+                    >{{ $post->persona->name }}</a>
+                @endif
             </span>
             <span>&middot;</span>
             <span>{{ $post->created_at->diffForHumans() }}</span>
@@ -50,9 +57,9 @@
                     // up/down arrows can be highlighted on first
                     // render. The relation is small (one row per
                     // post+user at most) and is also read by
-                    // $post->userVote() in the loop below.
+                    // personaVote() in the arrows below.
                     $viewerVote = auth()->user() !== null
-                        ? $post->userVote(auth()->user())
+                        ? $post->personaVote(\App\Support\ActingPersona::current())
                         : null;
                 @endphp
                 <div class="flex flex-col items-center gap-1 text-xs" data-test="community-post-show-vote-controls">
@@ -155,7 +162,7 @@
                         $pinnedTrack = $post->pinned_track_id
                             ? ($post->relationLoaded('pinnedTrack')
                                 ? $post->pinnedTrack
-                                : $post->pinnedTrack()->with('user')->first())
+                                : $post->pinnedTrack()->with('persona')->first())
                             : null;
                     @endphp
                     @if ($pinnedTrack)
@@ -164,7 +171,7 @@
                 @endif
 
                 @auth
-                    @if ($post->user_id === auth()->id() || $community->userIsMod(auth()->user()))
+                    @if ($post->persona->isManagedBy(auth()->user()) || $community->userIsMod(auth()->user()))
                         <div class="mt-4 flex justify-end">
                             <button
                                 type="button"

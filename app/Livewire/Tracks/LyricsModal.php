@@ -81,7 +81,7 @@ class LyricsModal extends Component
      */
     public function openLyrics(int $trackId): void
     {
-        $track = Track::with('user:id,name,username')->find($trackId);
+        $track = Track::with('persona:id,name,slug')->find($trackId);
 
         // The lyrics modal is mounted in the PUBLIC layout, so an
         // anonymous visitor can call this method with any id.
@@ -89,7 +89,8 @@ class LyricsModal extends Component
         // leak to somebody who is not the owner -- same rule as
         // the track page, the audio stream and the share modal
         // (see `ShareModal::openShare()`).
-        if ($track === null || (! $track->is_public && $track->user_id !== Auth::id())) {
+        $user = Auth::user();
+        if ($track === null || (! $track->is_public && ($user === null || ! $track->persona->isManagedBy($user)))) {
             $this->close();
 
             return;
@@ -99,7 +100,7 @@ class LyricsModal extends Component
         $this->draft = '';
         $this->trackId = (int) $track->id;
         $this->trackTitle = $track->title;
-        $this->trackArtist = $track->user->name;
+        $this->trackArtist = $track->persona->name;
         $this->lyrics = $track->lyrics;
         $this->open = true;
     }

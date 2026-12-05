@@ -185,8 +185,11 @@ class ModAction
         // (unless the mod IS the
         // author -- they already
         // know).
-        if ($post->user_id !== Auth::id()) {
-            $post->user->notify(new CommunityPostRemoved(
+        // The removal notice goes to the managers of the post's
+        // persona; the remover is the moderating ACCOUNT (it stays
+        // in the notification payload as plain text).
+        if (! $post->persona->isManagedBy(Auth::user())) {
+            $post->persona->notifyManagers(new CommunityPostRemoved(
                 remover: Auth::user(),
                 post: $post,
                 reason: $reason,

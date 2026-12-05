@@ -6,9 +6,9 @@ namespace App\Support;
 
 use App\Models\Article;
 use App\Models\Community;
+use App\Models\Persona;
 use App\Models\Playlist;
 use App\Models\Track;
-use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -193,10 +193,10 @@ class Sitemap
     {
         return match ($part) {
             'static' => count($this->staticUrls()),
-            'users' => User::query()->count(),
+            'users' => $this->personaQuery()->count(),
             'tracks' => $this->trackQuery()->count(),
-            'playlists' => Playlist::query()->where('is_public', true)->count(),
-            'articles' => Article::query()->public()->count(),
+            'playlists' => $this->playlistQuery()->count(),
+            'articles' => $this->articleQuery()->count(),
             'communities' => Community::query()->where('is_private', false)->count(),
             default => 0,
         };
@@ -215,6 +215,9 @@ class Sitemap
             ['loc' => route('home'), 'lastmod' => $now],
             ['loc' => route('stream.index'), 'lastmod' => $now],
             ['loc' => route('communities.discover'), 'lastmod' => $now],
+            ['loc' => route('about'), 'lastmod' => $now],
+            ['loc' => route('terms.show'), 'lastmod' => $now],
+            ['loc' => route('policy.show'), 'lastmod' => $now],
         ];
     }
 
@@ -225,7 +228,11 @@ class Sitemap
      */
     private function userUrls(int $limit, int $offset): array
     {
-        $users = User::query()
+        // The public identities are the PERSONAS -- the accounts
+        // behind them never appear on any public page, so they are
+        // never in the sitemap either. A BLOCKED persona is not
+        // public either: its profile page 404s for the crawler.
+        $personas = $this->personaQuery()
             ->orderBy('id')
             ->skip($offset)
             ->take($limit)
@@ -233,10 +240,10 @@ class Sitemap
 
         $urls = [];
 
-        foreach ($users as $user) {
+        foreach ($personas as $persona) {
             $urls[] = [
-                'loc' => route('profile.show', ['user' => $user->username]),
-                'lastmod' => $user->updated_at?->toAtomString(),
+                'loc' => route('persona.show', ['persona' => $persona->slug]),
+                'lastmod' => $persona->updated_at?->toAtomString(),
             ];
         }
 
@@ -255,7 +262,7 @@ class Sitemap
     private function trackUrls(int $limit, int $offset): array
     {
         $tracks = $this->trackQuery()
-            ->with('user:id,username')
+            ->with('persona:id,slug')
             ->orderBy('id')
             ->skip($offset)
             ->take($limit)
@@ -266,7 +273,7 @@ class Sitemap
         foreach ($tracks as $track) {
             $urls[] = [
                 'loc' => route('tracks.show', [
-                    'user' => $track->user->username,
+                    'persona' => $track->persona->slug,
                     'track' => $track->slug,
                 ]),
                 'lastmod' => $track->updated_at?->toAtomString(),
@@ -283,9 +290,8 @@ class Sitemap
      */
     private function playlistUrls(int $limit, int $offset): array
     {
-        $playlists = Playlist::query()
-            ->where('is_public', true)
-            ->with('user:id,username')
+        $playlists = $this->playlistQuery()
+            ->with('persona:id,slug')
             ->orderBy('id')
             ->skip($offset)
             ->take($limit)
@@ -295,10 +301,10 @@ class Sitemap
 
         foreach ($playlists as $playlist) {
             $urls[] = [
-                // An album has its own URL (`/u/{username}/album/{slug}`)
+                // An album has its own URL (`/p/{persona}/album/{slug}`)
                 // -- the playlist URL 404s for an album.
                 'loc' => route($playlist->isAlbum() ? 'albums.show' : 'playlists.show', [
-                    'user' => $playlist->user->username,
+                    'persona' => $playlist->persona->slug,
                     'playlist' => $playlist->slug,
                 ]),
                 'lastmod' => $playlist->updated_at?->toAtomString(),
@@ -315,9 +321,8 @@ class Sitemap
      */
     private function articleUrls(int $limit, int $offset): array
     {
-        $articles = Article::query()
-            ->public()
-            ->with('user:id,username')
+        $articles = $this->articleQuery()
+            ->with('persona:id,slug')
             ->orderBy('id')
             ->skip($offset)
             ->take($limit)
@@ -328,7 +333,7 @@ class Sitemap
         foreach ($articles as $article) {
             $urls[] = [
                 'loc' => route('articles.show', [
-                    'user' => $article->user->username,
+                    'persona' => $article->persona->slug,
                     'article' => $article->slug,
                 ]),
                 'lastmod' => $article->updated_at?->toAtomString(),
@@ -371,7 +376,51 @@ class Sitemap
      */
     private function trackQuery(): Builder
     {
+        // The `persona_not_blocked` global scope applies: a blocked
+        // persona's tracks are hidden from every feed, the sitemap
+        // included.
         return Track::query()->where('is_public', true);
+    }
+
+    /**
+     * Only UNBLOCKED personas are listed -- their profile page is
+     * the only URL the sitemap hands out for them, and a blocked
+     * persona's page 404s for everybody but its managers.
+     */
+    /**
+     * @return Builder<Persona>
+     */
+    private function personaQuery(): Builder
+    {
+        return Persona::query()->whereNull('blocked_at');
+    }
+
+    /**
+     * Only playlists of UNBLOCKED personas -- the playlist page
+     * 404s for a blocked persona's rows.
+     */
+    /**
+     * @return Builder<Playlist>
+     */
+    private function playlistQuery(): Builder
+    {
+        return Playlist::query()
+            ->where('is_public', true)
+            ->whereHas('persona', fn (Builder $query) => $query->whereNull('blocked_at'));
+    }
+
+    /**
+     * Only articles of UNBLOCKED personas -- the article page
+     * 404s for a blocked persona's rows.
+     */
+    /**
+     * @return Builder<Article>
+     */
+    private function articleQuery(): Builder
+    {
+        return Article::query()
+            ->public()
+            ->whereHas('persona', fn (Builder $query) => $query->whereNull('blocked_at'));
     }
 
     /**

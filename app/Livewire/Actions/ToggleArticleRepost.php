@@ -6,14 +6,14 @@ namespace App\Livewire\Actions;
 
 use App\Models\Article;
 use App\Models\ArticleRepost;
-use App\Models\User;
+use App\Models\Persona;
 
 /**
  * Repost / un-repost an article.
  *
  * Mirrors `ToggleRepost` (the track
  * equivalent): look up an existing
- * repost row for the (user, article)
+ * repost row for the (persona, article)
  * pair; if it exists, delete it; if
  * it doesn't, create one. The
  * underlying `ArticleRepost` model
@@ -28,12 +28,12 @@ use App\Models\User;
  */
 class ToggleArticleRepost
 {
-    public function toggle(Article $article, User|int $user): void
+    public function toggle(Article $article, Persona|int $persona): void
     {
-        $userId = (int) ($user instanceof User ? $user->id : $user);
+        $personaId = (int) ($persona instanceof Persona ? $persona->id : $persona);
 
         $existing = ArticleRepost::query()
-            ->where('user_id', $userId)
+            ->where('persona_id', $personaId)
             ->where('article_id', $article->id)
             ->first();
 
@@ -45,7 +45,7 @@ class ToggleArticleRepost
 
         // Self-repost protection: the
         // `ArticleRepost::creating` boot
-        // hook throws if the user_id
+        // hook throws if the persona_id
         // matches the article's author.
         // We let the exception propagate
         // up to the caller; the Livewire
@@ -54,7 +54,7 @@ class ToggleArticleRepost
         // a Repost button to the author
         // anyway).
         ArticleRepost::create([
-            'user_id' => $userId,
+            'persona_id' => $personaId,
             'article_id' => $article->id,
             'created_at' => now(),
         ]);

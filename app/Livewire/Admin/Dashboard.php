@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Livewire\Admin;
 
 use App\Enums\UserRole;
+use App\Models\Persona;
 use App\Models\Playlist;
 use App\Models\Track;
 use App\Models\User;
@@ -52,8 +53,10 @@ class Dashboard extends Component
             // catalogue, not just the tracks that are visible in
             // the feeds (the `processed` global scope hides the
             // ones that are still being processed).
-            'tracks' => Track::withoutGlobalScope('processed')->count(),
+            'tracks' => Track::withoutGlobalScope('processed')->withoutGlobalScope('persona_not_blocked')->count(),
             'playlists' => Playlist::query()->count(),
+            'personas' => Persona::query()->count(),
+            'blocked' => Persona::query()->whereNotNull('blocked_at')->count(),
         ];
     }
 

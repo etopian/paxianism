@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Music;
 
+use App\Models\Persona;
 use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\AudioFixture;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 class CheckAudioIntegrityTest extends TestCase
@@ -16,6 +18,8 @@ class CheckAudioIntegrityTest extends TestCase
     use RefreshDatabase;
 
     private User $user;
+
+    private Persona $persona;
 
     protected function setUp(): void
     {
@@ -35,6 +39,7 @@ class CheckAudioIntegrityTest extends TestCase
         // for the regression guard.
         Storage::fake('public');
         $this->user = User::factory()->create();
+        $this->persona = PersonaTest::personaOf($this->user);
     }
 
     protected function tearDown(): void
@@ -51,7 +56,7 @@ class CheckAudioIntegrityTest extends TestCase
 
     private function makeIntactTrack(User $user, string $slug = 'intact'): Track
     {
-        $track = Track::factory()->for($user)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'slug' => $slug,
             'audio_path' => 'audio/'.$slug.'.wav',
             'waveform_path' => 'audio/'.$user->id.'/peaks.json',
@@ -85,7 +90,7 @@ class CheckAudioIntegrityTest extends TestCase
 
         // Orphan: row exists but the audio file was never written
         // (or was deleted externally).
-        $orphan = Track::factory()->for($this->user)->create([
+        $orphan = Track::factory()->for(PersonaTest::personaOf($this->user))->create([
             'slug' => 'orphan',
             'audio_path' => 'audio/never-written.mp3',
             'waveform_path' => null,
@@ -105,7 +110,7 @@ class CheckAudioIntegrityTest extends TestCase
     public function test_delete_flag_removes_orphan_rows(): void
     {
         $this->makeIntactTrack($this->user, 'good');
-        $orphan = Track::factory()->for($this->user)->create([
+        $orphan = Track::factory()->for(PersonaTest::personaOf($this->user))->create([
             'slug' => 'orphan',
             'audio_path' => 'audio/never-written.mp3',
         ]);
@@ -124,7 +129,7 @@ class CheckAudioIntegrityTest extends TestCase
 
     public function test_delete_flag_cleans_up_peaks_json(): void
     {
-        $orphan = Track::factory()->for($this->user)->create([
+        $orphan = Track::factory()->for(PersonaTest::personaOf($this->user))->create([
             'slug' => 'orphan',
             'audio_path' => 'audio/missing.wav',
             'waveform_path' => 'audio/123/peaks.json',
@@ -144,7 +149,7 @@ class CheckAudioIntegrityTest extends TestCase
 
     public function test_delete_without_force_aborts_on_no(): void
     {
-        $orphan = Track::factory()->for($this->user)->create([
+        $orphan = Track::factory()->for(PersonaTest::personaOf($this->user))->create([
             'slug' => 'orphan',
             'audio_path' => 'audio/missing.wav',
         ]);
@@ -167,7 +172,7 @@ class CheckAudioIntegrityTest extends TestCase
         $other = User::factory()->create();
         $otherTrack = $this->makeIntactTrack($other, 'unrelated');
 
-        $orphan = Track::factory()->for($this->user)->create([
+        $orphan = Track::factory()->for(PersonaTest::personaOf($this->user))->create([
             'slug' => 'orphan',
             'audio_path' => 'audio/never.mp3',
         ]);
@@ -189,16 +194,16 @@ class CheckAudioIntegrityTest extends TestCase
 
     public function test_user_tracks_count_decrements_when_orphan_deleted(): void
     {
-        $this->assertSame(0, $this->user->fresh()->tracks_count);
+        $this->assertSame(0, $this->persona->fresh()->tracks_count);
 
-        $orphan = Track::factory()->for($this->user)->create([
+        $orphan = Track::factory()->for(PersonaTest::personaOf($this->user))->create([
             'audio_path' => 'audio/missing.wav',
         ]);
-        $this->assertSame(1, $this->user->fresh()->tracks_count);
+        $this->assertSame(1, $this->persona->fresh()->tracks_count);
 
         $this->artisan('tracks:check-audio', ['--delete' => true, '--force' => true])
             ->assertSuccessful();
 
-        $this->assertSame(0, $this->user->fresh()->tracks_count);
+        $this->assertSame(0, $this->persona->fresh()->tracks_count);
     }
 }

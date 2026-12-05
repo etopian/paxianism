@@ -6,13 +6,18 @@ namespace App\Livewire\Actions;
 
 use App\Models\Like;
 use App\Models\Track;
+use App\Support\ActingPersona;
 use App\Support\Throttle;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 
 /**
- * Toggle the authenticated user's like on a track. Idempotent: calling
+ * Toggle the ACTIVE PERSONA's like on a track. Idempotent: calling
  * it twice ends with no like (the same as the starting state).
+ *
+ * A like belongs to the persona the account is acting as, never to
+ * the account: a band and its manager's solo project can like the
+ * same track independently.
  *
  * Counter-cache (`Track.likes_count`) is updated automatically by the
  * Like model's `created` / `deleted` events — see `App\Models\Like`.
@@ -26,12 +31,14 @@ class ToggleTrackLike
         // Rate limit: 60 toggles a minute per user.
         Throttle::hit('likes:'.$userId, 60, 60);
 
-        if ($userId === null) {
+        $persona = ActingPersona::current();
+
+        if ($persona === null) {
             return null;
         }
 
         $existing = Like::query()
-            ->where('user_id', $userId)
+            ->where('persona_id', $persona->id)
             ->where('track_id', $track->id)
             ->first();
 
@@ -42,7 +49,7 @@ class ToggleTrackLike
         }
 
         Like::create([
-            'user_id' => $userId,
+            'persona_id' => $persona->id,
             'track_id' => $track->id,
         ]);
 

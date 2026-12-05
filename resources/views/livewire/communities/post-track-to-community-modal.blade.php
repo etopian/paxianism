@@ -58,13 +58,13 @@
                     <p class="truncate text-sm font-medium" data-test="post-track-to-community-modal-track-title">
                         {{ $trackTitle ?? 'Untitled track' }}
                     </p>
-                    @if ($trackUploaderUsername)
+                    @if ($trackUploaderSlug)
                         <p class="truncate text-xs text-zinc-500 dark:text-zinc-400">
                             {{ __('by') }}
                             <a
-                                href="{{ route('profile.show', ['user' => $trackUploaderUsername]) }}"
+                                href="/p/{{ $trackUploaderSlug }}"
                                 class="hover:underline"
-                            >@u{{ $trackUploaderUsername }}</a>
+                            >{{ $trackUploaderSlug }}</a>
                         </p>
                     @endif
                 </div>

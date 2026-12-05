@@ -118,6 +118,24 @@
         },
     }"
 >
+    @if ($persona->isBlocked())
+        {{-- Moderation notice. The page is only reachable for a
+             blocked persona by its managers and a
+             `moderate-content` holder -- this tells THEM why the
+             persona is gone from the public site. --}}
+        <div
+            class="mb-4 rounded-lg border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200"
+            data-test="persona-blocked-notice"
+        >
+            <p class="inline-flex items-center gap-2 font-medium">
+                <flux:icon.no-symbol class="h-4 w-4" />
+                {{ __('This persona is blocked by moderation.') }}
+            </p>
+            <p class="mt-1 text-rose-700 dark:text-rose-300">
+                {{ __('Its public profile and its tracks are hidden from the site until the block is lifted. You are seeing this page because you manage the persona (or moderate the platform).') }}
+            </p>
+        </div>
+    @endif
     {{-- Show the banner-overlay hero when
          there's a saved banner OR a fresh
          crop preview. The "no-banner" stacked
@@ -130,7 +148,7 @@
          to "Save changes" and the file has
          landed on the public disk. --}}
     <div
-        x-show="@js((bool) $user->banner_path) || previewBannerUrl"
+        x-show="@js((bool) $persona->banner_path) || previewBannerUrl"
         x-cloak
         class="relative -mx-4 overflow-hidden sm:mx-0 sm:rounded-lg"
         data-test="profile-banner-hero"
@@ -166,7 +184,7 @@
                  back to the cache-busted
                  saved URL when no preview
                  is active. --}}
-            x-bind:src="previewBannerUrl || @js($user->banner_path ? \App\Support\StorageUrl::public($user->banner_path, $user->bannerVersion()) : '')"
+            x-bind:src="previewBannerUrl || @js($persona->banner_path ? \App\Support\StorageUrl::public($persona->banner_path, $persona->bannerVersion()) : '')"
             alt=""
             aria-hidden="true"
             class="absolute inset-0 h-full w-full object-cover"
@@ -184,7 +202,7 @@
                 class="shrink-0"
                 data-test="profile-avatar"
             >
-                @if ($user->avatar_path)
+                @if ($persona->avatar_path)
                     <img
                         {{-- x-bind:src picks the
                              live preview when
@@ -194,8 +212,8 @@
                              yet, otherwise the
                              cache-busted saved
                              URL. --}}
-                        x-bind:src="previewAvatarUrl || @js(\App\Support\StorageUrl::public($user->avatar_path, $user->avatarVersion()))"
-                        alt="{{ $user->name }}'s avatar"
+                        x-bind:src="previewAvatarUrl || @js(\App\Support\StorageUrl::public($persona->avatar_path, $persona->avatarVersion()))"
+                        alt="{{ $persona->name }}'s avatar"
                         class="h-20 w-20 rounded-full object-cover shadow-lg ring-2 ring-white sm:h-32 sm:w-32"
                     />
                 @else
@@ -208,14 +226,14 @@
                         x-show="previewAvatarUrl"
                         x-cloak
                         x-bind:src="previewAvatarUrl"
-                        alt="{{ $user->name }}'s avatar"
+                        alt="{{ $persona->name }}'s avatar"
                         class="h-20 w-20 rounded-full object-cover shadow-lg ring-2 ring-white sm:h-32 sm:w-32"
                     />
                     <div
                         x-show="!previewAvatarUrl"
                         class="flex h-20 w-20 items-center justify-center rounded-full bg-rose-500 text-xl font-semibold text-white shadow-lg ring-2 ring-white sm:h-32 sm:w-32 sm:text-3xl"
                     >
-                        {{ $user->initials() }}
+                        {{ $persona->initials() }}
                     </div>
                 @endif
             </div>
@@ -225,28 +243,20 @@
                     class="truncate text-xl font-semibold drop-shadow sm:text-3xl"
                     data-test="profile-name"
                 >
-                    {{ $user->name }}
+                    {{ $persona->name }}
                 </h1>
-                <p
-                    class="mt-0.5 truncate text-sm opacity-90 sm:text-base"
-                    data-test="profile-username"
+                <span
+                    class="mt-1 inline-flex items-center rounded-full bg-white/20 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-white ring-1 ring-inset ring-white/30 backdrop-blur-sm"
+                    data-test="profile-type-badge"
                 >
-                    &#64;{{ $user->username }}
-                </p>
-                @if ($user->holdsRole(\App\Enums\UserRole::Artist))
-                    <span
-                        class="mt-1 inline-flex items-center rounded-full bg-white/20 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-white ring-1 ring-inset ring-white/30 backdrop-blur-sm"
-                        data-test="profile-artist-badge"
-                    >
-                        {{ __('Artist') }}
-                    </span>
-                @endif
-                @if ($user->location)
+                    {{ $persona->type?->label() }}
+                </span>
+                @if ($persona->location)
                     <p
                         class="mt-1 truncate text-sm opacity-90 sm:mt-2"
                         data-test="profile-location"
                     >
-                        {{ $user->location }}
+                        {{ $persona->location }}
                     </p>
                 @endif
 
@@ -265,21 +275,21 @@
                         <dd
                             class="font-semibold tabular-nums"
                             data-test="profile-tracks-count"
-                        >{{ $user->tracks_count }}</dd>
+                        >{{ $persona->tracks_count }}</dd>
                     </div>
                     <div class="flex items-baseline gap-1.5">
                         <dt class="opacity-80">{{ __('Followers') }}</dt>
                         <dd
                             class="font-semibold tabular-nums"
                             data-test="profile-followers-count"
-                        >{{ $user->followers_count }}</dd>
+                        >{{ $persona->followers_count }}</dd>
                     </div>
                     <div class="flex items-baseline gap-1.5">
                         <dt class="opacity-80">{{ __('Following') }}</dt>
                         <dd
                             class="font-semibold tabular-nums"
                             data-test="profile-following-count"
-                        >{{ $user->following_count }}</dd>
+                        >{{ $persona->following_count }}</dd>
                     </div>
                 </dl>
             </div>
@@ -297,7 +307,8 @@
                  `/articles/new` in the URL. --}}
             <div class="absolute right-4 top-4 flex items-center gap-2 sm:right-6 sm:top-6">
                 @auth
-                    @if ($isOwner)
+                    @if ($isManager)
+                        @if ($canManageContent)
                         <button
                             type="button"
                             wire:click="openEventModal"
@@ -321,6 +332,8 @@
                             </svg>
                             <span>{{ __('Write article') }}</span>
                         </a>
+                        @endif
+                        @if ($canEditProfile)
                         <button
                             type="button"
                             wire:click="openEditProfileModal"
@@ -333,19 +346,8 @@
                             </svg>
                             <span>{{ __('Edit profile') }}</span>
                         </button>
+                        @endif
                     @else
-                        <a
-                            href="{{ route('messages.create', ['to' => $user->username]) }}"
-                            wire:navigate
-                            class="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-4 py-1.5 text-sm font-medium text-white shadow ring-1 ring-white/40 backdrop-blur hover:bg-white/30"
-                            data-test="profile-message-button"
-                        >
-                            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M8 10.5h8M8 14h5" />
-                                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z" />
-                            </svg>
-                            <span>{{ __('Message') }}</span>
-                        </a>
                         <button
                             type="button"
                             wire:click="toggleFollow"
@@ -359,6 +361,18 @@
                             @endif
                             <span>{{ $this->isFollowing ? __('Following') : __('Follow') }}</span>
                         </button>
+                        <a
+                            href="{{ route('messages.create', ['to' => $persona->owner()?->username]) }}"
+                            wire:navigate
+                            class="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-4 py-1.5 text-sm font-medium text-white shadow ring-1 ring-white/40 backdrop-blur hover:bg-white/30"
+                            data-test="profile-message-button"
+                        >
+                            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M8 10.5h8M8 14h5" />
+                                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z" />
+                            </svg>
+                            <span>{{ __('Message') }}</span>
+                        </a>
                     @endif
                 @endauth
             </div>
@@ -379,7 +393,7 @@
               a fresh crop -- the banner-overlay
               hero takes over in that case. --}}
         <header
-            x-show="!@js((bool) $user->banner_path) && !previewBannerUrl"
+            x-show="!@js((bool) $persona->banner_path) && !previewBannerUrl"
             x-cloak
             class="flex flex-col items-center gap-4 sm:flex-row sm:items-start sm:gap-6"
             data-test="profile-header"
@@ -389,10 +403,10 @@
                 class="shrink-0"
                 data-test="profile-avatar"
             >
-                @if ($user->avatar_path)
+                @if ($persona->avatar_path)
                     <img
-                        x-bind:src="previewAvatarUrl || @js(\App\Support\StorageUrl::public($user->avatar_path, $user->avatarVersion()))"
-                        alt="{{ $user->name }}'s avatar"
+                        x-bind:src="previewAvatarUrl || @js(\App\Support\StorageUrl::public($persona->avatar_path, $persona->avatarVersion()))"
+                        alt="{{ $persona->name }}'s avatar"
                         class="h-24 w-24 rounded-full object-cover shadow sm:h-48 sm:w-48"
                     />
                 @else
@@ -406,14 +420,14 @@
                         x-show="previewAvatarUrl"
                         x-cloak
                         x-bind:src="previewAvatarUrl"
-                        alt="{{ $user->name }}'s avatar"
+                        alt="{{ $persona->name }}'s avatar"
                         class="h-24 w-24 rounded-full object-cover shadow sm:h-48 sm:w-48"
                     />
                     <div
                         x-show="!previewAvatarUrl"
                         class="flex h-24 w-24 items-center justify-center rounded-full bg-rose-500 text-2xl font-semibold text-white shadow sm:h-48 sm:w-48 sm:text-4xl"
                     >
-                        {{ $user->initials() }}
+                        {{ $persona->initials() }}
                     </div>
                 @endif
             </div>
@@ -425,15 +439,14 @@
                             class="truncate text-2xl font-semibold text-zinc-900 sm:text-3xl dark:text-zinc-100"
                             data-test="profile-name"
                         >
-                            {{ $user->name }}
+                            {{ $persona->name }}
                         </h1>
                         <p
                             class="mt-0.5 text-sm text-zinc-500 sm:text-base dark:text-zinc-400"
                             data-test="profile-username"
                         >
-                            &#64;{{ $user->username }}
                         </p>
-                        @if ($user->holdsRole(\App\Enums\UserRole::Artist))
+                        @if ($persona->type === \App\Enums\PersonaType::Artist)
                             <span
                                 class="mt-1 inline-flex w-fit items-center rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-rose-700 dark:bg-rose-950 dark:text-rose-300"
                                 data-test="profile-artist-badge"
@@ -441,19 +454,20 @@
                                 {{ __('Artist') }}
                             </span>
                         @endif
-                        @if ($user->location)
+                        @if ($persona->location)
                             <p
                                 class="mt-2 text-sm text-zinc-600 dark:text-zinc-300"
                                 data-test="profile-location"
                             >
-                                {{ $user->location }}
+                                {{ $persona->location }}
                             </p>
                         @endif
                     </div>
 
                     <div class="flex shrink-0 flex-wrap items-center justify-center gap-2 sm:justify-end">
                         @auth
-                            @if ($isOwner)
+                            @if ($isManager)
+                                @if ($canManageContent)
                                 <button
                                     type="button"
                                     wire:click="openEventModal"
@@ -477,6 +491,8 @@
                                     </svg>
                                     <span>{{ __('Write article') }}</span>
                                 </a>
+                                @endif
+                                @if ($canEditProfile)
                                 <button
                                     type="button"
                                     wire:click="openEditProfileModal"
@@ -489,19 +505,8 @@
                                     </svg>
                                     <span>{{ __('Edit profile') }}</span>
                                 </button>
+                                @endif
                             @else
-                                <a
-                                    href="{{ route('messages.create', ['to' => $user->username]) }}"
-                                    wire:navigate
-                                    class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-4 py-1.5 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
-                                    data-test="profile-message-button"
-                                >
-                                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                        <path d="M8 10.5h8M8 14h5" />
-                                        <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z" />
-                                    </svg>
-                                    <span>{{ __('Message') }}</span>
-                                </a>
                                 <button
                                     type="button"
                                     wire:click="toggleFollow"
@@ -515,6 +520,18 @@
                                     @endif
                                     <span>{{ $this->isFollowing ? __('Following') : __('Follow') }}</span>
                                 </button>
+                                <a
+                                    href="{{ route('messages.create', ['to' => $persona->owner()?->username]) }}"
+                                    wire:navigate
+                                    class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-4 py-1.5 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                                    data-test="profile-message-button"
+                                >
+                                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M8 10.5h8M8 14h5" />
+                                        <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z" />
+                                    </svg>
+                                    <span>{{ __('Message') }}</span>
+                                </a>
                             @endif
                         @endauth
                     </div>
@@ -529,21 +546,21 @@
                         <dd
                             class="font-semibold tabular-nums text-zinc-900 dark:text-zinc-100"
                             data-test="profile-tracks-count"
-                        >{{ $user->tracks_count }}</dd>
+                        >{{ $persona->tracks_count }}</dd>
                     </div>
                     <div class="flex items-baseline gap-1.5">
                         <dt class="text-zinc-500 dark:text-zinc-400">{{ __('Followers') }}</dt>
                         <dd
                             class="font-semibold tabular-nums text-zinc-900 dark:text-zinc-100"
                             data-test="profile-followers-count"
-                        >{{ $user->followers_count }}</dd>
+                        >{{ $persona->followers_count }}</dd>
                     </div>
                     <div class="flex items-baseline gap-1.5">
                         <dt class="text-zinc-500 dark:text-zinc-400">{{ __('Following') }}</dt>
                         <dd
                             class="font-semibold tabular-nums text-zinc-900 dark:text-zinc-100"
                             data-test="profile-following-count"
-                        >{{ $user->following_count }}</dd>
+                        >{{ $persona->following_count }}</dd>
                     </div>
                 </dl>
             </div>
@@ -553,11 +570,11 @@
          hero so a long bio doesn't push the banner
          content down. Sits between the hero and the
          tabs in its own compact paragraph. --}}
-    @if ($user->bio)
+    @if ($persona->bio)
         <p
             class="max-w-2xl whitespace-pre-line text-sm text-zinc-700 dark:text-zinc-200"
             data-test="profile-bio"
-        >{{ $user->bio }}</p>
+        >{{ $persona->bio }}</p>
     @endif
 
     {{-- 3. Tab bar. The list of tab defs comes from
@@ -573,8 +590,19 @@
          expands to fit the full row. `flex-shrink-0`
          on each link keeps the tab labels from
          truncating on narrow viewports. --}}
+    @if (count($tabs) === 0)
+        {{-- Every section is switched off: there is no tab bar
+             and no content below it. --}}
+        <p
+            class="py-10 text-center text-sm text-zinc-500 dark:text-zinc-400"
+            data-test="profile-no-sections"
+        >
+            {{ __('This profile does not show any sections.') }}
+        </p>
+    @endif
+
     <nav
-        class="-mx-4 overflow-x-auto border-b border-zinc-200 sm:mx-0 dark:border-zinc-700"
+        class="-mx-4 overflow-x-auto border-b border-zinc-200 sm:mx-0 dark:border-zinc-700 @if(count($tabs) === 0) hidden @endif"
         aria-label="{{ __('Profile sections') }}"
         data-test="profile-tabs"
     >
@@ -582,8 +610,8 @@
             @foreach ($tabs as $key => $def)
                 @php
                     $href = $def['url'] === null
-                        ? route('profile.show', $user)
-                        : route('profile.show', [$user, $def['url']]);
+                        ? route('persona.show', ['persona' => $persona])
+                        : route('persona.show', ['persona' => $persona, 'tab' => $def['url']]);
                     $isActive = $key === 'all'
                         ? $this->activeTab === null
                         : $this->activeTab === $def['slug'];
@@ -615,7 +643,8 @@
          (playlists, albums, events). The render
          branches below narrow on the runtime type. --}}
     <section data-test="profile-tab-content" data-tab="{{ $this->activeTab ?? 'all' }}">
-        @if ($this->tab === 'albums')
+      @if (count($tabs) > 0)
+        @if ($this->activeTab === 'albums')
             {{-- Albums. The user's releases: a fixed
                  tracklist with a cover and a release
                  date. An album is a playlist row with
@@ -628,9 +657,9 @@
                     data-test="profile-albums-empty"
                 >
                     <p class="text-sm text-zinc-500 dark:text-zinc-400">
-                        {{ $isOwner ? __('You haven\'t released any albums yet.') : __('No public albums yet.') }}
+                        {{ $canManageContent ? __('You haven\'t released any albums yet.') : __('No public albums yet.') }}
                     </p>
-                    @if ($isOwner)
+                    @if ($canManageContent)
                         {{-- A real button, not a text link: the
                              empty state is the one place an owner
                              who has never released anything looks
@@ -650,8 +679,8 @@
                 </div>
             @else
                 {{-- The "New album" button sits right above the
-                     list, so an owner never has to hunt for it. --}}
-                @if ($isOwner)
+                     list, so a manager never has to hunt for it. --}}
+                @if ($canManageContent)
                     <div class="mb-3 flex justify-end">
                         <button
                             type="button"
@@ -672,29 +701,17 @@
                     data-test="profile-albums"
                 >
                     @foreach ($albums as $album)
-                        <li>
-                            <a
-                                href="{{ route('albums.show', ['user' => $album->user->username, 'playlist' => $album->slug]) }}"
-                                wire:navigate
-                                class="flex items-center justify-between gap-3 rounded-md border border-zinc-200 p-3 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
-                                data-test="profile-album-row"
-                            >
-                                <div class="min-w-0 flex-1">
-                                    <p class="truncate font-medium" data-test="profile-album-title">{{ $album->title }}</p>
-                                    <p class="mt-0.5 truncate text-xs text-zinc-500 dark:text-zinc-400">
-                                        @if ($album->release_date)
-                                            <span data-test="profile-album-release-date">{{ $album->release_date->format('Y') }}</span>
-                                            ·
-                                        @endif
-                                        {{ trans_choice(':count track|:count tracks', $album->tracks_count) }}
-                                    </p>
-                                </div>
-                            </a>
-                        </li>
+                        <x-profile-playlist-row
+                            :playlist="$album"
+                            :url="route('albums.show', ['persona' => $album->persona->slug, 'playlist' => $album->slug])"
+                            :edit-url="$canManageContent ? route('albums.edit', ['persona' => $album->persona->slug, 'playlist' => $album->slug]) : null"
+                            noun="album"
+                            test-prefix="profile-album"
+                        />
                     @endforeach
                 </ul>
             @endif
-        @elseif ($this->tab === 'sets')
+        @elseif ($this->activeTab === 'sets')
             {{-- Playlists. Plain collection, no
                  pagination -- users have a small
                  number of playlists and SoundCloud's
@@ -707,7 +724,7 @@
                     class="rounded-lg border border-dashed border-zinc-300 p-8 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400"
                     data-test="profile-playlists-empty"
                 >
-                    @if ($isOwner)
+                    @if ($canManageContent)
                         <span>{{ __('You haven\'t created any playlists yet.') }}</span>
                         {{-- A real button that opens the create
                              modal. --}}
@@ -728,8 +745,8 @@
                 </p>
             @else
                 {{-- The "New playlist" button sits right above the
-                     list, so an owner never has to hunt for it. --}}
-                @if ($isOwner)
+                     list, so a manager never has to hunt for it. --}}
+                @if ($canManageContent)
                     <div class="mb-3 flex justify-end">
                         <button
                             type="button"
@@ -750,28 +767,17 @@
                     data-test="profile-playlists"
                 >
                     @foreach ($playlists as $playlist)
-                        <li>
-                            <a
-                                href="{{ route('playlists.show', ['user' => $playlist->user->username, 'playlist' => $playlist->slug]) }}"
-                                wire:navigate
-                                class="flex items-center justify-between gap-3 rounded-md border border-zinc-200 p-3 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
-                                data-test="profile-playlist-row"
-                            >
-                                <div class="min-w-0 flex-1">
-                                    <p class="truncate font-medium">{{ $playlist->title }}</p>
-                                    @if ($playlist->description)
-                                        <p class="mt-0.5 truncate text-xs text-zinc-500 dark:text-zinc-400">{{ $playlist->description }}</p>
-                                    @endif
-                                </div>
-                                <span class="shrink-0 text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
-                                    {{ trans_choice(':count track|:count tracks', $playlist->tracks_count) }}
-                                </span>
-                            </a>
-                        </li>
+                        <x-profile-playlist-row
+                            :playlist="$playlist"
+                            :url="route('playlists.show', ['persona' => $playlist->persona->slug, 'playlist' => $playlist->slug])"
+                            :edit-url="$canManageContent ? route('playlists.edit', ['persona' => $playlist->persona->slug, 'playlist' => $playlist->slug]) : null"
+                            noun="playlist"
+                            test-prefix="profile-playlist"
+                        />
                     @endforeach
                 </ul>
             @endif
-        @elseif ($this->tab === 'articles')
+        @elseif ($this->activeTab === 'articles')
             {{-- Articles. The list merges the user's
                  authored articles with the ones they
                  reposted; the component carries its own
@@ -781,10 +787,10 @@
                  articles read as a tab of the profile
                  rather than a separate page. --}}
             <livewire:articles.index
-                :user="$user"
+                :persona="$persona"
                 :show-header="false"
             />
-        @elseif ($this->tab === 'events')
+        @elseif ($this->activeTab === 'events')
             {{-- Events. The artist's calendar: the
                  upcoming shows first, then the archive
                  of the ones that already happened. The
@@ -802,9 +808,9 @@
                     data-test="profile-events-empty"
                 >
                     <p class="text-sm text-zinc-500 dark:text-zinc-400">
-                        {{ $isOwner ? __('No events yet.') : __('No events announced yet.') }}
+                        {{ $canManageContent ? __('No events yet.') : __('No events announced yet.') }}
                     </p>
-                    @if ($isOwner)
+                    @if ($canManageContent)
                         {{-- A real button, not a text link: the empty
                              state is the one place an owner who has
                              never announced a date looks first. --}}
@@ -824,9 +830,9 @@
                 </div>
             @else
                 {{-- The "Add event" button sits right above the
-                     list, so an owner never has to hunt for it in
+                     list, so a manager never has to hunt for it in
                      the hero. --}}
-                @if ($isOwner)
+                @if ($canManageContent)
                     <div class="mb-3 flex justify-end">
                         <button
                             type="button"
@@ -876,8 +882,8 @@
                                             <span>{{ __('Tickets') }}</span>
                                         </a>
                                     @endif
-                                    @if ($isOwner)
-                                        {{-- Edit. Owner-only: it opens the
+                                    @if ($canManageContent)
+                                        {{-- Edit. Manager-only: it opens the
                                              same modal, pre-filled with the
                                              event's current values. --}}
                                         <button
@@ -920,7 +926,7 @@
                                         </p>
                                     @endif
                                 </div>
-                                @if ($isOwner)
+                                @if ($canManageContent)
                                     <button
                                         type="button"
                                         wire:click="openEditEventModal({{ $event->id }})"
@@ -938,7 +944,7 @@
                     </div>
                 @endif
             @endif
-        @elseif ($this->tab === 'reposts')
+        @elseif ($this->activeTab === 'reposts')
             {{-- Reposts. The paginator items are Repost
                  models; pass `$repost->track` to the
                  SoundCloud card (the card expects a
@@ -992,7 +998,7 @@
                     class="rounded-lg border border-dashed border-zinc-300 p-8 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400"
                     data-test="profile-tracks-empty"
                 >
-                    @if ($isOwner)
+                    @if ($canManageContent)
                         {{ __('You haven\'t uploaded anything yet.') }}
                         <a href="{{ route('tracks.upload') }}" wire:navigate class="font-medium underline">{{ __('Upload your first track') }}</a>
                     @else
@@ -1013,24 +1019,25 @@
                 </div>
             @endif
         @endif
+      @endif
     </section>
 
-    {{-- Edit profile modal. Owner-only -- the
-         `@if ($isOwner)` guard means the modal
+    {{-- Edit profile modal. Manager-only -- the
+         `@if ($canEditProfile)` guard means the modal
          doesn't even mount for non-owners, so the
          Flux modal markup doesn't leak into the
          public profile view. The form is the same
          shape as the settings-page profile form
-         (display name + location + avatar + banner)
-         and is dispatched to the same `UpdateProfile`
-         action. `wire:submit.prevent="saveProfileEdit"`
+         (display name + link + type + bio + location +
+         avatar + banner) and is dispatched to the same
+         `UpdatePersona` action. `wire:submit.prevent="saveProfileEdit"`
          runs the validation rules declared on the
          component (`profileEditRules()`) and either
          flashes a success state (the modal closes,
          the header re-renders with the new values)
          or surfaces a validation error in the
          per-field `<flux:error>` slots. --}}
-    @if ($isOwner)
+    @if ($canEditProfile)
         <flux:modal
             wire:model="showEditProfileModal"
             focusable
@@ -1040,7 +1047,7 @@
             <form wire:submit.prevent="saveProfileEdit" class="space-y-4">
                 <div>
                     <flux:heading size="lg">{{ __('Edit profile') }}</flux:heading>
-                    <flux:subheading>{{ __('Update your name, location, profile image, and banner.') }}</flux:subheading>
+                    <flux:subheading>{{ __('Update the public identity: name, link, bio, location, profile image, and banner.') }}</flux:subheading>
                 </div>
 
                 <flux:field>
@@ -1052,6 +1059,42 @@
                         data-test="profile-edit-name"
                     />
                     <flux:error name="editName" />
+                </flux:field>
+
+                <flux:field>
+                    <flux:label>{{ __('Profile link') }}</flux:label>
+                    <flux:input
+                        wire:model="editSlug"
+                        required
+                        maxlength="120"
+                        data-test="profile-edit-slug"
+                    />
+                    <flux:description>{{ __('The /p/ address of this identity. Lowercase letters, numbers and dashes.') }}</flux:description>
+                    <flux:error name="editSlug" />
+                </flux:field>
+
+                <flux:field>
+                    <flux:label>{{ __('Type') }}</flux:label>
+                    <flux:select
+                        wire:model="editType"
+                        data-test="profile-edit-type"
+                    >
+                        @foreach (\App\Enums\PersonaType::cases() as $typeOption)
+                            <option value="{{ $typeOption->value }}">{{ $typeOption->label() }}</option>
+                        @endforeach
+                    </flux:select>
+                    <flux:error name="editType" />
+                </flux:field>
+
+                <flux:field>
+                    <flux:label>{{ __('Bio') }}</flux:label>
+                    <flux:textarea
+                        wire:model="editBio"
+                        maxlength="2000"
+                        data-test="profile-edit-bio"
+                    />
+                    <flux:description>{{ __('Optional. Up to 2000 characters.') }}</flux:description>
+                    <flux:error name="editBio" />
                 </flux:field>
 
                 <flux:field>
@@ -1068,11 +1111,11 @@
 
                 <flux:field>
                     <flux:label>{{ __('Profile image') }}</flux:label>
-                    @if ($user->avatar_path)
+                    @if ($persona->avatar_path)
                         <div class="mb-2 flex items-center gap-3" data-test="profile-edit-current-avatar">
                             <img
-                                x-bind:src="previewAvatarUrl || @js(\App\Support\StorageUrl::public($user->avatar_path, $user->avatarVersion()))"
-                                alt="{{ $user->name }}"
+                                x-bind:src="previewAvatarUrl || @js(\App\Support\StorageUrl::public($persona->avatar_path, $persona->avatarVersion()))"
+                                alt="{{ $persona->name }}"
                                 class="h-16 w-16 shrink-0 rounded-full object-cover"
                             />
                             <span class="text-xs text-zinc-500 dark:text-zinc-400">
@@ -1113,11 +1156,11 @@
 
                 <flux:field>
                     <flux:label>{{ __('Banner image') }}</flux:label>
-                    @if ($user->banner_path)
+                    @if ($persona->banner_path)
                         <div class="mb-2 flex items-center gap-3" data-test="profile-edit-current-banner">
                             <img
-                                x-bind:src="previewBannerUrl || @js($user->banner_path ? \App\Support\StorageUrl::public($user->banner_path, $user->bannerVersion()) : '')"
-                                alt="{{ $user->name }}'s banner"
+                                x-bind:src="previewBannerUrl || @js($persona->banner_path ? \App\Support\StorageUrl::public($persona->banner_path, $persona->bannerVersion()) : '')"
+                                alt="{{ $persona->name }}'s banner"
                                 class="h-12 w-full max-w-xs shrink-0 rounded object-cover"
                             />
                             <label class="inline-flex items-center gap-2 text-sm">
@@ -1206,7 +1249,7 @@
             :saveLabel="$creatingAlbum ? __('Create album') : __('Create playlist')"
             :permalink="$this->playlistPermalinkPreview()"
             permalinkPreview
-            :permalinkBase="'/u/'.$user->username.($creatingAlbum ? '/album' : '/playlist')"
+            :permalinkBase="'/p/'.$persona->slug.($creatingAlbum ? '/album' : '/playlist')"
             :permalinkNote="__('This is the permalink the :noun will get. The slug may get a suffix when it is already taken.', ['noun' => $creatingAlbum ? 'album' : 'playlist'])"
             :copyPermalink="false"
             :editOrder="$this->playlistPickedTracks->pluck('id')->values()->all()"
@@ -1246,62 +1289,17 @@
                     x-on:playlist-order-saved.window="order = $event.detail.order"
                 >
                     {{-- The search. Only PUBLIC tracks can go into
-                         a playlist. --}}
-                    <div class="space-y-1.5">
-                        <label for="create-playlist-track-search" class="text-sm font-medium">
-                            {{ __('Add tracks') }}
-                        </label>
-                        <input
-                            id="create-playlist-track-search"
-                            type="search"
-                            wire:model.live.debounce.400ms="playlistTrackSearch"
-                            placeholder="{{ __('Search for a track to add') }}"
-                            class="w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-700 placeholder-zinc-400 focus:border-rose-500 focus:ring-rose-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200"
-                            data-test="profile-playlist-track-search"
-                        />
-
-                        @if (trim($playlistTrackSearch) !== '')
-                            <ul
-                                class="divide-y divide-zinc-100 rounded-md border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-700"
-                                data-test="profile-playlist-track-results"
-                            >
-                                @forelse ($this->playlistTrackResults as $result)
-                                    <li
-                                        class="flex items-center gap-3 bg-white px-3 py-2 dark:bg-zinc-900"
-                                        data-test="profile-playlist-track-result"
-                                    >
-                                        @if ($result->cover_url)
-                                            <img
-                                                src="{{ $result->cover_url }}"
-                                                alt=""
-                                                class="h-8 w-8 shrink-0 rounded object-cover"
-                                            >
-                                        @endif
-
-                                        <div class="min-w-0 flex-1 truncate text-sm">
-                                            <span class="font-medium">{{ $result->title }}</span>
-                                            <span class="px-1 text-zinc-300 dark:text-zinc-600" aria-hidden="true">·</span>
-                                            <span class="text-zinc-500 dark:text-zinc-400">{{ $result->displayArtist() }}</span>
-                                        </div>
-
-                                        <button
-                                            type="button"
-                                            wire:click="addPlaylistTrack({{ $result->id }})"
-                                            class="inline-flex shrink-0 items-center gap-1 rounded-md border border-zinc-200 px-2 py-1 text-xs font-medium text-zinc-600 transition hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                                            data-test="profile-playlist-track-add"
-                                        >
-                                            <flux:icon.plus class="h-3.5 w-3.5" />
-                                            {{ __('Add') }}
-                                        </button>
-                                    </li>
-                                @empty
-                                    <li class="px-3 py-2 text-sm text-zinc-500 dark:text-zinc-400">
-                                        {{ __('No public tracks match that search.') }}
-                                    </li>
-                                @endforelse
-                            </ul>
-                        @endif
-                    </div>
+                         a playlist. The picker is the SHARED
+                         component (`<x-playlist-track-picker>`), so
+                         the album page's edit modal offers the same
+                         search with the same look. --}}
+                    <x-playlist-track-picker
+                        :search="$playlistTrackSearch"
+                        search-property="playlistTrackSearch"
+                        :results="$this->playlistTrackResults"
+                        add-method="addPlaylistTrack"
+                        test-prefix="profile-playlist-track"
+                    />
 
                     {{-- The picked tracks. The list is written by the
                          server -- the drag & drop sends the whole

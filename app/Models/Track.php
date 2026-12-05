@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Concerns\BuildsSearchPayload;
 use App\Concerns\GeneratesUniqueTrackSlugs;
 use App\Enums\TrackLicense;
+use App\Enums\UserPermission;
 use App\Support\CoverColorExtractor;
 use Database\Factories\TrackFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -15,11 +17,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Laravel\Scout\Searchable;
 
 /**
  * @property int $id
  * @property string $slug
- * @property int $user_id
+ * @property int $persona_id
  * @property string $title
  * @property string|null $description
  * @property string|null $lyrics
@@ -63,7 +66,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $clip_end_ms
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
- * @property-read User $user
+ * @property-read Persona $persona
  * @property-read Genre|null $primaryGenre
  * @property-read Collection<int, Genre> $genres
  * @property-read Collection<int, Like> $likes
@@ -71,7 +74,7 @@ use Illuminate\Support\Carbon;
  * @property-read Collection<int, Playlist> $playlists
  */
 #[Fillable([
-    'user_id',
+    'persona_id',
     'slug',
     'title',
     'description',
@@ -114,7 +117,7 @@ use Illuminate\Support\Carbon;
 class Track extends Model
 {
     /** @use HasFactory<TrackFactory> */
-    use GeneratesUniqueTrackSlugs, HasFactory;
+    use BuildsSearchPayload, GeneratesUniqueTrackSlugs, HasFactory, Searchable;
 
     /**
      * Bootstrap the model.
@@ -129,14 +132,15 @@ class Track extends Model
             }
         });
 
-        // Counter cache: the owner's tracks_count reflects how many tracks
-        // they have. Incrementing via the relation issues a single UPDATE.
+        // Counter cache: the persona's tracks_count reflects how many
+        // tracks it has. Incrementing via the relation issues a single
+        // UPDATE.
         static::created(function (self $track): void {
-            $track->user()->increment('tracks_count');
+            $track->persona()->increment('tracks_count');
         });
 
         static::deleted(function (self $track): void {
-            $track->user()->decrement('tracks_count');
+            $track->persona()->decrement('tracks_count');
         });
 
         // Hide the tracks whose waveform is not ready yet.
@@ -164,6 +168,33 @@ class Track extends Model
         static::addGlobalScope('processed', function (Builder $query): void {
             $query->whereNotNull('waveform_path');
         });
+
+        // Hide the tracks whose PUBLISHING PERSONA is blocked.
+        //
+        // A persona block (see `Persona::isBlocked()`) is a
+        // moderation decision about the public IDENTITY, so its
+        // public content vanishes with it: this scope keeps the
+        // blocked persona's tracks out of every feed, for everybody
+        // -- the same role the `processed` scope plays for tracks
+        // that are still processing.
+        //
+        // The persona keeps its data and its owners keep full
+        // access, so the places that legitimately need such a track
+        // opt out explicitly -- the SAME table as for `processed`:
+        //   - `resolveRouteBindingQuery()` (the page mounts enforce
+        //     the per-viewer rule themselves),
+        //   - the audio stream / embed (same),
+        //   - the background job and the maintenance commands,
+        //   - `Track::processing()` (the two diagnostics pages),
+        //   - the play queue and the global player (the viewer's
+        //     own re-filter applies the manager bypass),
+        //   - the owner's own surfaces (library tracks, profile
+        //     tabs for managers, storage quota, notifications).
+        static::addGlobalScope('persona_not_blocked', function (Builder $query): void {
+            $query->whereHas('persona', function (Builder $query): void {
+                $query->whereNull('blocked_at');
+            });
+        });
     }
 
     /**
@@ -172,13 +203,17 @@ class Track extends Model
      *
      * The global `processed` scope hides them, so this scope has
      * to opt out of it first -- that is what makes it the
-     * counterpart of the global scope.
+     * counterpart of the global scope. The `persona_not_blocked`
+     * scope is dropped too: the diagnostics pages list the whole
+     * catalogue, a blocked persona's stuck upload included.
      *
      * @param  Builder<Track>  $query
      */
     public function scopeProcessing(Builder $query): void
     {
-        $query->withoutGlobalScope('processed')->whereNull('waveform_path');
+        $query->withoutGlobalScope('processed')
+            ->withoutGlobalScope('persona_not_blocked')
+            ->whereNull('waveform_path');
     }
 
     /**
@@ -186,6 +221,56 @@ class Track extends Model
      *
      * @return array<string, string>
      */
+    /**
+     * The payload the search index holds for a track.
+     *
+     * Only PUBLIC tracks are indexed (see `shouldBeSearchable()`):
+     * a private track's title must not leak through the search of
+     * a visitor who never saw it.
+     *
+     * @return array<string, mixed>
+     */
+    public function toSearchableArray(): array
+    {
+        return [
+            'id' => (string) $this->getKey(),
+            'title' => (string) $this->title,
+            'description' => (string) $this->description,
+            'tags' => $this->searchableStrings($this->tags),
+            'artists' => $this->searchableStrings($this->artists),
+            'persona_name' => (string) ($this->persona->name ?? ''),
+            'persona_slug' => (string) ($this->persona->slug ?? ''),
+            'genre' => (string) ($this->primaryGenre->name ?? ''),
+            'created_at' => $this->searchableTimestamp($this->created_at),
+        ];
+    }
+
+    /**
+     * Only a public, READY track belongs in the index. A track that
+     * is still being processed has no waveform yet, and a private one
+     * is not public knowledge.
+     */
+    public function shouldBeSearchable(): bool
+    {
+        return $this->is_public && $this->isProcessed();
+    }
+
+    /**
+     * The rows the bulk import (`php artisan scout:import`) walks.
+     *
+     * The relations the payload needs are eager loaded, so the
+     * import does not run a query per track.
+     *
+     * @param  Builder<Track>  $query
+     * @return Builder<Track>
+     */
+    protected function makeAllSearchableUsing(Builder $query): Builder
+    {
+        return $query
+            ->with(['persona', 'primaryGenre'])
+            ->where('is_public', true);
+    }
+
     protected function casts(): array
     {
         return [
@@ -219,13 +304,17 @@ class Track extends Model
     }
 
     /**
-     * Get the user that owns the track.
+     * Get the persona that published the track.
      *
-     * @return BelongsTo<User, $this>
+     * The account behind the persona is deliberately not reachable
+     * from here: nothing on the public site may reveal who manages
+     * a persona.
+     *
+     * @return BelongsTo<Persona, $this>
      */
-    public function user(): BelongsTo
+    public function persona(): BelongsTo
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(Persona::class);
     }
 
     /**
@@ -335,7 +424,7 @@ class Track extends Model
      * place: Laravel resolves a route parameter either directly
      * (`Track::resolveRouteBinding()`) or as a SCOPED CHILD of the
      * owner (`$user->resolveChildRouteBinding('track', ...)` --
-     * which is what the `/u/{username}/track/{slug}` URL uses), and
+     * which is what the `/p/{persona}/track/{slug}` URL uses), and
      * both paths end up here.
      *
      * The visibility rules are NOT relaxed by this: the component
@@ -351,8 +440,15 @@ class Track extends Model
      */
     public function resolveRouteBindingQuery($query, $value, $field = null)
     {
+        // Both global scopes are dropped here: the track page, the
+        // audio stream and the embed must resolve a PROCESSING
+        // track (the owner was just redirected to it) and a BLOCKED
+        // persona's track (the reviewer must see what they blocked).
+        // The visibility rules live in the component / controller
+        // mounts, which re-check everything per viewer.
         return $query
             ->withoutGlobalScope('processed')
+            ->withoutGlobalScope('persona_not_blocked')
             ->where($field ?? $this->getRouteKeyName(), $value);
     }
 
@@ -387,11 +483,33 @@ class Track extends Model
     }
 
     /**
+     * Whether this viewer may SEE (and play) the track.
+     *
+     * The public rule: the track is public AND its publishing
+     * persona is not blocked. A manager of the persona always sees
+     * their own content (a blocked persona behaves like a private
+     * one towards its owners), and so does a `moderate-content`
+     * holder reviewing a block. This is the same predicate the
+     * play queue and the global player apply per row.
+     */
+    public function isVisibleTo(?User $viewer = null): bool
+    {
+        if ($this->persona->isBlocked()) {
+            return $viewer !== null
+                && ($this->persona->isManagedBy($viewer)
+                    || $viewer->hasUserPermission(UserPermission::ModerateContent));
+        }
+
+        return $this->is_public
+            || ($viewer !== null && $this->persona->isManagedBy($viewer));
+    }
+
+    /**
      * The "Main Artist(s)" of the track.
      *
      * The upload form lets an artist publish on behalf of a band,
      * so the performing artist(s) are stored on the track itself
-     * and fall back to the account's name.
+     * and fall back to the publishing persona's name.
      *
      * @return array<int, string>
      */
@@ -418,8 +536,8 @@ class Track extends Model
 
     /**
      * The name shown as the track's artist on the cards and the
-     * track page: the first "Main Artist(s)" entry, or the owner's
-     * name when the track has none.
+     * track page: the first "Main Artist(s)" entry, or the
+     * publishing persona's name when the track has none.
      */
     public function displayArtist(): string
     {
@@ -429,7 +547,7 @@ class Track extends Model
             return $artists[0];
         }
 
-        return $this->user->name;
+        return $this->persona->name;
     }
 
     /**

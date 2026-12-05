@@ -29,7 +29,7 @@
 
 @php
     $articleUrl = route('articles.show', [
-        'user' => $article->user->username,
+        'persona' => $article->persona->slug,
         'article' => $article->slug,
     ]);
     $isRepost = $repostedBy !== null;
@@ -47,7 +47,7 @@
         href="{{ $articleUrl }}"
         wire:navigate
         class="flex shrink-0 items-center gap-3 sm:block"
-        aria-label="{{ __('Read :title by :author', ['title' => $article->title ?? 'article', 'author' => $article->user->name]) }}"
+        aria-label="{{ __('Read :title by :author', ['title' => $article->title ?? 'article', 'author' => $article->persona->name]) }}"
     >
         @if ($hasCover)
             <img
@@ -83,21 +83,21 @@
                     @if ($isRepost)
                         <span data-test="article-card-repost-tag">
                             Reposted by
-                            <a href="{{ route('profile.show', $repostedBy) }}" wire:navigate class="font-medium text-zinc-700 hover:underline dark:text-zinc-200">
+                            <a href="{{ route('persona.show', $repostedBy) }}" wire:navigate class="font-medium text-zinc-700 hover:underline dark:text-zinc-200">
                                 {{ $repostedBy->name }}
                             </a>
                         </span>
                         <span aria-hidden="true" class="mx-1">·</span>
                         <span>
                             Original by
-                            <a href="{{ route('profile.show', $originalAuthor) }}" wire:navigate class="font-medium text-zinc-700 hover:underline dark:text-zinc-200">
+                            <a href="{{ route('persona.show', $originalAuthor) }}" wire:navigate class="font-medium text-zinc-700 hover:underline dark:text-zinc-200">
                                 {{ $originalAuthor->name }}
                             </a>
                         </span>
                     @else
                         <span data-test="article-card-author">
                             By
-                            <a href="{{ route('profile.show', $originalAuthor) }}" wire:navigate class="font-medium text-zinc-700 hover:underline dark:text-zinc-200">
+                            <a href="{{ route('persona.show', $originalAuthor) }}" wire:navigate class="font-medium text-zinc-700 hover:underline dark:text-zinc-200">
                                 {{ $originalAuthor->name }}
                             </a>
                         </span>

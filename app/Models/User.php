@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Concerns\HasTeams;
+use App\Enums\PersonaRole;
 use App\Enums\UserPermission;
 use App\Enums\UserRole;
 use Cmgmyr\Messenger\Traits\Messagable;
@@ -18,7 +19,6 @@ use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laratrust\Contracts\LaratrustUser;
 use Laratrust\Traits\HasRolesAndPermissions;
@@ -30,13 +30,9 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property int $id
  * @property string $name
  * @property string $username
- * @property string|null $bio
- * @property string|null $avatar_path
- * @property int $tracks_count
- * @property int $followers_count
- * @property int $following_count
  * @property string $email
  * @property Carbon|null $email_verified_at
+ * @property Carbon|null $terms_accepted_at
  * @property Carbon|null $disabled_at
  * @property int|null $storage_limit_seconds
  * @property string $password
@@ -45,35 +41,47 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property Carbon|null $two_factor_confirmed_at
  * @property string|null $remember_token
  * @property int|null $current_team_id
+ * @property int|null $default_persona_id
+ * @property int|null $personas_limit
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Team|null $currentTeam
  * @property-read Collection<int, Team> $ownedTeams
  * @property-read Collection<int, Membership> $teamMemberships
  * @property-read Collection<int, Team> $teams
- * @property-read Collection<int, Track> $tracks
- * @property-read Collection<int, Track> $likes
- * @property-read Collection<int, Comment> $comments
- * @property-read Collection<int, Playlist> $playlists
- * @property-read Collection<int, Follow> $followers
- * @property-read Collection<int, Follow> $following
+ * @property-read Collection<int, Persona> $personas
+ * @property-read Collection<int, PersonaMember> $personaMemberships
  * @property-read Collection<int, PlayQueueItem> $queueItems
  * @property-read Collection<int, Community> $ownedCommunities
  * @property-read Collection<int, CommunityMember> $communityMemberships
  * @property-read Collection<int, Community> $subscribedCommunities
- * @property-read Collection<int, CommunityPost> $communityPosts
- * @property-read Collection<int, CommunityComment> $communityComments
  * @property-read BelongsToMany<MessengerThread, $this> $threads
  * @property-read Collection<int, MessengerMessage> $messages
  * @property-read MorphToMany<Role, $this> $roles
  * @property-read MorphToMany<Permission, $this> $permissions
  */
-#[Fillable(['name', 'username', 'bio', 'location', 'avatar_path', 'banner_path', 'email', 'password', 'current_team_id', 'storage_limit_seconds'])]
+#[Fillable(['name', 'username', 'email', 'password', 'current_team_id', 'default_persona_id', 'storage_limit_seconds', 'personas_limit', 'terms_accepted_at'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements LaratrustUser, MustVerifyEmail, PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, HasRolesAndPermissions, HasTeams, Messagable, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
+
+    /**
+     * The session key holding the id of the persona the account is
+     * currently acting as.
+     */
+    public const ACTIVE_PERSONA_SESSION_KEY = 'active_persona_id';
+
+    /**
+     * Memoised active persona (one lookup per request).
+     */
+    private ?Persona $activePersonaCache = null;
+
+    /**
+     * Whether `activePersonaCache` has been resolved.
+     */
+    private bool $activePersonaResolved = false;
 
     /**
      * Bootstrap the model.
@@ -98,10 +106,12 @@ class User extends Authenticatable implements LaratrustUser, MustVerifyEmail, Pa
     {
         return [
             'email_verified_at' => 'datetime',
+            'terms_accepted_at' => 'datetime',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
             'disabled_at' => 'datetime',
             'storage_limit_seconds' => 'integer',
+            'personas_limit' => 'integer',
         ];
     }
 
@@ -293,187 +303,190 @@ class User extends Authenticatable implements LaratrustUser, MustVerifyEmail, Pa
         return $this->hasUserRole(UserRole::Admin) || $this->hasUserRole(UserRole::SuperAdmin);
     }
 
+    /*
+    |--------------------------------------------------------------------------
+    | Personas
+    |--------------------------------------------------------------------------
+    |
+    | A USER is the account that logs in. A PERSONA is the public
+    | musical identity that publishes music and is followed by other
+    | personas -- a solo artist, a band, a producer, a label.
+    |
+    | Everything the public sees belongs to a persona; the account
+    | behind it is deliberately invisible. An account manages one or
+    | more personas through `persona_members`, and it ACTS as one of
+    | them at a time (the ACTIVE persona): likes, reposts, comments,
+    | uploads, playlists, articles and events all go into it.
+    |
+    */
+
     /**
-     * Cache-busting version for the avatar image, suitable for
-     * passing as the second argument to `StorageUrl::public()`.
+     * The personas this account may manage.
      *
-     * The avatar is always stored at the SAME deterministic
-     * path (`avatars/{id}.{ext}`) so a fresh upload overwrites
-     * the previous file in place. The browser then happily
-     * serves the old version from its HTTP cache because the
-     * URL is identical. Bumping the query string on every
-     * upload forces a refetch.
-     *
-     * We use the file's last-modified timestamp when available
-     * (most accurate -- it changes even if the model wasn't
-     * `updated()` for any other reason), and fall back to the
-     * model's `updated_at` if the file is missing (e.g. between
-     * the moment the user picks a new file and the moment the
-     * image processor writes it to disk).
+     * @return BelongsToMany<Persona, $this, PersonaMember, 'pivot'>
      */
-    public function avatarVersion(): ?int
+    public function personas(): BelongsToMany
     {
-        if (! $this->avatar_path) {
-            return null;
+        return $this->belongsToMany(Persona::class, 'persona_members')
+            ->using(PersonaMember::class)
+            ->withPivot(['role', 'status', 'joined_at'])
+            ->withTimestamps();
+    }
+
+    /**
+     * The membership rows (one per persona this account manages).
+     *
+     * @return HasMany<PersonaMember, $this>
+     */
+    public function personaMemberships(): HasMany
+    {
+        return $this->hasMany(PersonaMember::class);
+    }
+
+    /**
+     * How many personas the account may own.
+     *
+     * 0 means UNLIMITED (the same convention as the audio storage
+     * limit: an administrator who types 0 means "no limit"). A NULL
+     * column (Eloquent does NOT read the column default back after
+     * an INSERT) falls back to the default allowance.
+     */
+    public function personaLimit(): int
+    {
+        return (int) ($this->personas_limit ?? self::DEFAULT_PERSONAS_LIMIT);
+    }
+
+    /**
+     * How many personas the account OWNS (the ones it created and
+     * still owns -- a persona whose ownership was transferred away
+     * no longer counts against it).
+     */
+    public function ownedPersonasCount(): int
+    {
+        return $this->personaMemberships()
+            ->where('role', PersonaRole::Owner->value)
+            ->where('status', PersonaMember::STATUS_ACTIVE)
+            ->count();
+    }
+
+    /**
+     * How many personas the account may still create.
+     *
+     * PHP_INT_MAX when the account has no limit.
+     */
+    public function personasRemaining(): int
+    {
+        $limit = $this->personaLimit();
+
+        if ($limit <= 0) {
+            return PHP_INT_MAX;
         }
 
-        $disk = Storage::disk('public');
-        if ($disk->exists($this->avatar_path)) {
-            $mtime = $disk->lastModified($this->avatar_path);
-            if ($mtime) {
-                return (int) $mtime;
+        return max(0, $limit - $this->ownedPersonasCount());
+    }
+
+    /**
+     * Whether the account may create another persona right now.
+     */
+    public function canCreatePersona(): bool
+    {
+        return $this->personasRemaining() > 0;
+    }
+
+    /**
+     * The persona the account acts as when nothing else is active --
+     * the one created at registration.
+     */
+    public function defaultPersona(): ?Persona
+    {
+        if ($this->default_persona_id !== null) {
+            $persona = $this->personas()
+                ->where('personas.id', $this->default_persona_id)
+                ->first();
+
+            if ($persona !== null) {
+                return $persona;
             }
         }
 
-        return $this->updated_at?->getTimestamp();
+        return $this->personas()->orderBy('persona_members.id')->first();
     }
 
     /**
-     * Cache-busting version for the banner image. Mirrors
-     * `avatarVersion()` -- file's last-modified time, falling
-     * back to `updated_at`. See that method for the full
-     * rationale.
+     * How many personas an account may own when the column says
+     * nothing.
      */
-    public function bannerVersion(): ?int
+    public const DEFAULT_PERSONAS_LIMIT = 5;
+
+    /**
+     * The persona the account is currently acting as.
+     *
+     * The choice lives in the session, so it follows the browser
+     * across navigations but not across devices. The id is only a
+     * HINT: it is validated against the account's memberships on
+     * every request, so a stale id (a persona the account no longer
+     * manages, or another account's persona after an impersonation
+     * switch) falls back to the default persona.
+     */
+    public function activePersona(): ?Persona
     {
-        if (! $this->banner_path) {
-            return null;
+        if ($this->activePersonaResolved) {
+            return $this->activePersonaCache;
         }
 
-        $disk = Storage::disk('public');
-        if ($disk->exists($this->banner_path)) {
-            $mtime = $disk->lastModified($this->banner_path);
-            if ($mtime) {
-                return (int) $mtime;
+        $this->activePersonaResolved = true;
+
+        $id = session(self::ACTIVE_PERSONA_SESSION_KEY);
+
+        if ($id !== null) {
+            $persona = $this->personas()->where('personas.id', (int) $id)->first();
+
+            if ($persona !== null) {
+                $this->activePersonaCache = $persona;
+
+                return $persona;
             }
         }
 
-        return $this->updated_at?->getTimestamp();
+        $this->activePersonaCache = $this->defaultPersona();
+
+        return $this->activePersonaCache;
     }
 
     /**
-     * Get the tracks owned by this user.
+     * Start acting as the given persona.
      *
-     * @return HasMany<Track, $this>
+     * @throws \RuntimeException when the account does not manage it.
      */
-    public function tracks(): HasMany
+    public function setActivePersona(Persona $persona): void
     {
-        return $this->hasMany(Track::class);
+        if (! $this->personas()->where('personas.id', $persona->id)->exists()) {
+            throw new \RuntimeException('You do not manage this persona.');
+        }
+
+        session()->put(self::ACTIVE_PERSONA_SESSION_KEY, $persona->id);
+
+        $this->activePersonaCache = $persona;
+        $this->activePersonaResolved = true;
     }
 
     /**
-     * Get the articles authored by this user.
-     *
-     * @return HasMany<Article, $this>
+     * Go back to the default persona.
      */
-    public function articles(): HasMany
+    public function clearActivePersona(): void
     {
-        return $this->hasMany(Article::class);
+        session()->forget(self::ACTIVE_PERSONA_SESSION_KEY);
+
+        $this->activePersonaResolved = false;
+        $this->activePersonaCache = null;
     }
 
     /**
-     * Get the article reposts made by this user
-     * (i.e. articles this user has reposted to
-     * their own articles tab).
-     *
-     * @return HasMany<ArticleRepost, $this>
+     * Whether the account may manage the given persona at all.
      */
-    public function articleReposts(): HasMany
+    public function managesPersona(Persona $persona): bool
     {
-        return $this->hasMany(ArticleRepost::class);
-    }
-
-    /**
-     * Get the tracks this user has liked.
-     *
-     * @return BelongsToMany<Track, $this>
-     */
-    public function likes(): BelongsToMany
-    {
-        return $this->belongsToMany(Track::class, 'likes')
-            ->withTimestamps();
-    }
-
-    /**
-     * Get the comments this user has posted.
-     *
-     * @return HasMany<Comment, $this>
-     */
-    public function comments(): HasMany
-    {
-        return $this->hasMany(Comment::class);
-    }
-
-    /**
-     * Get the playlists owned by this user.
-     *
-     * @return HasMany<Playlist, $this>
-     */
-    public function playlists(): HasMany
-    {
-        return $this->hasMany(Playlist::class);
-    }
-
-    /**
-     * Get the events announced by this user.
-     *
-     * @return HasMany<Event, $this>
-     */
-    public function events(): HasMany
-    {
-        return $this->hasMany(Event::class);
-    }
-
-    /**
-     * Get the follow rows where this user is the followed user.
-     *
-     * @return HasMany<Follow, $this>
-     */
-    public function followerRows(): HasMany
-    {
-        return $this->hasMany(Follow::class, 'followed_id');
-    }
-
-    /**
-     * Get the follow rows where this user is the follower.
-     *
-     * @return HasMany<Follow, $this>
-     */
-    public function followingRows(): HasMany
-    {
-        return $this->hasMany(Follow::class, 'follower_id');
-    }
-
-    /**
-     * Get the users following this user.
-     *
-     * @return BelongsToMany<User, $this>
-     */
-    public function followers(): BelongsToMany
-    {
-        return $this->belongsToMany(User::class, 'follows', 'followed_id', 'follower_id')
-            ->withTimestamps();
-    }
-
-    /**
-     * Get the users this user is following.
-     *
-     * @return BelongsToMany<User, $this>
-     */
-    public function following(): BelongsToMany
-    {
-        return $this->belongsToMany(User::class, 'follows', 'follower_id', 'followed_id')
-            ->withTimestamps();
-    }
-
-    /**
-     * Get the reposts this user has made.
-     *
-     * @return HasMany<Repost, $this>
-     */
-    public function reposts(): HasMany
-    {
-        return $this->hasMany(Repost::class);
+        return $persona->isManagedBy($this);
     }
 
     /**
@@ -527,30 +540,6 @@ class User extends Authenticatable implements LaratrustUser, MustVerifyEmail, Pa
     {
         return $this->belongsToMany(Community::class, 'community_members', 'user_id', 'community_id')
             ->withPivot(['role', 'joined_at']);
-    }
-
-    /**
-     * Posts this user has authored inside any
-     * community. Used by the user's profile page
-     * ("posts" tab) and by the discover page to
-     * surface prolific posters.
-     *
-     * @return HasMany<CommunityPost, $this>
-     */
-    public function communityPosts(): HasMany
-    {
-        return $this->hasMany(CommunityPost::class);
-    }
-
-    /**
-     * Comments this user has posted inside any
-     * community.
-     *
-     * @return HasMany<CommunityComment, $this>
-     */
-    public function communityComments(): HasMany
-    {
-        return $this->hasMany(CommunityComment::class);
     }
 
     /**

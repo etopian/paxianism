@@ -16,6 +16,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -46,7 +47,7 @@ class PostTrackToCommunityTest extends TestCase
             'role' => CommunityRole::Member->value,
             'joined_at' => now(),
         ]);
-        $track = Track::factory()->for($user)->create(['is_public' => true]);
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create(['is_public' => true]);
 
         $this->actingAs($user);
 
@@ -54,7 +55,7 @@ class PostTrackToCommunityTest extends TestCase
 
         $this->assertSame(CommunityPost::class, $post::class);
         $this->assertSame($community->id, $post->community_id);
-        $this->assertSame($user->id, $post->user_id);
+        $this->assertSame(PersonaTest::personaOf($user)->id, $post->persona_id);
         $this->assertSame($track->id, $post->pinned_track_id);
         $this->assertSame('Check this out', $post->title);
         $this->assertSame('Loved making this one.', $post->body);
@@ -70,7 +71,7 @@ class PostTrackToCommunityTest extends TestCase
             'role' => CommunityRole::Member->value,
             'joined_at' => now(),
         ]);
-        $track = Track::factory()->for($user)->create(['is_public' => true]);
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create(['is_public' => true]);
 
         $this->actingAs($user);
 
@@ -91,7 +92,7 @@ class PostTrackToCommunityTest extends TestCase
             'role' => CommunityRole::Member->value,
             'joined_at' => now(),
         ]);
-        $track = Track::factory()->for($user)->create(['is_public' => false]);
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create(['is_public' => false]);
 
         $this->actingAs($user);
 
@@ -109,7 +110,7 @@ class PostTrackToCommunityTest extends TestCase
     {
         $user = User::factory()->create();
         $community = Community::factory()->create();
-        $track = Track::factory()->for($user)->create(['is_public' => true]);
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create(['is_public' => true]);
 
         $this->actingAs($user);
 
@@ -139,7 +140,7 @@ class PostTrackToCommunityTest extends TestCase
             'banned_by' => $community->owner_id,
             'reason' => 'spam',
         ]);
-        $track = Track::factory()->for($user)->create(['is_public' => true]);
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create(['is_public' => true]);
 
         $this->actingAs($user);
 
@@ -163,7 +164,7 @@ class PostTrackToCommunityTest extends TestCase
             'role' => CommunityRole::Member->value,
             'joined_at' => now(),
         ]);
-        $track = Track::factory()->for($user)->create(['is_public' => true]);
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create(['is_public' => true]);
 
         $this->expectException(ValidationException::class);
         (new PostTrackToCommunity)->execute($track, $community);
@@ -181,7 +182,7 @@ class PostTrackToCommunityTest extends TestCase
             'role' => CommunityRole::Member->value,
             'joined_at' => now(),
         ]);
-        $track = Track::factory()->for($user)->create(['is_public' => true]);
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create(['is_public' => true]);
 
         $this->actingAs($user);
 
@@ -207,7 +208,7 @@ class PostTrackToCommunityTest extends TestCase
             'role' => CommunityRole::Member->value,
             'joined_at' => now(),
         ]);
-        $track = Track::factory()->for($user)->create(['is_public' => true]);
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create(['is_public' => true]);
 
         $this->actingAs($user);
 
@@ -219,16 +220,16 @@ class PostTrackToCommunityTest extends TestCase
     public function test_modal_opens_when_dispatched(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create(['is_public' => true]);
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create(['is_public' => true]);
 
         Livewire::actingAs($user)
             ->test(PostTrackToCommunityModal::class)
             ->assertSet('open', false)
-            ->dispatch('post-track-to-community', trackId: $track->id, trackTitle: $track->title, trackUploaderUsername: $user->username)
+            ->dispatch('post-track-to-community', trackId: $track->id, trackTitle: $track->title, trackUploaderSlug: PersonaTest::personaOf($user)->slug)
             ->assertSet('open', true)
             ->assertSet('trackId', $track->id)
             ->assertSet('trackTitle', $track->title)
-            ->assertSet('trackUploaderUsername', $user->username);
+            ->assertSet('trackUploaderSlug', PersonaTest::personaOf($user)->slug);
     }
 
     public function test_modal_lists_the_users_joined_communities(): void
@@ -274,7 +275,7 @@ class PostTrackToCommunityTest extends TestCase
             'role' => CommunityRole::Member->value,
             'joined_at' => now(),
         ]);
-        $track = Track::factory()->for($user)->create(['is_public' => true]);
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create(['is_public' => true]);
 
         Livewire::actingAs($user)
             ->test(PostTrackToCommunityModal::class)
@@ -288,7 +289,7 @@ class PostTrackToCommunityTest extends TestCase
 
         $this->assertDatabaseHas('community_posts', [
             'community_id' => $community->id,
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'pinned_track_id' => $track->id,
             'title' => 'Test post',
             'body' => 'Great track',
@@ -298,7 +299,7 @@ class PostTrackToCommunityTest extends TestCase
     public function test_modal_submit_requires_a_community(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create(['is_public' => true]);
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create(['is_public' => true]);
 
         Livewire::actingAs($user)
             ->test(PostTrackToCommunityModal::class)

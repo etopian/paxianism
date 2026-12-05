@@ -46,7 +46,7 @@ class Show extends Component
         return Track::query()
             ->where('is_public', true)
             ->whereJsonContains('tags', $this->tag)
-            ->with('user:id,name,username,avatar_path')
+            ->with('persona:id,name,slug,avatar_path,type')
             ->latest('created_at')
             ->paginate(self::PER_PAGE);
     }

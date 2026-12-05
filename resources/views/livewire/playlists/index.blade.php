@@ -4,7 +4,7 @@
         <div class="flex items-center gap-2">
             {{-- The albums live on their own profile tab. --}}
             <a
-                href="{{ route('profile.show', ['user' => Auth::user()->username, 'tab' => 'albums']) }}"
+                href="{{ route('persona.show', ['persona' => \App\Support\ActingPersona::current()?->slug, 'tab' => 'albums']) }}"
                 wire:navigate
                 class="inline-flex items-center gap-2 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
                 data-test="library-albums-link"
@@ -37,7 +37,7 @@
                     </div>
                     <div class="min-w-0 flex-1">
                         <a
-                            href="{{ route('playlists.show', ['user' => $playlist->user->username, 'playlist' => $playlist->slug]) }}"
+                            href="{{ route('playlists.show', ['persona' => $playlist->persona->slug, 'playlist' => $playlist->slug]) }}"
                             wire:navigate
                             class="truncate text-sm font-medium hover:underline"
                         >{{ $playlist->title }}</a>

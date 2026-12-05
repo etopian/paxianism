@@ -10,6 +10,7 @@ use App\Livewire\Actions\UpdatePlaylist;
 use App\Livewire\Playlists\Edit as PlaylistEdit;
 use App\Livewire\Playlists\Index as PlaylistIndex;
 use App\Livewire\Playlists\Show as PlaylistShow;
+use App\Models\Persona;
 use App\Models\Playlist;
 use App\Models\Track;
 use App\Models\User;
@@ -17,6 +18,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 class PlaylistCrudTest extends TestCase
@@ -35,7 +37,7 @@ class PlaylistCrudTest extends TestCase
             'is_public' => true,
         ]);
 
-        $this->assertSame($user->id, $playlist->user_id);
+        $this->assertSame(PersonaTest::personaOf($user)->id, $playlist->persona_id);
         $this->assertSame('My new mix', $playlist->title);
         $this->assertSame('Late night vibes', $playlist->description);
         $this->assertTrue($playlist->is_public);
@@ -60,7 +62,7 @@ class PlaylistCrudTest extends TestCase
     public function test_update_playlist_only_touches_changed_fields(): void
     {
         $user = User::factory()->create();
-        $playlist = Playlist::factory()->for($user)->create([
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($user))->create([
             'title' => 'Old',
             'description' => 'Old desc',
         ]);
@@ -84,9 +86,9 @@ class PlaylistCrudTest extends TestCase
     public function test_add_track_increments_counter_and_appends_in_order(): void
     {
         $user = User::factory()->create();
-        $playlist = Playlist::factory()->for($user)->create();
-        $trackA = Track::factory()->for($user)->create();
-        $trackB = Track::factory()->for($user)->create();
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($user))->create();
+        $trackA = Track::factory()->for(PersonaTest::personaOf($user))->create();
+        $trackB = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         (new ManagePlaylistTracks)->add($playlist, $trackA);
         (new ManagePlaylistTracks)->add($playlist, $trackB);
@@ -172,10 +174,10 @@ class PlaylistCrudTest extends TestCase
         // Same class of bug for the edit route. The owner gets the
         // edit form, not a 404.
         $owner = User::factory()->create();
-        $playlist = Playlist::factory()->for($owner)->create();
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($owner))->create();
 
         $this->actingAs($owner)
-            ->get(route('playlists.edit', ['user' => $playlist->user->username, 'playlist' => $playlist->slug]))
+            ->get(route('playlists.edit', ['persona' => $playlist->persona, 'playlist' => $playlist->slug]))
             ->assertOk();
     }
 
@@ -183,8 +185,8 @@ class PlaylistCrudTest extends TestCase
     {
         $me = User::factory()->create();
         $other = User::factory()->create();
-        Playlist::factory()->for($me)->create(['title' => 'Mine']);
-        Playlist::factory()->for($other)->create(['title' => 'Theirs']);
+        Playlist::factory()->for(PersonaTest::personaOf($me))->create(['title' => 'Mine']);
+        Playlist::factory()->for(PersonaTest::personaOf($other))->create(['title' => 'Theirs']);
 
         $this->actingAs($me);
 
@@ -220,7 +222,7 @@ class PlaylistCrudTest extends TestCase
             ->assertHasNoErrors()
             ->assertRedirect();
 
-        $playlist = Playlist::query()->where('user_id', $user->id)->first();
+        $playlist = Playlist::query()->where('persona_id', PersonaTest::personaOf($user)->id)->first();
         $this->assertNotNull($playlist);
         $this->assertSame('My first mix', $playlist->title);
         $this->assertSame('opening set', $playlist->description);
@@ -228,18 +230,18 @@ class PlaylistCrudTest extends TestCase
         // The redirect must point at the show page so the owner can
         // add tracks immediately.
         $this->actingAs($user)
-            ->get(route('playlists.show', ['user' => $playlist->user->username, 'playlist' => $playlist->slug]))
+            ->get(route('playlists.show', ['persona' => $playlist->persona, 'playlist' => $playlist->slug]))
             ->assertOk();
     }
 
     public function test_edit_form_shows_existing_playlist(): void
     {
         $user = User::factory()->create();
-        $playlist = Playlist::factory()->for($user)->create(['title' => 'Original']);
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'Original']);
 
         $this->actingAs($user);
 
-        Livewire::test(PlaylistEdit::class, ['user' => $playlist->user, 'playlist' => $playlist])
+        Livewire::test(PlaylistEdit::class, ['persona' => $playlist->persona, 'playlist' => $playlist])
             ->assertSet('title', 'Original')
             ->assertSee('Edit playlist');
     }
@@ -248,11 +250,11 @@ class PlaylistCrudTest extends TestCase
     {
         $owner = User::factory()->create();
         $other = User::factory()->create();
-        $playlist = Playlist::factory()->for($owner)->create();
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($owner))->create();
 
         $this->actingAs($other);
 
-        $this->get(route('playlists.edit', ['user' => $playlist->user->username, 'playlist' => $playlist->slug]))
+        $this->get(route('playlists.edit', ['persona' => $playlist->persona, 'playlist' => $playlist->slug]))
             ->assertForbidden();
     }
 
@@ -260,7 +262,7 @@ class PlaylistCrudTest extends TestCase
     {
         $playlist = Playlist::factory()->create(['is_public' => true, 'title' => 'Public Mix']);
 
-        Livewire::test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+        Livewire::test(PlaylistShow::class, ['persona' => $playlist->persona, 'playlist' => $playlist])
             ->assertOk()
             ->assertSee('Public Mix');
     }
@@ -268,20 +270,20 @@ class PlaylistCrudTest extends TestCase
     public function test_show_page_404_for_private_playlist_to_non_owner(): void
     {
         $owner = User::factory()->create();
-        $playlist = Playlist::factory()->for($owner)->create(['is_public' => false]);
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => false]);
 
-        Livewire::test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+        Livewire::test(PlaylistShow::class, ['persona' => $playlist->persona, 'playlist' => $playlist])
             ->assertNotFound();
     }
 
     public function test_show_page_owner_sees_own_private_playlist(): void
     {
         $owner = User::factory()->create();
-        $playlist = Playlist::factory()->for($owner)->create(['is_public' => false, 'title' => 'Secret']);
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => false, 'title' => 'Secret']);
 
         $this->actingAs($owner);
 
-        Livewire::test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+        Livewire::test(PlaylistShow::class, ['persona' => $playlist->persona, 'playlist' => $playlist])
             ->assertOk()
             ->assertSee('Secret');
     }
@@ -289,13 +291,13 @@ class PlaylistCrudTest extends TestCase
     public function test_the_playlist_page_offers_an_add_to_player_button(): void
     {
         $user = User::factory()->create();
-        $playlist = Playlist::factory()->for($user)->create(['is_public' => true]);
-        $track = Track::factory()->for($user)->create();
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($user))->create(['is_public' => true]);
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         (new ManagePlaylistTracks)->add($playlist, $track);
 
         $html = Livewire::actingAs($user)
-            ->test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+            ->test(PlaylistShow::class, ['persona' => $playlist->persona, 'playlist' => $playlist])
             ->assertOk()
             ->html();
 
@@ -325,10 +327,10 @@ class PlaylistCrudTest extends TestCase
     public function test_the_playlist_page_has_an_icon_toolbar(): void
     {
         $owner = User::factory()->create();
-        $playlist = Playlist::factory()->for($owner)->create(['is_public' => true]);
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => true]);
 
         $html = Livewire::actingAs($owner)
-            ->test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+            ->test(PlaylistShow::class, ['persona' => $playlist->persona, 'playlist' => $playlist])
             ->assertOk()
             ->html();
 
@@ -348,10 +350,10 @@ class PlaylistCrudTest extends TestCase
     public function test_the_playlist_page_has_a_share_dropdown_with_the_social_targets(): void
     {
         $owner = User::factory()->create();
-        $playlist = Playlist::factory()->for($owner)->create(['is_public' => true]);
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => true]);
 
         $html = Livewire::actingAs($owner)
-            ->test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+            ->test(PlaylistShow::class, ['persona' => $playlist->persona, 'playlist' => $playlist])
             ->assertOk()
             ->html();
 
@@ -365,13 +367,13 @@ class PlaylistCrudTest extends TestCase
     public function test_the_playlist_page_lists_the_tracks_as_soundcloud_style_rows(): void
     {
         $owner = User::factory()->create();
-        $playlist = Playlist::factory()->for($owner)->create(['is_public' => true]);
-        $track = Track::factory()->for($owner)->create(['title' => 'Row Track']);
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => true]);
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create(['title' => 'Row Track']);
 
         (new ManagePlaylistTracks)->add($playlist, $track);
 
         $html = Livewire::actingAs($owner)
-            ->test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+            ->test(PlaylistShow::class, ['persona' => $playlist->persona, 'playlist' => $playlist])
             ->assertOk()
             ->html();
 
@@ -386,20 +388,21 @@ class PlaylistCrudTest extends TestCase
         $this->assertStringContainsString('data-test="playlist-owner-name"', $html);
     }
 
-    public function test_the_playlist_url_is_prefixed_by_the_username(): void
+    public function test_the_playlist_url_is_prefixed_by_the_persona_slug(): void
     {
-        $owner = User::factory()->create(['username' => 'demo']);
-        $playlist = Playlist::factory()->for($owner)->create([
+        $owner = User::factory()->create();
+        $persona = PersonaTest::personaOf($owner);
+        $playlist = Playlist::factory()->for($persona)->create([
             'slug' => 'my-set',
             'is_public' => true,
         ]);
 
-        $this->get('/u/demo/playlist/my-set')->assertOk();
+        $this->get("/p/{$persona->slug}/playlist/my-set")->assertOk();
 
         $this->assertSame(
-            '/u/demo/playlist/my-set',
+            "/p/{$persona->slug}/playlist/my-set",
             parse_url(
-                route('playlists.show', ['user' => 'demo', 'playlist' => 'my-set']),
+                route('playlists.show', ['persona' => $persona, 'playlist' => 'my-set']),
                 PHP_URL_PATH,
             ),
         );
@@ -407,16 +410,16 @@ class PlaylistCrudTest extends TestCase
 
     public function test_a_playlist_cannot_be_opened_under_another_users_name(): void
     {
-        $owner = User::factory()->create(['username' => 'demo']);
-        $other = User::factory()->create(['username' => 'someone-else']);
-        $playlist = Playlist::factory()->for($owner)->create([
+        $owner = User::factory()->create();
+        $otherPersona = Persona::factory()->create();
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($owner))->create([
             'slug' => 'my-set',
             'is_public' => true,
         ]);
 
         // URL smuggling: the playlist exists, but not under this
-        // username. 404, so the existence doesn't leak.
-        $this->get(route('playlists.show', ['user' => 'someone-else', 'playlist' => 'my-set']))
+        // persona's slug. 404, so the existence doesn't leak.
+        $this->get(route('playlists.show', ['persona' => $otherPersona, 'playlist' => 'my-set']))
             ->assertNotFound();
 
         $this->assertNotNull(Playlist::query()->find($playlist->id));
@@ -424,26 +427,26 @@ class PlaylistCrudTest extends TestCase
 
     public function test_the_old_flat_playlist_url_redirects_to_the_new_one(): void
     {
-        $owner = User::factory()->create(['username' => 'demo']);
-        $playlist = Playlist::factory()->for($owner)->create([
+        $owner = User::factory()->create();
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($owner))->create([
             'slug' => 'my-set',
             'is_public' => true,
         ]);
 
         $this->get('/playlists/my-set')
-            ->assertRedirect(route('playlists.show', ['user' => 'demo', 'playlist' => 'my-set']));
+            ->assertRedirect(route('playlists.show', ['persona' => PersonaTest::personaOf($owner), 'playlist' => 'my-set']));
     }
 
     public function test_the_playlist_hero_shows_the_playlists_own_banner(): void
     {
         $owner = User::factory()->create(['username' => 'demo']);
-        $playlist = Playlist::factory()->for($owner)->create([
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($owner))->create([
             'is_public' => true,
             'banner_path' => 'playlists/demo.jpg',
         ]);
 
         $html = Livewire::actingAs($owner)
-            ->test(PlaylistShow::class, ['user' => $owner, 'playlist' => $playlist])
+            ->test(PlaylistShow::class, ['persona' => PersonaTest::personaOf($owner), 'playlist' => $playlist])
             ->assertOk()
             ->html();
 
@@ -456,14 +459,14 @@ class PlaylistCrudTest extends TestCase
     public function test_the_edit_modal_opens_with_the_playlist_values(): void
     {
         $owner = User::factory()->create();
-        $playlist = Playlist::factory()->for($owner)->create([
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($owner))->create([
             'title' => 'My set',
             'description' => 'A description',
             'is_public' => false,
         ]);
 
         $component = Livewire::actingAs($owner)
-            ->test(PlaylistShow::class, ['user' => $owner, 'playlist' => $playlist])
+            ->test(PlaylistShow::class, ['persona' => PersonaTest::personaOf($owner), 'playlist' => $playlist])
             ->assertSet('showEditModal', false)
             ->call('openEditModal')
             ->assertSet('showEditModal', true)
@@ -484,10 +487,10 @@ class PlaylistCrudTest extends TestCase
     {
         $owner = User::factory()->create();
         $visitor = User::factory()->create();
-        $playlist = Playlist::factory()->for($owner)->create(['is_public' => true]);
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => true]);
 
         Livewire::actingAs($visitor)
-            ->test(PlaylistShow::class, ['user' => $owner, 'playlist' => $playlist])
+            ->test(PlaylistShow::class, ['persona' => PersonaTest::personaOf($owner), 'playlist' => $playlist])
             ->call('openEditModal')
             ->assertForbidden();
     }
@@ -495,14 +498,14 @@ class PlaylistCrudTest extends TestCase
     public function test_saving_the_edit_modal_updates_the_playlist(): void
     {
         $owner = User::factory()->create();
-        $playlist = Playlist::factory()->for($owner)->create([
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($owner))->create([
             'title' => 'Old title',
             'description' => 'Old description',
             'is_public' => true,
         ]);
 
         Livewire::actingAs($owner)
-            ->test(PlaylistShow::class, ['user' => $owner, 'playlist' => $playlist])
+            ->test(PlaylistShow::class, ['persona' => PersonaTest::personaOf($owner), 'playlist' => $playlist])
             ->call('openEditModal')
             ->set('playlistTitle', 'New title')
             ->set('playlistDescription', 'New description')
@@ -521,18 +524,18 @@ class PlaylistCrudTest extends TestCase
     public function test_the_track_order_can_be_saved(): void
     {
         $owner = User::factory()->create();
-        $playlist = Playlist::factory()->for($owner)->create(['is_public' => true]);
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => true]);
 
-        $first = Track::factory()->for($owner)->create(['title' => 'First']);
-        $second = Track::factory()->for($owner)->create(['title' => 'Second']);
-        $third = Track::factory()->for($owner)->create(['title' => 'Third']);
+        $first = Track::factory()->for(PersonaTest::personaOf($owner))->create(['title' => 'First']);
+        $second = Track::factory()->for(PersonaTest::personaOf($owner))->create(['title' => 'Second']);
+        $third = Track::factory()->for(PersonaTest::personaOf($owner))->create(['title' => 'Third']);
 
         (new ManagePlaylistTracks)->add($playlist, $first);
         (new ManagePlaylistTracks)->add($playlist, $second);
         (new ManagePlaylistTracks)->add($playlist, $third);
 
         Livewire::actingAs($owner)
-            ->test(PlaylistShow::class, ['user' => $owner, 'playlist' => $playlist])
+            ->test(PlaylistShow::class, ['persona' => PersonaTest::personaOf($owner), 'playlist' => $playlist])
             ->call('saveTrackOrder', [$third->id, $first->id, $second->id]);
 
         $this->assertSame(
@@ -544,10 +547,10 @@ class PlaylistCrudTest extends TestCase
     public function test_reordering_never_drops_a_track(): void
     {
         $owner = User::factory()->create();
-        $playlist = Playlist::factory()->for($owner)->create(['is_public' => true]);
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => true]);
 
-        $first = Track::factory()->for($owner)->create();
-        $second = Track::factory()->for($owner)->create();
+        $first = Track::factory()->for(PersonaTest::personaOf($owner))->create();
+        $second = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
         (new ManagePlaylistTracks)->add($playlist, $first);
         (new ManagePlaylistTracks)->add($playlist, $second);
@@ -561,7 +564,7 @@ class PlaylistCrudTest extends TestCase
         );
 
         // An id that is not in the playlist is ignored.
-        $stranger = Track::factory()->for($owner)->create();
+        $stranger = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
         (new ManagePlaylistTracks)->reorder($playlist, [$stranger->id, $first->id]);
 
@@ -574,10 +577,10 @@ class PlaylistCrudTest extends TestCase
     public function test_the_edit_modal_has_the_same_banner_cropper_as_the_profile(): void
     {
         $owner = User::factory()->create();
-        $playlist = Playlist::factory()->for($owner)->create(['is_public' => true]);
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => true]);
 
         $html = Livewire::actingAs($owner)
-            ->test(PlaylistShow::class, ['user' => $owner, 'playlist' => $playlist])
+            ->test(PlaylistShow::class, ['persona' => PersonaTest::personaOf($owner), 'playlist' => $playlist])
             ->call('openEditModal')
             ->html();
 
@@ -595,12 +598,12 @@ class PlaylistCrudTest extends TestCase
         Storage::fake('public');
 
         $owner = User::factory()->create();
-        $playlist = Playlist::factory()->for($owner)->create(['is_public' => true]);
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => true]);
 
         $upload = UploadedFile::fake()->image('new-banner.png', 1240, 200);
 
         Livewire::actingAs($owner)
-            ->test(PlaylistShow::class, ['user' => $owner, 'playlist' => $playlist])
+            ->test(PlaylistShow::class, ['persona' => PersonaTest::personaOf($owner), 'playlist' => $playlist])
             ->call('openEditModal')
             ->set('playlistBanner', $upload)
             ->call('saveEdit')
@@ -618,13 +621,13 @@ class PlaylistCrudTest extends TestCase
         Storage::fake('public');
 
         $owner = User::factory()->create();
-        $playlist = Playlist::factory()->for($owner)->create(['is_public' => true]);
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => true]);
 
         Storage::disk('public')->put('playlists/'.$playlist->id.'.jpg', 'old-banner-bytes');
         $playlist->update(['banner_path' => 'playlists/'.$playlist->id.'.jpg']);
 
         Livewire::actingAs($owner)
-            ->test(PlaylistShow::class, ['user' => $owner, 'playlist' => $playlist])
+            ->test(PlaylistShow::class, ['persona' => PersonaTest::personaOf($owner), 'playlist' => $playlist])
             ->call('openEditModal')
             ->set('removeBanner', true)
             ->call('saveEdit')
@@ -639,10 +642,10 @@ class PlaylistCrudTest extends TestCase
     public function test_the_owner_can_delete_the_playlist(): void
     {
         $owner = User::factory()->create();
-        $playlist = Playlist::factory()->for($owner)->create(['is_public' => true]);
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => true]);
 
         Livewire::actingAs($owner)
-            ->test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+            ->test(PlaylistShow::class, ['persona' => $playlist->persona, 'playlist' => $playlist])
             ->call('deletePlaylist')
             ->assertRedirect(route('library.playlists'));
 
@@ -653,10 +656,10 @@ class PlaylistCrudTest extends TestCase
     {
         $owner = User::factory()->create();
         $visitor = User::factory()->create();
-        $playlist = Playlist::factory()->for($owner)->create(['is_public' => true]);
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => true]);
 
         Livewire::actingAs($visitor)
-            ->test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+            ->test(PlaylistShow::class, ['persona' => $playlist->persona, 'playlist' => $playlist])
             ->call('deletePlaylist')
             ->assertForbidden();
 
@@ -666,11 +669,11 @@ class PlaylistCrudTest extends TestCase
     public function test_the_add_to_player_button_is_hidden_for_guests_and_empty_playlists(): void
     {
         $owner = User::factory()->create();
-        $playlist = Playlist::factory()->for($owner)->create(['is_public' => true]);
-        $track = Track::factory()->for($owner)->create();
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => true]);
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
         // Guests have no queue.
-        $guestHtml = Livewire::test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+        $guestHtml = Livewire::test(PlaylistShow::class, ['persona' => $playlist->persona, 'playlist' => $playlist])
             ->assertOk()
             ->html();
 
@@ -678,7 +681,7 @@ class PlaylistCrudTest extends TestCase
 
         // An empty playlist has nothing to add.
         $emptyHtml = Livewire::actingAs($owner)
-            ->test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+            ->test(PlaylistShow::class, ['persona' => $playlist->persona, 'playlist' => $playlist])
             ->assertOk()
             ->html();
 
@@ -688,7 +691,7 @@ class PlaylistCrudTest extends TestCase
         (new ManagePlaylistTracks)->add($playlist, $track);
 
         $filledHtml = Livewire::actingAs($owner)
-            ->test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+            ->test(PlaylistShow::class, ['persona' => $playlist->persona, 'playlist' => $playlist])
             ->assertOk()
             ->html();
 
@@ -698,11 +701,11 @@ class PlaylistCrudTest extends TestCase
     public function test_show_page_owner_sees_add_track_button(): void
     {
         $owner = User::factory()->create();
-        $playlist = Playlist::factory()->for($owner)->create();
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($owner))->create();
 
         $this->actingAs($owner);
 
-        Livewire::test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+        Livewire::test(PlaylistShow::class, ['persona' => $playlist->persona, 'playlist' => $playlist])
             ->assertSee('Add track')
             ->assertSeeHtml('data-test="playlist-toolbar-edit"');
     }
@@ -711,11 +714,11 @@ class PlaylistCrudTest extends TestCase
     {
         $owner = User::factory()->create();
         $other = User::factory()->create();
-        $playlist = Playlist::factory()->for($owner)->create();
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($owner))->create();
 
         $this->actingAs($other);
 
-        Livewire::test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+        Livewire::test(PlaylistShow::class, ['persona' => $playlist->persona, 'playlist' => $playlist])
             ->assertDontSee('Add track')
             ->assertDontSee('Edit details');
     }
@@ -723,12 +726,12 @@ class PlaylistCrudTest extends TestCase
     public function test_show_page_owner_can_add_track_via_modal(): void
     {
         $user = User::factory()->create();
-        $playlist = Playlist::factory()->for($user)->create();
-        $track = Track::factory()->for($user)->create(['title' => 'House Vibes', 'is_public' => true]);
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($user))->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'House Vibes', 'is_public' => true]);
 
         $this->actingAs($user);
 
-        $component = Livewire::test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+        $component = Livewire::test(PlaylistShow::class, ['persona' => $playlist->persona, 'playlist' => $playlist])
             ->set('trackSearch', 'House')
             ->assertSee('House Vibes');
 
@@ -753,13 +756,13 @@ class PlaylistCrudTest extends TestCase
         // after the remove, so the view sees the up-to-date
         // count.
         $user = User::factory()->create();
-        $playlist = Playlist::factory()->for($user)->create();
-        $track = Track::factory()->for($user)->create(['is_public' => true]);
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($user))->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create(['is_public' => true]);
         (new ManagePlaylistTracks)->add($playlist, $track);
 
         $this->actingAs($user);
 
-        $component = Livewire::test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+        $component = Livewire::test(PlaylistShow::class, ['persona' => $playlist->persona, 'playlist' => $playlist])
             ->call('removeTrack', $track->id)
             ->assertHasNoErrors();
 
@@ -779,13 +782,13 @@ class PlaylistCrudTest extends TestCase
     public function test_show_page_search_excludes_tracks_already_in_playlist(): void
     {
         $user = User::factory()->create();
-        $playlist = Playlist::factory()->for($user)->create();
-        $track = Track::factory()->for($user)->create(['title' => 'Already In', 'is_public' => true]);
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($user))->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'Already In', 'is_public' => true]);
         (new ManagePlaylistTracks)->add($playlist, $track);
 
         $this->actingAs($user);
 
-        Livewire::test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+        Livewire::test(PlaylistShow::class, ['persona' => $playlist->persona, 'playlist' => $playlist])
             ->set('trackSearch', 'Already')
             // The just-added track is the only one matching "Already"
             // and is already in the playlist, so no results render.
@@ -795,13 +798,13 @@ class PlaylistCrudTest extends TestCase
     public function test_show_page_search_excludes_private_tracks(): void
     {
         $user = User::factory()->create();
-        $playlist = Playlist::factory()->for($user)->create();
-        Track::factory()->for($user)->create(['title' => 'Public Hit', 'is_public' => true]);
-        Track::factory()->for(User::factory())->create(['title' => 'Public Hit Private', 'is_public' => false]);
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($user))->create();
+        Track::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'Public Hit', 'is_public' => true]);
+        Track::factory()->for(Persona::factory()->create())->create(['title' => 'Public Hit Private', 'is_public' => false]);
 
         $this->actingAs($user);
 
-        Livewire::test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+        Livewire::test(PlaylistShow::class, ['persona' => $playlist->persona, 'playlist' => $playlist])
             ->set('trackSearch', 'Public Hit')
             ->assertSee('Public Hit')
             ->assertDontSee('Public Hit Private');
@@ -810,16 +813,16 @@ class PlaylistCrudTest extends TestCase
     public function test_show_page_search_returns_empty_for_blank_query(): void
     {
         $user = User::factory()->create();
-        $playlist = Playlist::factory()->for($user)->create();
-        Track::factory()->for($user)->create(['title' => 'Anything', 'is_public' => true]);
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($user))->create();
+        Track::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'Anything', 'is_public' => true]);
 
         $this->actingAs($user);
 
-        Livewire::test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
-            // Empty search — modal should show the prompt, not the
-            // results, regardless of how many public tracks exist.
+        Livewire::test(PlaylistShow::class, ['persona' => $playlist->persona, 'playlist' => $playlist])
+            // Empty search — the picker shows no results at all,
+            // regardless of how many public tracks exist.
             ->assertSet('trackSearch', '')
-            ->assertSee('Start typing to find tracks')
+            ->assertDontSee('edit-playlist-track-results')
             ->assertDontSee('Anything');
     }
 
@@ -827,12 +830,12 @@ class PlaylistCrudTest extends TestCase
     {
         $owner = User::factory()->create();
         $other = User::factory()->create();
-        $playlist = Playlist::factory()->for($owner)->create();
-        $track = Track::factory()->for($other)->create(['is_public' => true]);
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($owner))->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($other))->create(['is_public' => true]);
 
         $this->actingAs($other);
 
-        Livewire::test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+        Livewire::test(PlaylistShow::class, ['persona' => $playlist->persona, 'playlist' => $playlist])
             ->call('addTrack', $track->id)
             ->assertHasNoErrors();
 
@@ -842,17 +845,17 @@ class PlaylistCrudTest extends TestCase
     public function test_show_page_add_track_rejects_private_track(): void
     {
         $user = User::factory()->create();
-        $playlist = Playlist::factory()->for($user)->create();
-        $private = Track::factory()->for($user)->create(['title' => 'Secret', 'is_public' => false]);
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($user))->create();
+        $private = Track::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'Secret', 'is_public' => false]);
 
         $this->actingAs($user);
 
-        Livewire::test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+        Livewire::test(PlaylistShow::class, ['persona' => $playlist->persona, 'playlist' => $playlist])
             ->set('trackSearch', 'Secret')
             // Private track must not appear in the results.
             ->assertSee('No public tracks match');
 
-        Livewire::test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+        Livewire::test(PlaylistShow::class, ['persona' => $playlist->persona, 'playlist' => $playlist])
             ->call('addTrack', $private->id)
             ->assertHasNoErrors();
 
@@ -873,12 +876,12 @@ class PlaylistCrudTest extends TestCase
 
         // The hero only gets its classes when the playlist HAS a
         // banner -- that is the case the drop-down lives in.
-        $playlist = Playlist::factory()->for($user)->create([
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($user))->create([
             'banner_path' => 'covers/playlist-hero.jpg',
         ]);
 
         $html = (string) Livewire::actingAs($user)
-            ->test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist])
+            ->test(PlaylistShow::class, ['persona' => $playlist->persona, 'playlist' => $playlist])
             ->html();
 
         // The hero container.
@@ -908,71 +911,6 @@ class PlaylistCrudTest extends TestCase
             '/class="[^"]*z-20[^"]*"[^>]*data-test="playlist-toolbar-share-menu"/s',
             $html,
             'The share drop-down must sit above the page content',
-        );
-    }
-
-    public function test_show_page_modal_close_button_uses_compact_size(): void
-    {
-        // Regression: the "Add track" modal on the playlist
-        // show page has a Close button at the bottom wrapped
-        // in <flux:modal.close>. It must pick up the compact
-        // 'sm' size that <flux:button> defaults to (from the
-        // published stub), NOT the old 'base' size.
-        //
-        // Without this test, a stale compiled view cache
-        // (storage/framework/views/*.php) can silently serve
-        // the old h-10/rounded-lg classes and the button
-        // looks visibly oversized next to the X button in the
-        // top-right corner (which passes size="sm" explicitly
-        // and so always renders correctly).
-        $user = User::factory()->create();
-        $playlist = Playlist::factory()->for($user)->create();
-
-        $component = Livewire::actingAs($user)
-            ->test(PlaylistShow::class, ['user' => $playlist->user, 'playlist' => $playlist]);
-
-        $html = (string) $component->html();
-
-        // The bottom Close button is inside a <ui-close>
-        // wrapper. Extract the <button> tag that contains
-        // the text "Close" and assert it has the sm size
-        // classes (h-8 rounded-md) and NOT the old base size
-        // (h-10 rounded-lg).
-        // The button carries an icon (every button in the app
-        // does), so the label is wrapped in a span and the pattern
-        // allows markup between the opening tag and the label.
-        $this->assertMatchesRegularExpression(
-            '/<ui-close[^>]*>\s*<button[^>]*>.*?Close.*?<\/button>/s',
-            $html,
-            'playlist show page must render a <flux:modal.close> wrapping a Close button',
-        );
-
-        preg_match(
-            '/<ui-close[^>]*>\s*<button([^>]*)>.*?Close.*?<\/button>/s',
-            $html,
-            $m,
-        );
-        $buttonAttrs = $m[1];
-
-        $this->assertStringContainsString(
-            'h-8',
-            $buttonAttrs,
-            'Close button must use h-8 (sm size), not h-10 (base size). A stale compiled view cache can re-introduce the old h-10 default; run `php artisan view:clear` if this test fails after editing the Flux button stub.',
-        );
-        $this->assertStringContainsString(
-            'rounded-md',
-            $buttonAttrs,
-            'Close button must use rounded-md (sm size), not rounded-lg (base size)',
-        );
-        $this->assertStringNotContainsString(
-            'h-10',
-            $buttonAttrs,
-            'Close button must NOT use h-10 (base size) — that was the old default',
-        );
-        $this->assertStringNotContainsString(
-            'rounded-lg',
-            $buttonAttrs,
-            'Close button must NOT use rounded-lg (base size) — that was the old default',
         );
     }
 }

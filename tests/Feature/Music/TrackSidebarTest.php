@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Support\NumberFormatter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -39,7 +40,7 @@ class TrackSidebarTest extends TestCase
 
     private function makeTrack(User $user, array $overrides = []): Track
     {
-        return Track::factory()->for($user)->create($overrides);
+        return Track::factory()->for(PersonaTest::personaOf($user))->create($overrides);
     }
 
     public function test_sidebar_renders_alongside_the_comments_list(): void
@@ -48,7 +49,7 @@ class TrackSidebarTest extends TestCase
         $track = $this->makeTrack($owner, ['is_public' => true]);
 
         Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->assertSeeHtml('data-test="track-sidebar"')
             ->assertSeeHtml('data-test="track-sidebar-stats"')
             ->assertSeeHtml('data-test="track-sidebar-artist-stats"');
@@ -66,7 +67,7 @@ class TrackSidebarTest extends TestCase
         $track = $this->makeTrack($owner, ['is_public' => true]);
 
         Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->assertSeeHtml('data-test="track-sidebar-stats-grid"')
             ->assertSeeHtml('class="grid grid-cols-2 gap-3 text-sm"', false);
     }
@@ -80,7 +81,7 @@ class TrackSidebarTest extends TestCase
         $track = $this->makeTrack($owner, ['is_public' => true]);
 
         Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->assertSeeHtml('class="grid grid-cols-3 gap-2 text-center"', false);
     }
 
@@ -100,7 +101,7 @@ class TrackSidebarTest extends TestCase
         $track = $this->makeTrack($owner, ['is_public' => true]);
 
         Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->assertSeeHtml('data-test="track-page-grid"')
             ->assertSeeHtml('class="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8"', false)
             ->assertSeeHtml('data-test="track-page-main"')
@@ -130,7 +131,7 @@ class TrackSidebarTest extends TestCase
         ]);
 
         Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             // The `coverColors` Alpine
             // state is populated with the
             // 4-color palette.
@@ -213,7 +214,7 @@ class TrackSidebarTest extends TestCase
         ]);
 
         $html = Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->html();
 
         // Sidebar must use the new
@@ -255,11 +256,11 @@ class TrackSidebarTest extends TestCase
         ]);
 
         Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->assertSeeHtml('data-has-cover-tint', false);
 
         $html = Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->html();
 
         $this->assertStringContainsString('coverColors: null', $html);
@@ -276,7 +277,7 @@ class TrackSidebarTest extends TestCase
         $track = $this->makeTrack($owner, ['is_public' => true]);
 
         Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->assertDontSeeHtml('data-test="track-sidebar-artist-header"')
             ->assertDontSeeHtml('data-test="track-sidebar-follow-button"')
             ->assertDontSeeHtml('data-test="track-sidebar-artist-avatar"');
@@ -288,7 +289,7 @@ class TrackSidebarTest extends TestCase
         $track = $this->makeTrack($owner, ['is_public' => true, 'plays_count' => 19_850]);
 
         Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->assertSeeHtml('data-test="track-sidebar-plays"')
             ->assertSeeInOrder([
                 'Plays',
@@ -302,7 +303,7 @@ class TrackSidebarTest extends TestCase
         $track = $this->makeTrack($owner, ['is_public' => true, 'likes_count' => 18]);
 
         Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->assertSeeHtml('data-test="track-sidebar-likes"')
             ->assertSeeInOrder([
                 'Likes',
@@ -317,7 +318,7 @@ class TrackSidebarTest extends TestCase
         $track = $this->makeTrack($owner, ['is_public' => true, 'reposts_count' => 9]);
 
         Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->assertSeeHtml('data-test="track-sidebar-reposts"')
             ->assertSeeInOrder([
                 'Reposts',
@@ -331,7 +332,7 @@ class TrackSidebarTest extends TestCase
         $track = $this->makeTrack($owner, ['is_public' => true, 'comments_count' => 15]);
 
         Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->assertSeeHtml('data-test="track-sidebar-comments"')
             ->assertSeeInOrder([
                 'Comments',
@@ -341,12 +342,13 @@ class TrackSidebarTest extends TestCase
 
     public function test_sidebar_renders_artist_followers_following_and_tracks_counts(): void
     {
-        $owner = User::factory()->create([
-            'username' => 'sami',
+        $owner = User::factory()->create(['username' => 'sami']);
+        $persona = PersonaTest::personaOf($owner);
+        $persona->forceFill([
             'followers_count' => 1_440,
             'following_count' => 658,
             'tracks_count' => 35,
-        ]);
+        ])->save();
         $track = $this->makeTrack($owner, ['is_public' => true]);
         // The Track model boots
         // a `created` event that
@@ -366,7 +368,7 @@ class TrackSidebarTest extends TestCase
         // tests respectively.
 
         Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->assertSeeHtml('data-test="track-sidebar-followers"')
             ->assertSeeHtml('data-test="track-sidebar-following"')
             ->assertSeeHtml('data-test="track-sidebar-tracks-count"')
@@ -392,7 +394,7 @@ class TrackSidebarTest extends TestCase
         ]);
 
         Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->assertSeeHtml('data-test="track-sidebar"')
             ->assertSeeInOrder(['Plays', '0'], false)
             ->assertSeeInOrder(['Likes', '0'], false)
@@ -412,14 +414,14 @@ class TrackSidebarTest extends TestCase
         $track = $this->makeTrack($owner, ['is_public' => true]);
 
         // 2 likes
-        Like::factory()->create(['user_id' => $other->id, 'track_id' => $track->id]);
-        Like::factory()->create(['user_id' => $owner->id, 'track_id' => $track->id]);
+        Like::factory()->create(['persona_id' => PersonaTest::personaOf($other)->id, 'track_id' => $track->id]);
+        Like::factory()->create(['persona_id' => PersonaTest::personaOf($owner)->id, 'track_id' => $track->id]);
 
         // 1 repost
-        Repost::factory()->create(['user_id' => $other->id, 'track_id' => $track->id]);
+        Repost::factory()->create(['persona_id' => PersonaTest::personaOf($other)->id, 'track_id' => $track->id]);
 
         // 3 comments
-        Comment::factory()->count(3)->create(['track_id' => $track->id, 'user_id' => $other->id]);
+        Comment::factory()->count(3)->create(['track_id' => $track->id, 'persona_id' => PersonaTest::personaOf($other)->id]);
 
         // The model's `saving` hook
         // bumps the counter caches
@@ -431,7 +433,7 @@ class TrackSidebarTest extends TestCase
         $track->refresh();
 
         Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->assertSeeInOrder(['Likes', '2'], false)
             ->assertSeeInOrder(['Reposts', '1'], false)
             ->assertSeeInOrder(['Comments', '3'], false);
@@ -442,7 +444,7 @@ class TrackSidebarTest extends TestCase
         $owner = User::factory()->create(['username' => 'sami']);
         $track = $this->makeTrack($owner, ['is_public' => true]);
 
-        Livewire::test(TracksShow::class, ['user' => $owner, 'track' => $track])
+        Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->assertSeeHtml('data-test="track-sidebar"');
     }
 

@@ -47,7 +47,7 @@ class Icon extends Component
      * everything the pop-up renders, so the pop-up itself is plain
      * server-rendered markup -- no client-side templating.
      *
-     * @var array{actor_id: int, actor_name: string, actor_username: string, body: string, thread_id: int, avatar_path: string|null, avatar_version: int|string|null}|null
+     * @var array{actor_id: int, actor_name: string, actor_username: string, body: string, thread_id: int}|null
      */
     public ?array $arrival = null;
 
@@ -111,7 +111,7 @@ class Icon extends Component
     /**
      * The details of the message that triggered the notification.
      *
-     * @return array{actor_id: int, actor_name: string, actor_username: string, body: string, thread_id: int, avatar_path: string|null, avatar_version: int|string|null}|null
+     * @return array{actor_id: int, actor_name: string, actor_username: string, body: string, thread_id: int}|null
      */
     private function arrivalDetails(User $user): ?array
     {

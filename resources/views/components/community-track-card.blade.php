@@ -66,7 +66,7 @@
 
         <div class="min-w-0 flex-1">
             <a
-                href="{{ route('tracks.show', ['user' => $track->user->username, 'track' => $track->slug]) }}"
+                href="{{ route('tracks.show', ['persona' => $track->persona->slug, 'track' => $track->slug]) }}"
                 wire:navigate
                 class="block truncate text-sm font-medium hover:underline"
                 data-test="community-track-card-title"
@@ -75,11 +75,11 @@
             </a>
             <p class="truncate text-xs text-zinc-500 dark:text-zinc-400">
                 <a
-                    href="{{ route('profile.show', ['user' => $track->user->username]) }}"
+                    href="{{ route('persona.show', ['persona' => $track->persona->slug]) }}"
                     wire:navigate
                     class="hover:underline"
                     data-test="community-track-card-artist"
-                >{{ $track->user->name }}</a>
+                >{{ $track->persona->name }}</a>
                 @if ($track->duration_ms)
                     <span aria-hidden="true"> · </span>
                     <span class="tabular-nums" data-test="community-track-card-duration">
@@ -100,7 +100,7 @@
                 id: @js($track->id),
                 slug: @js($track->slug),
                 title: @js($track->title),
-                artist: @js($track->user->name),
+                artist: @js($track->persona->name),
                 duration_ms: @js($track->duration_ms),
                 cover_url: @js($track->cover_image_path ? \App\Support\StorageUrl::public($track->cover_image_path) : null),
             })"

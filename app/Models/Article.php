@@ -18,7 +18,7 @@ use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
- * @property int $user_id
+ * @property int $persona_id
  * @property int|null $track_id
  * @property string $slug
  * @property string|null $title
@@ -30,13 +30,13 @@ use Illuminate\Support\Carbon;
  * @property int $comments_count
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
- * @property-read User $user
+ * @property-read Persona $persona
  * @property-read Track|null $track
  * @property-read Collection<int, ArticleRepost> $reposts
  * @property-read Collection<int, Comment> $comments
  */
 #[Fillable([
-    'user_id',
+    'persona_id',
     'track_id',
     'slug',
     'title',
@@ -119,13 +119,13 @@ class Article extends Model
     }
 
     /**
-     * The author.
+     * The persona that authored the article.
      *
-     * @return BelongsTo<User, $this>
+     * @return BelongsTo<Persona, $this>
      */
-    public function user(): BelongsTo
+    public function persona(): BelongsTo
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(Persona::class);
     }
 
     /**
@@ -186,19 +186,19 @@ class Article extends Model
 
     /**
      * Scope to articles authored by a
-     * given user. The inverse relation
+     * given persona. The inverse relation
      * is also available via the
-     * `User::articles()` hasMany -- use
+     * `Persona::articles()` hasMany -- use
      * this scope when the caller has a
-     * User but doesn't want to load
+     * Persona but doesn't want to load
      * the relation.
      *
      * @param  Builder<Article>  $query
      * @return Builder<Article>
      */
-    public function scopeByUser(Builder $query, User $user): Builder
+    public function scopeByPersona(Builder $query, Persona $persona): Builder
     {
-        return $query->where('user_id', $user->id);
+        return $query->where('persona_id', $persona->id);
     }
 
     /**

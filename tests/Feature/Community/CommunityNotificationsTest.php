@@ -13,6 +13,7 @@ use App\Models\CommunityPost;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -36,10 +37,10 @@ class CommunityNotificationsTest extends TestCase
 
         (new PostComment)->execute($post, 'hi');
 
-        $notification = $post->user->notifications()->first();
+        $notification = $post->persona->owner()->notifications()->first();
         $this->assertNotNull($notification);
         $this->assertSame('community_post_commented', $notification->data['type']);
-        $this->assertSame($commenter->id, $notification->data['commenter_id']);
+        $this->assertSame(PersonaTest::personaOf($commenter)->id, $notification->data['commenter_persona_id']);
     }
 
     public function test_post_voted_fires_a_notification(): void
@@ -50,7 +51,7 @@ class CommunityNotificationsTest extends TestCase
 
         (new Vote)->onPost($post, 1);
 
-        $this->assertSame(1, $post->user->notifications()->count());
+        $this->assertSame(1, $post->persona->owner()->notifications()->count());
     }
 
     public function test_vote_notification_is_rate_limited_per_voter_per_post_per_24h(): void
@@ -69,7 +70,7 @@ class CommunityNotificationsTest extends TestCase
         // Subsequent changes and
         // re-votes within 24h are
         // silent.
-        $this->assertSame(1, $post->user->notifications()->count());
+        $this->assertSame(1, $post->persona->owner()->notifications()->count());
     }
 
     public function test_downvote_does_not_fire_a_notification(): void
@@ -80,17 +81,17 @@ class CommunityNotificationsTest extends TestCase
 
         (new Vote)->onPost($post, -1);
 
-        $this->assertSame(0, $post->user->notifications()->count());
+        $this->assertSame(0, $post->persona->owner()->notifications()->count());
     }
 
     public function test_self_vote_does_not_fire_a_notification(): void
     {
         $post = CommunityPost::factory()->create();
-        $this->actingAs($post->user);
+        $this->actingAs($post->persona->owner());
 
         (new Vote)->onPost($post, 1);
 
-        $this->assertSame(0, $post->user->notifications()->count());
+        $this->assertSame(0, $post->persona->owner()->notifications()->count());
     }
 
     public function test_notifications_index_renders_community_post_commented(): void
@@ -102,10 +103,12 @@ class CommunityNotificationsTest extends TestCase
 
         // Now act as the post author
         // to see the notification.
-        $this->actingAs($post->user);
+        $this->actingAs($post->persona->owner());
 
+        // The notification actor is the commenter's PERSONA --
+        // its name mirrors the account name at registration.
         Livewire::test(NotificationsIndex::class)
-            ->assertSee('alice')
+            ->assertSee(PersonaTest::personaOf($commenter)->name)
             ->assertSee('c/'.$post->community->slug);
     }
 
@@ -116,10 +119,10 @@ class CommunityNotificationsTest extends TestCase
         $this->actingAs($voter);
         (new Vote)->onPost($post, 1);
 
-        $this->actingAs($post->user);
+        $this->actingAs($post->persona->owner());
 
         Livewire::test(NotificationsIndex::class)
-            ->assertSee('bob')
+            ->assertSee(PersonaTest::personaOf($voter)->name)
             ->assertSee('upvoted your post');
     }
 

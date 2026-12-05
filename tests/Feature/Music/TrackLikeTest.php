@@ -9,6 +9,7 @@ use App\Models\Like;
 use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 class TrackLikeTest extends TestCase
@@ -25,20 +26,20 @@ class TrackLikeTest extends TestCase
         $action->toggle($track);
 
         $this->assertSame(1, $track->fresh()->likes_count);
-        $this->assertDatabaseHas('likes', ['user_id' => $user->id, 'track_id' => $track->id]);
+        $this->assertDatabaseHas('likes', ['persona_id' => PersonaTest::personaOf($user)->id, 'track_id' => $track->id]);
     }
 
     public function test_user_can_unlike_a_track(): void
     {
         $user = User::factory()->create();
         $track = Track::factory()->create();
-        Like::factory()->create(['user_id' => $user->id, 'track_id' => $track->id]);
+        Like::factory()->create(['persona_id' => PersonaTest::personaOf($user)->id, 'track_id' => $track->id]);
 
         $this->actingAs($user);
         (new ToggleTrackLike)->toggle($track);
 
         $this->assertSame(0, $track->fresh()->likes_count);
-        $this->assertDatabaseMissing('likes', ['user_id' => $user->id, 'track_id' => $track->id]);
+        $this->assertDatabaseMissing('likes', ['persona_id' => PersonaTest::personaOf($user)->id, 'track_id' => $track->id]);
     }
 
     public function test_double_toggle_is_idempotent(): void

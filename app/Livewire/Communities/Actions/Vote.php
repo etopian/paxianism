@@ -4,75 +4,26 @@ declare(strict_types=1);
 
 namespace App\Livewire\Communities\Actions;
 
-use App\Models\Community;
 use App\Models\CommunityComment;
 use App\Models\CommunityCommentVote;
 use App\Models\CommunityPost;
 use App\Models\CommunityPostVote;
-use App\Models\User;
+use App\Models\Persona;
 use App\Notifications\CommunityCommentVoted;
 use App\Notifications\CommunityPostVoted;
+use App\Support\ActingPersona;
 use App\Support\Throttle;
 use Illuminate\Support\Facades\Auth;
 
 /**
- * Vote on a community post or comment.
- * One row per (user, target) with `value`
- * of -1 or +1; toggling direction is
- * implemented as `update(value)` (not
- * delete + create) so the `updated`
- * boot hook on the vote model swaps the
- * score correctly.
+ * Up / down votes on community posts and comments.
  *
- * Idempotency: voting the same direction
- * twice removes the vote (Reddit
- * behaviour). The unique index on
- * (post_id, user_id) -- or
- * (comment_id, user_id) -- guarantees
- * the row count stays at one per user
- * per target.
- *
- * Banned users cannot vote. The
- * `Community::userIsBanned()` helper
- * is the same one used by the post /
- * comment routes, so the rule is
- * consistent across the feature.
- *
- * Voting is also blocked if the
- * community's `allow_voting` setting
- * is off. Owners / admins can disable
- * voting as a moderation tool (e.g.
- * during a brigading event).
- *
- * For guests (no `Auth::id()`), the
- * action is a silent no-op. The calling
- * Livewire component is expected to
- * redirect to /login before dispatching
- * the action; we don't throw because
- * the button may be wired up as a
- * `wire:click` handler without
- * try/catching the exception in the
- * view.
- *
- * Vote notifications: a notification
- * is fired on the first upvote from a
- * given voter (rate-limited to 1 per
- * voter per target per 24h to prevent
- * notification spam). Downvotes do NOT
- * fire a notification (Reddit
- * convention). The notification firing
- * happens AFTER the vote row is created
- * so the in-memory state is consistent
- * with the DB.
+ * A vote is cast by the ACTIVE PERSONA (the identity the public
+ * sees), while the ban / permission checks stay on the ACCOUNT:
+ * membership and moderation are account-level.
  */
 class Vote
 {
-    /**
-     * Cast a vote on a post.
-     *
-     * `$value` must be -1, 0, or +1.
-     * 0 means "remove my vote".
-     */
     public function onPost(CommunityPost $post, int $value): ?int
     {
         $userId = Auth::id();
@@ -97,6 +48,12 @@ class Vote
             return null;
         }
 
+        $persona = ActingPersona::current();
+
+        if ($persona === null) {
+            return null;
+        }
+
         // Voting on your own post is
         // allowed (no restriction in
         // the data model) but we skip
@@ -106,7 +63,7 @@ class Vote
         // own post.
         $existing = CommunityPostVote::query()
             ->where('post_id', $post->id)
-            ->where('user_id', $userId)
+            ->where('persona_id', $persona->id)
             ->first();
 
         if ($value === 0) {
@@ -118,14 +75,14 @@ class Vote
         }
 
         if ($existing === null) {
-            $vote = CommunityPostVote::create([
+            CommunityPostVote::create([
                 'post_id' => $post->id,
-                'user_id' => $userId,
+                'persona_id' => $persona->id,
                 'value' => $value,
             ]);
 
-            if ($value === 1 && $post->user_id !== $userId) {
-                $this->notifyPostVote($post, (int) $userId);
+            if ($value === 1 && $post->persona_id !== $persona->id) {
+                $this->notifyPostVote($post, $persona->id);
             }
 
             return $value;
@@ -141,16 +98,13 @@ class Vote
 
         $existing->update(['value' => $value]);
 
-        if ($value === 1 && $post->user_id !== $userId) {
-            $this->notifyPostVote($post, (int) $userId);
+        if ($value === 1 && $post->persona_id !== $persona->id) {
+            $this->notifyPostVote($post, $persona->id);
         }
 
         return $value;
     }
 
-    /**
-     * Cast a vote on a comment.
-     */
     public function onComment(CommunityComment $comment, int $value): ?int
     {
         $userId = Auth::id();
@@ -175,9 +129,15 @@ class Vote
             return null;
         }
 
+        $persona = ActingPersona::current();
+
+        if ($persona === null) {
+            return null;
+        }
+
         $existing = CommunityCommentVote::query()
             ->where('comment_id', $comment->id)
-            ->where('user_id', $userId)
+            ->where('persona_id', $persona->id)
             ->first();
 
         if ($value === 0) {
@@ -189,14 +149,14 @@ class Vote
         }
 
         if ($existing === null) {
-            $vote = CommunityCommentVote::create([
+            CommunityCommentVote::create([
                 'comment_id' => $comment->id,
-                'user_id' => $userId,
+                'persona_id' => $persona->id,
                 'value' => $value,
             ]);
 
-            if ($value === 1 && $comment->user_id !== $userId) {
-                $this->notifyCommentVote($comment, (int) $userId);
+            if ($value === 1 && $comment->persona_id !== $persona->id) {
+                $this->notifyCommentVote($comment, $persona->id);
             }
 
             return $value;
@@ -210,67 +170,44 @@ class Vote
 
         $existing->update(['value' => $value]);
 
-        if ($value === 1 && $comment->user_id !== $userId) {
-            $this->notifyCommentVote($comment, (int) $userId);
+        if ($value === 1 && $comment->persona_id !== $persona->id) {
+            $this->notifyCommentVote($comment, $persona->id);
         }
 
         return $value;
     }
 
-    /**
-     * Rate-limited notification: fire a
-     * CommunityPostVoted notification at
-     * most once per (voter, post) per
-     * 24h. The check is done by
-     * inspecting the existing
-     * `notifications` table -- the
-     * standard Laravel notification
-     * storage doesn't deduplicate, so
-     * we add a lightweight guard.
-     */
-    private function notifyPostVote(CommunityPost $post, int $voterId): void
+    private function notifyPostVote(CommunityPost $post, int $voterPersonaId): void
     {
-        $recent = $post->user->notifications()
-            ->where('type', CommunityPostVoted::class)
-            ->where('created_at', '>', now()->subDay())
-            ->get()
-            ->contains(function ($notification) use ($voterId, $post): bool {
-                $data = $notification->data;
+        $author = $post->persona;
 
-                return ($data['voter_id'] ?? null) === $voterId
-                    && ($data['post_id'] ?? null) === $post->id;
-            });
-
-        if (! $recent) {
-            $post->user->notify(new CommunityPostVoted(
-                voter: User::find($voterId),
-                post: $post,
-            ));
+        if ($author->managersWereNotifiedRecently(CommunityPostVoted::class, [
+            'voter_persona_id' => $voterPersonaId,
+            'post_id' => $post->id,
+        ])) {
+            return;
         }
+
+        $author->notifyManagers(new CommunityPostVoted(
+            voter: Persona::find($voterPersonaId),
+            post: $post,
+        ), Persona::find($voterPersonaId));
     }
 
-    /**
-     * Same rate-limiting pattern as
-     * notifyPostVote, for comments.
-     */
-    private function notifyCommentVote(CommunityComment $comment, int $voterId): void
+    private function notifyCommentVote(CommunityComment $comment, int $voterPersonaId): void
     {
-        $recent = $comment->user->notifications()
-            ->where('type', CommunityCommentVoted::class)
-            ->where('created_at', '>', now()->subDay())
-            ->get()
-            ->contains(function ($notification) use ($voterId, $comment): bool {
-                $data = $notification->data;
+        $author = $comment->persona;
 
-                return ($data['voter_id'] ?? null) === $voterId
-                    && ($data['comment_id'] ?? null) === $comment->id;
-            });
-
-        if (! $recent) {
-            $comment->user->notify(new CommunityCommentVoted(
-                voter: User::find($voterId),
-                comment: $comment,
-            ));
+        if ($author->managersWereNotifiedRecently(CommunityCommentVoted::class, [
+            'voter_persona_id' => $voterPersonaId,
+            'comment_id' => $comment->id,
+        ])) {
+            return;
         }
+
+        $author->notifyManagers(new CommunityCommentVoted(
+            voter: Persona::find($voterPersonaId),
+            comment: $comment,
+        ), Persona::find($voterPersonaId));
     }
 }

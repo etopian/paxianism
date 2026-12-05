@@ -85,9 +85,13 @@ enum UserRole: string
                 UserPermission::AssignRoles,
                 UserPermission::ModerateContent,
                 UserPermission::PromoteTracks,
+                UserPermission::ManagePersonas,
                 UserPermission::ReuploadTracks,
             ],
+            // The artist role is the one that runs public
+            // identities, so it may create personas and edit them.
             self::Artist => [
+                UserPermission::ManagePersonas,
                 UserPermission::ReuploadTracks,
             ],
             self::Listener => [],

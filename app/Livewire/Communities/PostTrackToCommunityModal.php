@@ -65,7 +65,7 @@ class PostTrackToCommunityModal extends Component
 
     public ?string $trackTitle = null;
 
-    public ?string $trackUploaderUsername = null;
+    public ?string $trackUploaderSlug = null;
 
     public ?string $trackCoverPath = null;
 
@@ -88,12 +88,12 @@ class PostTrackToCommunityModal extends Component
      * submission.
      */
     #[On('post-track-to-community')]
-    public function open(int $trackId, ?string $trackTitle = null, ?string $trackUploaderUsername = null, ?string $trackCoverPath = null): void
+    public function open(int $trackId, ?string $trackTitle = null, ?string $trackUploaderSlug = null, ?string $trackCoverPath = null): void
     {
         $this->reset(['title', 'body', 'flair', 'selectedCommunityId']);
         $this->trackId = $trackId;
         $this->trackTitle = $trackTitle;
-        $this->trackUploaderUsername = $trackUploaderUsername;
+        $this->trackUploaderSlug = $trackUploaderSlug;
         $this->trackCoverPath = $trackCoverPath;
         $this->open = true;
     }
@@ -116,7 +116,7 @@ class PostTrackToCommunityModal extends Component
             return;
         }
 
-        $track = Track::find($this->trackId);
+        $track = Track::withoutGlobalScope('processed')->withoutGlobalScope('persona_not_blocked')->find($this->trackId);
         if ($track === null) {
             $this->open = false;
 

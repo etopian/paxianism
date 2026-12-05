@@ -9,6 +9,7 @@ use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 class TrackPageHeroTest extends TestCase
@@ -59,7 +60,7 @@ class TrackPageHeroTest extends TestCase
         // appropriate pair for the current
         // mode.)
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'title' => 'Test Track',
             'slug' => 'test-track',
             'is_public' => true,
@@ -72,7 +73,7 @@ class TrackPageHeroTest extends TestCase
             ],
         ]);
 
-        $html = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
+        $html = Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             ->html();
 
         // The factory must receive the
@@ -104,7 +105,7 @@ class TrackPageHeroTest extends TestCase
         // default zinc / rose colors (no
         // color re-tint is applied).
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'title' => 'Test Track',
             'slug' => 'test-track',
             'is_public' => true,
@@ -112,7 +113,7 @@ class TrackPageHeroTest extends TestCase
             'cover_colors' => null,
         ]);
 
-        $html = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
+        $html = Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             ->html();
 
         $this->assertStringContainsString('coverColors: null', $html);
@@ -126,13 +127,13 @@ class TrackPageHeroTest extends TestCase
         // larger `waveformHeight` so the
         // bars read as a hero on desktop.
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'title' => 'Test Track',
             'slug' => 'test-track',
             'is_public' => true,
         ]);
 
-        $html = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
+        $html = Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             ->html();
 
         $this->assertStringContainsString('showCursor: true', $html);
@@ -148,14 +149,14 @@ class TrackPageHeroTest extends TestCase
         // duration in m:ss format) to the
         // right of the waveform.
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'title' => 'Test Track',
             'slug' => 'test-track',
             'is_public' => true,
             'duration_ms' => 312000, // 5:12
         ]);
 
-        $html = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
+        $html = Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             ->html();
 
         $this->assertStringContainsString('data-test="track-page-time-display"', $html);
@@ -199,7 +200,7 @@ class TrackPageHeroTest extends TestCase
         // owner here so all the user-facing
         // affordances are present.
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'title' => 'Test Track',
             'slug' => 'test-track',
             'is_public' => true,
@@ -207,7 +208,7 @@ class TrackPageHeroTest extends TestCase
         ]);
 
         $html = $this->actingAs($user)
-            ->get(route('tracks.show', ['user' => $user->username, 'track' => $track->slug]))
+            ->get(route('tracks.show', ['persona' => PersonaTest::personaOf($user), 'track' => $track->slug]))
             ->assertOk()
             ->getContent();
 
@@ -327,16 +328,15 @@ class TrackPageHeroTest extends TestCase
         //     a rose-colored initials chip
         //     when the user does NOT have an
         //     uploaded avatar.
-        $user = User::factory()->create([
-            'avatar_path' => 'avatars/test.jpg',
-        ]);
-        $track = Track::factory()->for($user)->create([
+        $user = User::factory()->create();
+        PersonaTest::personaOf($user)->forceFill(['avatar_path' => 'avatars/test.jpg'])->save();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'title' => 'Test Track',
             'slug' => 'test-track',
             'is_public' => true,
         ]);
 
-        $html = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
+        $html = Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             ->html();
 
         $this->assertStringContainsString('data-test="track-artist-avatar-link"', $html);
@@ -345,16 +345,14 @@ class TrackPageHeroTest extends TestCase
 
         // Now also pin the initials path
         // (user without an avatar).
-        $userWithoutAvatar = User::factory()->create([
-            'avatar_path' => null,
-        ]);
-        $track2 = Track::factory()->for($userWithoutAvatar)->create([
+        $userWithoutAvatar = User::factory()->create();
+        $track2 = Track::factory()->for(PersonaTest::personaOf($userWithoutAvatar))->create([
             'title' => 'Test Track 2',
             'slug' => 'test-track-2',
             'is_public' => true,
         ]);
 
-        $html2 = Livewire::test(TracksShow::class, ['user' => $userWithoutAvatar, 'track' => $track2])
+        $html2 = Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($userWithoutAvatar), 'track' => $track2])
             ->html();
 
         $this->assertStringContainsString('data-test="track-artist-avatar-initials"', $html2);
@@ -394,14 +392,14 @@ class TrackPageHeroTest extends TestCase
         // the right without needing CSS
         // `order` utilities.
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'title' => 'Test Track',
             'slug' => 'test-track',
             'is_public' => true,
             'cover_image_path' => 'covers/hero-test.jpg',
         ]);
 
-        $html = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
+        $html = Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             ->html();
 
         // The cover image and its
@@ -494,14 +492,14 @@ class TrackPageHeroTest extends TestCase
         // positions and fail this
         // test.
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'title' => 'Test Track',
             'slug' => 'test-track',
             'is_public' => true,
             'cover_image_path' => 'covers/wave-left.jpg',
         ]);
 
-        $html = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
+        $html = Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             ->html();
 
         // The waveform and the cover
@@ -617,14 +615,14 @@ class TrackPageHeroTest extends TestCase
         // `coverColors` is null) and
         // `data-has-cover-tint="false"`.
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'title' => 'Test Track',
             'slug' => 'test-track',
             'is_public' => true,
             'cover_image_path' => 'covers/tint-test.jpg',
         ]);
 
-        $html = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
+        $html = Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             ->html();
 
         // The hero wrapper must have the
@@ -751,7 +749,7 @@ class TrackPageHeroTest extends TestCase
         //     transparent-bottom
         //     version fails CI.
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'title' => 'Visible gradient',
             'slug' => 'visible-gradient',
             'is_public' => true,
@@ -763,7 +761,7 @@ class TrackPageHeroTest extends TestCase
             ],
         ]);
 
-        $html = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
+        $html = Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             ->html();
 
         $this->assertStringContainsString('}7f 0%', $html, 'Hero gradient top stop must use 50% alpha (0x7f) so the *light-variant tint is clearly visible on a dark page -- 50% blends a vivid red source (#ff0000) to ~#801414 on zinc-900 (#18181b), a clearly visible dark red.');
@@ -794,14 +792,14 @@ class TrackPageHeroTest extends TestCase
         // accidentally remove it for the
         // "no cover" path).
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'title' => 'Test Track',
             'slug' => 'test-track',
             'is_public' => true,
             'cover_image_path' => null,
         ]);
 
-        $html = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
+        $html = Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             ->html();
 
         $this->assertStringContainsString(':style="typeof coverColors', $html);
@@ -887,13 +885,13 @@ class TrackPageHeroTest extends TestCase
         // fluid) or changes the
         // pixel value fails in CI.
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'title' => 'Test Track',
             'slug' => 'test-track',
             'is_public' => true,
         ]);
 
-        $html = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
+        $html = Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             ->html();
 
         // The root element MUST use
@@ -942,13 +940,13 @@ class TrackPageHeroTest extends TestCase
         // accidentally restore the
         // 112 px / 48 px defaults.
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'title' => 'Test Track',
             'slug' => 'test-track',
             'is_public' => true,
         ]);
 
-        $html = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
+        $html = Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             ->html();
 
         // Container: 4.667rem x

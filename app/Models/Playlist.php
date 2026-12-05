@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Concerns\BuildsSearchPayload;
 use Database\Factories\PlaylistFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -12,11 +13,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
+use Laravel\Scout\Searchable;
 
 /**
  * @property int $id
  * @property string $slug
- * @property int $user_id
+ * @property int $persona_id
  * @property string $title
  * @property string|null $description
  * @property string|null $banner_path
@@ -26,14 +28,14 @@ use Illuminate\Support\Str;
  * @property int $tracks_count
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
- * @property-read User $user
+ * @property-read Persona $persona
  * @property-read Collection<int, Track> $tracks
  */
-#[Fillable(['slug', 'user_id', 'title', 'description', 'banner_path', 'is_public', 'is_album', 'release_date'])]
+#[Fillable(['slug', 'persona_id', 'title', 'description', 'banner_path', 'is_public', 'is_album', 'release_date'])]
 class Playlist extends Model
 {
     /** @use HasFactory<PlaylistFactory> */
-    use HasFactory;
+    use BuildsSearchPayload, HasFactory, Searchable;
 
     /**
      * Bootstrap the model.
@@ -71,6 +73,49 @@ class Playlist extends Model
      * @param  Builder<Playlist>  $query
      * @return Builder<Playlist>
      */
+    /**
+     * The payload the search index holds for a playlist.
+     *
+     * @return array<string, mixed>
+     */
+    public function toSearchableArray(): array
+    {
+        return [
+            'id' => (string) $this->getKey(),
+            'title' => (string) $this->title,
+            'description' => (string) $this->description,
+            'persona_name' => (string) ($this->persona->name ?? ''),
+            'is_album' => (bool) $this->is_album,
+            'created_at' => $this->searchableTimestamp($this->created_at),
+        ];
+    }
+
+    /**
+     * Only a PUBLIC playlist (an album or a playlist) belongs in the
+     * index.
+     */
+    public function shouldBeSearchable(): bool
+    {
+        return (bool) $this->is_public;
+    }
+
+    /**
+     * The rows the bulk import (`php artisan scout:import`) walks.
+     *
+     * @param  Builder<Playlist>  $query
+     * @return Builder<Playlist>
+     */
+    protected function makeAllSearchableUsing(Builder $query): Builder
+    {
+        return $query->with('persona')->where('is_public', true);
+    }
+
+    /**
+     * The albums: the releases.
+     *
+     * @param  Builder<Playlist>  $query
+     * @return Builder<Playlist>
+     */
     public function scopeAlbums(Builder $query): Builder
     {
         return $query->where('is_album', true);
@@ -97,13 +142,13 @@ class Playlist extends Model
     }
 
     /**
-     * Get the user that owns the playlist.
+     * Get the persona that owns the playlist.
      *
-     * @return BelongsTo<User, $this>
+     * @return BelongsTo<Persona, $this>
      */
-    public function user(): BelongsTo
+    public function persona(): BelongsTo
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(Persona::class);
     }
 
     /**

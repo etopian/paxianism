@@ -46,7 +46,7 @@ class CheckAudioIntegrity extends Command
 
         // Every track -- including the ones that are still being
         // processed (the `processed` global scope hides them).
-        $tracks = Track::withoutGlobalScope('processed')->orderBy('id')->get();
+        $tracks = Track::withoutGlobalScope('processed')->withoutGlobalScope('persona_not_blocked')->orderBy('id')->get();
         $total = $tracks->count();
 
         if ($total === 0) {
@@ -83,11 +83,10 @@ class CheckAudioIntegrity extends Command
 
             $isOrphan = ! $audioOk;
 
-            $username = $track->user->username;
             $rows[] = [
                 'id' => $track->id,
                 'title' => $track->title,
-                'user' => $username !== '' ? $username : '?',
+                'user' => $track->persona->slug ?? '?',
                 'audio' => $this->cell($track->audio_path, $audioOk),
                 'peaks' => $this->cell($track->waveform_path, $peaksOk),
                 'cover' => $this->cell($track->cover_image_path, $coverOk),

@@ -15,6 +15,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -43,8 +44,8 @@ class ProcessingTracksTest extends TestCase
     {
         $user = User::factory()->create();
 
-        Track::factory()->for($user)->promoted()->create(['title' => 'Ready track']);
-        Track::factory()->for($user)->promoted()->processing()->create(['title' => 'Stuck track']);
+        Track::factory()->for(PersonaTest::personaOf($user))->promoted()->create(['title' => 'Ready track']);
+        Track::factory()->for(PersonaTest::personaOf($user))->promoted()->processing()->create(['title' => 'Stuck track']);
 
         Livewire::test(StreamIndex::class)
             ->assertSee('Ready track')
@@ -55,11 +56,11 @@ class ProcessingTracksTest extends TestCase
     {
         $user = User::factory()->create();
 
-        Track::factory()->for($user)->create(['title' => 'Ready track']);
-        Track::factory()->for($user)->processing()->create(['title' => 'Stuck track']);
+        Track::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'Ready track']);
+        Track::factory()->for(PersonaTest::personaOf($user))->processing()->create(['title' => 'Stuck track']);
 
         Livewire::actingAs(User::factory()->create())
-            ->test(ProfileShow::class, ['user' => $user, 'tab' => 'tracks'])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user), 'tab' => 'tracks'])
             ->assertSee('Ready track')
             ->assertDontSee('Stuck track');
     }
@@ -68,8 +69,8 @@ class ProcessingTracksTest extends TestCase
     {
         $user = User::factory()->create();
 
-        Track::factory()->for($user)->create(['title' => 'Findable track']);
-        Track::factory()->for($user)->processing()->create(['title' => 'Hidden track']);
+        Track::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'Findable track']);
+        Track::factory()->for(PersonaTest::personaOf($user))->processing()->create(['title' => 'Hidden track']);
 
         $this->get('/search?q=Hidden')
             ->assertOk()
@@ -79,10 +80,10 @@ class ProcessingTracksTest extends TestCase
     public function test_the_owner_still_reaches_their_own_processing_track_page(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->processing()->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->processing()->create();
 
         $this->actingAs($owner)
-            ->get(route('tracks.show', ['user' => $owner->username, 'track' => $track->slug]))
+            ->get(route('tracks.show', ['persona' => PersonaTest::personaOf($owner), 'track' => $track->slug]))
             ->assertOk()
             ->assertSee($track->title);
     }
@@ -91,13 +92,13 @@ class ProcessingTracksTest extends TestCase
     {
         $owner = User::factory()->create();
         $visitor = User::factory()->create();
-        $track = Track::factory()->for($owner)->processing()->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->processing()->create();
 
         $this->actingAs($visitor)
-            ->get(route('tracks.show', ['user' => $owner->username, 'track' => $track->slug]))
+            ->get(route('tracks.show', ['persona' => PersonaTest::personaOf($owner), 'track' => $track->slug]))
             ->assertNotFound();
 
-        $this->get(route('tracks.show', ['user' => $owner->username, 'track' => $track->slug]))
+        $this->get(route('tracks.show', ['persona' => PersonaTest::personaOf($owner), 'track' => $track->slug]))
             ->assertNotFound();
     }
 
@@ -105,7 +106,7 @@ class ProcessingTracksTest extends TestCase
     {
         $owner = User::factory()->create();
         $visitor = User::factory()->create();
-        $track = Track::factory()->for($owner)->processing()->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->processing()->create([
             'audio_path' => 'audio/processing.wav',
             'mime_type' => 'audio/wav',
         ]);
@@ -123,9 +124,9 @@ class ProcessingTracksTest extends TestCase
         $owner = User::factory()->create();
         $other = User::factory()->create();
 
-        $mine = Track::factory()->for($owner)->processing()->create(['title' => 'My stuck track']);
-        $theirs = Track::factory()->for($other)->processing()->create(['title' => 'Their stuck track']);
-        $done = Track::factory()->for($owner)->create(['title' => 'My ready track']);
+        $mine = Track::factory()->for(PersonaTest::personaOf($owner))->processing()->create(['title' => 'My stuck track']);
+        $theirs = Track::factory()->for(PersonaTest::personaOf($other))->processing()->create(['title' => 'Their stuck track']);
+        $done = Track::factory()->for(PersonaTest::personaOf($owner))->create(['title' => 'My ready track']);
 
         Livewire::actingAs($owner)
             ->test(LibraryProcessing::class)
@@ -163,7 +164,7 @@ class ProcessingTracksTest extends TestCase
         $admin = User::factory()->create();
         $admin->addRole('admin');
 
-        Track::factory()->for($owner)->processing()->create(['title' => 'Stuck track']);
+        Track::factory()->for(PersonaTest::personaOf($owner))->processing()->create(['title' => 'Stuck track']);
 
         Livewire::actingAs($admin)
             ->test(AdminProcessingTracks::class)
@@ -186,7 +187,7 @@ class ProcessingTracksTest extends TestCase
         $admin = User::factory()->create();
         $admin->addRole('admin');
 
-        $track = Track::factory()->for($owner)->processing()->create(['title' => 'Failed track']);
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->processing()->create(['title' => 'Failed track']);
 
         // The failed_jobs table holds the serialized job; the track
         // id is in the payload.
@@ -215,7 +216,7 @@ class ProcessingTracksTest extends TestCase
         $admin = User::factory()->create();
         $admin->addRole('admin');
 
-        Track::factory()->for($owner)->processing()->create(['title' => 'Stuck track']);
+        Track::factory()->for(PersonaTest::personaOf($owner))->processing()->create(['title' => 'Stuck track']);
 
         // No job in the `jobs` table and no failed job: the upload
         // is stuck -- the job was never dispatched, or it was
@@ -232,7 +233,7 @@ class ProcessingTracksTest extends TestCase
         $admin = User::factory()->create();
         $admin->addRole('admin');
 
-        $track = Track::factory()->for($owner)->processing()->create(['title' => 'Queued track']);
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->processing()->create(['title' => 'Queued track']);
 
         DB::table('jobs')->insert([
             'queue' => 'default',
@@ -258,7 +259,7 @@ class ProcessingTracksTest extends TestCase
         $admin = User::factory()->create();
         $admin->addRole('admin');
 
-        Track::factory()->for($owner)->processing()->create([
+        Track::factory()->for(PersonaTest::personaOf($owner))->processing()->create([
             'title' => 'Orphan track',
             'audio_path' => 'audio/gone.wav',
         ]);

@@ -36,6 +36,7 @@
     <flux:sidebar
         sticky
         collapsible="mobile"
+        data-test="admin-sidebar"
         class="!max-h-[calc(100dvh-3.5rem-var(--player-height,3rem)-0.5rem)] border-e border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900"
     >
         <flux:sidebar.header>
@@ -67,6 +68,16 @@
                     data-test="admin-nav-users"
                 >
                     {{ __('Users') }}
+                </flux:sidebar.item>
+
+                <flux:sidebar.item
+                    icon="identification"
+                    :href="route('admin.personas')"
+                    :current="request()->routeIs('admin.personas')"
+                    wire:navigate
+                    data-test="admin-nav-personas"
+                >
+                    {{ __('Personas') }}
                 </flux:sidebar.item>
 
                 <flux:sidebar.item

@@ -17,7 +17,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
-    <title>{{ $track->title }} · {{ $track->user->name }}</title>
+    <title>{{ $track->title }} · {{ $track->persona->name }}</title>
     <style>
         :root {
             color-scheme: light dark;
@@ -193,7 +193,7 @@
         <div class="meta">
             <p class="title">{{ $track->title }}</p>
             <p class="artist">
-                <a href="{{ $trackUrl }}" target="_blank" rel="noopener noreferrer">{{ $track->user->name }}</a>
+                <a href="{{ $trackUrl }}" target="_blank" rel="noopener noreferrer">{{ $track->persona->name }}</a>
             </p>
         </div>
 

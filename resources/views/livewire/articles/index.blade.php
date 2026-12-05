@@ -1,5 +1,5 @@
 {{-- Public list of a user's articles at
-     /u/{user:username}/articles. Renders a
+     /p/{persona:slug}/articles. Renders a
      grid of ArticleCard partials. The list
      merges the user's authored articles and
      articles they've reposted, each tagged
@@ -11,10 +11,10 @@
         <header class="flex items-start justify-between gap-4">
             <div class="space-y-2">
                 <h1 class="text-2xl font-semibold sm:text-3xl" data-test="articles-index-title">
-                    {{ $user->name }}'s articles
+                    {{ $persona->name }}'s articles
                 </h1>
                 <p class="text-sm text-zinc-500 dark:text-zinc-400">
-                    {{ $user->articles()->count() }} {{ \Illuminate\Support\Str::plural('article', $user->articles()->count()) }} authored
+                    {{ $persona->articles()->count() }} {{ \Illuminate\Support\Str::plural('article', $persona->articles()->count()) }} authored
                 </p>
             </div>
 
@@ -25,7 +25,9 @@
                  so the create flow is one click
                  away from the articles tab. --}}
             @auth
-                @if ($user->id === auth()->id())
+                {{-- A manager of the persona whose role may
+                     publish content. --}}
+                @if (auth()->user() !== null && $persona->isManagedBy(auth()->user()))
                     <a
                         href="{{ route('articles.create') }}"
                         wire:navigate
@@ -61,7 +63,7 @@
         @endphp
         @foreach ($filters as $key => $label)
             <a
-                href="{{ route('profile.show', ['user' => $user->username, 'tab' => 'articles', 'filter' => $key]) }}"
+                href="{{ route('persona.show', ['persona' => $persona->slug, 'tab' => 'articles', 'filter' => $key]) }}"
                 wire:navigate
                 rel="nofollow"
                 @class([
@@ -81,9 +83,9 @@
         <div class="rounded-lg border border-dashed border-zinc-200 p-8 text-center dark:border-zinc-700" data-test="articles-empty">
             <p class="text-sm text-zinc-500 dark:text-zinc-400">
                 @if ($this->filter === 'reposts')
-                    {{ $user->name }} hasn't reposted any articles yet.
+                    {{ $persona->name }} hasn't reposted any articles yet.
                 @elseif ($this->filter === 'originals')
-                    {{ $user->name }} hasn't published any articles yet.
+                    {{ $persona->name }} hasn't published any articles yet.
                 @else
                     No articles yet.
                 @endif

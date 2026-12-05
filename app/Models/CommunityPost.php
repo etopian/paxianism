@@ -61,7 +61,7 @@ use Illuminate\Support\Carbon;
  *
  * @property int $id
  * @property int $community_id
- * @property int $user_id
+ * @property int $persona_id
  * @property string|null $title
  * @property string|null $body
  * @property string $kind
@@ -82,7 +82,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Community $community
- * @property-read User $user
+ * @property-read Persona $persona
  * @property-read Track|null $pinnedTrack
  * @property-read Article|null $pinnedArticle
  * @property-read Collection<int, CommunityComment> $comments
@@ -90,7 +90,7 @@ use Illuminate\Support\Carbon;
  */
 #[Fillable([
     'community_id',
-    'user_id',
+    'persona_id',
     'title',
     'body',
     'kind',
@@ -170,13 +170,13 @@ class CommunityPost extends Model
     }
 
     /**
-     * The user that authored the post.
+     * The persona that authored the post.
      *
-     * @return BelongsTo<User, $this>
+     * @return BelongsTo<Persona, $this>
      */
-    public function user(): BelongsTo
+    public function persona(): BelongsTo
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(Persona::class);
     }
 
     /**
@@ -221,18 +221,18 @@ class CommunityPost extends Model
     }
 
     /**
-     * The user's vote on this post (if any). Used
-     * by the vote button component to decide which
-     * arrow should be highlighted.
+     * The active persona's vote on this post (if any).
+     * Used by the vote button component to decide
+     * which arrow should be highlighted.
      */
-    public function userVote(?User $user): ?int
+    public function personaVote(?Persona $persona): ?int
     {
-        if ($user === null) {
+        if ($persona === null) {
             return null;
         }
 
         $row = $this->votes()
-            ->where('user_id', $user->id)
+            ->where('persona_id', $persona->id)
             ->first();
 
         return $row?->value;

@@ -3,8 +3,8 @@
 namespace Database\Factories;
 
 use App\Models\Like;
+use App\Models\Persona;
 use App\Models\Track;
-use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -20,7 +20,7 @@ class LikeFactory extends Factory
     public function definition(): array
     {
         return [
-            'user_id' => User::factory(),
+            'persona_id' => Persona::factory(),
             'track_id' => Track::factory(),
         ];
     }

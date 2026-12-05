@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -55,7 +56,7 @@ class TrackCardTooltipsTest extends TestCase
     public function test_the_track_card_buttons_carry_a_tooltip(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'title' => 'Tooltip test',
             'lyrics' => 'la la la',
         ]);
@@ -83,7 +84,7 @@ class TrackCardTooltipsTest extends TestCase
     public function test_the_play_button_tooltip_follows_the_state(): void
     {
         $user = User::factory()->create();
-        Track::factory()->for($user)->create();
+        Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         $html = Livewire::actingAs($user)
             ->test(Index::class)

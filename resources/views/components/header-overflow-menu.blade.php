@@ -10,9 +10,11 @@
          `App\Navigation\MainMenu` (currently Dashboard and the
          Library pages). This is the same spec the bar renders, so
          adding a destination is a one-line change in MainMenu.
-       * Account -- My profile, Settings, Log out.
+       * Account -- My personas, Settings, Log out.
          These depend on the signed-in user, so they are written
-         out here rather than in the shared spec.
+         out here rather than in the shared spec. "My profile"
+         opens the persona list: a public identity is a PERSONA,
+         and the account may hold several.
 
      Notifications are NOT here: they have their own bell in the
      bar (`x-app-header`), with a live unread count and a
@@ -55,14 +57,31 @@
 
     <flux:menu>
         <flux:menu.item
-            :href="route('profile.show', ['user' => auth()->user()->username])"
+            :href="route('personas.index')"
             icon="user"
             wire:navigate
-            :aria-current="request()->routeIs('profile.show') && request()->route('user')?->username === auth()->user()->username ? 'page' : null"
+            :aria-current="request()->routeIs('personas.*') ? 'page' : null"
             data-test="overflow-profile"
         >
-            {{ __('My profile') }}
+            {{ __('My personas') }}
         </flux:menu.item>
+
+        @php
+            // The persona the account is ACTING as right now, so
+            // the menu can name it next to the entry.
+            $actingPersona = auth()->user()->activePersona();
+        @endphp
+        @if ($actingPersona !== null)
+            <flux:menu.item
+                :href="route('persona.show', ['persona' => $actingPersona])"
+                icon="megaphone"
+                wire:navigate
+                :aria-current="request()->routeIs('persona.show') && request()->route('persona')?->slug === $actingPersona->slug ? 'page' : null"
+                data-test="overflow-persona-page"
+            >
+                {{ __('View :persona', ['persona' => $actingPersona->name]) }}
+            </flux:menu.item>
+        @endif
 
         <flux:menu.separator />
 

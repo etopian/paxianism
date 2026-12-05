@@ -14,6 +14,7 @@ use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 class NotificationsTest extends TestCase
@@ -24,8 +25,8 @@ class NotificationsTest extends TestCase
     {
         $owner = User::factory()->create();
         $actor = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
-        Like::create(['user_id' => $actor->id, 'track_id' => $track->id]);
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
+        Like::create(['persona_id' => PersonaTest::personaOf($actor)->id, 'track_id' => $track->id]);
 
         Livewire::actingAs($owner)
             ->test(NotificationsBell::class)
@@ -53,8 +54,8 @@ class NotificationsTest extends TestCase
     {
         $owner = User::factory()->create();
         $actor = User::factory()->create(['name' => 'Ada Lovelace']);
-        $track = Track::factory()->for($owner)->create(['title' => 'Midnight Drive']);
-        Like::create(['user_id' => $actor->id, 'track_id' => $track->id]);
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create(['title' => 'Midnight Drive']);
+        Like::create(['persona_id' => PersonaTest::personaOf($actor)->id, 'track_id' => $track->id]);
 
         $html = Livewire::actingAs($owner)
             ->test(NotificationsBell::class)
@@ -89,7 +90,7 @@ class NotificationsTest extends TestCase
     {
         $owner = User::factory()->create();
         $actor = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
         $component = Livewire::actingAs($owner)->test(NotificationsBell::class);
         $component->assertSet('unread', 0);
@@ -97,7 +98,7 @@ class NotificationsTest extends TestCase
         // A notification arrives while the user is on another page.
         // (A like notifies the track owner, so the count goes up
         // without the user doing anything.)
-        Like::create(['user_id' => $actor->id, 'track_id' => $track->id]);
+        Like::create(['persona_id' => PersonaTest::personaOf($actor)->id, 'track_id' => $track->id]);
 
         $component->call('poll')
             ->assertSet('unread', 1)
@@ -108,8 +109,8 @@ class NotificationsTest extends TestCase
     {
         $owner = User::factory()->create();
         $actor = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
-        Like::create(['user_id' => $actor->id, 'track_id' => $track->id]);
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
+        Like::create(['persona_id' => PersonaTest::personaOf($actor)->id, 'track_id' => $track->id]);
 
         $notification = $owner->notifications()->firstOrFail();
 
@@ -139,9 +140,9 @@ class NotificationsTest extends TestCase
     {
         $owner = User::factory()->create();
         $actor = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
-        Like::create(['user_id' => $actor->id, 'track_id' => $track->id]);
+        Like::create(['persona_id' => PersonaTest::personaOf($actor)->id, 'track_id' => $track->id]);
 
         $this->assertSame(1, $owner->notifications()->count());
         $this->assertSame('track_liked', $owner->notifications()->first()->data['type']);
@@ -150,9 +151,9 @@ class NotificationsTest extends TestCase
     public function test_self_like_does_not_notify(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
-        Like::create(['user_id' => $owner->id, 'track_id' => $track->id]);
+        Like::create(['persona_id' => PersonaTest::personaOf($owner)->id, 'track_id' => $track->id]);
 
         $this->assertSame(0, $owner->notifications()->count());
     }
@@ -162,20 +163,20 @@ class NotificationsTest extends TestCase
         $alice = User::factory()->create();
         $bob = User::factory()->create();
 
-        Follow::create(['follower_id' => $alice->id, 'followed_id' => $bob->id]);
+        Follow::create(['follower_persona_id' => PersonaTest::personaOf($alice)->id, 'followed_persona_id' => PersonaTest::personaOf($bob)->id]);
 
         $this->assertSame(1, $bob->notifications()->count());
-        $this->assertSame('user_followed', $bob->notifications()->first()->data['type']);
+        $this->assertSame('persona_followed', $bob->notifications()->first()->data['type']);
     }
 
     public function test_commenting_on_track_notifies_owner(): void
     {
         $owner = User::factory()->create();
         $actor = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
         Comment::create([
-            'user_id' => $actor->id,
+            'persona_id' => PersonaTest::personaOf($actor)->id,
             'track_id' => $track->id,
             'body' => 'Lovely track',
         ]);
@@ -189,10 +190,10 @@ class NotificationsTest extends TestCase
     public function test_self_comment_does_not_notify(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
         Comment::create([
-            'user_id' => $owner->id,
+            'persona_id' => PersonaTest::personaOf($owner)->id,
             'track_id' => $track->id,
             'body' => 'Self note',
         ]);
@@ -204,9 +205,9 @@ class NotificationsTest extends TestCase
     {
         $owner = User::factory()->create();
         $actor = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
-        Repost::create(['user_id' => $actor->id, 'track_id' => $track->id]);
+        Repost::create(['persona_id' => PersonaTest::personaOf($actor)->id, 'track_id' => $track->id]);
 
         $this->assertSame(1, $owner->notifications()->count());
         $this->assertSame('track_reposted', $owner->notifications()->first()->data['type']);
@@ -216,10 +217,10 @@ class NotificationsTest extends TestCase
     {
         $owner = User::factory()->create();
         $actor = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
-        Like::create(['user_id' => $actor->id, 'track_id' => $track->id]);
-        Like::create(['user_id' => User::factory()->create()->id, 'track_id' => $track->id]);
+        Like::create(['persona_id' => PersonaTest::personaOf($actor)->id, 'track_id' => $track->id]);
+        Like::create(['persona_id' => PersonaTest::personaOf(User::factory()->create())->id, 'track_id' => $track->id]);
 
         $this->assertSame(2, $owner->unreadNotifications()->count());
     }
@@ -228,8 +229,8 @@ class NotificationsTest extends TestCase
     {
         $owner = User::factory()->create();
         $actor = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
-        Like::create(['user_id' => $actor->id, 'track_id' => $track->id]);
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
+        Like::create(['persona_id' => PersonaTest::personaOf($actor)->id, 'track_id' => $track->id]);
 
         $this->assertSame(1, $owner->unreadNotifications()->count());
 
@@ -245,8 +246,8 @@ class NotificationsTest extends TestCase
     {
         $owner = User::factory()->create();
         $actor = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
-        Like::create(['user_id' => $actor->id, 'track_id' => $track->id]);
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
+        Like::create(['persona_id' => PersonaTest::personaOf($actor)->id, 'track_id' => $track->id]);
 
         $notificationId = $owner->notifications()->first()->id;
 
@@ -270,8 +271,8 @@ class NotificationsTest extends TestCase
     {
         $owner = User::factory()->create();
         $actor = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
-        Like::create(['user_id' => $actor->id, 'track_id' => $track->id]);
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
+        Like::create(['persona_id' => PersonaTest::personaOf($actor)->id, 'track_id' => $track->id]);
 
         $response = $this->actingAs($owner)->get(route('stream.index'));
         $response->assertOk();
@@ -308,7 +309,7 @@ class NotificationsTest extends TestCase
         // without throwing.
         $owner = User::factory()->create();
         $actor = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
         $owner->notifications()->create([
             'id' => '11111111-1111-1111-1111-111111111111',
@@ -321,6 +322,12 @@ class NotificationsTest extends TestCase
                 'type' => 'track_liked',
                 'actor_id' => $actor->id,
                 'actor_name' => $actor->name,
+                // NOTE: deliberately missing
+                // `actor_slug` -- the OLD
+                // notifications (pre-persona)
+                // carried `actor_username`, and
+                // the view must not explode on
+                // its absence.
                 'actor_username' => $actor->username,
                 'track_id' => $track->id,
                 'track_slug' => $track->slug,
@@ -343,7 +350,7 @@ class NotificationsTest extends TestCase
     public function test_track_url_returns_canonical_url_for_existing_track(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
         $this->actingAs($owner);
 
@@ -378,17 +385,18 @@ class NotificationsTest extends TestCase
         // rename, not the stored
         // (now-stale) `track_owner_username`.
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
-        $originalUsername = $owner->username;
+        $persona = PersonaTest::personaOf($owner);
+        $track = Track::factory()->for($persona)->create();
+        $originalSlug = $persona->slug;
 
         $this->actingAs($owner);
 
         $component = new NotificationsIndex;
         $component->mount();
         $urlBefore = $component->trackUrl($track->id);
-        $this->assertStringContainsString($originalUsername, (string) $urlBefore);
+        $this->assertStringContainsString($originalSlug, (string) $urlBefore);
 
-        $owner->update(['username' => 'renamed-user']);
+        $persona->update(['slug' => 'renamed-slug']);
 
         // The component caches URLs by
         // track id -- a fresh component
@@ -400,8 +408,8 @@ class NotificationsTest extends TestCase
         $freshComponent = new NotificationsIndex;
         $freshComponent->mount();
         $urlAfter = $freshComponent->trackUrl($track->id);
-        $this->assertStringNotContainsString($originalUsername, (string) $urlAfter);
-        $this->assertStringContainsString('renamed-user', (string) $urlAfter);
+        $this->assertStringNotContainsString($originalSlug, (string) $urlAfter);
+        $this->assertStringContainsString('renamed-slug', (string) $urlAfter);
     }
 
     public function test_track_url_caches_within_a_single_request(): void
@@ -418,7 +426,7 @@ class NotificationsTest extends TestCase
         // first call should execute a
         // SELECT.
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
         $this->actingAs($owner);
 
@@ -462,7 +470,7 @@ class NotificationsTest extends TestCase
         // text (with a line-through) and
         // no link is generated.
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
         $trackId = $track->id;
 
         $this->actingAs($owner);

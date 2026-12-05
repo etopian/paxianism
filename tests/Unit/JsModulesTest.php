@@ -41,6 +41,23 @@ class JsModulesTest extends TestCase
         $this->assertStringNotContainsString('track-page-player', $appJs);
     }
 
+    public function test_app_js_registers_the_hero_banner_store(): void
+    {
+        // The front page's hero banner and the header button that
+        // brings it back live in different Alpine scopes, so they
+        // share a store. It must be registered before any component
+        // reads it.
+        $appJs = file_get_contents(base_path('resources/js/app.js'));
+
+        $this->assertStringContainsString("import { registerHeroBannerStore } from './hero-banner.js'", $appJs);
+        $this->assertStringContainsString('registerHeroBannerStore(window.Alpine)', $appJs);
+
+        $store = file_get_contents(base_path('resources/js/hero-banner.js'));
+
+        $this->assertStringContainsString("Alpine.store('streamHero'", $store);
+        $this->assertStringContainsString('paxianism:stream-hero-dismissed', $store);
+    }
+
     public function test_app_js_registers_comment_composer(): void
     {
         $appJs = file_get_contents(base_path('resources/js/app.js'));

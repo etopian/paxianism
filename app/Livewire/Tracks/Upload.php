@@ -10,6 +10,7 @@ use App\Models\Genre;
 use App\Models\Track;
 use App\Rules\SupportedAudioMime;
 use App\Rules\SupportedImageMime;
+use App\Support\ActingPersona;
 use App\Support\StorageQuota;
 use App\Support\Throttle;
 use Illuminate\Contracts\View\View;
@@ -391,8 +392,16 @@ class Upload extends Component
 
         [$clipStartMs, $clipEndMs] = $this->clipRange();
 
+        // The track belongs to the ACTIVE persona (the identity
+        // the public sees); the internal `uploaded_by` column
+        // remembers the ACCOUNT for the contributor permissions
+        // and the storage quota.
         $track = Track::create([
-            'user_id' => Auth::id(),
+            'persona_id' => ActingPersona::require(
+                'audio',
+                __('You need a persona to upload a track.'),
+            )->id,
+            'uploaded_by' => Auth::id(),
             'title' => $this->title,
             'slug' => $this->slug !== '' ? $this->slug : null,
             'description' => $this->description !== '' ? $this->description : null,
@@ -463,7 +472,7 @@ class Upload extends Component
         ProcessTrackAudio::dispatch($track->id);
 
         return redirect()->route('tracks.show', [
-            'user' => $track->user->username,
+            'persona' => $track->persona->slug,
             'track' => $track->slug,
         ]);
     }

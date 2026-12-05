@@ -77,10 +77,10 @@
                     <p class="mt-1 text-sm @if ($hasBanner) text-white/90 @else text-zinc-500 dark:text-zinc-400 @endif">
                         {{ __('By') }}
                         <a
-                            href="/u/{{ $playlist->user->username }}"
+                            href="/p/{{ $playlist->persona->slug }}"
                             wire:navigate
                             class="font-medium @if ($hasBanner) text-white hover:underline @else underline @endif"
-                        >{{ $playlist->user->name }}</a>
+                        >{{ $playlist->persona->name }}</a>
                         · <span data-test="playlist-track-count">{{ $playlist->tracks_count }} {{ __('tracks') }}</span>
                         @if ($durationLabel !== '')
                             · <span data-test="playlist-duration">{{ $durationLabel }}</span>
@@ -203,18 +203,6 @@
                     </button>
                 @endif
 
-                {{-- Add track (owner only) --}}
-                @if ($isOwner)
-                    <flux:modal.trigger name="add-track">
-                        <flux:button
-                            variant="filled"
-                            icon="plus"
-                            size="sm"
-                            data-test="playlist-add-track"
-                        >{{ __('Add track') }}</flux:button>
-                    </flux:modal.trigger>
-                @endif
-
                 {{-- Delete the playlist (owner only) --}}
                 @if ($isOwner)
                     <button
@@ -239,27 +227,27 @@
          takes the full width. --}}
     <div class="grid gap-8 md:grid-cols-[180px_minmax(0,1fr)]">
         <aside class="hidden md:block" data-test="playlist-owner">
-            <a href="/u/{{ $playlist->user->username }}" wire:navigate class="block">
-                @if ($playlist->user->avatar_path)
+            <a href="/p/{{ $playlist->persona->slug }}" wire:navigate class="block">
+                @if ($playlist->persona->avatar_path)
                     <img
-                        src="{{ \App\Support\StorageUrl::public($playlist->user->avatar_path, $playlist->user->updated_at?->getTimestamp()) }}"
-                        alt="{{ $playlist->user->name }}"
+                        src="{{ \App\Support\StorageUrl::public($playlist->persona->avatar_path, $playlist->persona->updated_at?->getTimestamp()) }}"
+                        alt="{{ $playlist->persona->name }}"
                         class="h-[120px] w-[120px] rounded-full object-cover"
                     >
                 @else
                     <span class="flex h-[120px] w-[120px] items-center justify-center rounded-full bg-rose-500 text-2xl font-semibold text-white">
-                        {{ \Illuminate\Support\Str::upper(\Illuminate\Support\Str::substr($playlist->user->name, 0, 1)) }}
+                        {{ \Illuminate\Support\Str::upper(\Illuminate\Support\Str::substr($playlist->persona->name, 0, 1)) }}
                     </span>
                 @endif
             </a>
             <a
-                href="/u/{{ $playlist->user->username }}"
+                href="/p/{{ $playlist->persona->slug }}"
                 wire:navigate
                 class="mt-3 block truncate text-base font-semibold hover:underline"
                 data-test="playlist-owner-name"
-            >{{ $playlist->user->name }}</a>
+            >{{ $playlist->persona->name }}</a>
             <p class="text-xs text-zinc-500 dark:text-zinc-400">
-                {{ $playlist->user->followers_count }} {{ __('followers') }}
+                {{ $playlist->persona->followers_count }} {{ __('followers') }}
             </p>
         </aside>
 
@@ -276,7 +264,7 @@
                     data-test="playlist-empty-state"
                 >
                     @if ($isOwner)
-                        {{ __('This :noun is empty. Click "Add track" to find public tracks.', ['noun' => $noun]) }}
+                        {{ __('This :noun is empty. Click "Edit" to find public tracks.', ['noun' => $noun]) }}
                     @else
                         {{ __('This :noun is empty.', ['noun' => $noun]) }}
                     @endif
@@ -326,6 +314,27 @@
         ]"
     >
         <x-slot:tracks>
+                {{-- The picker. The tracklist of a playlist or an
+                     album is managed in ONE place: the edit modal's
+                     Tracks tab. The toolbar's "Add track" button and
+                     its standalone modal were removed -- they were a
+                     second way into the same list.
+
+                     The picker is the SHARED component, so it looks
+                     and behaves like the one in the profile's
+                     "New playlist" / "New album" modal. The results
+                     are the CALLER's: an album only suggests its
+                     owner persona's tracks, a playlist any public
+                     track. --}}
+                <x-playlist-track-picker
+                    :search="$trackSearch"
+                    search-property="trackSearch"
+                    :results="$this->trackResults"
+                    add-method="addTrack"
+                    test-prefix="edit-{{ $isAlbum ? 'album' : 'playlist' }}-track"
+                    variant="soundcloud"
+                />
+
                 <p class="text-xs text-zinc-500 dark:text-zinc-400">
                     {{ __('Drag a track to reorder it.') }}
                 </p>
@@ -409,86 +418,4 @@
     </x-playlist-editor-modal>
 @endif
 
-@if ($isOwner)
-    <flux:modal
-        name="add-track"
-        focusable
-        class="relative max-w-lg"
-        data-test="add-track-modal"
-    >
-        {{-- Close button stays in the top-right corner --}}
-        <div class="absolute right-4 top-4 z-20">
-            <flux:modal.close>
-                <flux:button icon="x-mark"
-                    variant="filled"
-                    type="button"
-                    size="sm"
-                >
-                    {{ __('Close') }}
-                </flux:button>
-            </flux:modal.close>
-        </div>
-
-        {{-- Keep modal content below the close button --}}
-        <div class="space-y-4 pt-10">
-            <div>
-                <flux:heading size="lg">
-                    {{ __('Add a track') }}
-                </flux:heading>
-
-                <flux:subheading>
-                    {{ __('Search public tracks by title.') }}
-                </flux:subheading>
-            </div>
-
-            <flux:input
-                wire:model.live.debounce.300ms="trackSearch"
-                :label="__('Search')"
-                type="search"
-                placeholder="{{ __('Type a track title') }}"
-                autofocus
-                data-test="add-track-search"
-            />
-
-            @if (trim($trackSearch) === '')
-                <p class="rounded-md border border-dashed border-zinc-300 p-4 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
-                    {{ __('Start typing to find tracks.') }}
-                </p>
-            @elseif ($this->trackResults->isEmpty())
-                <p
-                    class="rounded-md border border-dashed border-zinc-300 p-4 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400"
-                    data-test="add-track-no-results"
-                >
-                    {{ __('No public tracks match that title.') }}
-                </p>
-            @else
-                <ul
-                    class="max-h-80 space-y-1 overflow-y-auto"
-                    data-test="add-track-results"
-                >
-                    @foreach ($this->trackResults as $track)
-                        <li class="flex items-center gap-2">
-                            <div class="min-w-0 flex-1">
-                                <x-track-card-soundcloud
-                                    :track="$track"
-                                    :show-uploader="true"
-                                />
-                            </div>
-
-                            <button
-                                type="button"
-                                wire:click="addTrack({{ $track->id }})"
-                                class="inline-flex shrink-0 items-center gap-1 rounded-md bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
-                                data-test="add-track-result-add"
-                            >
-                                <flux:icon.plus class="h-3.5 w-3.5" />
-                                {{ __('Add') }}
-                            </button>
-                        </li>
-                    @endforeach
-                </ul>
-            @endif
-        </div>
-    </flux:modal>
-@endif
 </div>

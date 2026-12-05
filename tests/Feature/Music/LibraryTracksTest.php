@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 class LibraryTracksTest extends TestCase
@@ -37,8 +38,8 @@ class LibraryTracksTest extends TestCase
     {
         $me = User::factory()->create();
         $other = User::factory()->create();
-        Track::factory()->for($me)->create(['title' => 'Mine', 'is_public' => true]);
-        Track::factory()->for($other)->create(['title' => 'Theirs', 'is_public' => true]);
+        Track::factory()->for(PersonaTest::personaOf($me))->create(['title' => 'Mine', 'is_public' => true]);
+        Track::factory()->for(PersonaTest::personaOf($other))->create(['title' => 'Theirs', 'is_public' => true]);
 
         $this->actingAs($me);
 
@@ -50,8 +51,8 @@ class LibraryTracksTest extends TestCase
     public function test_shows_both_public_and_private_tracks(): void
     {
         $me = User::factory()->create();
-        Track::factory()->for($me)->create(['title' => 'Public Mine', 'is_public' => true]);
-        Track::factory()->for($me)->create(['title' => 'Private Mine', 'is_public' => false]);
+        Track::factory()->for(PersonaTest::personaOf($me))->create(['title' => 'Public Mine', 'is_public' => true]);
+        Track::factory()->for(PersonaTest::personaOf($me))->create(['title' => 'Private Mine', 'is_public' => false]);
 
         $this->actingAs($me);
 
@@ -63,7 +64,7 @@ class LibraryTracksTest extends TestCase
     public function test_pagination_present_when_more_than_per_page(): void
     {
         $me = User::factory()->create();
-        Track::factory()->for($me)->count(13)->create();
+        Track::factory()->for(PersonaTest::personaOf($me))->count(13)->create();
 
         $this->actingAs($me);
 

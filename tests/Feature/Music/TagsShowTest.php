@@ -9,6 +9,7 @@ use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 class TagsShowTest extends TestCase
@@ -18,7 +19,7 @@ class TagsShowTest extends TestCase
     public function test_tag_page_renders(): void
     {
         $owner = User::factory()->create();
-        Track::factory()->for($owner)->create([
+        Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'title' => 'A',
             'tags' => ['rock'],
             'is_public' => true,
@@ -33,8 +34,8 @@ class TagsShowTest extends TestCase
     public function test_tag_page_excludes_private_tracks(): void
     {
         $owner = User::factory()->create();
-        Track::factory()->for($owner)->create(['title' => 'Pub', 'tags' => ['rock'], 'is_public' => true]);
-        Track::factory()->for($owner)->create(['title' => 'Priv', 'tags' => ['rock'], 'is_public' => false]);
+        Track::factory()->for(PersonaTest::personaOf($owner))->create(['title' => 'Pub', 'tags' => ['rock'], 'is_public' => true]);
+        Track::factory()->for(PersonaTest::personaOf($owner))->create(['title' => 'Priv', 'tags' => ['rock'], 'is_public' => false]);
 
         Livewire::test(TagShow::class, ['tag' => 'rock'])
             ->assertSee('Pub')
@@ -50,7 +51,7 @@ class TagsShowTest extends TestCase
     public function test_tag_route_works(): void
     {
         $owner = User::factory()->create();
-        Track::factory()->for($owner)->create([
+        Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'title' => 'Trk',
             'tags' => ['indie'],
             'is_public' => true,
@@ -64,7 +65,7 @@ class TagsShowTest extends TestCase
     public function test_pagination_present_when_many_tracks(): void
     {
         $owner = User::factory()->create();
-        Track::factory()->for($owner)->count(13)->create([
+        Track::factory()->for(PersonaTest::personaOf($owner))->count(13)->create([
             'tags' => ['indie'],
             'is_public' => true,
         ]);

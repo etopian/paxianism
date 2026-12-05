@@ -11,6 +11,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 class LibraryLikesTest extends TestCase
@@ -39,11 +40,11 @@ class LibraryLikesTest extends TestCase
         $me = User::factory()->create();
         $other = User::factory()->create();
 
-        $mine = Track::factory()->for($other)->create(['title' => 'Liked By Me']);
-        $theirs = Track::factory()->for($other)->create(['title' => 'Liked By Other']);
+        $mine = Track::factory()->for(PersonaTest::personaOf($other))->create(['title' => 'Liked By Me']);
+        $theirs = Track::factory()->for(PersonaTest::personaOf($other))->create(['title' => 'Liked By Other']);
 
-        Like::factory()->create(['user_id' => $me->id, 'track_id' => $mine->id]);
-        Like::factory()->create(['user_id' => $other->id, 'track_id' => $theirs->id]);
+        Like::factory()->create(['persona_id' => PersonaTest::personaOf($me)->id, 'track_id' => $mine->id]);
+        Like::factory()->create(['persona_id' => PersonaTest::personaOf($other)->id, 'track_id' => $theirs->id]);
 
         $this->actingAs($me);
 
@@ -66,9 +67,9 @@ class LibraryLikesTest extends TestCase
     {
         $me = User::factory()->create();
         $uploader = User::factory()->create();
-        $tracks = Track::factory()->for($uploader)->count(13)->create();
+        $tracks = Track::factory()->for(PersonaTest::personaOf($uploader))->count(13)->create();
         foreach ($tracks as $track) {
-            Like::factory()->create(['user_id' => $me->id, 'track_id' => $track->id]);
+            Like::factory()->create(['persona_id' => PersonaTest::personaOf($me)->id, 'track_id' => $track->id]);
         }
 
         $this->actingAs($me);

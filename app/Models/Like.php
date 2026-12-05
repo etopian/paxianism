@@ -11,15 +11,21 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
+ * A like: one persona liking one track.
+ *
+ * Likes belong to the ACTIVE PERSONA, never to the account: a band
+ * and its manager's solo project can like the same track
+ * independently.
+ *
  * @property int $id
- * @property int $user_id
+ * @property int $persona_id
  * @property int $track_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
- * @property-read User $user
+ * @property-read Persona $persona
  * @property-read Track $track
  */
-#[Fillable(['user_id', 'track_id'])]
+#[Fillable(['persona_id', 'track_id'])]
 class Like extends Model
 {
     /** @use HasFactory<LikeFactory> */
@@ -46,14 +52,30 @@ class Like extends Model
         parent::boot();
 
         static::created(function (self $like): void {
-            $like->track()->increment('likes_count');
+            // Scope-free counter update: the relation query would
+            // hide a BLOCKED persona's track (or a processing one)
+            // and silently skip the increment.
+            Track::withoutGlobalScopes()->whereKey($like->track_id)->increment('likes_count');
 
-            // Notify the track owner (unless they liked their own
-            // track — model guard fires earlier; this is a
-            // belt-and-braces check).
-            $track = $like->track;
-            if ($track->user_id !== $like->user_id) {
-                $track->user->notify(new TrackLiked($like->user, $track, $like));
+            // Notify the managers of the track's persona (unless the
+            // persona liked its own track — the action layer refuses
+            // that; this is a belt-and-braces check).
+            // Unscoped fetch: `$like->track` goes through the
+            // global scopes, and a BLOCKED persona's track (or one
+            // still being processed) would come back null here --
+            // yet the owner may still like their own track.
+            $track = Track::withoutGlobalScope('processed')->withoutGlobalScope('persona_not_blocked')->find($like->track_id);
+            $liker = $like->persona;
+
+            if ($track === null) {
+                return;
+            }
+
+            if ($track->persona_id !== $like->persona_id) {
+                $track->persona->notifyManagers(
+                    new TrackLiked($liker, $track, $like),
+                    $liker,
+                );
             }
         });
 
@@ -63,18 +85,18 @@ class Like extends Model
             // is already gone, so a decrement would be a no-op at the DB
             // level — but we still try the update, which matches zero rows
             // and is harmless.
-            $like->track()->decrement('likes_count');
+            Track::withoutGlobalScopes()->whereKey($like->track_id)->decrement('likes_count');
         });
     }
 
     /**
-     * Get the user that liked the track.
+     * Get the persona that liked the track.
      *
-     * @return BelongsTo<User, $this>
+     * @return BelongsTo<Persona, $this>
      */
-    public function user(): BelongsTo
+    public function persona(): BelongsTo
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(Persona::class);
     }
 
     /**

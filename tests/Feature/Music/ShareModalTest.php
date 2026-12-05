@@ -11,6 +11,7 @@ use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -28,13 +29,13 @@ class ShareModalTest extends TestCase
     public function test_the_share_modal_opens_with_the_track_url(): void
     {
         $owner = User::factory()->create(['username' => 'demo']);
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'title' => 'Midnight Drive',
             'slug' => 'midnight-drive',
             'is_public' => true,
         ]);
 
-        $expected = route('tracks.show', ['user' => 'demo', 'track' => 'midnight-drive']);
+        $expected = route('tracks.show', ['persona' => PersonaTest::personaOf($owner), 'track' => 'midnight-drive']);
 
         $component = Livewire::test(ShareModal::class)
             ->call('openShare', $track->id)
@@ -49,7 +50,7 @@ class ShareModalTest extends TestCase
     public function test_the_share_modal_closes_again(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create(['is_public' => true]);
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => true]);
 
         Livewire::test(ShareModal::class)
             ->call('openShare', $track->id)
@@ -63,7 +64,7 @@ class ShareModalTest extends TestCase
     public function test_a_private_track_cannot_be_shared(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create(['is_public' => false]);
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => false]);
 
         Livewire::test(ShareModal::class)
             ->call('openShare', $track->id)
@@ -81,7 +82,7 @@ class ShareModalTest extends TestCase
     public function test_the_share_targets_point_at_the_track_url(): void
     {
         $owner = User::factory()->create(['username' => 'demo']);
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'title' => 'Midnight Drive',
             'slug' => 'midnight-drive',
             'is_public' => true,
@@ -97,7 +98,7 @@ class ShareModalTest extends TestCase
             $this->assertArrayHasKey('label', $target);
             $this->assertArrayHasKey('url', $target);
             $this->assertStringContainsString(
-                rawurlencode(route('tracks.show', ['user' => 'demo', 'track' => 'midnight-drive'])),
+                rawurlencode(route('tracks.show', ['persona' => PersonaTest::personaOf($owner), 'track' => 'midnight-drive'])),
                 $target['url'],
             );
         }
@@ -120,7 +121,7 @@ class ShareModalTest extends TestCase
     public function test_the_share_button_is_rendered_on_a_public_track_card(): void
     {
         $owner = User::factory()->create();
-        Track::factory()->for($owner)->create(['is_public' => true]);
+        Track::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => true]);
 
         $html = Livewire::actingAs($owner)
             ->test(StreamIndex::class)
@@ -135,7 +136,7 @@ class ShareModalTest extends TestCase
     public function test_the_share_button_is_not_rendered_for_a_private_track(): void
     {
         $owner = User::factory()->create();
-        Track::factory()->for($owner)->create(['is_public' => false]);
+        Track::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => false]);
 
         $html = Livewire::actingAs($owner)
             ->test(StreamIndex::class)
@@ -148,10 +149,10 @@ class ShareModalTest extends TestCase
     {
         $owner = User::factory()->create();
         $visitor = User::factory()->create();
-        $track = Track::factory()->for($owner)->create(['is_public' => true]);
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => true]);
 
         $html = Livewire::actingAs($visitor)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->html();
 
         $this->assertStringContainsString('data-test="lyrics-button"', $html);
@@ -164,7 +165,7 @@ class ShareModalTest extends TestCase
     public function test_every_share_target_renders_a_brand_icon(): void
     {
         $owner = User::factory()->create(['username' => 'demo']);
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'title' => 'Midnight Drive',
             'slug' => 'midnight-drive',
             'is_public' => true,

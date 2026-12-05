@@ -3,11 +3,14 @@
 use App\Http\Controllers\Admin\ImpersonateController;
 use App\Http\Controllers\AudioStreamController;
 use App\Http\Controllers\EmbedController;
+use App\Http\Controllers\PersonaController;
 use App\Http\Controllers\SitemapController;
 use App\Http\Middleware\AllowEmbedding;
 use App\Http\Middleware\EnsureTeamMembership;
 use App\Http\Middleware\EnsureUserCanAccessAdmin;
+use App\Livewire\About;
 use App\Livewire\Admin\Dashboard as AdminDashboard;
+use App\Livewire\Admin\Personas as AdminPersonas;
 use App\Livewire\Admin\ProcessingTracks as AdminProcessingTracks;
 use App\Livewire\Admin\Roles as AdminRoles;
 use App\Livewire\Admin\Users as AdminUsers;
@@ -22,6 +25,8 @@ use App\Livewire\Communities\Posts\Show as CommunityPostShow;
 use App\Livewire\Communities\Settings as CommunitySettings;
 use App\Livewire\Communities\Show as CommunityShow;
 use App\Livewire\Communities\Submit as CommunitySubmit;
+use App\Livewire\Legal\Policy as PrivacyPolicy;
+use App\Livewire\Legal\Terms;
 use App\Livewire\Library\Likes as LibraryLikes;
 use App\Livewire\Library\Processing as LibraryProcessing;
 use App\Livewire\Library\Tracks as LibraryTracks;
@@ -29,6 +34,8 @@ use App\Livewire\Messages\Create as MessagesCreate;
 use App\Livewire\Messages\Index as MessagesIndex;
 use App\Livewire\Messages\Show as MessagesShow;
 use App\Livewire\Notifications\Index as NotificationsIndex;
+use App\Livewire\Personas\Index as PersonasIndex;
+use App\Livewire\Personas\Manage as PersonasManage;
 use App\Livewire\Playlists\Edit as PlaylistEdit;
 use App\Livewire\Playlists\Index as PlaylistIndex;
 use App\Livewire\Playlists\Show as PlaylistShow;
@@ -47,10 +54,23 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', StreamIndex::class)->name('home');
 Route::get('/stream', StreamIndex::class)->name('stream.index');
 
-// Public track page at `/u/{user:username}/track/{track:slug}`.
-// Mounted under the owning user's profile URL (SoundCloud-style
-// `username/track-name` shape) so the URL itself encodes the
-// owner. The route is OUTSIDE the auth+verified middleware group
+// The mission statement of the platform ("/about"). It is a PUBLIC
+// page on the landing layout -- a visitor who has never signed in
+// can read it, and the header links to it for everybody.
+Route::get('/about', About::class)->name('about');
+
+// The legal pages: the Terms of Service and the Privacy Policy.
+// They are PUBLIC and live on the landing layout -- the
+// registration form links to them, and a visitor reads them BEFORE
+// ticking the agreement checkbox (the checkbox is enforced in
+// `App\Actions\Fortify\CreateNewUser`).
+Route::get('/terms', Terms::class)->name('terms.show');
+Route::get('/privacy', PrivacyPolicy::class)->name('policy.show');
+
+// Public track page at `/p/{persona:slug}/track/{track:slug}`.
+// Mounted under the owning PERSONA's URL (SoundCloud-style
+// `persona/track-name` shape) so the URL itself encodes the
+// public identity -- never the account behind it. The route is OUTSIDE the auth+verified middleware group
 // because anonymous users must be able to view public tracks
 // (browsers, link previews, embedders). The component enforces
 // its own visibility rules: `Tracks\Show::mount()` 404s for
@@ -63,7 +83,7 @@ Route::get('/stream', StreamIndex::class)->name('stream.index');
 // not match the literal `track` string either way, putting
 // the more specific route first is the conventional Laravel
 // pattern and makes the precedence obvious to readers.
-Route::get('/u/{user:username}/track/{track:slug}', TrackShow::class)
+Route::get('/p/{persona:slug}/track/{track:slug}', TrackShow::class)
     ->name('tracks.show');
 
 // The embeddable player. A standalone page (no layout, no Vite
@@ -71,11 +91,12 @@ Route::get('/u/{user:username}/track/{track:slug}', TrackShow::class)
 // on somebody else's website -- the "Embed" tab of the share
 // modal hands out the snippet.
 //
-// The URL carries the owner's username as a prefix of the track
-// slug (`/embed/demo/midnight-drive`), so an embed link identifies
-// its track unambiguously even if the slug is reused by another
-// user later on. The controller 404s when the slug does not belong
-// to the given user.
+// The URL carries the owner's persona slug as a prefix of the
+// track slug (`/embed/demo/midnight-drive`), so an embed link
+// identifies its track unambiguously even if the slug is reused
+// by another persona later on. The controller 404s when the slug
+// does not belong to the given persona. The embed never exposes
+// the managing ACCOUNT.
 //
 // It is OUTSIDE the auth+verified middleware group (it has to
 // work for anonymous visitors of the embedding site) and it
@@ -87,41 +108,72 @@ Route::get('/u/{user:username}/track/{track:slug}', TrackShow::class)
 // A webserver that adds its own `X-Frame-Options` AFTER PHP ran
 // still blocks the frame -- see EMBEDDING.md in the project root
 // for the nginx / Apache / Caddy configuration.
-Route::get('/embed/{user:username}/{track:slug}', [EmbedController::class, 'show'])
+Route::get('/embed/{persona:slug}/{track:slug}', [EmbedController::class, 'show'])
     ->middleware(AllowEmbedding::class)
     ->name('tracks.embed');
 
-// The articles list lives INSIDE the profile, as the
-// "Articles" tab (`/u/{user:username}/articles`). There is
-// no separate route for it any more: the profile route's
-// `{tab?}` segment takes `articles` and the tab renders
-// the `Articles\Index` component. The URL is unchanged, so
-// the old links keep working.
+// The articles list lives INSIDE the persona page, as the
+// "Articles" tab (`/p/{persona:slug}/articles`). There is
+// no separate route for it: the persona route's `{tab?}`
+// segment takes `articles` and the tab renders the
+// `Articles\Index` component.
 
 // Public article read view at
-// `/u/{user:username}/articles/
+// `/p/{persona:slug}/articles/
 // {article:slug}`. The article
 // route-key is `slug` (see
 // `Article::getRouteKeyName()`).
-// URL smuggling (alice navigating
-// to /u/alice/articles/bob-slug)
+// URL smuggling (navigating to
+// /p/demo/articles/other-slug)
 // 404s via the owner check in
 // `Articles\Show::mount()`.
-Route::get('/u/{user:username}/articles/{article:slug}', ArticleShow::class)
+Route::get('/p/{persona:slug}/articles/{article:slug}', ArticleShow::class)
     ->name('articles.show');
 
-// Public user profile at `/u/{username}`. The User model is route-keyed
-// by `username` (already configured in Phase 1). The optional `tab`
-// segment drives the SoundCloud-style tab bar
+// Public PERSONA page at `/p/{slug}`. The Persona model is
+// route-keyed by `slug`. The optional `tab` segment drives the
+// SoundCloud-style tab bar
 // (All / Popular tracks / Tracks / Albums / Playlists / Reposts);
 // omitting it lands on the "All" feed. The `where` regex pins the
-// tab to a known set so a misspelled segment (e.g. /u/alice/foo) 404s
-// instead of being treated as a username. Each tab is rendered by
+// tab to a known set so a misspelled segment (e.g. /p/demo/foo)
+// 404s instead of being treated as a slug. Each tab is rendered by
 // the same component -- `Profiles\Show` reads the segment via
-// `mount(User $user, ?string $tab = null)` and swaps the data layer.
-Route::get('/u/{user:username}/{tab?}', ProfileShow::class)
+// `mount(Persona $persona, ?string $tab = null)` and swaps the
+// data layer. The page shows the PERSONA; the accounts that
+// manage it are never rendered.
+Route::get('/p/{persona:slug}/{tab?}', ProfileShow::class)
     ->where('tab', 'popular-tracks|tracks|albums|sets|articles|events|reposts')
-    ->name('profile.show');
+    ->name('persona.show');
+
+// -----------------------------------------------------------------
+// Persona management (account-only surface)
+// -----------------------------------------------------------------
+//
+// Everything here is behind `auth` + `verified` and none of it is
+// linked from any public page: an account's personas are its
+// private production setup, like the teams feature is.
+Route::middleware(['auth', 'verified'])->prefix('personas')->name('personas.')->group(function (): void {
+    // The list of personas the account manages, with a create
+    // modal. `App\Livewire\Personas\Index`.
+    Route::get('/', PersonasIndex::class)->name('index');
+
+    // The management page of ONE persona: the team (roles,
+    // invitations, removal), the ownership transfer + its
+    // history, the public profile fields. Owner / admin only --
+    // the component enforces the roles.
+    Route::get('/{persona:slug}/manage', PersonasManage::class)->name('manage');
+
+    // Switch the ACTIVE persona (the session key behind the
+    // banner). A POST route: switching changes the session, so
+    // it must not be a GET a crawler or a prefetch could trip.
+    Route::post('/{persona:slug}/activate', [PersonaController::class, 'activate'])
+        ->name('activate');
+
+    // Back to the ACCOUNT (no persona acting). The banner's
+    // "Act as yourself" link.
+    Route::post('/deactivate', [PersonaController::class, 'deactivate'])
+        ->name('deactivate');
+});
 
 // Search + tag facet. Public; anonymous users see the same results
 // as authed users (only public tracks / users).
@@ -164,13 +216,13 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('/messages/new', MessagesCreate::class)->name('messages.create');
     Route::get('/messages/{thread}', MessagesShow::class)->name('messages.show');
 
-    // Playlist management (owner-only enforced in the component).
+    // Playlist management (permission enforced in the component).
     // The create page has no playlist in its URL yet, so it keeps
     // the flat `/playlists/new` shape. The EDIT page does name a
     // playlist, so it lives under the owner's namespace like every
-    // other playlist URL: `/u/{username}/playlist/{slug}/edit`.
+    // other playlist URL: `/p/{persona}/playlist/{slug}/edit`.
     Route::get('/playlists/new', PlaylistEdit::class)->name('playlists.create');
-    Route::get('/u/{user:username}/playlist/{playlist:slug}/edit', PlaylistEdit::class)
+    Route::get('/p/{persona:slug}/playlist/{playlist:slug}/edit', PlaylistEdit::class)
         ->name('playlists.edit');
 
     // Albums. An album is a playlist row with the `is_album`
@@ -182,7 +234,7 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     Route::get('/albums/new', PlaylistEdit::class)
         ->defaults('album', true)
         ->name('albums.create');
-    Route::get('/u/{user:username}/album/{playlist:slug}/edit', PlaylistEdit::class)
+    Route::get('/p/{persona:slug}/album/{playlist:slug}/edit', PlaylistEdit::class)
         ->defaults('album', true)
         ->name('albums.edit');
 
@@ -212,6 +264,7 @@ Route::middleware(['auth', 'verified', EnsureUserCanAccessAdmin::class])
     ->group(function (): void {
         Route::get('/', AdminDashboard::class)->name('dashboard');
         Route::get('/users', AdminUsers::class)->name('users');
+        Route::get('/personas', AdminPersonas::class)->name('personas');
         Route::get('/roles', AdminRoles::class)->name('roles');
 
         // The uploads that are stuck waiting for their waveform --
@@ -219,33 +272,34 @@ Route::middleware(['auth', 'verified', EnsureUserCanAccessAdmin::class])
         Route::get('/processing', AdminProcessingTracks::class)->name('processing');
     });
 
-// Public playlist page at `/u/{user:username}/playlist/{playlist:slug}`
-// -- the owner's username prefixes the playlist slug, exactly like
-// the track page (`/u/{username}/track/{slug}`) and the article
-// page. The component rejects a playlist that does not belong to
-// the user in the URL, so a hand-crafted URL cannot smuggle
-// somebody else's playlist.
+// Public playlist page at `/p/{persona:slug}/playlist/{playlist:slug}`
+// -- the owner's persona slug prefixes the playlist slug, exactly
+// like the track page (`/p/{persona}/track/{slug}`) and the
+// article page. The component rejects a playlist that does not
+// belong to the persona in the URL, so a hand-crafted URL cannot
+// smuggle somebody else's playlist.
 //
-// Private playlists 404 for non-owners via Playlists\Show::mount().
-Route::get('/u/{user:username}/playlist/{playlist:slug}', PlaylistShow::class)
+// Private playlists 404 for non-managers via Playlists\Show::mount().
+Route::get('/p/{persona:slug}/playlist/{playlist:slug}', PlaylistShow::class)
     ->name('playlists.show');
 
-// The album page at `/u/{user:username}/album/{playlist:slug}`.
+// The album page at `/p/{persona:slug}/album/{playlist:slug}`.
 // The same component renders it -- the album flavour comes from
 // the playlist's `is_album` flag, so the two pages can never
 // drift apart.
-Route::get('/u/{user:username}/album/{playlist:slug}', PlaylistShow::class)
+Route::get('/p/{persona:slug}/album/{playlist:slug}', PlaylistShow::class)
     ->defaults('album', true)
     ->name('albums.show');
 
-// The old flat URLs (`/playlists/{slug}`) redirect to the new
-// namespace so links that are already out there keep working.
+// The old flat URLs (`/playlists/{slug}`) redirect to the
+// persona-namespaced URL so links that are already out there
+// keep working.
 Route::get('/playlists/{playlist:slug}', function (Playlist $playlist) {
     return redirect()->route(
         // An album redirects to its own URL -- the playlist URL
         // 404s for an album.
         $playlist->isAlbum() ? 'albums.show' : 'playlists.show',
-        ['user' => $playlist->user->username, 'playlist' => $playlist->slug],
+        ['persona' => $playlist->persona->slug, 'playlist' => $playlist->slug],
         301,
     );
 })->name('playlists.redirect');

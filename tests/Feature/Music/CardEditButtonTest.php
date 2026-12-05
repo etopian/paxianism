@@ -9,6 +9,7 @@ use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -40,13 +41,13 @@ class CardEditButtonTest extends TestCase
     public function test_owner_sees_edit_button_on_their_own_card(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'title' => 'Editable Track',
             'is_public' => true,
         ]);
 
         Livewire::actingAs($owner)
-            ->test(ProfileShow::class, ['user' => $owner, 'tab' => 'tracks'])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner), 'tab' => 'tracks'])
             ->assertSee('data-test="track-card-soundcloud-edit"', false);
     }
 
@@ -54,25 +55,25 @@ class CardEditButtonTest extends TestCase
     {
         $owner = User::factory()->create();
         $other = User::factory()->create();
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'title' => 'Other people\'s track',
             'is_public' => true,
         ]);
 
         Livewire::actingAs($other)
-            ->test(ProfileShow::class, ['user' => $owner, 'tab' => 'tracks'])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner), 'tab' => 'tracks'])
             ->assertDontSee('data-test="track-card-soundcloud-edit"', false);
     }
 
     public function test_guest_does_not_see_edit_button(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'title' => 'Public track',
             'is_public' => true,
         ]);
 
-        Livewire::test(ProfileShow::class, ['user' => $owner, 'tab' => 'tracks'])
+        Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner), 'tab' => 'tracks'])
             ->assertDontSee('data-test="track-card-soundcloud-edit"', false);
     }
 
@@ -90,17 +91,17 @@ class CardEditButtonTest extends TestCase
         // destination approach is the
         // SoundCloud pattern.
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'title' => 'Editable Track',
             'slug' => 'editable-track',
             'is_public' => true,
         ]);
 
         $html = Livewire::actingAs($owner)
-            ->test(ProfileShow::class, ['user' => $owner, 'tab' => 'tracks'])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner), 'tab' => 'tracks'])
             ->html();
 
-        $expected = route('tracks.show', ['user' => $owner->username, 'track' => $track->slug]).'?edit=1';
+        $expected = route('tracks.show', ['persona' => PersonaTest::personaOf($owner), 'track' => $track->slug]).'?edit=1';
         $this->assertStringContainsString(
             $expected,
             $html,
@@ -118,13 +119,13 @@ class CardEditButtonTest extends TestCase
         // as a bare pencil glyph with
         // no context.
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'title' => 'My Track',
             'is_public' => true,
         ]);
 
         $html = Livewire::actingAs($owner)
-            ->test(ProfileShow::class, ['user' => $owner, 'tab' => 'tracks'])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner), 'tab' => 'tracks'])
             ->html();
 
         // The button's aria-label uses

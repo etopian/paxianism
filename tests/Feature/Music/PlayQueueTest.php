@@ -15,6 +15,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -51,9 +52,9 @@ class PlayQueueTest extends TestCase
     public function test_add_to_queue_appends_in_order(): void
     {
         $user = User::factory()->create();
-        $trackA = Track::factory()->for($user)->create();
-        $trackB = Track::factory()->for($user)->create();
-        $trackC = Track::factory()->for($user)->create();
+        $trackA = Track::factory()->for(PersonaTest::personaOf($user))->create();
+        $trackB = Track::factory()->for(PersonaTest::personaOf($user))->create();
+        $trackC = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         (new AddToQueue)->execute($user->id, $trackA);
         (new AddToQueue)->execute($user->id, $trackB);
@@ -73,7 +74,7 @@ class PlayQueueTest extends TestCase
     public function test_add_to_queue_is_idempotent(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         (new AddToQueue)->execute($user->id, $track);
         (new AddToQueue)->execute($user->id, $track);
@@ -90,8 +91,8 @@ class PlayQueueTest extends TestCase
         // doesn't bump it to the end — the user's existing
         // "now playing" order is preserved.
         $user = User::factory()->create();
-        $trackA = Track::factory()->for($user)->create();
-        $trackB = Track::factory()->for($user)->create();
+        $trackA = Track::factory()->for(PersonaTest::personaOf($user))->create();
+        $trackB = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         (new AddToQueue)->execute($user->id, $trackA);
         (new AddToQueue)->execute($user->id, $trackB);
@@ -104,9 +105,9 @@ class PlayQueueTest extends TestCase
     public function test_remove_from_queue_compacts_trailing_positions(): void
     {
         $user = User::factory()->create();
-        $trackA = Track::factory()->for($user)->create();
-        $trackB = Track::factory()->for($user)->create();
-        $trackC = Track::factory()->for($user)->create();
+        $trackA = Track::factory()->for(PersonaTest::personaOf($user))->create();
+        $trackB = Track::factory()->for(PersonaTest::personaOf($user))->create();
+        $trackC = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         (new AddToQueue)->execute($user->id, $trackA);
         (new AddToQueue)->execute($user->id, $trackB);
@@ -131,7 +132,7 @@ class PlayQueueTest extends TestCase
     {
         $user = User::factory()->create();
         $otherUser = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         (new AddToQueue)->execute($otherUser->id, $track);
         $item = PlayQueueItem::query()
@@ -149,9 +150,9 @@ class PlayQueueTest extends TestCase
     public function test_reorder_up_swaps_with_predecessor(): void
     {
         $user = User::factory()->create();
-        $trackA = Track::factory()->for($user)->create();
-        $trackB = Track::factory()->for($user)->create();
-        $trackC = Track::factory()->for($user)->create();
+        $trackA = Track::factory()->for(PersonaTest::personaOf($user))->create();
+        $trackB = Track::factory()->for(PersonaTest::personaOf($user))->create();
+        $trackC = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         (new AddToQueue)->execute($user->id, $trackA);
         (new AddToQueue)->execute($user->id, $trackB);
@@ -174,9 +175,9 @@ class PlayQueueTest extends TestCase
     public function test_reorder_down_swaps_with_successor(): void
     {
         $user = User::factory()->create();
-        $trackA = Track::factory()->for($user)->create();
-        $trackB = Track::factory()->for($user)->create();
-        $trackC = Track::factory()->for($user)->create();
+        $trackA = Track::factory()->for(PersonaTest::personaOf($user))->create();
+        $trackB = Track::factory()->for(PersonaTest::personaOf($user))->create();
+        $trackC = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         (new AddToQueue)->execute($user->id, $trackA);
         (new AddToQueue)->execute($user->id, $trackB);
@@ -199,9 +200,9 @@ class PlayQueueTest extends TestCase
     public function test_reorder_persists_a_whole_new_order(): void
     {
         $user = User::factory()->create();
-        $trackA = Track::factory()->for($user)->create();
-        $trackB = Track::factory()->for($user)->create();
-        $trackC = Track::factory()->for($user)->create();
+        $trackA = Track::factory()->for(PersonaTest::personaOf($user))->create();
+        $trackB = Track::factory()->for(PersonaTest::personaOf($user))->create();
+        $trackC = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         (new AddToQueue)->execute($user->id, $trackA);
         (new AddToQueue)->execute($user->id, $trackB);
@@ -235,9 +236,9 @@ class PlayQueueTest extends TestCase
         $user = User::factory()->create();
         $other = User::factory()->create();
 
-        $trackA = Track::factory()->for($user)->create();
-        $trackB = Track::factory()->for($user)->create();
-        $trackC = Track::factory()->for($other)->create();
+        $trackA = Track::factory()->for(PersonaTest::personaOf($user))->create();
+        $trackB = Track::factory()->for(PersonaTest::personaOf($user))->create();
+        $trackC = Track::factory()->for(PersonaTest::personaOf($other))->create();
 
         (new AddToQueue)->execute($user->id, $trackA);
         (new AddToQueue)->execute($user->id, $trackB);
@@ -269,9 +270,9 @@ class PlayQueueTest extends TestCase
     public function test_the_reorder_queue_livewire_action_persists_the_new_order(): void
     {
         $user = User::factory()->create();
-        $trackA = Track::factory()->for($user)->create();
-        $trackB = Track::factory()->for($user)->create();
-        $trackC = Track::factory()->for($user)->create();
+        $trackA = Track::factory()->for(PersonaTest::personaOf($user))->create();
+        $trackB = Track::factory()->for(PersonaTest::personaOf($user))->create();
+        $trackC = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         (new AddToQueue)->execute($user->id, $trackA);
         (new AddToQueue)->execute($user->id, $trackB);
@@ -301,7 +302,7 @@ class PlayQueueTest extends TestCase
     public function test_the_reorder_queue_livewire_action_ignores_garbage(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         (new AddToQueue)->execute($user->id, $track);
 
@@ -319,8 +320,8 @@ class PlayQueueTest extends TestCase
     public function test_reorder_at_top_is_no_op(): void
     {
         $user = User::factory()->create();
-        $trackA = Track::factory()->for($user)->create();
-        $trackB = Track::factory()->for($user)->create();
+        $trackA = Track::factory()->for(PersonaTest::personaOf($user))->create();
+        $trackB = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         (new AddToQueue)->execute($user->id, $trackA);
         (new AddToQueue)->execute($user->id, $trackB);
@@ -339,8 +340,8 @@ class PlayQueueTest extends TestCase
     public function test_reorder_at_bottom_is_no_op(): void
     {
         $user = User::factory()->create();
-        $trackA = Track::factory()->for($user)->create();
-        $trackB = Track::factory()->for($user)->create();
+        $trackA = Track::factory()->for(PersonaTest::personaOf($user))->create();
+        $trackB = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         (new AddToQueue)->execute($user->id, $trackA);
         (new AddToQueue)->execute($user->id, $trackB);
@@ -359,7 +360,7 @@ class PlayQueueTest extends TestCase
     public function test_reorder_with_unknown_direction_is_no_op(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
         (new AddToQueue)->execute($user->id, $track);
 
         $item = PlayQueueItem::query()
@@ -374,9 +375,9 @@ class PlayQueueTest extends TestCase
     public function test_replace_queue_wipes_and_re_inserts_in_caller_order(): void
     {
         $user = User::factory()->create();
-        $trackA = Track::factory()->for($user)->create();
-        $trackB = Track::factory()->for($user)->create();
-        $trackC = Track::factory()->for($user)->create();
+        $trackA = Track::factory()->for(PersonaTest::personaOf($user))->create();
+        $trackB = Track::factory()->for(PersonaTest::personaOf($user))->create();
+        $trackC = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         // Pre-existing queue we'll wipe.
         (new AddToQueue)->execute($user->id, $trackA);
@@ -395,7 +396,7 @@ class PlayQueueTest extends TestCase
     public function test_replace_queue_drops_unknown_track_ids(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         Livewire::actingAs($user)
             ->test(GlobalPlayer::class)
@@ -407,8 +408,8 @@ class PlayQueueTest extends TestCase
     public function test_replace_queue_deduplicates_preserving_first_occurrence(): void
     {
         $user = User::factory()->create();
-        $trackA = Track::factory()->for($user)->create();
-        $trackB = Track::factory()->for($user)->create();
+        $trackA = Track::factory()->for(PersonaTest::personaOf($user))->create();
+        $trackB = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         Livewire::actingAs($user)
             ->test(GlobalPlayer::class)
@@ -422,8 +423,8 @@ class PlayQueueTest extends TestCase
     public function test_global_player_queue_property_is_loaded_from_db_on_mount(): void
     {
         $user = User::factory()->create();
-        $trackA = Track::factory()->for($user)->create(['title' => 'Aaa']);
-        $trackB = Track::factory()->for($user)->create(['title' => 'Bbb']);
+        $trackA = Track::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'Aaa']);
+        $trackB = Track::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'Bbb']);
 
         (new AddToQueue)->execute($user->id, $trackA);
         (new AddToQueue)->execute($user->id, $trackB);
@@ -445,7 +446,7 @@ class PlayQueueTest extends TestCase
     public function test_add_to_queue_livewire_action_syncs_state(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         Livewire::actingAs($user)
             ->test(GlobalPlayer::class)
@@ -457,7 +458,7 @@ class PlayQueueTest extends TestCase
     public function test_remove_from_queue_livewire_action_syncs_state(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
         (new AddToQueue)->execute($user->id, $track);
         $item = PlayQueueItem::query()->where('user_id', $user->id)->first();
 
@@ -471,8 +472,8 @@ class PlayQueueTest extends TestCase
     public function test_move_queue_item_up_livewire_action(): void
     {
         $user = User::factory()->create();
-        $trackA = Track::factory()->for($user)->create();
-        $trackB = Track::factory()->for($user)->create();
+        $trackA = Track::factory()->for(PersonaTest::personaOf($user))->create();
+        $trackB = Track::factory()->for(PersonaTest::personaOf($user))->create();
         (new AddToQueue)->execute($user->id, $trackA);
         (new AddToQueue)->execute($user->id, $trackB);
         $itemB = PlayQueueItem::query()->where('track_id', $trackB->id)->first();
@@ -489,8 +490,8 @@ class PlayQueueTest extends TestCase
     public function test_clear_queue_livewire_action(): void
     {
         $user = User::factory()->create();
-        $trackA = Track::factory()->for($user)->create();
-        $trackB = Track::factory()->for($user)->create();
+        $trackA = Track::factory()->for(PersonaTest::personaOf($user))->create();
+        $trackB = Track::factory()->for(PersonaTest::personaOf($user))->create();
         (new AddToQueue)->execute($user->id, $trackA);
         (new AddToQueue)->execute($user->id, $trackB);
 
@@ -526,7 +527,7 @@ class PlayQueueTest extends TestCase
         // server-rendered attribute. These bindings are what
         // make the row highlighted, labelled and animated.
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create(['title' => 'Midnight Drive']);
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'Midnight Drive']);
 
         $html = Livewire::actingAs($user)
             ->test(GlobalPlayer::class)
@@ -581,8 +582,8 @@ class PlayQueueTest extends TestCase
     public function test_the_queue_panel_shows_the_duration_of_the_queue(): void
     {
         $user = User::factory()->create();
-        $first = Track::factory()->for($user)->create(['duration_ms' => 225_000]);
-        $second = Track::factory()->for($user)->create(['duration_ms' => 195_000]);
+        $first = Track::factory()->for(PersonaTest::personaOf($user))->create(['duration_ms' => 225_000]);
+        $second = Track::factory()->for(PersonaTest::personaOf($user))->create(['duration_ms' => 195_000]);
 
         $component = Livewire::actingAs($user)->test(GlobalPlayer::class);
         $component->call('addToQueue', $first->id);
@@ -597,7 +598,7 @@ class PlayQueueTest extends TestCase
     public function test_the_queue_panel_puts_the_play_button_on_the_cover(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         (new AddToQueue)->execute($user->id, $track);
 
@@ -621,7 +622,7 @@ class PlayQueueTest extends TestCase
     public function test_the_queue_panel_shows_the_duration_of_every_row(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create(['duration_ms' => 225_000]);
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create(['duration_ms' => 225_000]);
 
         $html = Livewire::actingAs($user)
             ->test(GlobalPlayer::class)
@@ -635,7 +636,7 @@ class PlayQueueTest extends TestCase
     public function test_the_queue_panel_offers_a_clear_button_only_when_there_is_something_to_clear(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         $empty = Livewire::actingAs($user)->test(GlobalPlayer::class)->html();
         $this->assertStringNotContainsString('data-test="queue-panel-clear"', $empty);
@@ -664,9 +665,9 @@ class PlayQueueTest extends TestCase
         // tracks that were queued stay in the queue, in order,
         // behind it.
         $user = User::factory()->create();
-        $first = Track::factory()->for($user)->create(['title' => 'First']);
-        $second = Track::factory()->for($user)->create(['title' => 'Second']);
-        $other = Track::factory()->for($user)->create(['title' => 'Other']);
+        $first = Track::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'First']);
+        $second = Track::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'Second']);
+        $other = Track::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'Other']);
 
         $component = Livewire::actingAs($user)->test(GlobalPlayer::class);
         $component->call('addToQueue', $first->id);
@@ -698,8 +699,8 @@ class PlayQueueTest extends TestCase
         // `keepQueue` flag on the `track-selected` event (the
         // Alpine player then skips `replaceQueue`).
         $user = User::factory()->create();
-        $first = Track::factory()->for($user)->create(['title' => 'First']);
-        $second = Track::factory()->for($user)->create(['title' => 'Second']);
+        $first = Track::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'First']);
+        $second = Track::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'Second']);
 
         $component = Livewire::actingAs($user)->test(GlobalPlayer::class);
         $component->call('addToQueue', $first->id);
@@ -725,7 +726,7 @@ class PlayQueueTest extends TestCase
         // queue or pick another track. The panel closes when the
         // user closes it (the X, the backdrop or Escape).
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         Livewire::actingAs($user)
             ->test(GlobalPlayer::class)
@@ -743,9 +744,9 @@ class PlayQueueTest extends TestCase
         // playlist's order. What the user is listening to (and
         // what is already queued) is never thrown away.
         $user = User::factory()->create();
-        $playing = Track::factory()->for($user)->create(['title' => 'Playing']);
-        $first = Track::factory()->for($user)->create(['title' => 'First']);
-        $second = Track::factory()->for($user)->create(['title' => 'Second']);
+        $playing = Track::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'Playing']);
+        $first = Track::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'First']);
+        $second = Track::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'Second']);
 
         $component = Livewire::actingAs($user)->test(GlobalPlayer::class);
         $component->call('addToQueue', $playing->id);
@@ -802,7 +803,7 @@ class PlayQueueTest extends TestCase
         // a dangling queue entry that points at a missing row.
         $user = User::factory()->create();
         $other = User::factory()->create();
-        $track = Track::factory()->for($other)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($other))->create();
         (new AddToQueue)->execute($user->id, $track);
         $this->assertSame(1, $user->queueItems()->count());
 
@@ -814,7 +815,7 @@ class PlayQueueTest extends TestCase
     public function test_user_deletion_cascades_to_their_queue(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
         (new AddToQueue)->execute($user->id, $track);
 
         $user->delete();
@@ -825,8 +826,8 @@ class PlayQueueTest extends TestCase
     public function test_the_queue_can_be_saved_as_a_playlist(): void
     {
         $user = User::factory()->create();
-        $first = Track::factory()->for($user)->create(['title' => 'First']);
-        $second = Track::factory()->for($user)->create(['title' => 'Second']);
+        $first = Track::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'First']);
+        $second = Track::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'Second']);
 
         (new AddToQueue)->execute($user->id, $first);
         (new AddToQueue)->execute($user->id, $second);
@@ -841,7 +842,7 @@ class PlayQueueTest extends TestCase
 
         $playlist = Playlist::query()->where('title', 'My queue')->firstOrFail();
 
-        $this->assertSame($user->id, $playlist->user_id);
+        $this->assertSame(PersonaTest::personaOf($user)->id, $playlist->persona_id);
         $this->assertSame(2, $playlist->tracks_count);
 
         // The tracks are in the queue's order.
@@ -854,7 +855,7 @@ class PlayQueueTest extends TestCase
     public function test_saving_the_queue_does_not_empty_the_queue(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         (new AddToQueue)->execute($user->id, $track);
 
@@ -868,7 +869,7 @@ class PlayQueueTest extends TestCase
     public function test_a_playlist_saved_from_the_queue_is_private_by_default(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         (new AddToQueue)->execute($user->id, $track);
 
@@ -882,7 +883,7 @@ class PlayQueueTest extends TestCase
     public function test_a_playlist_saved_from_the_queue_can_be_public(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create(['is_public' => true]);
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create(['is_public' => true]);
 
         (new AddToQueue)->execute($user->id, $track);
 
@@ -898,8 +899,8 @@ class PlayQueueTest extends TestCase
     public function test_a_queue_with_a_private_track_cannot_be_saved_as_a_public_playlist(): void
     {
         $user = User::factory()->create();
-        $private = Track::factory()->for($user)->create(['is_public' => false]);
-        $public = Track::factory()->for($user)->create(['is_public' => true]);
+        $private = Track::factory()->for(PersonaTest::personaOf($user))->create(['is_public' => false]);
+        $public = Track::factory()->for(PersonaTest::personaOf($user))->create(['is_public' => true]);
 
         (new AddToQueue)->execute($user->id, $private);
         (new AddToQueue)->execute($user->id, $public);
@@ -946,7 +947,7 @@ class PlayQueueTest extends TestCase
     public function test_the_queue_panel_has_a_save_as_playlist_button(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         (new AddToQueue)->execute($user->id, $track);
 

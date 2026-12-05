@@ -8,6 +8,7 @@ use App\Models\CommunityComment;
 use App\Models\CommunityPost;
 use App\Notifications\CommunityCommentReplied;
 use App\Notifications\CommunityPostCommented;
+use App\Support\ActingPersona;
 use App\Support\Throttle;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -103,28 +104,33 @@ class PostComment
         // locked thread) doesn't burn the user's budget.
         Throttle::hit('community-comments:'.$userId, 10, 60);
 
+        // The comment is posted AS the active persona; membership and
+        // moderation stay on the account.
+        $persona = ActingPersona::require('body', 'You need a persona to comment.');
+
         $comment = CommunityComment::create([
             'post_id' => $post->id,
-            'user_id' => $userId,
+            'persona_id' => $persona->id,
             'parent_id' => $parent?->id,
             'body' => $body,
         ]);
 
-        // Notifications. Skip self-notifications.
-        if ($post->user_id !== $userId) {
-            $post->user->notify(new CommunityPostCommented(
-                commenter: Auth::user(),
+        // Notifications go to the managers of the post's persona.
+        // Skip self-notifications (same persona).
+        if ($post->persona_id !== $persona->id) {
+            $post->persona->notifyManagers(new CommunityPostCommented(
+                commenter: $persona,
                 post: $post,
                 comment: $comment,
-            ));
+            ), $persona);
         }
 
-        if ($parent !== null && $parent->user_id !== $userId) {
-            $parent->user->notify(new CommunityCommentReplied(
-                replier: Auth::user(),
+        if ($parent !== null && $parent->persona_id !== $persona->id) {
+            $parent->persona->notifyManagers(new CommunityCommentReplied(
+                replier: $persona,
                 parent: $parent,
                 reply: $comment,
-            ));
+            ), $persona);
         }
 
         return $comment;

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Models\Persona;
 use App\Models\Playlist;
 use App\Models\Track;
-use App\Models\User;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Model;
 
@@ -20,7 +20,7 @@ use Illuminate\Database\Eloquent\Model;
  * -----
  *   php artisan counters:recalculate
  *   php artisan counters:recalculate --only=playlists.tracks
- *   php artisan counters:recalculate --only=playlists.tracks,users.followers
+ *   php artisan counters:recalculate --only=playlists.tracks,personas.followers
  *   php artisan counters:recalculate --dry-run
  *   php artisan counters:recalculate --chunk=500
  *
@@ -70,11 +70,11 @@ use Illuminate\Database\Eloquent\Model;
 class RecalculateCounters extends Command
 {
     protected $signature = 'counters:recalculate
-        {--only= : Comma-separated list of counter keys to recalculate (e.g. "playlists.tracks,users.followers"). Defaults to all.}
+        {--only= : Comma-separated list of counter keys to recalculate (e.g. "playlists.tracks,personas.followers"). Defaults to all.}
         {--chunk=200 : Number of owner rows to fetch per chunk. Lower this on memory-constrained hosts.}
         {--dry-run : Report mismatches but do not write any updates.}';
 
-    protected $description = 'Recalculate denormalised counter columns (playlists.tracks_count, users.followers_count, etc.) from source data.';
+    protected $description = 'Recalculate denormalised counter columns (playlists.tracks_count, personas.followers_count, etc.) from source data.';
 
     public function handle(): int
     {
@@ -364,26 +364,26 @@ class RecalculateCounters extends Command
                 'alias' => 'recalculated_listens',
                 'description' => 'Play events on each track (source table: listens).',
             ],
-            'users.tracks' => [
-                'model' => User::class,
+            'personas.tracks' => [
+                'model' => Persona::class,
                 'column' => 'tracks_count',
                 'relation' => 'tracks',
                 'alias' => 'recalculated_user_tracks',
-                'description' => 'Tracks owned by each user.',
+                'description' => 'Tracks owned by each persona.',
             ],
-            'users.followers' => [
-                'model' => User::class,
+            'personas.followers' => [
+                'model' => Persona::class,
                 'column' => 'followers_count',
                 'relation' => 'followers',
                 'alias' => 'recalculated_followers',
-                'description' => 'Users following each user (pivot: follows).',
+                'description' => 'Personas following each persona (pivot: follows).',
             ],
-            'users.following' => [
-                'model' => User::class,
+            'personas.following' => [
+                'model' => Persona::class,
                 'column' => 'following_count',
                 'relation' => 'following',
                 'alias' => 'recalculated_following',
-                'description' => 'Users each user follows (pivot: follows).',
+                'description' => 'Personas each persona follows (pivot: follows).',
             ],
         ];
     }

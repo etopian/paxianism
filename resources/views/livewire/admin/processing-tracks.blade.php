@@ -66,7 +66,7 @@
                         <tr wire:key="admin-processing-{{ $track->id }}" data-test="admin-processing-row">
                             <td class="px-3 py-2">
                                 <a
-                                    href="{{ route('tracks.show', ['user' => $track->user->username, 'track' => $track->slug]) }}"
+                                    href="{{ route('tracks.show', ['persona' => $track->persona->slug, 'track' => $track->slug]) }}"
                                     wire:navigate
                                     class="font-medium text-zinc-900 underline dark:text-zinc-100"
                                     data-test="admin-processing-title"
@@ -74,9 +74,11 @@
                                 <p class="text-xs text-zinc-500 dark:text-zinc-400">#{{ $track->id }}</p>
                             </td>
                             <td class="px-3 py-2">
-                                <a href="{{ route('profile.show', ['user' => $track->user->username]) }}" wire:navigate class="underline">
-                                    {{ $track->user->username }}
-                                </a>
+                                {{-- Internal provenance: shown to admins
+                                     only, never linked. --}}
+                                <span class="text-zinc-600 dark:text-zinc-300">
+                                    {{ $track->persona->name }}
+                                </span>
                             </td>
                             <td class="px-3 py-2 text-zinc-600 dark:text-zinc-300" data-test="admin-processing-age">
                                 {{ $track->created_at?->diffForHumans() }}

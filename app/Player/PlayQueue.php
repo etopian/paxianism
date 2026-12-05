@@ -123,16 +123,20 @@ class PlayQueue
                 return [];
             }
 
-            // The `processed` global scope hides the tracks whose
-            // waveform is not ready. A queued track was visible when
-            // it was queued, and the audio file is on disk even
-            // before the waveform is -- so the scope is dropped here
-            // (the queue's own visibility filter still applies).
-            $tracks = Track::withoutGlobalScope('processed')
-                ->with('user:id,name')
+            // The global scopes are dropped: a queued track was
+            // visible when it was queued, and the audio file is on
+            // disk even before the waveform is. The per-row filter
+            // below (`isVisibleTo`) is the queue's own visibility
+            // rule: a DELETED track drops out, and so does a track
+            // whose persona got BLOCKED meanwhile (unless the
+            // viewer manages that persona).
+            $tracks = Track::withoutGlobalScope('processed')->withoutGlobalScope('persona_not_blocked')
+                ->with('persona:id,name,slug,blocked_at')
                 ->whereIn('id', $ids)
                 ->get()
                 ->keyBy('id');
+
+            $viewer = auth()->user();
 
             $rows = [];
 
@@ -141,6 +145,10 @@ class PlayQueue
 
                 if ($track === null) {
                     // The track was deleted since it was queued.
+                    continue;
+                }
+
+                if (! $track->isVisibleTo($viewer)) {
                     continue;
                 }
 
@@ -156,8 +164,11 @@ class PlayQueue
             // relation: a track that was queued while it was visible
             // stays in the queue (the owner's own upload may still
             // be waiting for its waveform).
-            ->with(['track' => fn ($query) => $query->withoutGlobalScope('processed')->with('user:id,name')])
+            ->with(['track' => fn ($query) => $query->withoutGlobalScope('processed')->withoutGlobalScope('persona_not_blocked')->with('persona:id,name,slug,blocked_at')])
             ->get()
+            // A track whose persona got BLOCKED drops out for
+            // anybody who does not manage it (`isVisibleTo`).
+            ->filter(fn (PlayQueueItem $item): bool => $item->track->isVisibleTo(auth()->user()))
             ->map(fn (PlayQueueItem $item): array => $this->row($item->track, (int) $item->id))
             ->values()
             ->all());
@@ -171,7 +182,7 @@ class PlayQueue
     {
         // The scope is dropped: the owner may queue their own track
         // right after the upload, before the waveform is ready.
-        $track = Track::withoutGlobalScope('processed')->find($trackId);
+        $track = Track::withoutGlobalScope('processed')->withoutGlobalScope('persona_not_blocked')->find($trackId);
 
         if ($track === null) {
             return;
@@ -387,7 +398,7 @@ class PlayQueue
             'queue_item_id' => $queueItemId,
             'slug' => $track->slug,
             'title' => $track->title,
-            'artist' => $track->user->name ?? '',
+            'artist' => $track->persona->name ?? '',
             'cover_image_path' => $track->cover_image_path,
             // The path-relative URL of the cover, so the queue
             // panel can show the artwork of the track that is

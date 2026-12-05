@@ -14,7 +14,7 @@
         </div>
     </header>
 
-    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6" data-test="admin-stats">
+    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8" data-test="admin-stats">
         @foreach ([
             'users' => __('Users'),
             'artists' => __('Artists'),
@@ -22,6 +22,8 @@
             'disabled' => __('Suspended'),
             'tracks' => __('Tracks'),
             'playlists' => __('Playlists'),
+            'personas' => __('Personas'),
+            'blocked' => __('Blocked'),
         ] as $key => $label)
             <div class="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
                 <p class="text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">{{ $label }}</p>

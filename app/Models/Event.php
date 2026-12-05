@@ -16,12 +16,12 @@ use Illuminate\Support\Carbon;
  * A gig, a show, a release party -- a date on an artist's
  * calendar.
  *
- * The event belongs to the artist (the `user`), carries the
+ * The event belongs to the artist (the `persona`), carries the
  * "when" (`starts_at`), the "where" (`venue`, `city`, `country`)
  * and an optional link to the tickets (`ticket_url`).
  *
  * @property int $id
- * @property int $user_id
+ * @property int $persona_id
  * @property string $title
  * @property string|null $venue
  * @property string|null $city
@@ -33,10 +33,10 @@ use Illuminate\Support\Carbon;
  * @property bool $is_public
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
- * @property-read User $user
+ * @property-read Persona $persona
  */
 #[Fillable([
-    'user_id',
+    'persona_id',
     'title',
     'venue',
     'city',
@@ -67,13 +67,13 @@ class Event extends Model
     }
 
     /**
-     * The artist who announced the event.
+     * The persona that announced the event.
      *
-     * @return BelongsTo<User, $this>
+     * @return BelongsTo<Persona, $this>
      */
-    public function user(): BelongsTo
+    public function persona(): BelongsTo
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(Persona::class);
     }
 
     /**

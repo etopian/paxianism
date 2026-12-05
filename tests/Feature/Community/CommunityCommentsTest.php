@@ -16,6 +16,7 @@ use App\Notifications\CommunityPostCommented;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -42,7 +43,7 @@ class CommunityCommentsTest extends TestCase
         $this->assertDatabaseHas('community_comments', [
             'id' => $comment->id,
             'post_id' => $post->id,
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'parent_id' => null,
             'body' => 'Hello world!',
             'depth' => 1,
@@ -152,13 +153,13 @@ class CommunityCommentsTest extends TestCase
         (new PostComment)->execute($post, 'hi');
 
         $this->assertDatabaseCount('notifications', 1);
-        $this->assertSame(CommunityPostCommented::class, $post->user->notifications()->first()->type);
+        $this->assertSame(CommunityPostCommented::class, $post->persona->owner()->notifications()->first()->type);
     }
 
     public function test_self_comment_does_not_notify_self(): void
     {
         $post = CommunityPost::factory()->create();
-        $this->actingAs($post->user);
+        $this->actingAs($post->persona->owner());
 
         (new PostComment)->execute($post, 'self comment');
 
@@ -171,7 +172,7 @@ class CommunityCommentsTest extends TestCase
         $parentAuthor = User::factory()->create();
         $replier = User::factory()->create();
         $parent = CommunityComment::factory()->create([
-            'post_id' => $post->id, 'user_id' => $parentAuthor->id,
+            'post_id' => $post->id, 'persona_id' => PersonaTest::personaOf($parentAuthor)->id,
         ]);
         $this->actingAs($replier);
 
@@ -186,7 +187,7 @@ class CommunityCommentsTest extends TestCase
         $this->assertDatabaseCount('notifications', 2);
 
         $this->assertSame(CommunityCommentReplied::class, $parentAuthor->notifications()->first()->type);
-        $this->assertSame(CommunityPostCommented::class, $post->user->notifications()->first()->type);
+        $this->assertSame(CommunityPostCommented::class, $post->persona->owner()->notifications()->first()->type);
     }
 
     public function test_post_show_page_renders_comments(): void

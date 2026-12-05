@@ -6,6 +6,7 @@ namespace App\Support;
 
 use App\Models\Track;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -66,23 +67,51 @@ class StorageQuota
     }
 
     /**
-     * The audio the account has already uploaded, in seconds.
+     * The audio the ACCOUNT has already uploaded, in seconds.
      *
-     * One SUM over the account's tracks (the `user_id` index
-     * covers it). The `processed` scope is dropped: a track that
-     * is still being processed has no duration yet, and it must
-     * not hide the tracks that ARE ready.
+     * Tracks belong to PERSONAS (that is who published them), but
+     * the storage allowance is promised to the ACCOUNT -- so the
+     * measure is the internal `tracks.uploaded_by` provenance
+     * column, never the public persona. Rows with a NULL
+     * `uploaded_by` (migrated before the column existed and
+     * attributed by the persona's creator) are covered through
+     * the personas the account manages.
      *
-     * The tracks that are still being processed are NOT counted
-     * here -- see `pendingSeconds()` for them.
+     * One SUM (the `uploaded_by` index covers it). The
+     * `processed` scope is dropped: a track that is still being
+     * processed has no duration yet, and it must not hide the
+     * tracks that ARE ready.
      */
     public function usedSeconds(User $user): int
     {
-        $milliseconds = (int) Track::withoutGlobalScope('processed')
-            ->where('user_id', $user->id)
+        $milliseconds = (int) $this->accountTracks($user)
             ->sum('duration_ms');
 
         return intdiv($milliseconds, 1000);
+    }
+
+    /**
+     * The tracks the account occupies storage with.
+     *
+     * @return Builder<Track>
+     */
+    private function accountTracks(User $user): Builder
+    {
+        return Track::withoutGlobalScope('processed')->withoutGlobalScope('persona_not_blocked')
+            ->where(function ($query) use ($user): void {
+                $query->where('uploaded_by', $user->id)
+                    ->orWhere(function ($fallback) use ($user): void {
+                        // Legacy rows without provenance: the
+                        // audio of the personas the account
+                        // manages counts as its occupancy.
+                        $fallback->whereNull('uploaded_by')
+                            ->whereIn('persona_id', function ($inner) use ($user): void {
+                                $inner->select('persona_id')
+                                    ->from('persona_members')
+                                    ->where('user_id', $user->id);
+                            });
+                    });
+            });
     }
 
     /**
@@ -112,8 +141,7 @@ class StorageQuota
     {
         $seconds = 0;
 
-        $tracks = Track::withoutGlobalScope('processed')
-            ->where('user_id', $user->id)
+        $tracks = $this->accountTracks($user)
             ->whereNull('duration_ms')
             ->get(['id', 'audio_path']);
 

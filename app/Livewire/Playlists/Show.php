@@ -8,9 +8,9 @@ use App\Concerns\InteractsWithTrackLikesAndReposts;
 use App\Concerns\InteractsWithTrackPromotion;
 use App\Livewire\Actions\ManagePlaylistTracks;
 use App\Livewire\Actions\UpdatePlaylist;
+use App\Models\Persona;
 use App\Models\Playlist;
 use App\Models\Track;
-use App\Models\User;
 use App\Rules\SupportedImageMime;
 use App\Support\StorageUrl;
 use Flux\Flux;
@@ -88,18 +88,27 @@ class Show extends Component
      */
     public bool $removeBanner = false;
 
-    public function mount(User $user, Playlist $playlist, ?bool $album = null): void
+    public function mount(Persona $persona, Playlist $playlist, ?bool $album = null): void
     {
-        // The URL shape is `/u/{user:username}/playlist/{playlist:slug}`
-        // so the owner is part of the URL. Reject a playlist that
-        // does not belong to the user in the URL -- that catches a
-        // hand-crafted URL like `/u/alice/playlist/bob-set` and
-        // prevents cross-user URL smuggling. 404 (not 403) so the
-        // existence of somebody else's playlist under somebody
-        // else's username doesn't leak.
-        abort_unless($playlist->user_id === $user->id, 404);
+        // The URL shape is `/p/{persona:slug}/playlist/{playlist:slug}`
+        // so the publishing persona is part of the URL. Reject a
+        // playlist that does not belong to the persona in the URL
+        // -- that catches a hand-crafted URL like
+        // `/p/demo/playlist/other-set` and prevents URL smuggling.
+        // 404 (not 403) so the existence of another persona's
+        // playlist under another persona's slug doesn't leak.
+        abort_unless((int) $playlist->persona_id === (int) $persona->id, 404);
 
-        if (! $playlist->is_public && $playlist->user_id !== Auth::id()) {
+        $viewer = Auth::user();
+
+        if (! $playlist->is_public && ($viewer === null || ! $playlist->persona->isManagedBy($viewer))) {
+            abort(404);
+        }
+
+        // A BLOCKED persona's playlists are hidden with the rest of
+        // its public content -- same rule as the profile page (the
+        // managers and a `moderate-content` holder keep access).
+        if (! $playlist->persona->visibleTo($viewer)) {
             abort(404);
         }
 
@@ -130,10 +139,28 @@ class Show extends Component
      * `/album/{slug}`), so the share links and the "copy link"
      * button must point at the right one.
      */
+
+    /**
+     * May the signed-in account manage this playlist (its roles
+     * on the publishing persona allow content management)?
+     */
+    public function canManage(): bool
+    {
+        $viewer = Auth::user();
+
+        if ($viewer === null) {
+            return false;
+        }
+
+        $role = $this->playlist->persona->roleFor($viewer);
+
+        return $role !== null && $role->canManageContent();
+    }
+
     public function pageUrl(): string
     {
         return route($this->playlist->isAlbum() ? 'albums.show' : 'playlists.show', [
-            'user' => $this->playlist->user->username,
+            'persona' => $this->playlist->persona->slug,
             'playlist' => $this->playlist->slug,
         ]);
     }
@@ -147,7 +174,7 @@ class Show extends Component
     public function tracks(): Collection
     {
         return $this->playlist->tracks()
-            ->with('user:id,name,username,avatar_path')
+            ->with('persona:id,name,slug,avatar_path')
             ->get();
     }
 
@@ -156,6 +183,10 @@ class Show extends Component
      * anything already in the playlist. Capped at 10 to keep
      * the modal light. Returns an empty collection for empty
      * queries.
+     *
+     * An ALBUM is a release by its owner, so only the OWNER
+     * persona's tracks are suggested there. A PLAYLIST is a
+     * curation and may hold anybody's public track.
      *
      * @return Collection<int, Track>
      */
@@ -171,26 +202,37 @@ class Show extends Component
 
         $alreadyIn = $this->playlist->tracks()->pluck('tracks.id')->all();
 
-        return Track::query()
+        $tracks = Track::query()
             ->where('is_public', true)
             ->where('title', 'like', '%'.$query.'%')
             ->whereNotIn('id', $alreadyIn)
-            ->with('user:id,name,username,avatar_path')
-            ->orderByDesc('created_at')
-            ->limit(10)
-            ->get();
+            ->with('persona:id,name,slug,avatar_path')
+            ->orderByDesc('created_at');
+
+        if ($this->playlist->isAlbum()) {
+            $tracks->where('persona_id', $this->playlist->persona_id);
+        }
+
+        return $tracks->limit(10)->get();
     }
 
     public function addTrack(int $trackId): void
     {
         // Authorization: only the playlist owner can add tracks.
-        if (Auth::id() !== $this->playlist->user_id) {
+        if (! $this->canManage()) {
             return;
         }
 
         $track = Track::find($trackId);
 
         if ($track === null || ! $track->is_public) {
+            return;
+        }
+
+        // An ALBUM holds its OWNER persona's tracks only (it is a
+        // release, not a curation). The check is on the server --
+        // the id arrives from the browser.
+        if ($this->playlist->isAlbum() && (int) $track->persona_id !== (int) $this->playlist->persona_id) {
             return;
         }
 
@@ -207,16 +249,32 @@ class Show extends Component
         $this->playlist->refresh();
 
         // Clear the search and invalidate the cached collections so
-        // the modal re-renders without the just-added track and
+        // the picker re-renders without the just-added track and
         // the list re-orders it at the end.
         $this->trackSearch = '';
         unset($this->tracks, $this->trackResults);
-        $this->dispatch('close-modal', name: 'add-track');
+
+        // The picker lives INSIDE the edit modal (the toolbar's
+        // "Add track" button and its standalone modal are gone --
+        // the tracklist is managed in one place), so the modal
+        // must STAY OPEN. Its track list is an Alpine list, so it
+        // is told about the new track instead: the modal's scope
+        // appends it (idempotently -- a re-render may have seeded
+        // the list from the server already).
+        $this->dispatch('playlist-track-added', track: [
+            'id' => (int) $track->id,
+            'title' => $track->title,
+            'artist' => $track->persona->name ?? '',
+            'duration' => $track->duration_ms,
+            'artwork' => $track->cover_image_path !== null
+                ? StorageUrl::public($track->cover_image_path)
+                : null,
+        ]);
     }
 
     public function removeTrack(int $trackId): void
     {
-        if (Auth::id() !== $this->playlist->user_id) {
+        if (! $this->canManage()) {
             return;
         }
 
@@ -268,7 +326,7 @@ class Show extends Component
      */
     public function openEditModal(): void
     {
-        if (Auth::id() !== $this->playlist->user_id) {
+        if (! $this->canManage()) {
             abort(403);
         }
 
@@ -296,7 +354,7 @@ class Show extends Component
      */
     public function saveEdit(): void
     {
-        if (Auth::id() !== $this->playlist->user_id) {
+        if (! $this->canManage()) {
             abort(403);
         }
 
@@ -345,7 +403,7 @@ class Show extends Component
      */
     public function saveTrackOrder(array $trackIds): void
     {
-        if (Auth::id() !== $this->playlist->user_id) {
+        if (! $this->canManage()) {
             abort(403);
         }
 
@@ -428,7 +486,7 @@ class Show extends Component
      */
     public function deletePlaylist(): void
     {
-        if (Auth::id() !== $this->playlist->user_id) {
+        if (! $this->canManage()) {
             abort(403);
         }
 
@@ -438,7 +496,7 @@ class Show extends Component
         // playlist library.
         $this->redirect(
             $this->playlist->isAlbum()
-                ? route('profile.show', ['user' => $this->playlist->user->username, 'tab' => 'albums'])
+                ? route('persona.show', ['persona' => $this->playlist->persona->slug, 'tab' => 'albums'])
                 : route('library.playlists'),
             navigate: true,
         );
@@ -452,7 +510,7 @@ class Show extends Component
         $editTracks = $this->tracks->map(fn (Track $track): array => [
             'id' => (int) $track->id,
             'title' => $track->title,
-            'artist' => $track->user->name ?? '',
+            'artist' => $track->persona->name ?? '',
             'duration' => $track->duration_ms,
             'artwork' => $track->cover_image_path !== null
                 ? StorageUrl::public($track->cover_image_path)
@@ -463,7 +521,7 @@ class Show extends Component
         // attribute, which cannot be dynamic -- so the title is
         // set on the view here ("Album" or "Playlist").
         return view('livewire.playlists.show', [
-            'isOwner' => Auth::id() === $this->playlist->user_id,
+            'isOwner' => $this->canManage(),
             'shareTargets' => $this->playlistShareTargets(),
             'editTracks' => $editTracks,
             'editOrder' => array_column($editTracks, 'id'),

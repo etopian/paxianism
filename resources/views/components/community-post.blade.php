@@ -56,8 +56,8 @@
                 wire:click="vote({{ $post->id }}, 1)"
                 @class([
                     'rounded p-1 hover:bg-zinc-100 dark:hover:bg-zinc-700',
-                    'text-rose-500' => $post->userVote(auth()->user()) === 1,
-                    'text-zinc-400' => $post->userVote(auth()->user()) !== 1,
+                    'text-rose-500' => $post->personaVote(\App\Support\ActingPersona::current()) === 1,
+                    'text-zinc-400' => $post->personaVote(\App\Support\ActingPersona::current()) !== 1,
                 ])
                 aria-label="Upvote"
                 data-test="community-post-upvote"
@@ -72,8 +72,8 @@
                 wire:click="vote({{ $post->id }}, -1)"
                 @class([
                     'rounded p-1 hover:bg-zinc-100 dark:hover:bg-zinc-700',
-                    'text-blue-500' => $post->userVote(auth()->user()) === -1,
-                    'text-zinc-400' => $post->userVote(auth()->user()) !== -1,
+                    'text-blue-500' => $post->personaVote(\App\Support\ActingPersona::current()) === -1,
+                    'text-zinc-400' => $post->personaVote(\App\Support\ActingPersona::current()) !== -1,
                 ])
                 aria-label="Downvote"
                 data-test="community-post-downvote"
@@ -95,10 +95,17 @@
             @endif
             <span>
                 Posted by
-                <a
-                    href="{{ route('profile.show', ['user' => $post->user->username]) }}"
-                    class="hover:underline"
-                >@u{{ $post->user->username }}</a>
+                @if ($post->persona->isBlocked())
+                    {{-- A BLOCKED persona is not linked: its profile
+                         page 404s, so the name renders as plain
+                         text (the moderation-surface rule). --}}
+                    <span class="text-zinc-500 dark:text-zinc-400">{{ $post->persona->name }}</span>
+                @else
+                    <a
+                        href="{{ route('persona.show', ['persona' => $post->persona->slug]) }}"
+                        class="hover:underline"
+                    >{{ $post->persona->name }}</a>
+                @endif
             </span>
             <span>{{ $post->created_at->diffForHumans() }}</span>
         </div>
@@ -176,7 +183,7 @@
                 if ($post->pinned_track_id) {
                     $pinnedTrack = $post->relationLoaded('pinnedTrack')
                         ? $post->pinnedTrack
-                        : $post->pinnedTrack()->with('user')->first();
+                        : $post->pinnedTrack()->with('persona')->first();
                 }
             @endphp
             @if ($pinnedTrack)

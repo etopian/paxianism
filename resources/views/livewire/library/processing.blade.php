@@ -61,7 +61,7 @@
                     </div>
 
                     <a
-                        href="{{ route('tracks.show', ['user' => $track->user->username, 'track' => $track->slug]) }}"
+                        href="{{ route('tracks.show', ['persona' => $track->persona->slug, 'track' => $track->slug]) }}"
                         wire:navigate
                         class="shrink-0 rounded-md border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800"
                         data-test="library-processing-open"

@@ -5,22 +5,30 @@ declare(strict_types=1);
 namespace App\Notifications;
 
 use App\Models\Follow;
-use App\Models\User;
+use App\Models\Persona;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\DatabaseMessage;
 use Illuminate\Notifications\Notification;
 
-class UserFollowed extends Notification
+/**
+ * Somebody's persona started following the persona the recipient
+ * manages.
+ *
+ * Followers follow personas, never accounts, so the actor is a
+ * persona and the notification lands in the bell of the accounts
+ * that manage the followed persona.
+ */
+class PersonaFollowed extends Notification
 {
     use Queueable;
 
     public function __construct(
-        public readonly User $actor,
+        public readonly Persona $actor,
         public readonly Follow $follow,
     ) {}
 
     /**
-     * @return array<int, string>
+     * @return list<string>
      */
     public function via(mixed $notifiable): array
     {
@@ -30,10 +38,10 @@ class UserFollowed extends Notification
     public function toDatabase(mixed $notifiable): DatabaseMessage
     {
         return new DatabaseMessage([
-            'type' => 'user_followed',
-            'actor_id' => $this->actor->id,
+            'type' => 'persona_followed',
+            'actor_persona_id' => $this->actor->id,
             'actor_name' => $this->actor->name,
-            'actor_username' => $this->actor->username,
+            'actor_slug' => $this->actor->slug,
             'follow_id' => $this->follow->id,
         ]);
     }

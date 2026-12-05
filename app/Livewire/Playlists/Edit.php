@@ -6,8 +6,8 @@ namespace App\Livewire\Playlists;
 
 use App\Livewire\Actions\CreatePlaylist;
 use App\Livewire\Actions\UpdatePlaylist;
+use App\Models\Persona;
 use App\Models\Playlist;
-use App\Models\User;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
@@ -23,7 +23,7 @@ use Livewire\Component;
  *
  * Mounts with either no `playlist` arg (create flow at
  * `/playlists/new`) or an existing Playlist (edit flow at
- * `/u/{username}/playlist/{slug}/edit`). On save, redirects to the
+ * `/p/{persona}/playlist/{slug}/edit`). On save, redirects to the
  * show page so the owner can immediately start adding tracks.
  */
 #[Layout('layouts.app')]
@@ -52,32 +52,35 @@ class Edit extends Component
      */
     public bool $isAlbum = false;
 
-    public function mount(?Playlist $playlist = null, ?User $user = null, ?bool $album = null): void
+    public function mount(?Playlist $playlist = null, ?Persona $persona = null, ?bool $album = null): void
     {
         if (Auth::id() === null) {
             abort(403);
         }
 
         // The album pages use this same component: `/albums/new`
-        // creates an album and `/u/{username}/album/{slug}/edit`
+        // creates an album and `/p/{persona}/album/{slug}/edit`
         // edits one. The route says which flavour this is.
         $this->isAlbum = request()->routeIs('albums.create') || request()->routeIs('albums.edit') || $album === true;
 
         if ($playlist !== null) {
-            if ($playlist->user_id !== Auth::id()) {
+            $viewer = Auth::user();
+            $viewerRole = $viewer !== null ? $playlist->persona->roleFor($viewer) : null;
+
+            if ($viewerRole === null || ! $viewerRole->canManageContent()) {
                 abort(403);
             }
 
-            // The edit URL carries the owner's username
-            // (`/u/{username}/playlist/{slug}/edit`). Reject a
+            // The edit URL carries the owner's persona slug
+            // (`/p/{persona}/playlist/{slug}/edit`). Reject a
             // playlist that does not belong to that user so a
             // hand-crafted URL cannot smuggle somebody else's
             // playlist into the editor.
-            abort_unless($user === null || $playlist->user_id === $user->id, 404);
+            abort_unless($persona === null || (int) $playlist->persona_id === (int) $persona->id, 404);
 
             // The two flavours have their own URLs: an album is
-            // edited under `/u/{username}/album/{slug}/edit` and a
-            // playlist under `/u/{username}/playlist/{slug}/edit`.
+            // edited under `/p/{persona}/album/{slug}/edit` and a
+            // playlist under `/p/{persona}/playlist/{slug}/edit`.
             // Editing an album through the playlist URL (or the
             // other way round) is a mistake, so it 404s.
             abort_unless($playlist->isAlbum() === $this->isAlbum, 404);
@@ -111,7 +114,7 @@ class Edit extends Component
             // Send the owner straight to the show page so they can
             // start adding tracks without an extra click.
             $this->redirectRoute($this->isAlbum ? 'albums.show' : 'playlists.show', [
-                'user' => $playlist->user->username,
+                'persona' => $playlist->persona->slug,
                 'playlist' => $playlist->slug,
             ], navigate: true);
 

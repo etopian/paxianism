@@ -9,6 +9,7 @@ use App\Models\Community;
 use App\Models\CommunityMember;
 use App\Models\CommunityPost;
 use App\Models\Track;
+use App\Support\ActingPersona;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 
@@ -124,9 +125,11 @@ class PostTrackToCommunity
             throw ValidationException::withMessages(['flair' => 'This community does not allow post flair.']);
         }
 
+        $persona = ActingPersona::require('community', 'You need a persona to post to a community.');
+
         $post = CommunityPost::create([
             'community_id' => $community->id,
-            'user_id' => $userId,
+            'persona_id' => $persona->id,
             'title' => $title !== '' ? $title : null,
             'body' => $body !== '' ? $body : null,
             'kind' => CommunityPostKind::Text,

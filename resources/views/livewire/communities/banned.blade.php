@@ -14,16 +14,10 @@
             @foreach ($bans as $ban)
                 <li class="rounded border border-zinc-200 bg-white p-3 dark:border-zinc-700 dark:bg-zinc-800" data-test="community-banned-row">
                     <div class="flex items-center justify-between gap-2">
-                        <a
-                            href="{{ route('profile.show', ['user' => $ban->user->username]) }}"
-                            class="hover:underline"
-                        >@u{{ $ban->user->username }}</a>
+                        <span>{{ $ban->user->name }}</span>
                         <span class="text-xs text-zinc-500">
                             banned by
-                            <a
-                                href="{{ route('profile.show', ['user' => $ban->banner->username]) }}"
-                                class="hover:underline"
-                            >@u{{ $ban->banner->username }}</a>
+                            <span>{{ $ban->banner->name }}</span>
                             {{ $ban->created_at->diffForHumans() }}
                             @if ($ban->expires_at)
                                 &middot; expires {{ $ban->expires_at->diffForHumans() }}

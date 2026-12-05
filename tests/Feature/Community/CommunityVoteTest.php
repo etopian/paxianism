@@ -12,6 +12,7 @@ use App\Models\CommunityPost;
 use App\Models\User;
 use App\Notifications\CommunityPostVoted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -63,7 +64,7 @@ class CommunityVoteTest extends TestCase
         $this->assertSame(0, $post->fresh()->score);
         $this->assertDatabaseMissing('community_post_votes', [
             'post_id' => $post->id,
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
         ]);
     }
 
@@ -148,7 +149,7 @@ class CommunityVoteTest extends TestCase
         (new Vote)->onPost($post, 1);
 
         $this->assertDatabaseCount('notifications', 1);
-        $notification = $post->user->notifications()->first();
+        $notification = $post->persona->owner()->notifications()->first();
         $this->assertSame(CommunityPostVoted::class, $notification->type);
     }
 
@@ -166,7 +167,7 @@ class CommunityVoteTest extends TestCase
     public function test_self_vote_does_not_fire_notification(): void
     {
         $post = CommunityPost::factory()->create();
-        $this->actingAs($post->user);
+        $this->actingAs($post->persona->owner());
 
         (new Vote)->onPost($post, 1);
 

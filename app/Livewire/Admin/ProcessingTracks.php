@@ -65,7 +65,7 @@ class ProcessingTracks extends Component
     public function tracks(): LengthAwarePaginator
     {
         return Track::processing()
-            ->with('user:id,name,username,avatar_path')
+            ->with('persona:id,name,slug,avatar_path,type')
             ->latest('created_at')
             ->paginate(self::PER_PAGE);
     }

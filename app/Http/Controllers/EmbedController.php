@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Enums\UserPermission;
+use App\Models\Persona;
 use App\Models\Track;
-use App\Models\User;
 use App\Support\StorageUrl;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
@@ -41,24 +42,38 @@ use Illuminate\Support\Facades\Auth;
  */
 class EmbedController extends Controller
 {
-    public function show(Request $request, User $user, Track $track): View
+    public function show(Request $request, Persona $persona, Track $track): View
     {
-        if ((int) $track->user_id !== (int) $user->id) {
+        if ((int) $track->persona_id !== (int) $persona->id) {
             abort(404);
         }
 
-        if (! $track->is_public && Auth::id() !== $track->user_id) {
+        $viewer = Auth::user();
+        $isManager = $viewer !== null && $track->persona->isManagedBy($viewer);
+
+        if (! $track->is_public && ! $isManager) {
+            abort(404);
+        }
+
+        // A BLOCKED persona's tracks cannot be embedded any more --
+        // the profile and the track page 404, so the iframe would
+        // point at content that no longer exists publicly. The
+        // managers keep their preview, and a `moderate-content`
+        // holder can review the embed too.
+        if ($track->persona->isBlocked()
+            && ! $isManager
+            && ($viewer === null || ! $viewer->hasUserPermission(UserPermission::ModerateContent))) {
             abort(404);
         }
 
         // A track that is still being processed has no waveform
-        // yet and is hidden from everybody -- only its owner may
-        // preview it.
-        if (! $track->isProcessed() && Auth::id() !== $track->user_id) {
+        // yet and is hidden from everybody -- only a manager of
+        // the publishing persona may preview it.
+        if (! $track->isProcessed() && ! $isManager) {
             abort(404);
         }
 
-        $track->loadMissing('user:id,name,username');
+        $track->loadMissing('persona:id,name,slug');
 
         return view('embed.track', [
             'track' => $track,
@@ -67,7 +82,7 @@ class EmbedController extends Controller
                 ? StorageUrl::public($track->cover_image_path, $track->updated_at?->getTimestamp())
                 : null,
             'trackUrl' => route('tracks.show', [
-                'user' => $track->user->username,
+                'persona' => $track->persona->slug,
                 'track' => $track->slug,
             ]),
         ]);

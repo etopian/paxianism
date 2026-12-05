@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Database\Factories;
 
 use App\Models\Event;
-use App\Models\User;
+use App\Models\Persona;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -23,7 +23,7 @@ class EventFactory extends Factory
         $startsAt = fake()->dateTimeBetween('+1 day', '+6 months');
 
         return [
-            'user_id' => User::factory(),
+            'persona_id' => Persona::factory(),
             'title' => fake()->sentence(3),
             'venue' => fake()->company(),
             'city' => fake()->city(),

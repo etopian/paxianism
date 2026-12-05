@@ -61,12 +61,12 @@ class ShareModal extends Component
      *
      * The track is looked up here (not passed in) so the caller
      * only has to know the id -- and so the share URL is built
-     * from the current slug / username (a renamed user or a
-     * re-slugged track must not hand out a stale link).
+     * from the current slug (a re-named persona or a re-slugged
+     * track must not hand out a stale link).
      */
     public function openShare(int $trackId): void
     {
-        $track = Track::with('user:id,name,username')->find($trackId);
+        $track = Track::with('persona:id,name,slug')->find($trackId);
 
         if ($track === null || ! $track->is_public) {
             $this->close();
@@ -76,16 +76,16 @@ class ShareModal extends Component
 
         $this->trackId = (int) $track->id;
         $this->trackTitle = $track->title;
-        $this->trackArtist = $track->user->name;
+        $this->trackArtist = $track->persona->name;
         $this->shareUrl = route('tracks.show', [
-            'user' => $track->user->username,
+            'persona' => $track->persona->slug,
             'track' => $track->slug,
         ]);
         // The "Display embed code" switch from the upload form
         // decides whether the embed snippet is handed out at all.
         $this->embedUrl = $track->embeddable
             ? route('tracks.embed', [
-                'user' => $track->user->username,
+                'persona' => $track->persona->slug,
                 'track' => $track->slug,
             ])
             : null;

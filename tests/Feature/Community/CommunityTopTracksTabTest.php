@@ -11,6 +11,7 @@ use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -181,21 +182,21 @@ class CommunityTopTracksTabTest extends TestCase
         // the community, with different
         // like counts. The most-liked
         // track should appear first.
-        $trackLow = Track::factory()->for($user)->create(['likes_count' => 5]);
-        $trackHigh = Track::factory()->for($user)->create(['likes_count' => 100]);
-        $trackMid = Track::factory()->for($user)->create(['likes_count' => 20]);
+        $trackLow = Track::factory()->for(PersonaTest::personaOf($user))->create(['likes_count' => 5]);
+        $trackHigh = Track::factory()->for(PersonaTest::personaOf($user))->create(['likes_count' => 100]);
+        $trackMid = Track::factory()->for(PersonaTest::personaOf($user))->create(['likes_count' => 20]);
 
         CommunityPost::factory()
             ->for($community)
-            ->for($user)
+            ->for(PersonaTest::personaOf($user))
             ->create(['pinned_track_id' => $trackLow->id]);
         CommunityPost::factory()
             ->for($community)
-            ->for($user)
+            ->for(PersonaTest::personaOf($user))
             ->create(['pinned_track_id' => $trackHigh->id]);
         CommunityPost::factory()
             ->for($community)
-            ->for($user)
+            ->for(PersonaTest::personaOf($user))
             ->create(['pinned_track_id' => $trackMid->id]);
 
         $html = (string) Livewire::test(CommunityShow::class, ['community' => $community])
@@ -228,22 +229,22 @@ class CommunityTopTracksTabTest extends TestCase
         $community = Community::factory()->create();
         $user = User::factory()->create();
 
-        $publicTrack = Track::factory()->for($user)->create([
+        $publicTrack = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'is_public' => true,
             'likes_count' => 50,
         ]);
-        $privateTrack = Track::factory()->for($user)->create([
+        $privateTrack = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'is_public' => false,
             'likes_count' => 200, // more likes, but private
         ]);
 
         CommunityPost::factory()
             ->for($community)
-            ->for($user)
+            ->for(PersonaTest::personaOf($user))
             ->create(['pinned_track_id' => $publicTrack->id]);
         CommunityPost::factory()
             ->for($community)
-            ->for($user)
+            ->for(PersonaTest::personaOf($user))
             ->create(['pinned_track_id' => $privateTrack->id]);
 
         $html = (string) Livewire::test(CommunityShow::class, ['community' => $community])
@@ -270,16 +271,16 @@ class CommunityTopTracksTabTest extends TestCase
         $community = Community::factory()->create();
         $user = User::factory()->create();
 
-        $trackVisible = Track::factory()->for($user)->create(['likes_count' => 10]);
-        $trackRemoved = Track::factory()->for($user)->create(['likes_count' => 20]);
+        $trackVisible = Track::factory()->for(PersonaTest::personaOf($user))->create(['likes_count' => 10]);
+        $trackRemoved = Track::factory()->for(PersonaTest::personaOf($user))->create(['likes_count' => 20]);
 
         CommunityPost::factory()
             ->for($community)
-            ->for($user)
+            ->for(PersonaTest::personaOf($user))
             ->create(['pinned_track_id' => $trackVisible->id]);
         CommunityPost::factory()
             ->for($community)
-            ->for($user)
+            ->for(PersonaTest::personaOf($user))
             ->removed()
             ->create(['pinned_track_id' => $trackRemoved->id]);
 
@@ -306,16 +307,16 @@ class CommunityTopTracksTabTest extends TestCase
         $otherCommunity = Community::factory()->create();
         $user = User::factory()->create();
 
-        $trackHere = Track::factory()->for($user)->create(['likes_count' => 10]);
-        $trackThere = Track::factory()->for($user)->create(['likes_count' => 50]);
+        $trackHere = Track::factory()->for(PersonaTest::personaOf($user))->create(['likes_count' => 10]);
+        $trackThere = Track::factory()->for(PersonaTest::personaOf($user))->create(['likes_count' => 50]);
 
         CommunityPost::factory()
             ->for($thisCommunity)
-            ->for($user)
+            ->for(PersonaTest::personaOf($user))
             ->create(['pinned_track_id' => $trackHere->id]);
         CommunityPost::factory()
             ->for($otherCommunity)
-            ->for($user)
+            ->for(PersonaTest::personaOf($user))
             ->create(['pinned_track_id' => $trackThere->id]);
 
         $html = (string) Livewire::test(CommunityShow::class, ['community' => $thisCommunity])
@@ -361,7 +362,7 @@ class CommunityTopTracksTabTest extends TestCase
             $trackUser = User::factory()->create();
 
             return Track::factory()->create([
-                'user_id' => $trackUser->id,
+                'persona_id' => PersonaTest::personaOf($trackUser)->id,
                 'likes_count' => 1000 - $i,
             ]);
         });
@@ -369,7 +370,7 @@ class CommunityTopTracksTabTest extends TestCase
         foreach ($tracks as $track) {
             CommunityPost::factory()
                 ->for($community)
-                ->for($user)
+                ->for(PersonaTest::personaOf($user))
                 ->create(['pinned_track_id' => $track->id]);
         }
 
@@ -406,10 +407,10 @@ class CommunityTopTracksTabTest extends TestCase
         // site's listing pages.
         $community = Community::factory()->create();
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
         CommunityPost::factory()
             ->for($community)
-            ->for($user)
+            ->for(PersonaTest::personaOf($user))
             ->create(['pinned_track_id' => $track->id]);
 
         $html = (string) Livewire::test(CommunityShow::class, ['community' => $community])
@@ -472,10 +473,10 @@ class CommunityTopTracksTabTest extends TestCase
         // no `?view=` parameter.
         $community = Community::factory()->create();
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
         CommunityPost::factory()
             ->for($community)
-            ->for($user)
+            ->for(PersonaTest::personaOf($user))
             ->create(['pinned_track_id' => $track->id]);
 
         $html = (string) Livewire::test(CommunityShow::class, ['community' => $community])

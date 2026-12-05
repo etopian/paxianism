@@ -11,6 +11,7 @@ use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -28,7 +29,7 @@ class PrivateTrackVisibilityTest extends TestCase
     private function privateTrack(User $owner, array $attributes = []): Track
     {
         return Track::factory()->create([
-            'user_id' => $owner->id,
+            'persona_id' => PersonaTest::personaOf($owner)->id,
             'title' => 'Secret Song Title',
             'slug' => 'secret-song-title',
             'is_public' => false,
@@ -92,7 +93,7 @@ class PrivateTrackVisibilityTest extends TestCase
     {
         $owner = User::factory()->create();
         $track = Track::factory()->create([
-            'user_id' => $owner->id,
+            'persona_id' => PersonaTest::personaOf($owner)->id,
             'title' => 'Public Song',
             'slug' => 'public-song',
             'is_public' => true,

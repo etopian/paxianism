@@ -66,7 +66,7 @@ class ProcessTrackAudio implements ShouldQueue
         // waveform is not ready -- and this track is exactly one
         // of them (the job is what makes it ready). The scope is
         // dropped so the job can find it.
-        $track = Track::withoutGlobalScope('processed')->find($this->trackId);
+        $track = Track::withoutGlobalScope('processed')->withoutGlobalScope('persona_not_blocked')->find($this->trackId);
 
         // The track was deleted between upload and processing. Quietly exit
         // — nothing to do.

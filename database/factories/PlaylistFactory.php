@@ -2,8 +2,8 @@
 
 namespace Database\Factories;
 
+use App\Models\Persona;
 use App\Models\Playlist;
-use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -19,7 +19,7 @@ class PlaylistFactory extends Factory
     public function definition(): array
     {
         return [
-            'user_id' => User::factory(),
+            'persona_id' => Persona::factory(),
             'title' => fake()->sentence(3),
             'description' => fake()->boolean(40) ? fake()->paragraph() : null,
             'is_public' => true,

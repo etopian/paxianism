@@ -13,23 +13,23 @@
 
         <div class="flex flex-wrap items-center gap-3 text-sm text-zinc-500 dark:text-zinc-400">
             <a
-                href="{{ route('profile.show', $article->user) }}"
+                href="{{ route('persona.show', $article->persona) }}"
                 wire:navigate
                 class="flex items-center gap-2 hover:underline"
                 data-test="article-show-author-link"
             >
-                @if ($article->user->avatar_path)
+                @if ($article->persona->avatar_path)
                     <img
-                        src="{{ \App\Support\StorageUrl::public($article->user->avatar_path) }}?v={{ $article->user->avatarVersion() }}"
-                        alt="{{ $article->user->name }}"
+                        src="{{ \App\Support\StorageUrl::public($article->persona->avatar_path) }}?v={{ $article->persona->avatarVersion() }}"
+                        alt="{{ $article->persona->name }}"
                         class="h-8 w-8 rounded-full object-cover"
                     />
                 @else
                     <span class="flex h-8 w-8 items-center justify-center rounded-full bg-rose-500 text-xs font-semibold text-white">
-                        {{ mb_strtoupper(mb_substr($article->user->name, 0, 1)) }}
+                        {{ mb_strtoupper(mb_substr($article->persona->name, 0, 1)) }}
                     </span>
                 @endif
-                <span class="font-medium text-zinc-900 dark:text-zinc-100">{{ $article->user->name }}</span>
+                <span class="font-medium text-zinc-900 dark:text-zinc-100">{{ $article->persona->name }}</span>
             </a>
             <span aria-hidden="true">·</span>
             <time datetime="{{ $article->created_at->toIso8601String() }}" title="{{ $article->created_at->format('D, M j, Y H:i') }}">
@@ -107,7 +107,7 @@
                             id: {{ $article->track->id }},
                             slug: @js($article->track->slug),
                             title: @js($article->track->title),
-                            artist: @js($article->track->user->name),
+                            artist: @js($article->track->persona->name),
                             duration_ms: {{ (int) ($article->track->duration_ms ?? 0) }},
                         })"
                         class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-rose-500 text-white shadow-md transition hover:bg-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2"
@@ -131,7 +131,7 @@
                             Pinned to
                         </p>
                         <a
-                            href="{{ route('tracks.show', ['user' => $article->track->user->username, 'track' => $article->track->slug]) }}"
+                            href="{{ route('tracks.show', ['persona' => $article->track->persona->slug, 'track' => $article->track->slug]) }}"
                             wire:navigate
                             class="block truncate text-sm font-semibold text-zinc-900 hover:underline dark:text-zinc-100"
                             data-test="article-track-embed-title"

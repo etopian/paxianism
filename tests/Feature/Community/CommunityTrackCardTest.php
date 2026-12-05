@@ -13,6 +13,7 @@ use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -52,13 +53,13 @@ class CommunityTrackCardTest extends TestCase
             'role' => CommunityRole::Member->value,
             'joined_at' => now(),
         ]);
-        $track = Track::factory()->for($user)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'is_public' => true,
             'title' => 'Pinned track',
         ]);
         CommunityPost::factory()->create([
             'community_id' => $community->id,
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'kind' => CommunityPostKind::Text,
             'pinned_track_id' => $track->id,
             'title' => 'Check this out',
@@ -92,7 +93,7 @@ class CommunityTrackCardTest extends TestCase
         $community = Community::factory()->create();
         CommunityPost::factory()->create([
             'community_id' => $community->id,
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'kind' => CommunityPostKind::Text,
             'pinned_track_id' => null,
             'title' => 'Just a text post',
@@ -114,14 +115,14 @@ class CommunityTrackCardTest extends TestCase
             'role' => CommunityRole::Member->value,
             'joined_at' => now(),
         ]);
-        $track = Track::factory()->for($user)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'is_public' => true,
             'title' => 'Featured track',
             'duration_ms' => 183000,
         ]);
         $post = CommunityPost::factory()->create([
             'community_id' => $community->id,
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'kind' => CommunityPostKind::Text,
             'pinned_track_id' => $track->id,
             'title' => 'Show post',
@@ -157,10 +158,10 @@ class CommunityTrackCardTest extends TestCase
             'role' => CommunityRole::Member->value,
             'joined_at' => now(),
         ]);
-        $track = Track::factory()->for($user)->create(['is_public' => true]);
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create(['is_public' => true]);
         CommunityPost::factory()->create([
             'community_id' => $community->id,
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'kind' => CommunityPostKind::Text,
             'pinned_track_id' => $track->id,
         ]);
@@ -194,10 +195,10 @@ class CommunityTrackCardTest extends TestCase
             'role' => CommunityRole::Member->value,
             'joined_at' => now(),
         ]);
-        $track = Track::factory()->for($user)->create(['is_public' => true]);
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create(['is_public' => true]);
         CommunityPost::factory()->create([
             'community_id' => $community->id,
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'kind' => CommunityPostKind::Text,
             'pinned_track_id' => $track->id,
         ]);
@@ -235,10 +236,10 @@ class CommunityTrackCardTest extends TestCase
             'role' => CommunityRole::Member->value,
             'joined_at' => now(),
         ]);
-        $track = Track::factory()->for($user)->create(['is_public' => true]);
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create(['is_public' => true]);
         CommunityPost::factory()->create([
             'community_id' => $community->id,
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'kind' => CommunityPostKind::Text,
             'pinned_track_id' => $track->id,
         ]);
@@ -286,10 +287,10 @@ class CommunityTrackCardTest extends TestCase
             'role' => CommunityRole::Member->value,
             'joined_at' => now(),
         ]);
-        $track = Track::factory()->for($user)->create(['is_public' => true]);
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create(['is_public' => true]);
         CommunityPost::factory()->create([
             'community_id' => $community->id,
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'kind' => CommunityPostKind::Text,
             'pinned_track_id' => $track->id,
         ]);
@@ -325,10 +326,10 @@ class CommunityTrackCardTest extends TestCase
             'role' => CommunityRole::Member->value,
             'joined_at' => now(),
         ]);
-        $track = Track::factory()->for($user)->create(['is_public' => true]);
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create(['is_public' => true]);
         CommunityPost::factory()->create([
             'community_id' => $community->id,
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'kind' => CommunityPostKind::Text,
             'pinned_track_id' => $track->id,
         ]);
@@ -369,13 +370,13 @@ class CommunityTrackCardTest extends TestCase
             'joined_at' => now(),
         ]);
         $description = 'A lo-fi beat recorded in my bedroom on a rainy afternoon. Think Boards of Canada meets ambient dub.';
-        $track = Track::factory()->for($user)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'is_public' => true,
             'description' => $description,
         ]);
         CommunityPost::factory()->create([
             'community_id' => $community->id,
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'kind' => CommunityPostKind::Text,
             'pinned_track_id' => $track->id,
             'title' => 'Check out this track',
@@ -435,13 +436,13 @@ class CommunityTrackCardTest extends TestCase
             'role' => CommunityRole::Member->value,
             'joined_at' => now(),
         ]);
-        $track = Track::factory()->for($user)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'is_public' => true,
             'description' => null,
         ]);
         CommunityPost::factory()->create([
             'community_id' => $community->id,
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'kind' => CommunityPostKind::Text,
             'pinned_track_id' => $track->id,
         ]);
@@ -477,13 +478,13 @@ class CommunityTrackCardTest extends TestCase
             'role' => CommunityRole::Member->value,
             'joined_at' => now(),
         ]);
-        $track = Track::factory()->for($user)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'is_public' => true,
             'description' => '',
         ]);
         CommunityPost::factory()->create([
             'community_id' => $community->id,
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'kind' => CommunityPostKind::Text,
             'pinned_track_id' => $track->id,
         ]);

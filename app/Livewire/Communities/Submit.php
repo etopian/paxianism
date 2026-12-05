@@ -7,6 +7,7 @@ namespace App\Livewire\Communities;
 use App\Enums\CommunityPostKind;
 use App\Models\Community;
 use App\Models\CommunityPost;
+use App\Support\ActingPersona;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
@@ -213,7 +214,7 @@ class Submit extends Component
 
         $post = CommunityPost::create([
             'community_id' => $this->community->id,
-            'user_id' => $userId,
+            'persona_id' => ActingPersona::require('body', __('You need a persona to post to a community.'))->id,
             'title' => $this->title !== '' ? $this->title : null,
             'body' => $this->body !== '' ? $this->body : null,
             'kind' => $kind,

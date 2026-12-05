@@ -14,6 +14,7 @@ use App\Models\User;
 use Database\Seeders\LaratrustSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -48,8 +49,8 @@ class TrackPromotionTest extends TestCase
     {
         $uploader = User::factory()->create();
 
-        Track::factory()->for($uploader)->create(['title' => 'Featured One', 'is_promoted' => true]);
-        Track::factory()->for($uploader)->create(['title' => 'Ordinary One', 'is_promoted' => false]);
+        Track::factory()->for(PersonaTest::personaOf($uploader))->create(['title' => 'Featured One', 'is_promoted' => true]);
+        Track::factory()->for(PersonaTest::personaOf($uploader))->create(['title' => 'Ordinary One', 'is_promoted' => false]);
 
         Livewire::test(StreamIndex::class)
             ->assertSee('Featured One')
@@ -60,7 +61,7 @@ class TrackPromotionTest extends TestCase
     {
         $uploader = User::factory()->create();
 
-        Track::factory()->for($uploader)->private()->promoted()->create(['title' => 'Secret One']);
+        Track::factory()->for(PersonaTest::personaOf($uploader))->private()->promoted()->create(['title' => 'Secret One']);
 
         Livewire::test(StreamIndex::class)
             ->assertDontSee('Secret One');
@@ -71,8 +72,8 @@ class TrackPromotionTest extends TestCase
         $uploader = User::factory()->create();
         $viewer = User::factory()->create();
 
-        Track::factory()->for($uploader)->create(['title' => 'Ordinary One', 'is_promoted' => false]);
-        Track::factory()->for($uploader)->create(['title' => 'Featured One', 'is_promoted' => true]);
+        Track::factory()->for(PersonaTest::personaOf($uploader))->create(['title' => 'Ordinary One', 'is_promoted' => false]);
+        Track::factory()->for(PersonaTest::personaOf($uploader))->create(['title' => 'Featured One', 'is_promoted' => true]);
 
         Livewire::actingAs($viewer)
             ->test(StreamIndex::class)
@@ -85,7 +86,7 @@ class TrackPromotionTest extends TestCase
     {
         $uploader = User::factory()->create();
 
-        Track::factory()->for($uploader)->create(['title' => 'Ordinary One']);
+        Track::factory()->for(PersonaTest::personaOf($uploader))->create(['title' => 'Ordinary One']);
 
         Livewire::test(StreamIndex::class)
             ->assertSee('No featured tracks yet')
@@ -97,7 +98,7 @@ class TrackPromotionTest extends TestCase
         $admin = $this->admin();
         $uploader = User::factory()->create();
 
-        Track::factory()->for($uploader)->create();
+        Track::factory()->for(PersonaTest::personaOf($uploader))->create();
 
         Livewire::actingAs($admin)
             ->test(StreamIndex::class)
@@ -111,7 +112,7 @@ class TrackPromotionTest extends TestCase
 
         $uploader = User::factory()->create();
 
-        Track::factory()->for($uploader)->create();
+        Track::factory()->for(PersonaTest::personaOf($uploader))->create();
 
         Livewire::actingAs($listener->refresh())
             ->test(StreamIndex::class)
@@ -122,7 +123,7 @@ class TrackPromotionTest extends TestCase
     {
         $uploader = User::factory()->create();
 
-        Track::factory()->for($uploader)->create();
+        Track::factory()->for(PersonaTest::personaOf($uploader))->create();
 
         Livewire::test(StreamIndex::class)
             ->assertDontSee('track-card-promote', escape: false);
@@ -133,7 +134,7 @@ class TrackPromotionTest extends TestCase
         $admin = $this->admin();
         $uploader = User::factory()->create();
 
-        $track = Track::factory()->for($uploader)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($uploader))->create();
 
         $this->assertFalse($track->is_promoted);
 
@@ -149,7 +150,7 @@ class TrackPromotionTest extends TestCase
         $admin = $this->admin();
         $uploader = User::factory()->create();
 
-        $track = Track::factory()->for($uploader)->promoted()->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($uploader))->promoted()->create();
 
         Livewire::actingAs($admin)
             ->test(StreamIndex::class)
@@ -165,7 +166,7 @@ class TrackPromotionTest extends TestCase
 
         $uploader = User::factory()->create();
 
-        $track = Track::factory()->for($uploader)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($uploader))->create();
 
         // A hand-crafted call: the button is not rendered for a
         // listener, but the action must refuse the change anyway.
@@ -180,7 +181,7 @@ class TrackPromotionTest extends TestCase
     {
         $uploader = User::factory()->create();
 
-        $track = Track::factory()->for($uploader)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($uploader))->create();
 
         Livewire::test(StreamIndex::class)
             ->call('togglePromote', $track->id);
@@ -193,7 +194,7 @@ class TrackPromotionTest extends TestCase
         $admin = $this->admin();
         $uploader = User::factory()->create();
 
-        $track = Track::factory()->for($uploader)->private()->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($uploader))->private()->create();
 
         Livewire::actingAs($admin)
             ->test(StreamIndex::class)

@@ -12,6 +12,7 @@ use App\Support\Throttle;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -29,7 +30,7 @@ class RateLimitTest extends TestCase
     public function test_a_user_cannot_post_more_than_ten_track_comments_a_minute(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->create(['user_id' => $user->id]);
+        $track = Track::factory()->create(['persona_id' => PersonaTest::personaOf($user)->id]);
 
         $this->actingAs($user);
 
@@ -55,7 +56,7 @@ class RateLimitTest extends TestCase
     {
         $first = User::factory()->create();
         $second = User::factory()->create();
-        $track = Track::factory()->create(['user_id' => $first->id]);
+        $track = Track::factory()->create(['persona_id' => PersonaTest::personaOf($first)->id]);
 
         $action = new PostComment;
 

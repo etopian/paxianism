@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\AudioFixture;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 class AudioStreamTest extends TestCase
@@ -18,7 +19,7 @@ class AudioStreamTest extends TestCase
     private function makeTrack(bool $isPublic = true, string $mime = 'audio/wav', bool $isDownloadable = true): Track
     {
         $user = User::factory()->create();
-        $factory = Track::factory()->for($user);
+        $factory = Track::factory()->for(PersonaTest::personaOf($user));
         if (! $isDownloadable) {
             $factory = $factory->notDownloadable();
         }
@@ -97,7 +98,7 @@ class AudioStreamTest extends TestCase
     {
         $track = $this->makeTrack(isPublic: false);
 
-        $response = $this->actingAs($track->user)
+        $response = $this->actingAs($track->persona->owner())
             ->get(route('audio.stream', ['track' => $track->slug]));
 
         $response->assertOk();
@@ -158,7 +159,7 @@ class AudioStreamTest extends TestCase
         // presence of both directives is what matters.)
         $track = $this->makeTrack(isPublic: false);
 
-        $response = $this->actingAs($track->user)
+        $response = $this->actingAs($track->persona->owner())
             ->get(route('audio.stream', ['track' => $track->slug]));
 
         $response->assertOk();
@@ -301,7 +302,7 @@ class AudioStreamTest extends TestCase
         // bypassing the flag is what makes the
         // "always allow owner downloads" rule work.
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->notDownloadable()->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->notDownloadable()->create([
             'audio_path' => 'tracks/owner-dl-'.$owner->id.'.wav',
             'mime_type' => 'audio/wav',
             'is_public' => true,

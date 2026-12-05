@@ -6,8 +6,8 @@ namespace App\Livewire\Articles;
 
 use App\Models\Article;
 use App\Models\Track;
-use App\Models\User;
 use App\Rules\SupportedImageMime;
+use App\Support\ActingPersona;
 use App\Support\StorageUrl;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
@@ -145,11 +145,19 @@ class Editor extends Component
     #[Computed]
     public function userTracks()
     {
-        /** @var User $user */
-        $user = Auth::user();
+        // The picker offers the tracks of the persona the account
+        // is ACTING as (tracks are persona-authored now; a bare
+        // account owns none). A visitor without an active persona
+        // (the editor requires auth, but a deleted persona is
+        // still possible) gets an empty list.
+        $persona = ActingPersona::current();
+
+        if ($persona === null) {
+            return Track::query()->whereRaw('1 = 0')->get(['id', 'title', 'slug']);
+        }
 
         return Track::query()
-            ->where('user_id', $user->id)
+            ->where('persona_id', $persona->id)
             ->orderByDesc('created_at')
             ->limit(50)
             ->get(['id', 'title', 'slug']);
@@ -196,7 +204,7 @@ class Editor extends Component
             // component testable in
             // isolation.
             $user = Auth::user();
-            if ($user === null || $user->id !== $article->user_id) {
+            if ($user === null || ! $article->persona->isManagedBy($user)) {
                 abort(403, 'You can only edit your own articles.');
             }
 
@@ -227,9 +235,8 @@ class Editor extends Component
             $user = Auth::user();
             $track = Track::query()
                 ->where('id', (int) $trackId)
-                ->where('user_id', $user?->id)
                 ->first();
-            if ($track !== null) {
+            if ($track !== null && $user !== null && $track->persona->isManagedBy($user)) {
                 $this->trackId = $track->id;
             }
         }
@@ -247,8 +254,10 @@ class Editor extends Component
         $isNew = $this->article === null;
         $article = $this->article ?? new Article;
 
+        $persona = ActingPersona::require('article', 'You need an active persona to write articles.');
+
         $article->fill([
-            'user_id' => $user->id,
+            'persona_id' => $persona->id,
             'title' => $validated['title'],
             'body_markdown' => $validated['bodyMarkdown'] !== null && $validated['bodyMarkdown'] !== ''
                 ? $validated['bodyMarkdown']
@@ -285,7 +294,7 @@ class Editor extends Component
         $this->article = $article->fresh();
 
         $this->redirectRoute('articles.show', [
-            'user' => $user->username,
+            'persona' => $article->persona,
             'article' => $article->slug,
         ]);
     }

@@ -14,7 +14,7 @@ use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
- * @property int $user_id
+ * @property int $persona_id
  * @property int $track_id
  * @property string $body
  * @property int|null $timestamp_ms Playback position (ms) when the
@@ -26,12 +26,12 @@ use Illuminate\Support\Carbon;
  *                               cascadeOnDelete().
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
- * @property-read User $user
+ * @property-read Persona $persona
  * @property-read Track $track
  * @property-read Comment|null $parent
  * @property-read Collection<int, Comment> $replies
  */
-#[Fillable(['user_id', 'track_id', 'body', 'timestamp_ms', 'parent_id'])]
+#[Fillable(['persona_id', 'track_id', 'body', 'timestamp_ms', 'parent_id'])]
 class Comment extends Model
 {
     /** @use HasFactory<CommentFactory> */
@@ -59,27 +59,41 @@ class Comment extends Model
         parent::boot();
 
         static::created(function (self $comment): void {
-            $comment->track()->increment('comments_count');
+            // Scope-free counter update (see Like::created).
+            Track::withoutGlobalScopes()->whereKey($comment->track_id)->increment('comments_count');
 
-            $track = $comment->track;
-            if ($track->user_id !== $comment->user_id) {
-                $track->user->notify(new TrackCommented($comment->user, $track, $comment));
+            // Unscoped fetch: `$comment->track` goes through the
+            // global scopes, and a BLOCKED persona's track (or one
+            // still being processed) would come back null here --
+            // yet the owner may still comment on their own track.
+            $track = Track::withoutGlobalScope('processed')->withoutGlobalScope('persona_not_blocked')->find($comment->track_id);
+            $author = $comment->persona;
+
+            if ($track === null) {
+                return;
+            }
+
+            if ($track->persona_id !== $comment->persona_id) {
+                $track->persona->notifyManagers(
+                    new TrackCommented($author, $track, $comment),
+                    $author,
+                );
             }
         });
 
         static::deleted(function (self $comment): void {
-            $comment->track()->decrement('comments_count');
+            Track::withoutGlobalScopes()->whereKey($comment->track_id)->decrement('comments_count');
         });
     }
 
     /**
-     * Get the user that posted the comment.
+     * Get the persona that posted the comment.
      *
-     * @return BelongsTo<User, $this>
+     * @return BelongsTo<Persona, $this>
      */
-    public function user(): BelongsTo
+    public function persona(): BelongsTo
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(Persona::class);
     }
 
     /**
@@ -148,8 +162,8 @@ class Comment extends Model
     }
 
     /**
-     * Render the comment body as safe HTML with @username
-     * mentions converted to profile links.
+     * Render the comment body as safe HTML with @mentions
+     * converted to persona profile links.
      *
      * The flow is "escape first, then linkify" so a user-typed
      * `<script>` can't sneak through the regex. The regex
@@ -159,12 +173,11 @@ class Comment extends Model
      *     whitespace (the `(?<!\S)` look-behind rejects
      *     `user@example.com` style false positives — the `@` in
      *     an email is preceded by a non-space character);
-     *   - the username is `[a-z0-9_-]+`, matching the
-     *     `username` column's `regex:/^[a-z0-9-]+$/` rule
-     *     (so we never produce a link to a username that
-     *     couldn't exist on the platform).
+     *   - the handle is `[a-z0-9_-]+`, matching the shape of a
+     *     persona slug (so we never produce a link to a persona
+     *     that couldn't exist on the platform).
      *
-     * Unknown usernames are still rendered as text — we don't
+     * Unknown handles are still rendered as text — we don't
      * hit the DB per mention, so a `@nonexistentuser` is left
      * alone and styled like the rest of the body. The
      * `data-test="comment-mention"` attribute is the test
@@ -183,7 +196,7 @@ class Comment extends Model
 
         return (string) preg_replace(
             '/(?<!\S)@([a-z0-9_-]+)/i',
-            '<a href="/u/$1" class="font-medium text-rose-600 hover:underline dark:text-rose-400" data-test="comment-mention">@$1</a>',
+            '<a href="/p/$1" class="font-medium text-rose-600 hover:underline dark:text-rose-400" data-test="comment-mention">@$1</a>',
             $escaped,
         );
     }

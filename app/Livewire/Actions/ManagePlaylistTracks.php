@@ -11,15 +11,38 @@ use Illuminate\Support\Facades\DB;
 /**
  * Add / remove tracks on a playlist. Both actions bump the
  * playlist's `tracks_count` so the counter cache stays accurate.
+ *
+ * An ALBUM is a RELEASE by its owner: its tracks have to belong to
+ * the album's own persona. A PLAYLIST is a curation and may hold
+ * anybody's public track. The rule is enforced HERE, so every path
+ * into an album's tracklist obeys it -- the pickers already only
+ * suggest the owner's tracks.
  */
 class ManagePlaylistTracks
 {
+    /**
+     * May this track go into this playlist? A playlist takes any
+     * track; an album takes only the tracks of its owner persona.
+     */
+    private function accepts(Playlist $playlist, Track $track): bool
+    {
+        if (! $playlist->isAlbum()) {
+            return true;
+        }
+
+        return (int) $track->persona_id === (int) $playlist->persona_id;
+    }
+
     /**
      * Append a track to the end of the playlist. Idempotent: if the
      * track is already in the playlist, no-op.
      */
     public function add(Playlist $playlist, Track $track): bool
     {
+        if (! $this->accepts($playlist, $track)) {
+            return false;
+        }
+
         return DB::transaction(function () use ($playlist, $track): bool {
             $existing = $playlist->tracks()->where('tracks.id', $track->id)->exists();
 
@@ -67,6 +90,11 @@ class ManagePlaylistTracks
 
             foreach ($tracks as $track) {
                 if (in_array($track->id, $existing, true)) {
+                    continue;
+                }
+
+                // An album only holds its owner persona's tracks.
+                if (! $this->accepts($playlist, $track)) {
                     continue;
                 }
 

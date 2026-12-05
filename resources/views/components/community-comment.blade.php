@@ -40,8 +40,8 @@
                     wire:click="voteComment({{ $comment->id }}, 1)"
                     @class([
                         'rounded p-0.5 hover:bg-zinc-100 dark:hover:bg-zinc-700',
-                        'text-rose-500' => $comment->userVote(auth()->user()) === 1,
-                        'text-zinc-400' => $comment->userVote(auth()->user()) !== 1,
+                        'text-rose-500' => $comment->personaVote(\App\Support\ActingPersona::current()) === 1,
+                        'text-zinc-400' => $comment->personaVote(\App\Support\ActingPersona::current()) !== 1,
                     ])
                     aria-label="Upvote comment"
                     data-test="community-comment-upvote"
@@ -56,8 +56,8 @@
                     wire:click="voteComment({{ $comment->id }}, -1)"
                     @class([
                         'rounded p-0.5 hover:bg-zinc-100 dark:hover:bg-zinc-700',
-                        'text-blue-500' => $comment->userVote(auth()->user()) === -1,
-                        'text-zinc-400' => $comment->userVote(auth()->user()) !== -1,
+                        'text-blue-500' => $comment->personaVote(\App\Support\ActingPersona::current()) === -1,
+                        'text-zinc-400' => $comment->personaVote(\App\Support\ActingPersona::current()) !== -1,
                     ])
                     aria-label="Downvote comment"
                     data-test="community-comment-downvote"
@@ -68,9 +68,9 @@
         <div class="min-w-0 flex-1 space-y-2">
             <div class="text-xs text-zinc-500 dark:text-zinc-400">
                 <a
-                    href="{{ route('profile.show', ['user' => $comment->user->username]) }}"
+                    href="{{ route('persona.show', ['persona' => $comment->persona->slug]) }}"
                     class="hover:underline"
-                >@u{{ $comment->user->username }}</a>
+                >{{ $comment->persona->name }}</a>
                 &middot;
                 {{ $comment->created_at->diffForHumans() }}
             </div>

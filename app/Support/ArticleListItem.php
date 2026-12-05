@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Support;
 
 use App\Models\Article;
-use App\Models\User;
+use App\Models\Persona;
 use Carbon\CarbonInterface;
 
 /**
@@ -14,8 +14,8 @@ use Carbon\CarbonInterface;
  * the article card partial.
  *
  * The list merges two sources --
- * articles the user authored and
- * articles the user has reposted --
+ * articles the persona authored and
+ * articles the persona has reposted --
  * so the card needs a uniform
  * payload for both. Using a
  * readonly class rather than a
@@ -26,8 +26,8 @@ final readonly class ArticleListItem
 {
     public function __construct(
         public Article $article,
-        public User $originalAuthor,
-        public ?User $repostedBy,
+        public Persona $originalAuthor,
+        public ?Persona $repostedBy,
         public CarbonInterface $sortAt,
     ) {}
 }

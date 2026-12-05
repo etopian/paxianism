@@ -65,22 +65,27 @@ use Tests\TestCase;
 class SoundCloudCardOnAllListingPagesTest extends TestCase
 {
     /**
-     * @return array<string, array{0: string}>
+     * @return array<string, array{0: string, 1: string}>
      */
     public static function listingPages(): array
     {
         return [
-            'stream' => ['App\Livewire\Stream\Index'],
-            'library.tracks' => ['App\Livewire\Library\Tracks'],
-            'library.likes' => ['App\Livewire\Library\Likes'],
-            'search' => ['App\Livewire\Search\Index'],
-            'tags.show' => ['App\Livewire\Tags\Show'],
-            'playlists.show' => ['App\Livewire\Playlists\Show'],
+            'stream' => ['App\Livewire\Stream\Index', '<x-track-card-soundcloud'],
+            'library.tracks' => ['App\Livewire\Library\Tracks', '<x-track-card-soundcloud'],
+            'library.likes' => ['App\Livewire\Library\Likes', '<x-track-card-soundcloud'],
+            'search' => ['App\Livewire\Search\Index', '<x-track-card-soundcloud'],
+            'tags.show' => ['App\Livewire\Tags\Show', '<x-track-card-soundcloud'],
+            // The playlist / album page lists its tracks with the
+            // thin `<x-playlist-track-row>` rows (by design), and
+            // its search results come from the SHARED picker --
+            // which renders the SoundCloud card (pinned by
+            // `test_the_shared_picker_renders_the_soundcloud_card`).
+            'playlists.show' => ['App\Livewire\Playlists\Show', '<x-playlist-track-picker'],
         ];
     }
 
     #[DataProvider('listingPages')]
-    public function test_page_uses_soundcloud_card_not_simple_card(string $componentClass): void
+    public function test_page_uses_soundcloud_card_not_simple_card(string $componentClass, string $marker): void
     {
         // The page's Blade view MUST
         // use the SoundCloud-style
@@ -127,9 +132,9 @@ class SoundCloudCardOnAllListingPagesTest extends TestCase
         // blocks that mention
         // the component name.
         $this->assertStringContainsString(
-            '<x-track-card-soundcloud',
+            $marker,
             $contents,
-            "{$componentClass} must use `<x-track-card-soundcloud>` (the rich SoundCloud-style card with play button, waveform, like / repost, and comment form) instead of the compact list-row `<x-track-card>`. The user's contract is that all track-listing pages render the same SoundCloud-style card.",
+            "{$componentClass} must use `{$marker}` (the rich SoundCloud-style card with play button, waveform, like / repost, and comment form) instead of the compact list-row `<x-track-card>`. The user's contract is that all track-listing pages render the same SoundCloud-style card.",
         );
 
         // The page MUST NOT use
@@ -149,6 +154,26 @@ class SoundCloudCardOnAllListingPagesTest extends TestCase
             '/<x-track-card(?!-soundcloud)/',
             $contents,
             "{$componentClass} must NOT use the compact list-row `<x-track-card>` (the simple card has been replaced by the SoundCloud-style card across all track-listing pages; a future PR that re-introduces it fails in CI)",
+        );
+    }
+
+    public function test_the_shared_picker_renders_the_soundcloud_card(): void
+    {
+        // The playlist / album page's search results come from the
+        // shared picker component (`<x-playlist-track-picker>`),
+        // so the SoundCloud card has to be rendered THERE.
+        $picker = file_get_contents(base_path('resources/views/components/playlist-track-picker.blade.php'));
+
+        $this->assertNotFalse($picker);
+        $this->assertStringContainsString(
+            '<x-track-card-soundcloud',
+            $picker,
+            'The shared track picker must render the SoundCloud-style card for the playlist / album page results.',
+        );
+        $this->assertDoesNotMatchRegularExpression(
+            '/<x-track-card(?!-soundcloud)/',
+            $picker,
+            'The shared track picker must NOT use the compact list-row `<x-track-card>`.',
         );
     }
 

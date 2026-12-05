@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Enums\UserPermission;
 use App\Models\Track;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -253,20 +254,33 @@ class AudioStreamController
 
     private function canAccess(Track $track): bool
     {
+        $viewer = Auth::user();
+        $isManager = $viewer !== null && $track->persona->isManagedBy($viewer);
+        $isModerator = $viewer !== null
+            && $viewer->hasUserPermission(UserPermission::ModerateContent);
+
         // A track whose waveform is not ready yet is hidden from
         // everybody (the `processed` global scope keeps it out of
-        // every feed). Its owner may still stream it: the audio
-        // file is on disk as soon as the upload finishes, only the
-        // waveform is missing.
-        if (! $track->isProcessed() && Auth::id() !== $track->user_id) {
+        // every feed). A manager of the publishing persona may
+        // still stream it: the audio file is on disk as soon as
+        // the upload finishes, only the waveform is missing.
+        if (! $track->isProcessed() && ! $isManager) {
             return false;
+        }
+
+        // A BLOCKED persona's audio is public content gone dark:
+        // its managers keep streaming it, and a moderator gets the
+        // file for review. Everybody else is treated as if the
+        // track were private.
+        if ($track->persona->isBlocked()) {
+            return $isManager || $isModerator;
         }
 
         if ($track->is_public) {
             return true;
         }
 
-        return Auth::id() === $track->user_id;
+        return $isManager;
     }
 
     /**
@@ -278,7 +292,9 @@ class AudioStreamController
      */
     private function canDownload(Track $track): bool
     {
-        if (Auth::id() === $track->user_id) {
+        $viewer = Auth::user();
+
+        if ($viewer !== null && $track->persona->isManagedBy($viewer)) {
             return true;
         }
 

@@ -8,6 +8,7 @@ use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -34,7 +35,7 @@ class PrivateAudioStorageTest extends TestCase
 
         $user = User::factory()->create();
         $track = Track::factory()->create([
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'audio_path' => 'audio/secret.mp3',
         ]);
 
@@ -53,7 +54,7 @@ class PrivateAudioStorageTest extends TestCase
 
         $user = User::factory()->create();
         $track = Track::factory()->create([
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'is_public' => true,
             'audio_path' => 'audio/public.mp3',
         ]);
@@ -71,7 +72,7 @@ class PrivateAudioStorageTest extends TestCase
 
         $owner = User::factory()->create();
         $track = Track::factory()->create([
-            'user_id' => $owner->id,
+            'persona_id' => PersonaTest::personaOf($owner)->id,
             'is_public' => false,
             'audio_path' => 'audio/private.mp3',
         ]);
@@ -87,7 +88,7 @@ class PrivateAudioStorageTest extends TestCase
 
         $owner = User::factory()->create();
         $track = Track::factory()->create([
-            'user_id' => $owner->id,
+            'persona_id' => PersonaTest::personaOf($owner)->id,
             'is_public' => false,
             'audio_path' => 'audio/private.mp3',
         ]);
@@ -105,7 +106,7 @@ class PrivateAudioStorageTest extends TestCase
 
         $user = User::factory()->create();
         $track = Track::factory()->create([
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'is_public' => true,
             'waveform_path' => 'audio/1/peaks.json',
         ]);
@@ -126,7 +127,7 @@ class PrivateAudioStorageTest extends TestCase
 
         $owner = User::factory()->create();
         $track = Track::factory()->create([
-            'user_id' => $owner->id,
+            'persona_id' => PersonaTest::personaOf($owner)->id,
             'is_public' => false,
             'waveform_path' => 'audio/1/peaks.json',
         ]);
@@ -143,7 +144,7 @@ class PrivateAudioStorageTest extends TestCase
 
         $user = User::factory()->create();
         $track = Track::factory()->create([
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'audio_path' => 'audio/legacy.mp3',
             'waveform_path' => 'audio/1/peaks.json',
         ]);
@@ -175,7 +176,7 @@ class PrivateAudioStorageTest extends TestCase
 
         $user = User::factory()->create();
         $track = Track::factory()->create([
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'audio_path' => 'audio/legacy.mp3',
         ]);
 
@@ -199,7 +200,7 @@ class PrivateAudioStorageTest extends TestCase
 
         $user = User::factory()->create();
         $track = Track::factory()->create([
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'audio_path' => 'audio/legacy.mp3',
         ]);
 

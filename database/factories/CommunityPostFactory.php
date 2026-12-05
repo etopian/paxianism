@@ -7,6 +7,7 @@ namespace Database\Factories;
 use App\Enums\CommunityPostKind;
 use App\Models\Community;
 use App\Models\CommunityPost;
+use App\Models\Persona;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -21,7 +22,7 @@ class CommunityPostFactory extends Factory
     {
         return [
             'community_id' => Community::factory(),
-            'user_id' => User::factory(),
+            'persona_id' => Persona::factory(),
             'title' => fake()->sentence(6),
             'body' => fake()->paragraphs(2, true),
             'kind' => CommunityPostKind::Text->value,

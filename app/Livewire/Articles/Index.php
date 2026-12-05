@@ -7,7 +7,8 @@ namespace App\Livewire\Articles;
 use App\Livewire\Actions\ToggleArticleRepost;
 use App\Models\Article;
 use App\Models\ArticleRepost;
-use App\Models\User;
+use App\Models\Persona;
+use App\Support\ActingPersona;
 use App\Support\ArticleListItem;
 use Illuminate\Contracts\View\View;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -24,7 +25,7 @@ use Livewire\WithPagination;
 
 /**
  * Public list of a user's articles,
- * rendered at `/u/{user}/articles`.
+ * rendered at `/p/{persona}/articles`.
  *
  * Two sources are merged:
  *
@@ -71,7 +72,7 @@ class Index extends Component
 {
     use WithPagination;
 
-    public User $user;
+    public Persona $persona;
 
     /**
      * Whether the component renders its own page header ("X's
@@ -87,7 +88,7 @@ class Index extends Component
      * Tab filter. Bound to the
      * query string so deep-links
      * to a specific tab work
-     * (e.g. /u/alice/articles?
+     * (e.g. /p/alices-persona/articles?
      * filter=reposts).
      *
      * One of: 'all', 'originals',
@@ -96,9 +97,9 @@ class Index extends Component
     #[Url(as: 'filter', except: 'all')]
     public string $filter = 'all';
 
-    public function mount(User $user): void
+    public function mount(Persona $persona): void
     {
-        $this->user = $user;
+        $this->persona = $persona;
     }
 
     /**
@@ -107,10 +108,10 @@ class Index extends Component
      * `ArticleListItem` with the
      * common shape the card needs:
      *   - article (Article)
-     *   - originalAuthor (User) --
+     *   - originalAuthor (Persona) --
      *     the article's author
-     *   - repostedBy (User|null) --
-     *     the user who reposted
+     *   - repostedBy (Persona|null) --
+     *     the persona who reposted
      *     (null for authored items)
      *   - sortAt (Carbon) -- the
      *     timestamp the list is
@@ -158,12 +159,12 @@ class Index extends Component
 
         return Article::query()
             ->public()
-            ->byUser($this->user)
+            ->where('persona_id', $this->persona->id)
             ->orderByDesc('created_at')
             ->get()
             ->map(fn (Article $article) => new ArticleListItem(
                 article: $article,
-                originalAuthor: $this->user,
+                originalAuthor: $this->persona,
                 repostedBy: null,
                 sortAt: $article->created_at,
             ));
@@ -177,14 +178,14 @@ class Index extends Component
     private function repostedItems(): Collection
     {
         return ArticleRepost::query()
-            ->where('user_id', $this->user->id)
-            ->with(['article', 'article.user'])
+            ->where('persona_id', $this->persona->id)
+            ->with(['article', 'article.persona'])
             ->orderByDesc('created_at')
             ->get()
             ->map(fn (ArticleRepost $repost) => new ArticleListItem(
                 article: $repost->article,
-                originalAuthor: $repost->article->user,
-                repostedBy: $this->user,
+                originalAuthor: $repost->article->persona,
+                repostedBy: $this->persona,
                 sortAt: $repost->created_at,
             ))
             ->filter(fn (ArticleListItem $item) => $item->article->is_public);
@@ -202,8 +203,8 @@ class Index extends Component
     #[Computed]
     public function viewerRepostedMap(): array
     {
-        $viewerId = Auth::id();
-        if ($viewerId === null) {
+        $viewerPersonaId = ActingPersona::id();
+        if ($viewerPersonaId === null) {
             return [];
         }
 
@@ -215,7 +216,7 @@ class Index extends Component
         }
 
         return ArticleRepost::query()
-            ->where('user_id', $viewerId)
+            ->where('persona_id', $viewerPersonaId)
             ->whereIn('article_id', $articleIds)
             ->pluck('article_id')
             ->mapWithKeys(fn (int $id) => [$id => true])

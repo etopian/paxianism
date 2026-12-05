@@ -6,26 +6,29 @@ use App\Models\Playlist as PlaylistModel;
 use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 class PlaylistTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_playlist_belongs_to_user(): void
+    public function test_playlist_belongs_to_persona(): void
     {
         $user = User::factory()->create();
-        $playlist = PlaylistModel::factory()->for($user)->create();
+        $persona = PersonaTest::personaOf($user);
+        $playlist = PlaylistModel::factory()->for($persona)->create();
 
-        $this->assertTrue($playlist->user->is($user));
+        $this->assertTrue($playlist->persona->is($persona));
     }
 
-    public function test_user_has_many_playlists(): void
+    public function test_persona_has_many_playlists(): void
     {
         $user = User::factory()->create();
-        PlaylistModel::factory()->for($user)->count(2)->create();
+        $persona = PersonaTest::personaOf($user);
+        PlaylistModel::factory()->for($persona)->count(2)->create();
 
-        $this->assertCount(2, $user->fresh()->playlists);
+        $this->assertCount(2, $persona->fresh()->playlists);
     }
 
     public function test_playlist_can_contain_many_tracks_with_position(): void

@@ -13,7 +13,7 @@ use Illuminate\Support\Str;
  * (no soft-deletes on articles) and
  * the team / playlist variants. The
  * slug is the URL path component for
- * `/u/{user}/articles/{slug}`, so it
+ * `/p/{persona}/articles/{slug}`, so it
  * must be unique across the whole
  * articles table (not per user -- the
  * URL pattern keeps the user in the

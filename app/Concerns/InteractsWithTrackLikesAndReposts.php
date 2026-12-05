@@ -9,6 +9,7 @@ use App\Livewire\Actions\ToggleTrackLike as ToggleTrackLikeAction;
 use App\Models\Like;
 use App\Models\Repost;
 use App\Models\Track;
+use App\Support\ActingPersona;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 
@@ -77,13 +78,13 @@ trait InteractsWithTrackLikesAndReposts
     #[Computed]
     public function likedTrackIds(): ?array
     {
-        $authId = Auth::id();
-        if ($authId === null) {
+        $actingPersonaId = ActingPersona::id();
+        if ($actingPersonaId === null) {
             return null;
         }
 
         return array_values(Like::query()
-            ->where('user_id', $authId)
+            ->where('persona_id', $actingPersonaId)
             ->pluck('track_id')
             ->map(fn ($id): int => (int) $id)
             ->all());
@@ -99,13 +100,13 @@ trait InteractsWithTrackLikesAndReposts
     #[Computed]
     public function repostedTrackIds(): ?array
     {
-        $authId = Auth::id();
-        if ($authId === null) {
+        $actingPersonaId = ActingPersona::id();
+        if ($actingPersonaId === null) {
             return null;
         }
 
         return array_values(Repost::query()
-            ->where('user_id', $authId)
+            ->where('persona_id', $actingPersonaId)
             ->pluck('track_id')
             ->map(fn ($id): int => (int) $id)
             ->all());
@@ -126,7 +127,7 @@ trait InteractsWithTrackLikesAndReposts
             return;
         }
 
-        $track = Track::find($trackId);
+        $track = Track::withoutGlobalScope('processed')->withoutGlobalScope('persona_not_blocked')->find($trackId);
         if ($track === null) {
             return;
         }
@@ -169,12 +170,15 @@ trait InteractsWithTrackLikesAndReposts
             return;
         }
 
-        $track = Track::find($trackId);
+        $track = Track::withoutGlobalScope('processed')->withoutGlobalScope('persona_not_blocked')->find($trackId);
         if ($track === null) {
             return;
         }
 
-        if ($track->user_id === $authId) {
+        // A persona never reposts its own track.
+        $acting = ActingPersona::current();
+
+        if ($acting !== null && (int) $track->persona_id === (int) $acting->id) {
             return;
         }
 

@@ -13,6 +13,7 @@ use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -58,7 +59,7 @@ class CommunitySubmitTest extends TestCase
 
         $this->assertDatabaseHas('community_posts', [
             'community_id' => $community->id,
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'title' => 'My first post',
             'body' => 'Hello world!',
             'kind' => 'text',
@@ -81,7 +82,7 @@ class CommunitySubmitTest extends TestCase
 
         $this->assertDatabaseHas('community_posts', [
             'community_id' => $community->id,
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'title' => 'Interesting article',
             'kind' => 'link',
             'link_url' => 'https://example.com/article',

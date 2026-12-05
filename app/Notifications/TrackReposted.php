@@ -4,25 +4,29 @@ declare(strict_types=1);
 
 namespace App\Notifications;
 
+use App\Models\Persona;
 use App\Models\Repost;
 use App\Models\Track;
-use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Messages\DatabaseMessage;
 use Illuminate\Notifications\Notification;
 
+/**
+ * Somebody's persona reposted a track of the persona the recipient
+ * manages.
+ */
 class TrackReposted extends Notification
 {
     use Queueable;
 
     public function __construct(
-        public readonly User $actor,
+        public readonly Persona $actor,
         public readonly Track $track,
         public readonly Repost $repost,
     ) {}
 
     /**
-     * @return array<int, string>
+     * @return list<string>
      */
     public function via(mixed $notifiable): array
     {
@@ -33,17 +37,16 @@ class TrackReposted extends Notification
     {
         return new DatabaseMessage([
             'type' => 'track_reposted',
-            'actor_id' => $this->actor->id,
+            'actor_persona_id' => $this->actor->id,
             'actor_name' => $this->actor->name,
-            'actor_username' => $this->actor->username,
+            'actor_slug' => $this->actor->slug,
             'track_id' => $this->track->id,
             'track_slug' => $this->track->slug,
             'track_title' => $this->track->title,
-            // Track owner's username so the notification
-            // page can build the
-            // /u/{user}/track/{slug} link without
-            // re-querying the track on every render.
-            'track_owner_username' => $this->track->user->username,
+            // The publishing persona's slug so the notification
+            // page can build the /p/{persona}/track/{slug} link
+            // without re-querying the track on every render.
+            'track_persona_slug' => $this->track->persona->slug,
             'repost_id' => $this->repost->id,
         ]);
     }

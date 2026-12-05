@@ -100,7 +100,7 @@ class Index extends Component
      *
      * Looking the track up by id and
      * composing the URL from the live
-     * model (`$track->user->username` +
+     * model (the persona's slug +
      * `$track->slug`) makes both cases
      * work, and also handles a deleted
      * track by returning `null` (the

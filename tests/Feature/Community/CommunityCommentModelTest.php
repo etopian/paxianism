@@ -9,6 +9,7 @@ use App\Models\CommunityCommentVote;
 use App\Models\CommunityPost;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -79,7 +80,7 @@ class CommunityCommentModelTest extends TestCase
 
         CommunityCommentVote::create([
             'comment_id' => $comment->id,
-            'user_id' => User::factory()->create()->id,
+            'persona_id' => PersonaTest::personaOf(User::factory()->create())->id,
             'value' => 1,
         ]);
 
@@ -92,7 +93,7 @@ class CommunityCommentModelTest extends TestCase
         $user = User::factory()->create();
 
         $vote = CommunityCommentVote::create([
-            'comment_id' => $comment->id, 'user_id' => $user->id, 'value' => 1,
+            'comment_id' => $comment->id, 'persona_id' => PersonaTest::personaOf($user)->id, 'value' => 1,
         ]);
         $vote->update(['value' => -1]);
 
@@ -104,7 +105,7 @@ class CommunityCommentModelTest extends TestCase
         $comment = CommunityComment::factory()->create();
         $vote = CommunityCommentVote::create([
             'comment_id' => $comment->id,
-            'user_id' => User::factory()->create()->id,
+            'persona_id' => PersonaTest::personaOf(User::factory()->create())->id,
             'value' => 1,
         ]);
         $vote->delete();
@@ -136,11 +137,11 @@ class CommunityCommentModelTest extends TestCase
         $comment = CommunityComment::factory()->create();
         $upvoter = User::factory()->create();
         CommunityCommentVote::create([
-            'comment_id' => $comment->id, 'user_id' => $upvoter->id, 'value' => 1,
+            'comment_id' => $comment->id, 'persona_id' => PersonaTest::personaOf($upvoter)->id, 'value' => 1,
         ]);
 
-        $this->assertSame(1, $comment->fresh()->userVote($upvoter));
-        $this->assertNull($comment->userVote(User::factory()->create()));
-        $this->assertNull($comment->userVote(null));
+        $this->assertSame(1, $comment->fresh()->personaVote(PersonaTest::personaOf($upvoter)));
+        $this->assertNull($comment->personaVote(PersonaTest::personaOf(User::factory()->create())));
+        $this->assertNull($comment->personaVote(null));
     }
 }

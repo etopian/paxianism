@@ -15,6 +15,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -65,7 +66,7 @@ class ArticleTest extends TestCase
 
     private function makeArticle(User $user, array $overrides = []): Article
     {
-        return Article::factory()->for($user)->create($overrides);
+        return Article::factory()->for(PersonaTest::personaOf($user))->create($overrides);
     }
 
     public function test_article_has_a_user_relation(): void
@@ -73,13 +74,13 @@ class ArticleTest extends TestCase
         $user = User::factory()->create();
         $article = $this->makeArticle($user);
 
-        $this->assertSame($user->id, $article->user->id);
+        $this->assertTrue($article->persona->isManagedBy($user));
     }
 
     public function test_article_can_be_pinned_to_a_track(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
         $article = $this->makeArticle($user, ['track_id' => $track->id]);
 
         $this->assertSame($track->id, $article->track->id);
@@ -213,7 +214,7 @@ class ArticleTest extends TestCase
         $article = $this->makeArticle($user, ['is_public' => true]);
 
         $response = $this->get(route('articles.show', [
-            'user' => $user->username,
+            'persona' => PersonaTest::personaOf($user),
             'article' => $article->slug,
         ]));
 
@@ -231,7 +232,7 @@ class ArticleTest extends TestCase
 
         $otherUser = User::factory()->create();
         $response = $this->actingAs($otherUser)->get(route('articles.show', [
-            'user' => $author->username,
+            'persona' => PersonaTest::personaOf($author),
             'article' => $article->slug,
         ]));
 
@@ -244,7 +245,7 @@ class ArticleTest extends TestCase
         $article = $this->makeArticle($author, ['is_public' => false]);
 
         $response = $this->get(route('articles.show', [
-            'user' => $author->username,
+            'persona' => PersonaTest::personaOf($author),
             'article' => $article->slug,
         ]));
 
@@ -268,7 +269,7 @@ class ArticleTest extends TestCase
         $article = $this->makeArticle($bob, ['is_public' => true]);
 
         $response = $this->get(route('articles.show', [
-            'user' => $alice->username,
+            'persona' => PersonaTest::personaOf($alice),
             'article' => $article->slug,
         ]));
 
@@ -281,7 +282,7 @@ class ArticleTest extends TestCase
         $older = $this->makeArticle($user, ['created_at' => now()->subDays(5)]);
         $newer = $this->makeArticle($user, ['created_at' => now()]);
 
-        $response = $this->get(route('profile.show', ['user' => $user->username, 'tab' => 'articles']));
+        $response = $this->get(route('persona.show', ['persona' => PersonaTest::personaOf($user), 'tab' => 'articles']));
         $response->assertOk();
 
         $html = (string) $response->getContent();
@@ -301,12 +302,12 @@ class ArticleTest extends TestCase
 
         // Reposter reposts the article.
         ArticleRepost::create([
-            'user_id' => $reposter->id,
+            'persona_id' => PersonaTest::personaOf($reposter)->id,
             'article_id' => $article->id,
             'created_at' => now(),
         ]);
 
-        $response = $this->get(route('profile.show', ['user' => $reposter->username, 'tab' => 'articles']));
+        $response = $this->get(route('persona.show', ['persona' => PersonaTest::personaOf($reposter), 'tab' => 'articles']));
         $response->assertOk();
 
         $html = (string) $response->getContent();
@@ -329,12 +330,12 @@ class ArticleTest extends TestCase
         $privateArticle = $this->makeArticle($author, ['is_public' => false]);
 
         ArticleRepost::create([
-            'user_id' => $reposter->id,
+            'persona_id' => PersonaTest::personaOf($reposter)->id,
             'article_id' => $privateArticle->id,
             'created_at' => now(),
         ]);
 
-        $response = $this->get(route('profile.show', ['user' => $reposter->username, 'tab' => 'articles']));
+        $response = $this->get(route('persona.show', ['persona' => PersonaTest::personaOf($reposter), 'tab' => 'articles']));
         $response->assertOk();
 
         $html = (string) $response->getContent();
@@ -347,10 +348,10 @@ class ArticleTest extends TestCase
         $reposter = User::factory()->create();
         $article = $this->makeArticle($author, ['is_public' => true]);
 
-        (new ToggleArticleRepost)->toggle($article, $reposter);
+        (new ToggleArticleRepost)->toggle($article, PersonaTest::personaOf($reposter));
 
         $this->assertTrue(
-            ArticleRepost::where('user_id', $reposter->id)
+            ArticleRepost::where('persona_id', PersonaTest::personaOf($reposter)->id)
                 ->where('article_id', $article->id)
                 ->exists(),
         );
@@ -362,7 +363,7 @@ class ArticleTest extends TestCase
         $reposter = User::factory()->create();
         $article = $this->makeArticle($author, ['is_public' => true, 'reposts_count' => 0]);
 
-        (new ToggleArticleRepost)->toggle($article, $reposter);
+        (new ToggleArticleRepost)->toggle($article, PersonaTest::personaOf($reposter));
 
         $this->assertSame(1, $article->fresh()->reposts_count);
     }
@@ -373,14 +374,14 @@ class ArticleTest extends TestCase
         $reposter = User::factory()->create();
         $article = $this->makeArticle($author, ['is_public' => true]);
 
-        (new ToggleArticleRepost)->toggle($article, $reposter);
+        (new ToggleArticleRepost)->toggle($article, PersonaTest::personaOf($reposter));
         $this->assertSame(1, $article->fresh()->reposts_count);
 
-        (new ToggleArticleRepost)->toggle($article, $reposter);
+        (new ToggleArticleRepost)->toggle($article, PersonaTest::personaOf($reposter));
         $this->assertSame(0, $article->fresh()->reposts_count);
 
         $this->assertFalse(
-            ArticleRepost::where('user_id', $reposter->id)
+            ArticleRepost::where('persona_id', PersonaTest::personaOf($reposter)->id)
                 ->where('article_id', $article->id)
                 ->exists(),
         );
@@ -396,7 +397,7 @@ class ArticleTest extends TestCase
         $article = $this->makeArticle($author, ['is_public' => true]);
 
         $this->expectException(\LogicException::class);
-        (new ToggleArticleRepost)->toggle($article, $author);
+        (new ToggleArticleRepost)->toggle($article, PersonaTest::personaOf($author));
     }
 
     public function test_editor_save_persists_a_new_article(): void
@@ -411,7 +412,7 @@ class ArticleTest extends TestCase
             ->call('save')
             ->assertHasNoErrors();
 
-        $article = Article::where('user_id', $user->id)->first();
+        $article = Article::where('persona_id', PersonaTest::personaOf($user)->id)->first();
         $this->assertNotNull($article);
         $this->assertSame('My first article', $article->title);
         $this->assertStringContainsString('<h1>Heading</h1>', $article->body_html);
@@ -503,7 +504,7 @@ class ArticleTest extends TestCase
     public function test_editor_save_pins_to_a_track_when_selected(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         Livewire::actingAs($user)
             ->test(Editor::class)
@@ -513,7 +514,7 @@ class ArticleTest extends TestCase
             ->call('save')
             ->assertHasNoErrors();
 
-        $article = Article::where('user_id', $user->id)->first();
+        $article = Article::where('persona_id', PersonaTest::personaOf($user)->id)->first();
         $this->assertSame($track->id, $article->track_id);
     }
 
@@ -573,14 +574,14 @@ class ArticleTest extends TestCase
     public function test_article_show_renders_track_embed_when_pinned(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
         $article = $this->makeArticle($user, [
             'track_id' => $track->id,
             'is_public' => true,
         ]);
 
         $response = $this->get(route('articles.show', [
-            'user' => $user->username,
+            'persona' => PersonaTest::personaOf($user),
             'article' => $article->slug,
         ]));
 
@@ -597,7 +598,7 @@ class ArticleTest extends TestCase
         ]);
 
         $response = $this->get(route('articles.show', [
-            'user' => $user->username,
+            'persona' => PersonaTest::personaOf($user),
             'article' => $article->slug,
         ]));
 
@@ -614,7 +615,7 @@ class ArticleTest extends TestCase
         ]);
 
         $response = $this->get(route('articles.show', [
-            'user' => $user->username,
+            'persona' => PersonaTest::personaOf($user),
             'article' => $article->slug,
         ]));
 
@@ -640,7 +641,7 @@ class ArticleTest extends TestCase
         ]);
 
         $response = $this->get(route('articles.show', [
-            'user' => $user->username,
+            'persona' => PersonaTest::personaOf($user),
             'article' => $article->slug,
         ]));
 
@@ -660,7 +661,7 @@ class ArticleTest extends TestCase
         $user = User::factory()->create(['username' => 'writer']);
         $article = $this->makeArticle($user, ['is_public' => true]);
 
-        $response = $this->get(route('profile.show', ['user' => $user->username, 'tab' => 'articles']));
+        $response = $this->get(route('persona.show', ['persona' => PersonaTest::personaOf($user), 'tab' => 'articles']));
         $response->assertOk();
 
         $html = (string) $response->getContent();
@@ -679,10 +680,10 @@ class ArticleTest extends TestCase
     {
         $user = User::factory()->create(['username' => 'writer']);
 
-        $html = $this->get(route('profile.show', $user->username))->assertOk()->getContent();
+        $html = $this->get(route('persona.show', PersonaTest::personaOf($user)))->assertOk()->getContent();
 
         $this->assertStringContainsString(
-            'href="'.route('profile.show', ['user' => 'writer', 'tab' => 'articles']).'"',
+            'href="'.route('persona.show', ['persona' => PersonaTest::personaOf($user), 'tab' => 'articles']).'"',
             $html,
         );
     }
@@ -700,7 +701,7 @@ class ArticleTest extends TestCase
         // called "count", so the page died with
         // "Undefined constant count".
         $html = Livewire::actingAs($owner)
-            ->test(Index::class, ['user' => $owner])
+            ->test(Index::class, ['persona' => PersonaTest::personaOf($owner)])
             ->html();
 
         $this->assertStringContainsString('data-test="article-card-image-only-pill"', $html);
@@ -712,7 +713,7 @@ class ArticleTest extends TestCase
         ]);
 
         $single = Livewire::actingAs($owner)
-            ->test(Index::class, ['user' => $owner])
+            ->test(Index::class, ['persona' => PersonaTest::personaOf($owner)])
             ->html();
 
         $this->assertStringContainsString('1 image', $single);
@@ -723,7 +724,7 @@ class ArticleTest extends TestCase
     {
         $owner = User::factory()->create(['username' => 'sami']);
         Livewire::actingAs($owner)
-            ->test(Index::class, ['user' => $owner])
+            ->test(Index::class, ['persona' => PersonaTest::personaOf($owner)])
             ->assertSeeHtml('data-test="articles-index-write-button"')
             ->assertSee('Write article')
             ->assertSeeHtml('href="'.route('articles.create').'"', false);
@@ -734,14 +735,14 @@ class ArticleTest extends TestCase
         $owner = User::factory()->create(['username' => 'sami']);
         $other = User::factory()->create(['username' => 'other']);
         Livewire::actingAs($other)
-            ->test(Index::class, ['user' => $owner])
+            ->test(Index::class, ['persona' => PersonaTest::personaOf($owner)])
             ->assertDontSeeHtml('data-test="articles-index-write-button"');
     }
 
     public function test_articles_index_does_not_show_write_article_button_to_guests(): void
     {
         $owner = User::factory()->create(['username' => 'sami']);
-        Livewire::test(Index::class, ['user' => $owner])
+        Livewire::test(Index::class, ['persona' => PersonaTest::personaOf($owner)])
             ->assertDontSeeHtml('data-test="articles-index-write-button"');
     }
 
@@ -777,7 +778,7 @@ class ArticleTest extends TestCase
         // request the Livewire
         // component boots with.
         $user = User::factory()->create(['username' => 'sami']);
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         Livewire::actingAs($user)
             ->withQueryParams(['track' => $track->id])
@@ -796,7 +797,7 @@ class ArticleTest extends TestCase
         // pre-fill).
         $user = User::factory()->create(['username' => 'sami']);
         $other = User::factory()->create(['username' => 'other']);
-        $otherTrack = Track::factory()->for($other)->create();
+        $otherTrack = Track::factory()->for(PersonaTest::personaOf($other))->create();
 
         Livewire::actingAs($user)
             ->withQueryParams(['track' => $otherTrack->id])
@@ -816,9 +817,10 @@ class ArticleTest extends TestCase
             ->assertHasNoErrors()
             ->assertRedirect();
 
-        $article = $user->articles()->where('title', 'Hello world')->first();
+        $persona = PersonaTest::personaOf($user);
+        $article = $persona->articles()->where('title', 'Hello world')->first();
         $this->assertNotNull($article);
-        $this->assertSame(1, $user->articles()->count());
+        $this->assertSame(1, $persona->articles()->count());
         $this->assertStringContainsString('<h1>Heading</h1>', (string) $article->body_html);
         $this->assertStringContainsString('<strong>bold</strong>', (string) $article->body_html);
     }

@@ -6,7 +6,8 @@ namespace App\Livewire\Articles;
 
 use App\Livewire\Actions\ToggleArticleRepost;
 use App\Models\Article;
-use App\Models\User;
+use App\Models\Persona;
+use App\Support\ActingPersona;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
@@ -17,7 +18,7 @@ use Livewire\Component;
 
 /**
  * Public read view for an Article. The
- * URL is `/u/{user:username}/articles/
+ * URL is `/p/{persona:slug}/articles/
  * {article:slug}` (mirroring the track
  * page's owner-encoded URL pattern).
  *
@@ -60,28 +61,36 @@ class Show extends Component
     #[Locked]
     public Article $article;
 
-    public function mount(User $user, Article $article): void
+    public function mount(Persona $persona, Article $article): void
     {
         // Owner validation: the URL is
-        // `/u/{user}/articles/{slug}` so
-        // the username must match the
+        // `/p/{persona}/articles/{slug}` so
+        // the slug must match the
         // article's author. URL smuggling
-        // (alice navigating to
-        // /u/alice/articles/bob-slug) 404s.
-        abort_unless($article->user_id === $user->id, 404);
+        // (navigating to
+        // /p/demo/articles/other-slug) 404s.
+        abort_unless((int) $article->persona_id === (int) $persona->id, 404);
 
         // Visibility: private articles
-        // 404 to non-owners. We do this
-        // here (not in the route) so
-        // public/anonymous viewers get
-        // the same 404 for a non-existent
-        // slug, a private slug, and a
-        // URL-smuggled slug.
+        // 404 for anybody who does not
+        // manage the publishing persona.
+        // We do this here (not in the
+        // route) so public/anonymous
+        // viewers get the same 404 for a
+        // non-existent slug, a private
+        // slug, and a URL-smuggled slug.
         if (! $article->is_public) {
-            $authId = Auth::id();
-            if ($authId === null || $authId !== $article->user_id) {
+            $viewer = Auth::user();
+            if ($viewer === null || ! $article->persona->isManagedBy($viewer)) {
                 abort(404);
             }
+        }
+
+        // Visibility: a BLOCKED persona's articles are hidden with
+        // the rest of its public content (the managers and a
+        // `moderate-content` holder keep access).
+        if (! $persona->visibleTo(Auth::user())) {
+            abort(404);
         }
 
         $this->article = $article;
@@ -98,13 +107,13 @@ class Show extends Component
     #[Computed]
     public function viewerHasReposted(): bool
     {
-        $userId = Auth::id();
-        if ($userId === null) {
+        $viewerPersonaId = ActingPersona::id();
+        if ($viewerPersonaId === null) {
             return false;
         }
 
         return $this->article->reposts()
-            ->where('user_id', $userId)
+            ->where('persona_id', $viewerPersonaId)
             ->exists();
     }
 
@@ -122,9 +131,9 @@ class Show extends Component
     #[Computed]
     public function isOwner(): bool
     {
-        $userId = Auth::id();
+        $viewer = Auth::user();
 
-        return $userId !== null && $userId === $this->article->user_id;
+        return $viewer !== null && $this->article->persona->isManagedBy($viewer);
     }
 
     /**

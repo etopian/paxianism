@@ -7,6 +7,7 @@ namespace App\Livewire\Library;
 use App\Concerns\InteractsWithTrackLikesAndReposts;
 use App\Concerns\InteractsWithTrackPromotion;
 use App\Models\Track;
+use App\Support\ActingPersona;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -42,18 +43,26 @@ class Likes extends Component
     }
 
     /**
-     * Tracks the authed user has liked, newest-like first. Each Track
-     * carries a `pivot` attribute from the `likes` table because the
-     * relation is `belongsToMany`.
+     * Tracks the ACTIVE PERSONA has liked, newest-like first. Likes
+     * are public persona interactions, so the library shows the
+     * persona's taste, not the account's. Each Track carries a
+     * `pivot` attribute from the `likes` table because the relation
+     * is `belongsToMany`.
      *
      * @return LengthAwarePaginator<int, Track&object{pivot: Pivot}>
      */
     #[Computed]
     public function tracks(): LengthAwarePaginator
     {
-        return Auth::user()
-            ->likes()
-            ->with('user:id,name,username,avatar_path')
+        $persona = ActingPersona::current();
+
+        if ($persona === null) {
+            abort(403);
+        }
+
+        return $persona
+            ->likedTracks()
+            ->with('persona:id,name,slug,avatar_path,type')
             ->orderByPivot('created_at', 'desc')
             ->paginate(self::PER_PAGE);
     }

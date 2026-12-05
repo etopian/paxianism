@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Database\Factories;
 
 use App\Models\Article;
+use App\Models\Persona;
 use App\Models\Track;
-use App\Models\User;
 use App\Support\MarkdownRenderer;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
@@ -24,7 +24,7 @@ class ArticleFactory extends Factory
         $body = $this->paragraphsAsString(3);
 
         return [
-            'user_id' => User::factory(),
+            'persona_id' => Persona::factory(),
             'track_id' => null,
             'slug' => Str::slug($title).'-'.fake()->unique()->numberBetween(1000, 999999),
             'title' => $title,

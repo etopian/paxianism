@@ -19,6 +19,7 @@ use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\Group;
 use Symfony\Component\Process\Process;
 use Tests\Support\AudioFixture;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -100,10 +101,10 @@ class StorageQuotaTest extends TestCase
     {
         $user = User::factory()->create();
 
-        Track::factory()->for($user)->create(['duration_ms' => 60_000]);
-        Track::factory()->for($user)->create(['duration_ms' => 90_000]);
+        Track::factory()->for(PersonaTest::personaOf($user))->create(['duration_ms' => 60_000]);
+        Track::factory()->for(PersonaTest::personaOf($user))->create(['duration_ms' => 90_000]);
         // A track that is still being processed has no duration yet.
-        Track::factory()->for($user)->processing()->create();
+        Track::factory()->for(PersonaTest::personaOf($user))->processing()->create();
 
         $quota = new StorageQuota;
 
@@ -167,7 +168,7 @@ class StorageQuotaTest extends TestCase
         $admin = $this->makeUserWithRole(UserRole::Admin);
         $target = $this->makeUserWithRole(UserRole::Listener);
 
-        Track::factory()->for($target)->create(['duration_ms' => 3_600_000]);
+        Track::factory()->for(PersonaTest::personaOf($target))->create(['duration_ms' => 3_600_000]);
 
         Livewire::actingAs($admin)
             ->test(AdminUsers::class)
@@ -178,7 +179,7 @@ class StorageQuotaTest extends TestCase
     public function test_the_header_dropdown_shows_the_usage_and_the_limit(): void
     {
         $user = User::factory()->create();
-        Track::factory()->for($user)->create(['duration_ms' => 600_000]);
+        Track::factory()->for(PersonaTest::personaOf($user))->create(['duration_ms' => 600_000]);
 
         $response = $this->actingAs($user)->get(route('home'));
 
@@ -194,7 +195,7 @@ class StorageQuotaTest extends TestCase
         $this->skipUnlessFfmpeg();
 
         $user = User::factory()->create(['storage_limit_seconds' => 60]);
-        Track::factory()->for($user)->create(['duration_ms' => 55_000]);
+        Track::factory()->for(PersonaTest::personaOf($user))->create(['duration_ms' => 55_000]);
 
         $before = $user->tracks()->count();
 
@@ -237,7 +238,7 @@ class StorageQuotaTest extends TestCase
         $artist->forceFill(['storage_limit_seconds' => 60])->save();
 
         // The track occupies the whole allowance.
-        $track = Track::factory()->for($artist)->create(['duration_ms' => 58_000]);
+        $track = Track::factory()->for(PersonaTest::personaOf($artist))->create(['duration_ms' => 58_000]);
 
         Storage::fake('tracks');
 
@@ -245,7 +246,7 @@ class StorageQuotaTest extends TestCase
         // fit: 58 + 30 > 60. The replaced track frees its room, so
         // the replacement is allowed.
         Livewire::actingAs($artist)
-            ->test(Show::class, ['user' => $artist, 'track' => $track])
+            ->test(Show::class, ['persona' => PersonaTest::personaOf($artist), 'track' => $track])
             ->set('audioFile', $this->fakeWav(30))
             ->call('replaceAudio')
             ->assertHasNoErrors();

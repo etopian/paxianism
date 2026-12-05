@@ -2,7 +2,7 @@
 
 namespace App\Models;
 
-use App\Notifications\UserFollowed;
+use App\Notifications\PersonaFollowed;
 use Database\Factories\FollowFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -11,15 +11,21 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
+ * A follow: one persona following another persona.
+ *
+ * Followers follow PERSONAS, never accounts — following a band must
+ * not subscribe anybody to the other projects of the people who
+ * manage it.
+ *
  * @property int $id
- * @property int $follower_id
- * @property int $followed_id
+ * @property int $follower_persona_id
+ * @property int $followed_persona_id
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
- * @property-read User $follower
- * @property-read User $followed
+ * @property-read Persona $follower
+ * @property-read Persona $followed
  */
-#[Fillable(['follower_id', 'followed_id'])]
+#[Fillable(['follower_persona_id', 'followed_persona_id'])]
 class Follow extends Model
 {
     /** @use HasFactory<FollowFactory> */
@@ -37,8 +43,8 @@ class Follow extends Model
         parent::boot();
 
         static::creating(function (self $follow): void {
-            if ($follow->follower_id === $follow->followed_id) {
-                throw new \LogicException('A user cannot follow themselves.');
+            if ($follow->follower_persona_id === $follow->followed_persona_id) {
+                throw new \LogicException('A persona cannot follow itself.');
             }
         });
 
@@ -48,10 +54,11 @@ class Follow extends Model
             $follow->follower()->increment('following_count');
             $follow->followed()->increment('followers_count');
 
-            // Notify the followed user.
+            // Notify the managers of the followed persona.
             $followed = $follow->followed;
             $follower = $follow->follower;
-            $followed->notify(new UserFollowed($follower, $follow));
+
+            $followed->notifyManagers(new PersonaFollowed($follower, $follow), $follower);
         });
 
         static::deleted(function (self $follow): void {
@@ -61,22 +68,22 @@ class Follow extends Model
     }
 
     /**
-     * Get the user who is following.
+     * Get the persona that is following.
      *
-     * @return BelongsTo<User, $this>
+     * @return BelongsTo<Persona, $this>
      */
     public function follower(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'follower_id');
+        return $this->belongsTo(Persona::class, 'follower_persona_id');
     }
 
     /**
-     * Get the user being followed.
+     * Get the persona being followed.
      *
-     * @return BelongsTo<User, $this>
+     * @return BelongsTo<Persona, $this>
      */
     public function followed(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'followed_id');
+        return $this->belongsTo(Persona::class, 'followed_persona_id');
     }
 }

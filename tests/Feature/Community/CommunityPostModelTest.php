@@ -13,6 +13,7 @@ use App\Models\Track;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -38,7 +39,7 @@ class CommunityPostModelTest extends TestCase
         $post = CommunityPost::factory()->create();
 
         CommunityPostVote::create([
-            'post_id' => $post->id, 'user_id' => User::factory()->create()->id, 'value' => 1,
+            'post_id' => $post->id, 'persona_id' => PersonaTest::personaOf(User::factory()->create())->id, 'value' => 1,
         ]);
 
         $fresh = $post->fresh();
@@ -52,7 +53,7 @@ class CommunityPostModelTest extends TestCase
         $post = CommunityPost::factory()->create();
 
         CommunityPostVote::create([
-            'post_id' => $post->id, 'user_id' => User::factory()->create()->id, 'value' => -1,
+            'post_id' => $post->id, 'persona_id' => PersonaTest::personaOf(User::factory()->create())->id, 'value' => -1,
         ]);
 
         $fresh = $post->fresh();
@@ -67,7 +68,7 @@ class CommunityPostModelTest extends TestCase
         $user = User::factory()->create();
 
         $vote = CommunityPostVote::create([
-            'post_id' => $post->id, 'user_id' => $user->id, 'value' => 1,
+            'post_id' => $post->id, 'persona_id' => PersonaTest::personaOf($user)->id, 'value' => 1,
         ]);
         $this->assertSame(1, $post->fresh()->score);
 
@@ -86,7 +87,7 @@ class CommunityPostModelTest extends TestCase
         $post = CommunityPost::factory()->create();
         $user = User::factory()->create();
         $vote = CommunityPostVote::create([
-            'post_id' => $post->id, 'user_id' => $user->id, 'value' => 1,
+            'post_id' => $post->id, 'persona_id' => PersonaTest::personaOf($user)->id, 'value' => 1,
         ]);
         $this->assertSame(1, $post->fresh()->score);
 
@@ -104,13 +105,13 @@ class CommunityPostModelTest extends TestCase
         $user = User::factory()->create();
 
         CommunityPostVote::create([
-            'post_id' => $post->id, 'user_id' => $user->id, 'value' => 1,
+            'post_id' => $post->id, 'persona_id' => PersonaTest::personaOf($user)->id, 'value' => 1,
         ]);
 
         $this->expectException(QueryException::class);
 
         CommunityPostVote::create([
-            'post_id' => $post->id, 'user_id' => $user->id, 'value' => -1,
+            'post_id' => $post->id, 'persona_id' => PersonaTest::personaOf($user)->id, 'value' => -1,
         ]);
     }
 
@@ -200,13 +201,13 @@ class CommunityPostModelTest extends TestCase
         $downvoter = User::factory()->create();
         $stranger = User::factory()->create();
 
-        CommunityPostVote::create(['post_id' => $post->id, 'user_id' => $upvoter->id, 'value' => 1]);
-        CommunityPostVote::create(['post_id' => $post->id, 'user_id' => $downvoter->id, 'value' => -1]);
+        CommunityPostVote::create(['post_id' => $post->id, 'persona_id' => PersonaTest::personaOf($upvoter)->id, 'value' => 1]);
+        CommunityPostVote::create(['post_id' => $post->id, 'persona_id' => PersonaTest::personaOf($downvoter)->id, 'value' => -1]);
 
-        $this->assertSame(1, $post->fresh()->userVote($upvoter));
-        $this->assertSame(-1, $post->fresh()->userVote($downvoter));
-        $this->assertNull($post->fresh()->userVote($stranger));
-        $this->assertNull($post->userVote(null));
+        $this->assertSame(1, $post->fresh()->personaVote(PersonaTest::personaOf($upvoter)));
+        $this->assertSame(-1, $post->fresh()->personaVote(PersonaTest::personaOf($downvoter)));
+        $this->assertNull($post->fresh()->personaVote(PersonaTest::personaOf($stranger)));
+        $this->assertNull($post->personaVote(null));
     }
 
     public function test_kind_attribute_is_cast_to_community_post_kind(): void

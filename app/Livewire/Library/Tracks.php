@@ -41,16 +41,26 @@ class Tracks extends Component
     }
 
     /**
-     * The authed user's tracks, both public and private, newest first.
+     * The ACCOUNT's uploads, both public and private, newest first.
+     *
+     * Tracks belong to personas, but the library is the account's
+     * workbench: it lists every track the account uploaded
+     * (`uploaded_by` provenance), across all the personas it
+     * manages.
      *
      * @return LengthAwarePaginator<int, Track>
      */
     #[Computed]
     public function tracks(): LengthAwarePaginator
     {
-        return Auth::user()
-            ->tracks()
-            ->with('user:id,name,username,avatar_path')
+        // The `persona_not_blocked` scope is dropped: this page is
+        // the account's OWN uploads, and the owner of a blocked
+        // persona must still reach their content (the same way a
+        // suspended account's data stays reachable to itself).
+        return Track::query()
+            ->withoutGlobalScope('persona_not_blocked')
+            ->where('uploaded_by', Auth::id())
+            ->with('persona:id,name,slug,avatar_path,type,blocked_at')
             ->latest('created_at')
             ->paginate(self::PER_PAGE);
     }

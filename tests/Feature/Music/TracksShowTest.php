@@ -9,6 +9,7 @@ use App\Livewire\Actions\DeleteTrack;
 use App\Livewire\Tracks\Show;
 use App\Livewire\Tracks\Show as TracksShow;
 use App\Models\Comment;
+use App\Models\Persona;
 use App\Models\Track;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -18,6 +19,7 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\Support\AudioFixture;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 class TracksShowTest extends TestCase
@@ -26,7 +28,7 @@ class TracksShowTest extends TestCase
 
     private function makeTrack(User $user, bool $isPublic = true, ?bool $isDownloadable = null): Track
     {
-        $factory = Track::factory()->for($user);
+        $factory = Track::factory()->for(PersonaTest::personaOf($user));
         if ($isDownloadable === false) {
             $factory = $factory->notDownloadable();
         }
@@ -158,7 +160,7 @@ class TracksShowTest extends TestCase
         $user = User::factory()->create();
         $track = $this->makeTrack($user);
 
-        Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
+        Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             ->assertOk()
             ->assertSee($track->title);
     }
@@ -187,14 +189,14 @@ class TracksShowTest extends TestCase
         // "No comments yet" empty state and the markup
         // we're pinning is never produced.
         Comment::create([
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'track_id' => $track->id,
             'body' => 'Check out https://example.com/'.str_repeat('a', 80),
             'timestamp_ms' => null,
         ]);
 
         Livewire::actingAs($user)
-            ->test(TracksShow::class, ['user' => $user, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             // The comment body must carry BOTH utilities.
             // `whitespace-pre-wrap` alone (the previous state)
             // is the bug; `break-words` alone would drop the
@@ -231,14 +233,14 @@ class TracksShowTest extends TestCase
         $user = User::factory()->create();
         $track = $this->makeTrack($user);
         Comment::create([
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'track_id' => $track->id,
             'body' => 'my comment',
             'timestamp_ms' => null,
         ]);
 
         Livewire::actingAs($user)
-            ->test(TracksShow::class, ['user' => $user, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             // Selector pinned for automation / future tests.
             ->assertSeeHtml('data-test="comment-delete"')
             // The visual contract: red, small, with a
@@ -270,7 +272,7 @@ class TracksShowTest extends TestCase
         $user = User::factory()->create();
         $track = $this->makeTrack($user);
 
-        Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
+        Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             ->assertOk()
             // The article wrapper uses cardWaveform
             // (peaks-only, no audio fetch), NOT
@@ -322,7 +324,7 @@ class TracksShowTest extends TestCase
         $user = User::factory()->create();
         $track = $this->makeTrack($user);
 
-        Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
+        Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             ->assertOk()
             // Container: 4.667rem x 4.667rem
             // (7rem * 2/3). The exact
@@ -364,7 +366,7 @@ class TracksShowTest extends TestCase
         $user = User::factory()->create();
         $track = $this->makeTrack($user);
 
-        $component = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track]);
+        $component = Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track]);
         $html = (string) $component->html();
 
         // No `audioUrl:` in the rendered HTML
@@ -388,7 +390,7 @@ class TracksShowTest extends TestCase
         $track = $this->makeTrack($user);
         $track->update(['waveform_path' => 'tracks/peaks-'.$user->id.'.json']);
 
-        $component = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track]);
+        $component = Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track]);
         $peaksUrl = $component->viewData('peaksUrl');
 
         // Path-relative: no scheme, no host. The browser resolves
@@ -408,7 +410,7 @@ class TracksShowTest extends TestCase
 
         // Case 1: the file is on disk -> not missing.
         $trackWithFile = $this->makeTrack($user);
-        Livewire::test(TracksShow::class, ['user' => $user, 'track' => $trackWithFile])
+        Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $trackWithFile])
             ->assertSet('audioIsMissing', false)
             ->assertDontSee('Audio unavailable', false);
 
@@ -416,12 +418,12 @@ class TracksShowTest extends TestCase
         // We create the row directly so the audio file is never
         // written to disk, simulating the broken-state a user sees
         // after a failed upload.
-        $trackWithoutFile = Track::factory()->for($user)->create([
+        $trackWithoutFile = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'audio_path' => 'tracks/missing-'.$user->id.'.wav',
             'mime_type' => 'audio/wav',
             'is_public' => true,
         ]);
-        Livewire::test(TracksShow::class, ['user' => $user, 'track' => $trackWithoutFile])
+        Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $trackWithoutFile])
             ->assertSet('audioIsMissing', true)
             ->assertSee('Audio unavailable', false);
     }
@@ -434,7 +436,7 @@ class TracksShowTest extends TestCase
 
         $this->actingAs($other);
 
-        Livewire::test(TracksShow::class, ['user' => $owner, 'track' => $track])
+        Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->assertNotFound();
     }
 
@@ -445,7 +447,7 @@ class TracksShowTest extends TestCase
 
         $this->actingAs($owner);
 
-        Livewire::test(TracksShow::class, ['user' => $owner, 'track' => $track])
+        Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->assertOk();
     }
 
@@ -456,7 +458,7 @@ class TracksShowTest extends TestCase
 
         $this->actingAs($user);
 
-        Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
+        Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             ->call('toggleLike')
             ->assertHasNoErrors();
 
@@ -480,7 +482,7 @@ class TracksShowTest extends TestCase
         $track = $this->makeTrack($user);
         $this->actingAs($user);
 
-        $component = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
+        $component = Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             ->call('toggleLike')
             ->assertHasNoErrors();
 
@@ -506,7 +508,7 @@ class TracksShowTest extends TestCase
         $track = $this->makeTrack($owner);
         $this->actingAs($other);
 
-        $component = Livewire::test(TracksShow::class, ['user' => $owner, 'track' => $track])
+        $component = Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->call('toggleFollow')
             ->assertHasNoErrors();
 
@@ -515,7 +517,7 @@ class TracksShowTest extends TestCase
         // `created` event fires, the in-memory owner is
         // stale unless we refresh.
         $viewTrack = $component->viewData('track');
-        $this->assertSame(1, $viewTrack->user->followers_count);
+        $this->assertSame(1, $viewTrack->persona->followers_count);
     }
 
     public function test_toggle_follow_via_component(): void
@@ -526,11 +528,11 @@ class TracksShowTest extends TestCase
 
         $this->actingAs($other);
 
-        Livewire::test(TracksShow::class, ['user' => $owner, 'track' => $track])
+        Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->call('toggleFollow')
             ->assertHasNoErrors();
 
-        $this->assertSame(1, $owner->fresh()->followers_count);
+        $this->assertSame(1, PersonaTest::personaOf($owner)->fresh()->followers_count);
     }
 
     public function test_post_comment_via_component(): void
@@ -540,7 +542,7 @@ class TracksShowTest extends TestCase
 
         $this->actingAs($user);
 
-        Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
+        Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             ->set('newCommentBody', 'Hello world')
             ->call('postComment')
             ->assertHasNoErrors()
@@ -557,7 +559,7 @@ class TracksShowTest extends TestCase
 
         $this->actingAs($user);
 
-        Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
+        Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             ->set('newCommentBody', '   ')
             ->call('postComment')
             ->assertHasNoErrors();
@@ -584,7 +586,7 @@ class TracksShowTest extends TestCase
         // Seed a top-level comment from the track author so
         // we have something to reply to.
         $parent = Comment::create([
-            'user_id' => $author->id,
+            'persona_id' => PersonaTest::personaOf($author)->id,
             'track_id' => $track->id,
             'body' => 'top-level comment',
             'timestamp_ms' => null,
@@ -594,7 +596,7 @@ class TracksShowTest extends TestCase
         // action — the same path the per-row "Reply" button
         // uses — so the test exercises the public method
         // contract, not a back-door property write.
-        Livewire::test(Show::class, ['user' => $author, 'track' => $track])
+        Livewire::test(Show::class, ['persona' => PersonaTest::personaOf($author), 'track' => $track])
             ->call('startReply', $parent->id)
             ->assertSet('replyToCommentId', $parent->id)
             // startReply also prefills the body with
@@ -616,7 +618,7 @@ class TracksShowTest extends TestCase
         $this->assertNotNull($reply);
         $this->assertSame($parent->id, $reply->parent_id);
         $this->assertSame($track->id, $reply->track_id);
-        $this->assertSame($replier->id, $reply->user_id);
+        $this->assertSame(PersonaTest::personaOf($replier)->id, $reply->persona_id);
         $this->assertSame(2, $track->fresh()->comments_count);
     }
 
@@ -635,7 +637,7 @@ class TracksShowTest extends TestCase
         $trackA = $this->makeTrack($user, isPublic: true);
         $trackB = $this->makeTrack($user, isPublic: true);
         $otherParent = Comment::create([
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'track_id' => $trackB->id,
             'body' => 'comment on track B',
             'timestamp_ms' => null,
@@ -643,7 +645,7 @@ class TracksShowTest extends TestCase
 
         $this->actingAs($user);
 
-        Livewire::test(Show::class, ['user' => $user, 'track' => $trackA])
+        Livewire::test(Show::class, ['persona' => PersonaTest::personaOf($user), 'track' => $trackA])
             // Force the replyToCommentId to a foreign track's
             // comment by calling startReply with a non-existent
             // id first, then setting the public property
@@ -692,20 +694,40 @@ class TracksShowTest extends TestCase
         // thing the filter excludes, the count
         // is stable -- the leaked user is not
         // in the candidate set at all.
+        // Mentions autocomplete searches PERSONA slugs now, so
+        // the test pins the slugs on the personas (the account
+        // usernames are private and never part of the surface).
         $author = User::factory()->create(['username' => 'actor']);
         $alex = User::factory()->create(['username' => 'alex']);
         $albert = User::factory()->create(['username' => 'albert']);
         $bob = User::factory()->create(['username' => 'bob']);
+        $actorPersona = PersonaTest::personaOf($author);
+        $alexPersona = PersonaTest::personaOf($alex);
+        $albertPersona = PersonaTest::personaOf($albert);
+        $bobPersona = PersonaTest::personaOf($bob);
 
-        // Drop any user rows left behind by another test in
-        // this process. `User`'s `creating` hook derives the
-        // username from the factory's randomly generated name,
-        // so a leaked "Alice ..." or "Bob ..." user matches
-        // the 'al' / 'bob' prefix searches below and makes the
-        // counts unstable. Every user-owned table cascades on
-        // delete, so removing them is safe.
+        $actorPersona->forceFill(['slug' => 'actor'])->save();
+        $alexPersona->forceFill(['slug' => 'alex'])->save();
+        $albertPersona->forceFill(['slug' => 'albert'])->save();
+        $bobPersona->forceFill(['slug' => 'bob'])->save();
+
+        // Drop any rows left behind by another test in this
+        // process. `User`'s `creating` hook derives the username
+        // from the factory's randomly generated name, so a leaked
+        // "Alice ..." or "Bob ..." user matches the 'al' / 'bob'
+        // prefix searches below and makes the counts unstable.
+        //
+        // The PERSONAS have to go as well: `personas.created_by`
+        // is a NULL-ON-DELETE foreign key, so a leaked persona
+        // SURVIVES the deletion of its creator -- and its slug is
+        // derived from the same random name ("alice-cooper"),
+        // so it matches the 'al' prefix too.
         User::query()
             ->whereNotIn('id', [$author->id, $alex->id, $albert->id, $bob->id])
+            ->delete();
+
+        Persona::query()
+            ->whereNotIn('id', [$actorPersona->id, $alexPersona->id, $albertPersona->id, $bobPersona->id])
             ->delete();
 
         $this->actingAs($author);
@@ -719,7 +741,7 @@ class TracksShowTest extends TestCase
         // $component->instance()->method(...)" for any
         // method that returns a value).
         $component = Livewire::actingAs($author)->test(Show::class, [
-            'user' => $author,
+            'persona' => PersonaTest::personaOf($author),
             'track' => $this->makeTrack($author, isPublic: true),
         ]);
         $instance = $component->instance();
@@ -745,9 +767,9 @@ class TracksShowTest extends TestCase
         // is never in the candidate set.
         $results = $instance->searchUsers('al');
         $this->assertCount(2, $results);
-        $usernames = array_column($results, 'username');
-        sort($usernames);
-        $this->assertSame(['albert', 'alex'], $usernames);
+        $slugs = array_column($results, 'username');
+        sort($slugs);
+        $this->assertSame(['albert', 'alex'], $slugs);
 
         // Each result carries the four fields the
         // autocomplete renders.
@@ -773,18 +795,18 @@ class TracksShowTest extends TestCase
         $mentioned = User::factory()->create(['username' => 'bob-mc-bobface']);
         $track = $this->makeTrack($author);
         Comment::create([
-            'user_id' => $author->id,
+            'persona_id' => PersonaTest::personaOf($author)->id,
             'track_id' => $track->id,
             'body' => 'hey @bob-mc-bobface take a look at this',
             'timestamp_ms' => null,
         ]);
 
         Livewire::actingAs($author)
-            ->test(Show::class, ['user' => $author, 'track' => $track])
+            ->test(Show::class, ['persona' => PersonaTest::personaOf($author), 'track' => $track])
             // The mention is a real link with the right
             // href, a stable test selector, and the
             // username visible inside the anchor.
-            ->assertSeeHtml('href="/u/bob-mc-bobface"')
+            ->assertSeeHtml('href="/p/bob-mc-bobface"')
             ->assertSeeHtml('data-test="comment-mention"')
             ->assertSeeHtml('@bob-mc-bobface');
     }
@@ -800,7 +822,7 @@ class TracksShowTest extends TestCase
         $author = User::factory()->create();
         $track = $this->makeTrack($author);
         Comment::create([
-            'user_id' => $author->id,
+            'persona_id' => PersonaTest::personaOf($author)->id,
             'track_id' => $track->id,
             'body' => 'send to user@example.com please',
             'timestamp_ms' => null,
@@ -811,11 +833,11 @@ class TracksShowTest extends TestCase
         // rendering pipeline (the `renderedBody()` call
         // happens there, not in Livewire's test snapshot).
         $response = $this->actingAs($author)
-            ->get(route('tracks.show', ['user' => $author, 'track' => $track->slug]));
+            ->get(route('tracks.show', ['persona' => PersonaTest::personaOf($author), 'track' => $track->slug]));
         $html = (string) $response->getContent();
 
         $this->assertStringNotContainsString(
-            'href="/u/example"',
+            'href="/p/example"',
             $html,
             'The mention regex must not linkify the @ in an email address',
         );
@@ -830,22 +852,24 @@ class TracksShowTest extends TestCase
         // visually grouped.
         $author = User::factory()->create(['username' => 'alice']);
         $replier = User::factory()->create(['username' => 'bob']);
+        $authorPersona = PersonaTest::personaOf($author);
+        $authorPersona->forceFill(['slug' => 'alice'])->save();
         $track = $this->makeTrack($author);
         $parent = Comment::create([
-            'user_id' => $author->id,
+            'persona_id' => PersonaTest::personaOf($author)->id,
             'track_id' => $track->id,
             'body' => 'parent comment',
             'timestamp_ms' => null,
         ]);
         Comment::create([
-            'user_id' => $replier->id,
+            'persona_id' => PersonaTest::personaOf($replier)->id,
             'track_id' => $track->id,
             'body' => 'first reply',
             'parent_id' => $parent->id,
             'timestamp_ms' => null,
         ]);
         Comment::create([
-            'user_id' => $author->id,
+            'persona_id' => PersonaTest::personaOf($author)->id,
             'track_id' => $track->id,
             'body' => 'second reply',
             'parent_id' => $parent->id,
@@ -853,7 +877,7 @@ class TracksShowTest extends TestCase
         ]);
 
         Livewire::actingAs($author)
-            ->test(Show::class, ['user' => $author, 'track' => $track])
+            ->test(Show::class, ['persona' => PersonaTest::personaOf($author), 'track' => $track])
             // Top-level comment body is rendered.
             ->assertSeeHtml('parent comment')
             // Both reply bodies are rendered.
@@ -875,21 +899,25 @@ class TracksShowTest extends TestCase
         // above the textarea.
         $author = User::factory()->create(['username' => 'alice']);
         $replier = User::factory()->create(['username' => 'bob']);
+        $authorPersona = PersonaTest::personaOf($author);
+        $authorPersona->forceFill(['slug' => 'alice'])->save();
         $track = $this->makeTrack($author);
         $parent = Comment::create([
-            'user_id' => $author->id,
+            'persona_id' => PersonaTest::personaOf($author)->id,
             'track_id' => $track->id,
             'body' => 'parent comment',
             'timestamp_ms' => null,
         ]);
 
         Livewire::actingAs($replier)
-            ->test(Show::class, ['user' => $author, 'track' => $track])
+            ->test(Show::class, ['persona' => PersonaTest::personaOf($author), 'track' => $track])
             // No reply header in top-level mode.
             ->assertDontSeeHtml('data-test="comment-reply-header"')
             // Entering reply mode surfaces the header.
             ->call('startReply', $parent->id)
             ->assertSeeHtml('data-test="comment-reply-header"')
+            // The header mentions the persona's SLUG -- the
+            // public URL fragment -- not the account username.
             ->assertSeeHtml('@alice')
             // The body is prefilled with `@alice ` so the
             // user has a starting point.
@@ -911,14 +939,14 @@ class TracksShowTest extends TestCase
         $author = User::factory()->create(['username' => 'alice']);
         $track = $this->makeTrack($author);
         $parent = Comment::create([
-            'user_id' => $author->id,
+            'persona_id' => PersonaTest::personaOf($author)->id,
             'track_id' => $track->id,
             'body' => 'parent comment',
             'timestamp_ms' => null,
         ]);
 
         Livewire::actingAs($author)
-            ->test(Show::class, ['user' => $author, 'track' => $track])
+            ->test(Show::class, ['persona' => PersonaTest::personaOf($author), 'track' => $track])
             ->call('startReply', $parent->id)
             ->assertSet('replyToCommentId', $parent->id)
             // The user types a draft reply.
@@ -946,7 +974,7 @@ class TracksShowTest extends TestCase
 
         $this->actingAs($user);
 
-        Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
+        Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             ->set('newCommentBody', 'Chorus just hit')
             ->call('postComment', 168_500)
             ->assertHasNoErrors()
@@ -971,7 +999,7 @@ class TracksShowTest extends TestCase
 
         $this->actingAs($user);
 
-        Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
+        Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             ->set('newCommentBody', 'no anchor')
             ->call('postComment')
             ->assertHasNoErrors();
@@ -996,27 +1024,27 @@ class TracksShowTest extends TestCase
         $track = $this->makeTrack($author);
 
         $later = Comment::create([
-            'user_id' => $author->id,
+            'persona_id' => PersonaTest::personaOf($author)->id,
             'track_id' => $track->id,
             'body' => 'second',
             'timestamp_ms' => 240_000, // 4:00
         ]);
 
         $earlier = Comment::create([
-            'user_id' => $author->id,
+            'persona_id' => PersonaTest::personaOf($author)->id,
             'track_id' => $track->id,
             'body' => 'first',
             'timestamp_ms' => 30_000, // 0:30
         ]);
 
         $unanchored = Comment::create([
-            'user_id' => $author->id,
+            'persona_id' => PersonaTest::personaOf($author)->id,
             'track_id' => $track->id,
             'body' => 'unanchored',
             'timestamp_ms' => null,
         ]);
 
-        $markers = Livewire::test(TracksShow::class, ['user' => $author, 'track' => $track])
+        $markers = Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($author), 'track' => $track])
             ->get('commentMarkers');
 
         // Two markers, ordered ascending by timestamp_ms, with
@@ -1034,7 +1062,7 @@ class TracksShowTest extends TestCase
         // eager-loaded user; initials is computed on the PHP side
         // (not by Blade) so the marker array carries the rendered
         // string.
-        $this->assertSame($author->id, $markers[0]['user_id']);
+        $this->assertSame(PersonaTest::personaOf($author)->id, $markers[0]['persona_id']);
         $this->assertSame('Alice Example', $markers[0]['name']);
         $this->assertSame('alice-example', $markers[0]['username']);
         $this->assertSame('AE', $markers[0]['initials']);
@@ -1054,13 +1082,13 @@ class TracksShowTest extends TestCase
         $track = $this->makeTrack($user);
 
         Comment::create([
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'track_id' => $track->id,
             'body' => 'no anchor',
             'timestamp_ms' => null,
         ]);
 
-        $markers = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
+        $markers = Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             ->get('commentMarkers');
 
         $this->assertSame([], $markers);
@@ -1088,14 +1116,14 @@ class TracksShowTest extends TestCase
         $track->update(['duration_ms' => 200_000]); // 3:20
 
         Comment::create([
-            'user_id' => $author->id,
+            'persona_id' => PersonaTest::personaOf($author)->id,
             'track_id' => $track->id,
             'body' => 'midpoint',
             'timestamp_ms' => 100_000, // exactly 50 %
         ]);
 
         $tester = Livewire::actingAs($author)
-            ->test(TracksShow::class, ['user' => $author, 'track' => $track->fresh()]);
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($author), 'track' => $track->fresh()]);
 
         // The overlay container + at least one marker button.
         $tester->assertSeeHtml('data-test="comment-markers-overlay"');
@@ -1141,7 +1169,7 @@ class TracksShowTest extends TestCase
         $track = $this->makeTrack($user);
 
         Livewire::actingAs($user)
-            ->test(TracksShow::class, ['user' => $user, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             // Form must use Alpine's @submit, not Livewire's
             // wire:submit. assertSeeHtml decodes HTML entities
             // before substring-matching, so the literal
@@ -1183,7 +1211,7 @@ class TracksShowTest extends TestCase
         $track = $this->makeTrack($user);
 
         Livewire::actingAs($user)
-            ->test(TracksShow::class, ['user' => $user, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             // 1. The factory is called with the cap values.
             ->assertSeeHtml('minHeight: 48, maxHeight: 200')
             // 2. The textarea is reachable from the factory.
@@ -1232,7 +1260,7 @@ class TracksShowTest extends TestCase
         $track = $this->makeTrack($user);
 
         Livewire::actingAs($user)
-            ->test(TracksShow::class, ['user' => $user, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             // Keydown handler is wired on the textarea so
             // Enter (no shift) routes to submit().
             ->assertSeeHtml('@keydown="onComposerKeydown($event)"')
@@ -1273,7 +1301,7 @@ class TracksShowTest extends TestCase
         $track = $this->makeTrack($user);
 
         Livewire::actingAs($user)
-            ->test(TracksShow::class, ['user' => $user, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             // 1. The data factory must receive maxChars: 2000
             //    so the JS cap mirrors the HTML maxlength and
             //    the server-side max:2000 rule. A future
@@ -1346,7 +1374,7 @@ class TracksShowTest extends TestCase
 
         $this->actingAs($user);
 
-        $component = Livewire::test(TracksShow::class, ['user' => $user, 'track' => $track])
+        $component = Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             ->set('newCommentBody', 'First comment')
             ->call('postComment')
             ->assertHasNoErrors()
@@ -1379,13 +1407,13 @@ class TracksShowTest extends TestCase
         $track = $this->makeTrack($trackOwner);
         $comment = Comment::factory()->create([
             'track_id' => $track->id,
-            'user_id' => $author->id,
+            'persona_id' => PersonaTest::personaOf($author)->id,
             'body' => 'hi',
         ]);
 
         $this->actingAs($author);
 
-        Livewire::test(TracksShow::class, ['user' => $trackOwner, 'track' => $track])
+        Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($trackOwner), 'track' => $track])
             ->call('deleteComment', $comment->id)
             ->assertHasNoErrors();
 
@@ -1399,13 +1427,13 @@ class TracksShowTest extends TestCase
         $track = $this->makeTrack($trackOwner);
         $comment = Comment::factory()->create([
             'track_id' => $track->id,
-            'user_id' => $otherCommenter->id,
+            'persona_id' => PersonaTest::personaOf($otherCommenter)->id,
             'body' => 'spam',
         ]);
 
         $this->actingAs($trackOwner);
 
-        Livewire::test(TracksShow::class, ['user' => $trackOwner, 'track' => $track])
+        Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($trackOwner), 'track' => $track])
             ->call('deleteComment', $comment->id)
             ->assertHasNoErrors();
 
@@ -1420,13 +1448,13 @@ class TracksShowTest extends TestCase
         $track = $this->makeTrack($trackOwner);
         $comment = Comment::factory()->create([
             'track_id' => $track->id,
-            'user_id' => $commentAuthor->id,
+            'persona_id' => PersonaTest::personaOf($commentAuthor)->id,
             'body' => 'hi',
         ]);
 
         $this->actingAs($randomUser);
 
-        Livewire::test(TracksShow::class, ['user' => $trackOwner, 'track' => $track])
+        Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($trackOwner), 'track' => $track])
             ->call('deleteComment', $comment->id)
             ->assertHasNoErrors();
 
@@ -1440,7 +1468,7 @@ class TracksShowTest extends TestCase
 
         $this->actingAs($owner);
 
-        Livewire::test(TracksShow::class, ['user' => $owner, 'track' => $track])
+        Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->call('deleteTrack')
             ->assertHasNoErrors()
             ->assertRedirect(route('home'));
@@ -1463,7 +1491,7 @@ class TracksShowTest extends TestCase
         // caught by the Livewire testing harness.
         $this->expectException(AuthorizationException::class);
 
-        Livewire::test(TracksShow::class, ['user' => $owner, 'track' => $track])
+        Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->instance()
             ->deleteTrack();
     }
@@ -1472,7 +1500,7 @@ class TracksShowTest extends TestCase
     {
         $owner = User::factory()->create();
 
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'audio_path' => 'tracks/stuck-'.$owner->id.'.wav',
             'mime_type' => 'audio/wav',
             'is_public' => true,
@@ -1483,7 +1511,7 @@ class TracksShowTest extends TestCase
         AudioFixture::sineWav(Storage::disk('public')->path($track->audio_path));
 
         $this->actingAs($owner);
-        Livewire::test(TracksShow::class, ['user' => $owner, 'track' => $track])
+        Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->assertSet('audioIsMissing', false)
             ->assertSet('isStuckProcessing', true)
             ->assertSee('Still processing', false)
@@ -1495,7 +1523,7 @@ class TracksShowTest extends TestCase
     {
         $owner = User::factory()->create();
 
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'audio_path' => 'tracks/missing-'.$owner->id.'.wav',
             'mime_type' => 'audio/wav',
             'is_public' => true,
@@ -1503,7 +1531,7 @@ class TracksShowTest extends TestCase
         // Don't write the audio file.
 
         $this->actingAs($owner);
-        Livewire::test(TracksShow::class, ['user' => $owner, 'track' => $track])
+        Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->assertSet('audioIsMissing', true)
             ->assertSet('isStuckProcessing', false)
             ->assertSee('Audio unavailable', false)
@@ -1521,14 +1549,14 @@ class TracksShowTest extends TestCase
         $owner = User::factory()->create();
         $visitor = User::factory()->create();
 
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'audio_path' => 'tracks/missing-'.$owner->id.'.wav',
             'mime_type' => 'audio/wav',
             'is_public' => true,
         ]);
 
         $this->actingAs($visitor);
-        Livewire::test(TracksShow::class, ['user' => $owner, 'track' => $track])
+        Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->assertSet('audioIsMissing', true)
             ->assertSee('Audio unavailable', false)
             ->assertDontSee('data-test="banner-delete-track-button"', false)
@@ -1541,7 +1569,7 @@ class TracksShowTest extends TestCase
         $track = $this->makeTrack($owner); // duration_ms + waveform_path are set
 
         $this->actingAs($owner);
-        Livewire::test(TracksShow::class, ['user' => $owner, 'track' => $track])
+        Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->assertSet('audioIsMissing', false)
             ->assertSet('isStuckProcessing', false)
             ->assertDontSee('data-test="track-needs-attention-banner"', false);
@@ -1552,7 +1580,7 @@ class TracksShowTest extends TestCase
         Bus::fake();
 
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'audio_path' => 'tracks/stuck-'.$owner->id.'.wav',
             'mime_type' => 'audio/wav',
             'is_public' => true,
@@ -1563,7 +1591,7 @@ class TracksShowTest extends TestCase
         AudioFixture::sineWav(Storage::disk('public')->path($track->audio_path));
 
         $this->actingAs($owner);
-        Livewire::test(TracksShow::class, ['user' => $owner, 'track' => $track])
+        Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->call('retryProcessing')
             ->assertHasNoErrors();
 
@@ -1579,7 +1607,7 @@ class TracksShowTest extends TestCase
 
         $owner = User::factory()->create();
         $visitor = User::factory()->create();
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'audio_path' => 'tracks/stuck-'.$owner->id.'.wav',
             'mime_type' => 'audio/wav',
             'is_public' => true,
@@ -1593,7 +1621,7 @@ class TracksShowTest extends TestCase
         // everybody but its owner, so the page 404s for a visitor
         // -- they never get the chance to press "Retry".
         $this->actingAs($visitor);
-        Livewire::test(TracksShow::class, ['user' => $owner, 'track' => $track])
+        Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->assertNotFound();
 
         Bus::assertNotDispatched(ProcessTrackAudio::class);
@@ -1604,7 +1632,7 @@ class TracksShowTest extends TestCase
         Bus::fake();
 
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'audio_path' => 'tracks/stuck-'.$owner->id.'.wav',
             'mime_type' => 'audio/wav',
             'is_public' => true,
@@ -1616,7 +1644,7 @@ class TracksShowTest extends TestCase
 
         // A guest is not the owner either, so the page of a track
         // that is still being processed is a 404 for them too.
-        Livewire::test(TracksShow::class, ['user' => $owner, 'track' => $track])
+        Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->assertNotFound();
 
         Bus::assertNotDispatched(ProcessTrackAudio::class);
@@ -1625,7 +1653,7 @@ class TracksShowTest extends TestCase
     public function test_banner_delete_button_actually_deletes_the_track(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'audio_path' => 'tracks/missing-'.$owner->id.'.wav',
             'mime_type' => 'audio/wav',
             'is_public' => true,
@@ -1635,7 +1663,7 @@ class TracksShowTest extends TestCase
         // when the audio file is gone.
         $this->actingAs($owner);
 
-        Livewire::test(TracksShow::class, ['user' => $owner, 'track' => $track])
+        Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->call('deleteTrack')
             ->assertHasNoErrors()
             ->assertRedirect(route('home'));
@@ -1649,7 +1677,7 @@ class TracksShowTest extends TestCase
         $track = $this->makeTrack($owner);
 
         Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->assertSee('data-test="edit-track-button"', false);
     }
 
@@ -1660,7 +1688,7 @@ class TracksShowTest extends TestCase
         $track = $this->makeTrack($owner);
 
         Livewire::actingAs($other)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->assertDontSee('data-test="edit-track-button"', false);
     }
 
@@ -1670,7 +1698,7 @@ class TracksShowTest extends TestCase
         $track = $this->makeTrack($owner);
 
         Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->assertSee('data-test="write-article-about-track-button"', false)
             ->assertSeeHtml('href="'.route('articles.create', ['track' => $track->id]).'"', false);
     }
@@ -1682,14 +1710,14 @@ class TracksShowTest extends TestCase
         $track = $this->makeTrack($owner);
 
         Livewire::actingAs($other)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->assertDontSee('data-test="write-article-about-track-button"', false);
     }
 
     public function test_open_edit_modal_prefills_form_with_current_values(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'title' => 'Original Title',
             'description' => 'Original description text',
             'tags' => ['rock', 'indie'],
@@ -1697,7 +1725,7 @@ class TracksShowTest extends TestCase
         ]);
 
         $component = Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->call('openEditModal');
 
         $this->assertTrue($component->get('showEditModal'));
@@ -1728,7 +1756,7 @@ class TracksShowTest extends TestCase
         // helper see the query string the
         // way they do in production.
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'title' => 'Editable Track',
             'description' => 'An existing description',
             'tags' => ['ambient', 'lofi'],
@@ -1736,7 +1764,7 @@ class TracksShowTest extends TestCase
         ]);
 
         $response = $this->actingAs($owner)
-            ->get(route('tracks.show', ['user' => $owner, 'track' => $track->slug]).'?edit=1');
+            ->get(route('tracks.show', ['persona' => PersonaTest::personaOf($owner), 'track' => $track->slug]).'?edit=1');
 
         $response->assertOk();
         // The Flux modal is bound to
@@ -1774,10 +1802,10 @@ class TracksShowTest extends TestCase
         // a programmatic call.
         $owner = User::factory()->create();
         $other = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
         $response = $this->actingAs($other)
-            ->get(route('tracks.show', ['user' => $owner, 'track' => $track->slug]).'?edit=1');
+            ->get(route('tracks.show', ['persona' => PersonaTest::personaOf($owner), 'track' => $track->slug]).'?edit=1');
 
         $response->assertOk();
         // The non-owner never sees the
@@ -1828,9 +1856,9 @@ class TracksShowTest extends TestCase
         // the edit modal MUST stay closed
         // because Auth::id() is null.
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
-        $response = $this->get(route('tracks.show', ['user' => $owner, 'track' => $track->slug]).'?edit=1');
+        $response = $this->get(route('tracks.show', ['persona' => PersonaTest::personaOf($owner), 'track' => $track->slug]).'?edit=1');
         $response->assertOk();
         $response->assertDontSee('data-test="edit-track-button"', false);
     }
@@ -1839,10 +1867,10 @@ class TracksShowTest extends TestCase
     {
         $owner = User::factory()->create();
         $other = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
         $component = Livewire::actingAs($other)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->call('openEditModal');
 
         $this->assertFalse($component->get('showEditModal'));
@@ -1851,7 +1879,7 @@ class TracksShowTest extends TestCase
     public function test_save_edit_updates_title_description_tags_and_visibility(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'title' => 'Old Title',
             'description' => 'Old description',
             'tags' => ['old'],
@@ -1859,7 +1887,7 @@ class TracksShowTest extends TestCase
         ]);
 
         Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->call('openEditModal')
             ->set('editTitle', 'New Title')
             ->set('editDescription', 'New description text')
@@ -1879,10 +1907,10 @@ class TracksShowTest extends TestCase
     public function test_save_edit_deduplicates_and_trims_tags(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
         Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->set('editTitle', 'Tagged')
             ->set('editTags', '  rock , indie,rock ,  punk ')
             ->set('editSlug', $track->slug)
@@ -1898,10 +1926,10 @@ class TracksShowTest extends TestCase
     public function test_save_edit_closes_the_modal_on_success(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
         $component = Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->call('openEditModal')
             ->set('editTitle', 'New Title')
             ->set('editSlug', $track->slug)
@@ -1914,10 +1942,10 @@ class TracksShowTest extends TestCase
     public function test_save_edit_validates_required_title(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
         Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->set('editTitle', '')
             ->set('editSlug', $track->slug)
             ->call('saveEdit')
@@ -1930,10 +1958,10 @@ class TracksShowTest extends TestCase
     public function test_save_edit_validates_title_max_length(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
         Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->set('editTitle', str_repeat('a', 256))
             ->set('editSlug', $track->slug)
             ->call('saveEdit')
@@ -1946,12 +1974,12 @@ class TracksShowTest extends TestCase
     {
         $owner = User::factory()->create();
         $other = User::factory()->create();
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'title' => 'Owner Title',
         ]);
 
         Livewire::actingAs($other)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->set('editTitle', 'Hijacked Title')
             ->set('editSlug', $track->slug)
             ->call('saveEdit')
@@ -1967,12 +1995,12 @@ class TracksShowTest extends TestCase
         $owner = User::factory()->create();
         $oldCover = 'covers/old-cover.jpg';
         Storage::disk('public')->put($oldCover, 'old-cover-bytes');
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'cover_image_path' => $oldCover,
         ]);
 
         Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->set('editTitle', $track->title)
             ->set('editRemoveCover', true)
             ->set('editSlug', $track->slug)
@@ -1991,14 +2019,14 @@ class TracksShowTest extends TestCase
         $owner = User::factory()->create();
         $oldCover = 'covers/old-cover.jpg';
         Storage::disk('public')->put($oldCover, 'old-cover-bytes');
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'cover_image_path' => $oldCover,
         ]);
 
         $upload = UploadedFile::fake()->image('new-cover.jpg', 500, 500);
 
         Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->set('editTitle', $track->title)
             ->set('editCover', $upload)
             ->set('editSlug', $track->slug)
@@ -2019,12 +2047,12 @@ class TracksShowTest extends TestCase
         $owner = User::factory()->create();
         $existingCover = 'covers/existing.jpg';
         Storage::disk('public')->put($existingCover, 'existing-bytes');
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'cover_image_path' => $existingCover,
         ]);
 
         Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->set('editTitle', 'New Title')
             ->set('editSlug', $track->slug)
             ->call('saveEdit')
@@ -2104,7 +2132,7 @@ class TracksShowTest extends TestCase
             leftR: 220, leftG: 20, leftB: 20,
             rightR: 20, rightG: 20, rightB: 220,
         );
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'cover_image_path' => $oldCoverPath,
             'cover_colors' => [
                 'color_one_light' => '#aaaaaa',
@@ -2122,7 +2150,7 @@ class TracksShowTest extends TestCase
         );
 
         Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->set('editTitle', $track->title)
             ->set('editCover', $newCoverUpload)
             ->set('editSlug', $track->slug)
@@ -2208,7 +2236,7 @@ class TracksShowTest extends TestCase
             leftR: 220, leftG: 20, leftB: 20,
             rightR: 20, rightG: 20, rightB: 20,
         );
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'cover_image_path' => $oldCoverPath,
             'cover_colors' => [
                 'color_one_light' => '#dc1414',
@@ -2219,7 +2247,7 @@ class TracksShowTest extends TestCase
         ]);
 
         Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->set('editTitle', $track->title)
             ->set('editRemoveCover', true)
             ->set('editSlug', $track->slug)
@@ -2272,7 +2300,7 @@ class TracksShowTest extends TestCase
             leftR: 220, leftG: 20, leftB: 20,
             rightR: 20, rightG: 20, rightB: 220,
         );
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'cover_image_path' => $existingCoverPath,
             'cover_colors' => [
                 'color_one_light' => '#dc1414',
@@ -2283,7 +2311,7 @@ class TracksShowTest extends TestCase
         ]);
 
         Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->set('editTitle', 'New Title')
             ->set('editDescription', 'New description')
             ->set('editSlug', $track->slug)
@@ -2316,10 +2344,10 @@ class TracksShowTest extends TestCase
     public function test_close_edit_modal_clears_form_state(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
         $component = Livewire::actingAs($owner)
-            ->test(TracksShow::class, ['user' => $owner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->call('openEditModal')
             ->set('editTitle', 'Something')
             ->call('closeEditModal');
@@ -2345,19 +2373,17 @@ class TracksShowTest extends TestCase
         Storage::disk('public')->put($avatarPath, 'avatar-bytes');
 
         $trackOwner = User::factory()->create();
-        $commenter = User::factory()->create([
-            'name' => 'Casey Commenter',
-            'avatar_path' => $avatarPath,
-        ]);
+        $commenter = User::factory()->create(['name' => 'Casey Commenter']);
+        PersonaTest::personaOf($commenter)->forceFill(['avatar_path' => $avatarPath])->save();
         $track = $this->makeTrack($trackOwner);
         Comment::factory()->create([
             'track_id' => $track->id,
-            'user_id' => $commenter->id,
+            'persona_id' => PersonaTest::personaOf($commenter)->id,
             'body' => 'Nice track!',
         ]);
 
         Livewire::actingAs($trackOwner)
-            ->test(TracksShow::class, ['user' => $trackOwner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($trackOwner), 'track' => $track])
             ->assertSee('data-test="comment-avatar-image"', false)
             ->assertSee('data-test="comment-avatar-link"', false)
             ->assertDontSee('data-test="comment-avatar-initials"', false)
@@ -2372,19 +2398,16 @@ class TracksShowTest extends TestCase
         // an <img>. Pin this so a future edit can't silently
         // leave a broken <img src=''> tag in the markup.
         $trackOwner = User::factory()->create();
-        $commenter = User::factory()->create([
-            'name' => 'Dana Noavatar',
-            'avatar_path' => null,
-        ]);
+        $commenter = User::factory()->create(['name' => 'Dana Noavatar']);
         $track = $this->makeTrack($trackOwner);
         Comment::factory()->create([
             'track_id' => $track->id,
-            'user_id' => $commenter->id,
+            'persona_id' => PersonaTest::personaOf($commenter)->id,
             'body' => 'Great vibe',
         ]);
 
         Livewire::actingAs($trackOwner)
-            ->test(TracksShow::class, ['user' => $trackOwner, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($trackOwner), 'track' => $track])
             ->assertSee('data-test="comment-avatar-initials"', false)
             ->assertDontSee('data-test="comment-avatar-image"', false)
             ->assertSee('DN', false); // Dana Noavatar -> D + N
@@ -2397,17 +2420,17 @@ class TracksShowTest extends TestCase
         // future edit can't drop the wire:navigate and
         // break SPA-style navigation.
         $trackOwner = User::factory()->create();
-        $commenter = User::factory()->create([
-            'username' => 'casey-c',
-        ]);
+        $commenter = User::factory()->create();
+        $commenterPersona = PersonaTest::personaOf($commenter);
+        $commenterPersona->forceFill(['slug' => 'casey-c'])->save();
         $track = $this->makeTrack($trackOwner);
         Comment::factory()->create([
             'track_id' => $track->id,
-            'user_id' => $commenter->id,
+            'persona_id' => PersonaTest::personaOf($commenter)->id,
         ]);
 
         Livewire::actingAs($trackOwner)
-            ->test(TracksShow::class, ['user' => $trackOwner, 'track' => $track])
-            ->assertSee('href="/u/casey-c"', false);
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($trackOwner), 'track' => $track])
+            ->assertSee('href="/p/casey-c"', false); // the persona's slug, not the account's
     }
 }

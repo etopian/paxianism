@@ -27,7 +27,7 @@ use Illuminate\Support\Facades\Storage;
  * `is_private` column is reserved for a future
  * feature) and lives at `/c/{slug}` to keep the URL
  * space separate from the existing
- * `/u/{user:username}` (user-scoped) and
+ * `/p/{persona:slug}` (persona-scoped) and
  * `/{current_team}/...` (team-scoped) routes.
  *
  * The `settings` JSON column holds the per-community

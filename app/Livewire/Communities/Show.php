@@ -260,7 +260,7 @@ class Show extends Component
         return Track::query()
             ->whereIn('id', $pinnedTrackIds)
             ->where('is_public', true)
-            ->with('user')
+            ->with('persona:id,name,slug')
             ->orderByDesc('likes_count')
             ->orderByDesc('created_at')
             ->limit(20)

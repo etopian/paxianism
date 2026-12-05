@@ -20,6 +20,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -85,7 +86,7 @@ class ReplaceTrackAudioTest extends TestCase
      */
     private function trackWithAudio(User $owner, string $path = 'audio/original.mp3'): Track
     {
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'audio_path' => $path,
             'mime_type' => 'audio/mpeg',
             'duration_ms' => 1000,
@@ -104,7 +105,7 @@ class ReplaceTrackAudioTest extends TestCase
         $track = $this->trackWithAudio($artist);
 
         Livewire::actingAs($artist)
-            ->test(TracksShow::class, ['user' => $artist, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($artist), 'track' => $track])
             ->set('audioFile', $this->fakeAudio())
             ->call('replaceAudio')
             ->assertHasNoErrors();
@@ -140,7 +141,7 @@ class ReplaceTrackAudioTest extends TestCase
         ]);
 
         Livewire::actingAs($artist)
-            ->test(TracksShow::class, ['user' => $artist, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($artist), 'track' => $track])
             ->set('audioFile', $this->fakeAudio())
             ->call('replaceAudio');
 
@@ -149,7 +150,7 @@ class ReplaceTrackAudioTest extends TestCase
         $this->assertSame('My Song', $track->title);
         $this->assertSame('A description', $track->description);
         $this->assertSame('La la la', $track->lyrics);
-        $this->assertSame($artist->id, $track->user_id);
+        $this->assertSame(PersonaTest::personaOf($artist)->id, $track->persona_id);
     }
 
     public function test_a_user_without_the_permission_cannot_replace_the_audio(): void
@@ -179,7 +180,7 @@ class ReplaceTrackAudioTest extends TestCase
         $track = $this->trackWithAudio($listener);
 
         Livewire::actingAs($listener)
-            ->test(TracksShow::class, ['user' => $listener, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($listener), 'track' => $track])
             ->set('audioFile', $this->fakeAudio())
             ->call('replaceAudio')
             ->assertHasNoErrors();
@@ -194,7 +195,7 @@ class ReplaceTrackAudioTest extends TestCase
         $track = $this->trackWithAudio($artist);
 
         Livewire::actingAs($artist)
-            ->test(TracksShow::class, ['user' => $artist, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($artist), 'track' => $track])
             ->set('audioFile', UploadedFile::fake()->create('notes.txt', 10, 'text/plain'))
             ->call('replaceAudio')
             ->assertHasErrors('audioFile');
@@ -209,7 +210,7 @@ class ReplaceTrackAudioTest extends TestCase
         $track = $this->trackWithAudio($artist);
 
         Livewire::actingAs($artist)
-            ->test(TracksShow::class, ['user' => $artist, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($artist), 'track' => $track])
             ->assertSee('replace-audio-button', escape: false)
             ->assertSee('replace-audio-modal', escape: false);
 
@@ -217,7 +218,7 @@ class ReplaceTrackAudioTest extends TestCase
         $listenerTrack = $this->trackWithAudio($listener);
 
         Livewire::actingAs($listener)
-            ->test(TracksShow::class, ['user' => $listener, 'track' => $listenerTrack])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($listener), 'track' => $listenerTrack])
             ->assertDontSee('replace-audio-button', escape: false)
             ->assertDontSee('replace-audio-modal', escape: false);
     }
@@ -227,13 +228,13 @@ class ReplaceTrackAudioTest extends TestCase
         $artist = $this->artist();
 
         // The track row exists, the file does not.
-        $track = Track::factory()->for($artist)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($artist))->create([
             'audio_path' => 'audio/never-stored.mp3',
             'mime_type' => 'audio/mpeg',
         ]);
 
         Livewire::actingAs($artist)
-            ->test(TracksShow::class, ['user' => $artist, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($artist), 'track' => $track])
             ->assertSee('banner-replace-audio-button', escape: false);
     }
 
@@ -245,7 +246,7 @@ class ReplaceTrackAudioTest extends TestCase
         // "is the file missing?" check has to look there (the
         // public disk is only the fallback for the tracks that
         // were uploaded before the move).
-        $track = Track::factory()->for($artist)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($artist))->create([
             'audio_path' => 'audio/on-the-private-disk.mp3',
             'mime_type' => 'audio/mpeg',
         ]);
@@ -253,7 +254,7 @@ class ReplaceTrackAudioTest extends TestCase
         Storage::disk('tracks')->put('audio/on-the-private-disk.mp3', 'audio');
 
         Livewire::actingAs($artist)
-            ->test(TracksShow::class, ['user' => $artist, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($artist), 'track' => $track])
             ->assertSet('audioIsMissing', false)
             ->assertDontSee('Audio unavailable', false);
     }
@@ -262,13 +263,13 @@ class ReplaceTrackAudioTest extends TestCase
     {
         $artist = $this->artist();
 
-        $track = Track::factory()->for($artist)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($artist))->create([
             'audio_path' => 'audio/never-stored.mp3',
             'mime_type' => 'audio/mpeg',
         ]);
 
         $html = Livewire::actingAs($artist)
-            ->test(TracksShow::class, ['user' => $artist, 'track' => $track])
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($artist), 'track' => $track])
             ->html();
 
         // The message must not leak the internals.

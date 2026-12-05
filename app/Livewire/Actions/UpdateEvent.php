@@ -16,8 +16,8 @@ use Illuminate\Validation\ValidationException;
  * an event row: the component validates the input and the
  * action writes the row.
  *
- * **Only the owner of the event may change it.** The check
- * lives here as well as in the component -- a hand-crafted
+ * **Only a manager of the event's persona may change it.** The
+ * check lives here as well as in the component -- a hand-crafted
  * Livewire call that names somebody else's event must not
  * rewrite it.
  */
@@ -30,9 +30,9 @@ class UpdateEvent
      */
     public function update(Event $event, array $data): Event
     {
-        $authId = Auth::id();
+        $user = Auth::user();
 
-        if ($authId === null || (int) $authId !== (int) $event->user_id) {
+        if ($user === null || ! $event->persona->isManagedBy($user)) {
             throw ValidationException::withMessages([
                 'title' => [__('You can only change your own events.')],
             ]);

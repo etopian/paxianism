@@ -125,8 +125,41 @@
             },
         }"
         x-on:playlist-order-saved.window="order = $event.detail.order; dirty = false"
+        {{-- A track added through the picker in this tab. The list
+             is an Alpine list, so the server tells the scope about
+             the new track. The check keeps it idempotent: a
+             re-render may have re-seeded the list from the server
+             already (the track is in the playlist by then). --}}
+        x-on:playlist-track-added.window="
+            const added = $event.detail.track;
+            if (! this.order.includes(added.id)) {
+                this.order.push(added.id);
+                this.tracks.push(added);
+            }
+        "
     >
-        <div class="shrink-0">
+        <div class="flex shrink-0 items-center gap-3">
+            {{-- The COVER of the album / playlist. It is the
+                 banner (the same image the hero shows), so the
+                 editor shows what the page will look like -- and
+                 the "Remove current banner" box right below it
+                 works on the very same image. --}}
+            @if ($existing && $currentBanner)
+                <img
+                    src="{{ \App\Support\StorageUrl::public($currentBanner, $bannerVersion) }}"
+                    alt="{{ __('The current cover') }}"
+                    class="h-16 w-16 shrink-0 rounded-md object-cover"
+                    data-test="{{ $testPrefix }}-cover"
+                />
+            @else
+                <span
+                    class="flex h-16 w-16 shrink-0 items-center justify-center rounded-md bg-zinc-100 text-zinc-400 dark:bg-zinc-800 dark:text-zinc-600"
+                    data-test="{{ $testPrefix }}-cover-placeholder"
+                >
+                    <flux:icon.photo class="h-6 w-6" />
+                </span>
+            @endif
+
             <flux:heading size="lg" data-test="{{ $testPrefix }}-modal-heading">{{ $heading }}</flux:heading>
         </div>
 

@@ -14,6 +14,7 @@ use PHPUnit\Framework\Attributes\Group;
 use RuntimeException;
 use Symfony\Component\Process\Process;
 use Tests\Support\AudioFixture;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -65,7 +66,7 @@ class ProcessTrackAudioTest extends TestCase
     private function writeFixtureAndTrack(int $durationSeconds = 1): Track
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'audio_path' => 'tracks/track-'.$user->id.'.wav',
             'mime_type' => 'audio/wav',
             'duration_ms' => null,
@@ -135,7 +136,7 @@ class ProcessTrackAudioTest extends TestCase
     public function test_it_fails_clearly_when_source_file_is_missing(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'audio_path' => 'tracks/never-written.wav',
             'mime_type' => 'audio/wav',
         ]);
@@ -156,7 +157,7 @@ class ProcessTrackAudioTest extends TestCase
         config()->set('filesystems.disks.tracks', null);
 
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'audio_path' => 'tracks/whatever.wav',
             'mime_type' => 'audio/wav',
         ]);
@@ -208,7 +209,7 @@ class ProcessTrackAudioTest extends TestCase
         // still produced. This documents the soft-fail behaviour on
         // duration while keeping the job from blowing up.
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'audio_path' => 'tracks/short.wav',
             'mime_type' => 'audio/wav',
         ]);

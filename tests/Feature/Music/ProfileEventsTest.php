@@ -9,6 +9,7 @@ use App\Models\Event;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -23,10 +24,10 @@ class ProfileEventsTest extends TestCase
     {
         $user = User::factory()->create(['username' => 'artist']);
 
-        $html = (string) $this->get(route('profile.show', $user->username))->assertOk()->getContent();
+        $html = (string) $this->get('/p/'.PersonaTest::personaOf($user)->slug)->assertOk()->getContent();
 
         $this->assertStringContainsString(
-            'href="'.route('profile.show', ['user' => 'artist', 'tab' => 'events']).'"',
+            'href="'.url('/p/'.PersonaTest::personaOf($user)->slug.'/events').'"',
             $html,
         );
     }
@@ -34,13 +35,13 @@ class ProfileEventsTest extends TestCase
     public function test_the_tab_lists_the_public_events(): void
     {
         $user = User::factory()->create(['username' => 'artist']);
-        $event = Event::factory()->for($user)->create([
+        $event = Event::factory()->for(PersonaTest::personaOf($user))->create([
             'title' => 'Midnight Drive Tour',
             'venue' => 'Koko',
             'city' => 'London',
         ]);
 
-        $html = (string) $this->get(route('profile.show', ['user' => 'artist', 'tab' => 'events']))
+        $html = (string) $this->get('/p/'.PersonaTest::personaOf($user)->slug.'/events')
             ->assertOk()
             ->getContent();
 
@@ -52,9 +53,9 @@ class ProfileEventsTest extends TestCase
     public function test_a_private_event_is_not_listed(): void
     {
         $user = User::factory()->create(['username' => 'artist']);
-        Event::factory()->for($user)->private()->create(['title' => 'Secret rehearsal']);
+        Event::factory()->for(PersonaTest::personaOf($user))->private()->create(['title' => 'Secret rehearsal']);
 
-        $html = (string) $this->get(route('profile.show', ['user' => 'artist', 'tab' => 'events']))
+        $html = (string) $this->get('/p/'.PersonaTest::personaOf($user)->slug.'/events')
             ->assertOk()
             ->getContent();
 
@@ -65,16 +66,16 @@ class ProfileEventsTest extends TestCase
     {
         $user = User::factory()->create(['username' => 'artist']);
 
-        Event::factory()->for($user)->create([
+        Event::factory()->for(PersonaTest::personaOf($user))->create([
             'title' => 'Later show',
             'starts_at' => now()->addMonth(),
         ]);
-        Event::factory()->for($user)->past()->create([
+        Event::factory()->for(PersonaTest::personaOf($user))->past()->create([
             'title' => 'Earlier show',
             'starts_at' => now()->subMonth(),
         ]);
 
-        $html = (string) $this->get(route('profile.show', ['user' => 'artist', 'tab' => 'events']))
+        $html = (string) $this->get('/p/'.PersonaTest::personaOf($user)->slug.'/events')
             ->assertOk()
             ->getContent();
 
@@ -90,7 +91,7 @@ class ProfileEventsTest extends TestCase
         $user = User::factory()->create(['username' => 'artist']);
 
         Livewire::actingAs($user)
-            ->test(Show::class, ['user' => $user])
+            ->test(Show::class, ['persona' => PersonaTest::personaOf($user)])
             ->call('openEventModal')
             ->assertSet('showEventModal', true)
             ->set('eventTitle', 'Midnight Drive Tour')
@@ -103,7 +104,7 @@ class ProfileEventsTest extends TestCase
             ->assertSet('showEventModal', false);
 
         $this->assertDatabaseHas('events', [
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'title' => 'Midnight Drive Tour',
             'venue' => 'Koko',
             'city' => 'London',
@@ -117,7 +118,7 @@ class ProfileEventsTest extends TestCase
         $other = User::factory()->create(['username' => 'someone-else']);
 
         Livewire::actingAs($other)
-            ->test(Show::class, ['user' => $user])
+            ->test(Show::class, ['persona' => PersonaTest::personaOf($user)])
             ->call('openEventModal')
             ->assertSet('showEventModal', false)
             ->set('eventTitle', 'Not mine')
@@ -133,7 +134,7 @@ class ProfileEventsTest extends TestCase
         $user = User::factory()->create(['username' => 'artist']);
 
         Livewire::actingAs($user)
-            ->test(Show::class, ['user' => $user])
+            ->test(Show::class, ['persona' => PersonaTest::personaOf($user)])
             ->call('saveEvent')
             ->assertHasErrors(['eventTitle' => 'required', 'eventStartsAt' => 'required']);
 
@@ -145,7 +146,7 @@ class ProfileEventsTest extends TestCase
         $user = User::factory()->create(['username' => 'artist']);
 
         Livewire::actingAs($user)
-            ->test(Show::class, ['user' => $user])
+            ->test(Show::class, ['persona' => PersonaTest::personaOf($user)])
             ->set('eventTitle', 'Backwards')
             ->set('eventStartsAt', now()->addWeek()->format('Y-m-d\TH:i'))
             ->set('eventEndsAt', now()->addDay()->format('Y-m-d\TH:i'))
@@ -160,7 +161,7 @@ class ProfileEventsTest extends TestCase
         $user = User::factory()->create(['username' => 'artist']);
 
         $html = (string) $this->actingAs($user)
-            ->get(route('profile.show', $user->username))
+            ->get('/p/'.PersonaTest::personaOf($user)->slug)
             ->assertOk()
             ->getContent();
 
@@ -170,13 +171,13 @@ class ProfileEventsTest extends TestCase
     public function test_the_owner_can_edit_an_event(): void
     {
         $user = User::factory()->create(['username' => 'artist']);
-        $event = Event::factory()->for($user)->create([
+        $event = Event::factory()->for(PersonaTest::personaOf($user))->create([
             'title' => 'Midnight Drive Tour',
             'venue' => 'Koko',
         ]);
 
         Livewire::actingAs($user)
-            ->test(Show::class, ['user' => $user])
+            ->test(Show::class, ['persona' => PersonaTest::personaOf($user)])
             ->call('openEditEventModal', $event->id)
             ->assertSet('showEventModal', true)
             ->assertSet('editingEventId', $event->id)
@@ -199,10 +200,10 @@ class ProfileEventsTest extends TestCase
     public function test_the_edit_button_is_only_rendered_for_the_owner(): void
     {
         $user = User::factory()->create(['username' => 'artist']);
-        Event::factory()->for($user)->create(['title' => 'Midnight Drive Tour']);
+        Event::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'Midnight Drive Tour']);
 
         $ownerHtml = (string) $this->actingAs($user)
-            ->get(route('profile.show', ['user' => 'artist', 'tab' => 'events']))
+            ->get('/p/'.PersonaTest::personaOf($user)->slug.'/events')
             ->assertOk()
             ->getContent();
 
@@ -212,9 +213,9 @@ class ProfileEventsTest extends TestCase
     public function test_a_guest_cannot_edit_an_event(): void
     {
         $user = User::factory()->create(['username' => 'artist']);
-        $event = Event::factory()->for($user)->create(['title' => 'Midnight Drive Tour']);
+        $event = Event::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'Midnight Drive Tour']);
 
-        Livewire::test(Show::class, ['user' => $user])
+        Livewire::test(Show::class, ['persona' => PersonaTest::personaOf($user)])
             ->call('openEditEventModal', $event->id)
             ->assertSet('showEventModal', false)
             ->set('eventTitle', 'Hijacked')
@@ -229,10 +230,10 @@ class ProfileEventsTest extends TestCase
     {
         $user = User::factory()->create(['username' => 'artist']);
         $other = User::factory()->create(['username' => 'someone-else']);
-        $event = Event::factory()->for($other)->create(['title' => 'Somebody else event']);
+        $event = Event::factory()->for(PersonaTest::personaOf($other))->create(['title' => 'Somebody else event']);
 
         Livewire::actingAs($user)
-            ->test(Show::class, ['user' => $user])
+            ->test(Show::class, ['persona' => PersonaTest::personaOf($user)])
             ->call('openEditEventModal', $event->id)
             ->assertSet('showEventModal', false)
             ->set('eventTitle', 'Hijacked')
@@ -246,10 +247,10 @@ class ProfileEventsTest extends TestCase
     public function test_the_add_event_button_sits_above_the_event_list(): void
     {
         $user = User::factory()->create(['username' => 'artist']);
-        Event::factory()->for($user)->create(['title' => 'Midnight Drive Tour']);
+        Event::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'Midnight Drive Tour']);
 
         $html = (string) $this->actingAs($user)
-            ->get(route('profile.show', ['user' => 'artist', 'tab' => 'events']))
+            ->get('/p/'.PersonaTest::personaOf($user)->slug.'/events')
             ->assertOk()
             ->getContent();
 
@@ -267,7 +268,7 @@ class ProfileEventsTest extends TestCase
         $user = User::factory()->create(['username' => 'artist']);
 
         $html = (string) $this->actingAs($user)
-            ->get(route('profile.show', ['user' => 'artist', 'tab' => 'events']))
+            ->get('/p/'.PersonaTest::personaOf($user)->slug.'/events')
             ->assertOk()
             ->getContent();
 
@@ -283,7 +284,7 @@ class ProfileEventsTest extends TestCase
     {
         $user = User::factory()->create(['username' => 'artist']);
 
-        $html = (string) $this->get(route('profile.show', $user->username))
+        $html = (string) $this->get('/p/'.PersonaTest::personaOf($user)->slug)
             ->assertOk()
             ->getContent();
 
@@ -294,7 +295,7 @@ class ProfileEventsTest extends TestCase
     {
         $user = User::factory()->create(['username' => 'artist']);
 
-        Livewire::test(Show::class, ['user' => $user])
+        Livewire::test(Show::class, ['persona' => PersonaTest::personaOf($user)])
             ->call('openEventModal')
             ->assertSet('showEventModal', false)
             ->set('eventTitle', 'Nope')

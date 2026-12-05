@@ -591,12 +591,11 @@
                     <span>Moderators</span>
                 </h2>
                 <div class="mt-2 text-sm">
-                    <a
-                        href="{{ route('profile.show', ['user' => $community->owner->username]) }}"
-                        class="text-zinc-700 hover:underline dark:text-zinc-200"
-                    >
-                        @u{{ $community->owner->username }}
-                    </a>
+                    {{-- Accounts have no public profile: the
+                         owner is named, never linked. --}}
+                    <span class="text-zinc-700 dark:text-zinc-200">
+                        {{ $community->owner->name }}
+                    </span>
                     <a
                         href="{{ route('communities.mods', ['community' => $community->slug]) }}"
                         class="ml-2 text-xs text-rose-500 hover:text-rose-600"

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Notifications;
 
 use App\Models\CommunityComment;
+use App\Models\Persona;
 use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Notification;
@@ -20,7 +21,7 @@ class CommunityCommentVoted extends Notification
     use Queueable;
 
     public function __construct(
-        public User $voter,
+        public Persona $voter,
         public CommunityComment $comment,
     ) {}
 
@@ -39,8 +40,9 @@ class CommunityCommentVoted extends Notification
     {
         return [
             'type' => 'community_comment_voted',
-            'voter_id' => $this->voter->id,
-            'voter_username' => $this->voter->username,
+            'voter_persona_id' => $this->voter->id,
+            'voter_name' => $this->voter->name,
+            'voter_slug' => $this->voter->slug,
             'comment_id' => $this->comment->id,
             'post_id' => $this->comment->post_id,
             'community_slug' => $this->comment->post->community->slug,

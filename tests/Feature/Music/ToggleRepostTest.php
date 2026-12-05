@@ -11,6 +11,7 @@ use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 class ToggleRepostTest extends TestCase
@@ -21,12 +22,12 @@ class ToggleRepostTest extends TestCase
     {
         $owner = User::factory()->create();
         $other = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
         $this->actingAs($other);
         (new ToggleRepost)->toggle($track);
 
-        $this->assertDatabaseHas('reposts', ['user_id' => $other->id, 'track_id' => $track->id]);
+        $this->assertDatabaseHas('reposts', ['persona_id' => PersonaTest::personaOf($other)->id, 'track_id' => $track->id]);
         $this->assertSame(1, $track->fresh()->reposts_count);
     }
 
@@ -34,25 +35,25 @@ class ToggleRepostTest extends TestCase
     {
         $owner = User::factory()->create();
         $other = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
         $this->actingAs($other);
         (new ToggleRepost)->toggle($track);
         (new ToggleRepost)->toggle($track);
 
         $this->assertSame(0, $track->fresh()->reposts_count);
-        $this->assertDatabaseMissing('reposts', ['user_id' => $other->id, 'track_id' => $track->id]);
+        $this->assertDatabaseMissing('reposts', ['persona_id' => PersonaTest::personaOf($other)->id, 'track_id' => $track->id]);
     }
 
     public function test_owner_cannot_repost_their_own_track(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
         $this->actingAs($owner);
         (new ToggleRepost)->toggle($track);
 
-        $this->assertDatabaseMissing('reposts', ['user_id' => $owner->id, 'track_id' => $track->id]);
+        $this->assertDatabaseMissing('reposts', ['persona_id' => PersonaTest::personaOf($owner)->id, 'track_id' => $track->id]);
         $this->assertSame(0, $track->fresh()->reposts_count);
     }
 
@@ -68,7 +69,7 @@ class ToggleRepostTest extends TestCase
     public function test_multiple_users_can_repost_the_same_track(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
         $a = User::factory()->create();
         $b = User::factory()->create();
         $c = User::factory()->create();
@@ -89,7 +90,7 @@ class ToggleRepostTest extends TestCase
     {
         $owner = User::factory()->create();
         $other = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
         $this->actingAs($other);
         (new ToggleRepost)->toggle($track);
@@ -121,12 +122,12 @@ class ToggleRepostTest extends TestCase
         // refactor can't silently bring it back.
         $owner = User::factory()->create();
         $other = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
         $this->actingAs($other);
         (new ToggleRepost)->toggle($track);
 
-        Livewire::test(Show::class, ['user' => $owner, 'track' => $track])
+        Livewire::test(Show::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->assertDontSee('repost-button', false)
             ->assertDontSee('data-test="repost-count"', false);
     }

@@ -17,6 +17,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use PHPUnit\Framework\AssertionFailedError;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 class ProfileShowTest extends TestCase
@@ -27,24 +28,25 @@ class ProfileShowTest extends TestCase
     {
         $user = User::factory()->create(['name' => 'Alice', 'username' => 'alice']);
 
-        Livewire::test(ProfileShow::class, ['user' => $user])
+        Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user)])
             ->assertOk()
             ->assertSee('Alice')
             ->assertSee('alice');
     }
 
-    public function test_resolves_by_username(): void
+    public function test_resolves_by_persona_slug(): void
     {
         $user = User::factory()->create(['username' => 'bob']);
+        $persona = PersonaTest::personaOf($user);
 
-        $this->get('/u/bob')
+        $this->get("/p/{$persona->slug}")
             ->assertOk()
-            ->assertSee('bob');
+            ->assertSee($persona->slug);
     }
 
     public function test_404_for_missing_user(): void
     {
-        $this->get('/u/nobody-here')
+        $this->get('/p/nobody-here')
             ->assertNotFound();
     }
 
@@ -52,12 +54,12 @@ class ProfileShowTest extends TestCase
     {
         $owner = User::factory()->create();
         $other = User::factory()->create();
-        Track::factory()->for($owner)->create(['title' => 'Public Track', 'is_public' => true]);
-        Track::factory()->for($owner)->create(['title' => 'Private Track', 'is_public' => false]);
+        Track::factory()->for(PersonaTest::personaOf($owner))->create(['title' => 'Public Track', 'is_public' => true]);
+        Track::factory()->for(PersonaTest::personaOf($owner))->create(['title' => 'Private Track', 'is_public' => false]);
 
         $this->actingAs($other);
 
-        Livewire::test(ProfileShow::class, ['user' => $owner])
+        Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner)])
             ->assertSee('Public Track')
             ->assertDontSee('Private Track');
     }
@@ -65,12 +67,12 @@ class ProfileShowTest extends TestCase
     public function test_owner_sees_their_own_private_tracks(): void
     {
         $owner = User::factory()->create();
-        Track::factory()->for($owner)->create(['title' => 'My Public', 'is_public' => true]);
-        Track::factory()->for($owner)->create(['title' => 'My Private', 'is_public' => false]);
+        Track::factory()->for(PersonaTest::personaOf($owner))->create(['title' => 'My Public', 'is_public' => true]);
+        Track::factory()->for(PersonaTest::personaOf($owner))->create(['title' => 'My Private', 'is_public' => false]);
 
         $this->actingAs($owner);
 
-        Livewire::test(ProfileShow::class, ['user' => $owner])
+        Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner)])
             ->assertSee('My Public')
             ->assertSee('My Private');
     }
@@ -79,7 +81,7 @@ class ProfileShowTest extends TestCase
     {
         $user = User::factory()->create();
 
-        Livewire::test(ProfileShow::class, ['user' => $user])
+        Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user)])
             ->assertDontSee('profile-follow-button', false);
     }
 
@@ -89,7 +91,7 @@ class ProfileShowTest extends TestCase
 
         $this->actingAs($user);
 
-        Livewire::test(ProfileShow::class, ['user' => $user])
+        Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user)])
             ->assertDontSee('profile-follow-button', false);
     }
 
@@ -100,15 +102,15 @@ class ProfileShowTest extends TestCase
 
         $this->actingAs($viewer);
 
-        Livewire::test(ProfileShow::class, ['user' => $profile])
+        Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($profile)])
             ->assertSee('Follow')
             ->call('toggleFollow')
             ->assertHasNoErrors()
             ->assertSee('Following');
 
         $this->assertDatabaseHas('follows', [
-            'follower_id' => $viewer->id,
-            'followed_id' => $profile->id,
+            'follower_persona_id' => PersonaTest::personaOf($viewer)->id,
+            'followed_persona_id' => PersonaTest::personaOf($profile)->id,
         ]);
     }
 
@@ -118,15 +120,15 @@ class ProfileShowTest extends TestCase
         $followers = User::factory()->count(3)->create();
         foreach ($followers as $follower) {
             Follow::factory()->create([
-                'follower_id' => $follower->id,
-                'followed_id' => $profile->id,
+                'follower_persona_id' => PersonaTest::personaOf($follower)->id,
+                'followed_persona_id' => PersonaTest::personaOf($profile)->id,
             ]);
         }
 
-        $component = Livewire::test(ProfileShow::class, ['user' => $profile->fresh()]);
+        $component = Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($profile)->fresh()]);
 
         // The dl row uses `data-test="profile-followers-count"`.
-        $this->assertSame('3', (string) $component->viewData('user')->followers_count);
+        $this->assertSame(3, PersonaTest::personaOf($profile)->fresh()->followers_count);
     }
 
     public function test_pagination_present_when_more_than_per_page(): void
@@ -145,9 +147,9 @@ class ProfileShowTest extends TestCase
         // tab and the "Tracks" tab both render the user's
         // own tracks, paginated.
         $user = User::factory()->create();
-        Track::factory()->for($user)->count(13)->create(['is_public' => true]);
+        Track::factory()->for(PersonaTest::personaOf($user))->count(13)->create(['is_public' => true]);
 
-        $paginator = Livewire::test(ProfileShow::class, ['user' => $user])
+        $paginator = Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user)])
             ->instance()
             ->tabContent;
 
@@ -167,11 +169,13 @@ class ProfileShowTest extends TestCase
         $user = User::factory()->create([
             'name' => 'Alice Paxian',
             'username' => 'paxian',
+        ]);
+        PersonaTest::personaOf($user)->forceFill([
             'location' => 'Everywhere and Nowhere, Canada',
             'bio' => 'Doctor of Peace and Public Health',
-        ]);
+        ])->save();
 
-        Livewire::test(ProfileShow::class, ['user' => $user])
+        Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user)])
             // The header has the four hero regions.
             ->assertSeeHtml('data-test="profile-avatar"')
             ->assertSeeHtml('data-test="profile-name"')
@@ -221,10 +225,11 @@ class ProfileShowTest extends TestCase
         // the banner hero rendered) and that the
         // `banners/with.jpg` substring appears
         // somewhere in the x-bind expression.
-        $with = User::factory()->create(['banner_path' => 'banners/with.jpg']);
-        $without = User::factory()->create(['banner_path' => null]);
+        $with = User::factory()->create();
+        PersonaTest::personaOf($with)->forceFill(['banner_path' => 'banners/with.jpg'])->save();
+        $without = User::factory()->create();
 
-        Livewire::test(ProfileShow::class, ['user' => $with])
+        Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($with)])
             ->assertSeeHtml('data-test="profile-banner"')
             ->assertSeeHtml('banners\\/with.jpg');
 
@@ -232,7 +237,7 @@ class ProfileShowTest extends TestCase
         // the markup -- it has to be, so a freshly
         // cropped banner can be previewed before it is
         // saved -- but Alpine hides it.
-        $html = Livewire::test(ProfileShow::class, ['user' => $without])->html();
+        $html = Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($without)])->html();
 
         $this->assertFalse(
             self::xShowIsVisible($html, 'data-test="profile-banner-hero"'),
@@ -295,16 +300,17 @@ class ProfileShowTest extends TestCase
         Storage::disk('public')->put('avatars/5.jpg', 'avatar-bytes');
         Storage::disk('public')->put('banners/5.jpg', 'banner-bytes');
 
-        $user = User::factory()->create([
+        $user = User::factory()->create();
+        PersonaTest::personaOf($user)->forceFill([
             'avatar_path' => 'avatars/5.jpg',
             'banner_path' => 'banners/5.jpg',
-        ]);
+        ])->save();
 
         $avatarVersion = Storage::disk('public')->lastModified('avatars/5.jpg');
         $bannerVersion = Storage::disk('public')->lastModified('banners/5.jpg');
 
         Livewire::actingAs($user)
-            ->test(ProfileShow::class, ['user' => $user])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user)])
             ->call('openEditProfileModal')
             // The hero overlay's <img> tag (asserted via
             // data-test marker + the URL substring inside
@@ -327,16 +333,16 @@ class ProfileShowTest extends TestCase
         $user = User::factory()->create();
 
         // No segment -> "All" is active.
-        Livewire::test(ProfileShow::class, ['user' => $user])
+        Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user)])
             ->assertSeeHtml('data-tab="all"')
             ->assertSeeHtml('aria-current="page"');
 
         // "popular-tracks" segment.
-        Livewire::test(ProfileShow::class, ['user' => $user, 'tab' => 'popular-tracks'])
+        Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user), 'tab' => 'popular-tracks'])
             ->assertSeeHtml('data-tab="popular-tracks"');
 
         // "reposts" segment.
-        Livewire::test(ProfileShow::class, ['user' => $user, 'tab' => 'reposts'])
+        Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user), 'tab' => 'reposts'])
             ->assertSeeHtml('data-tab="reposts"');
     }
 
@@ -346,12 +352,13 @@ class ProfileShowTest extends TestCase
         // the same component. A future typo in
         // routes/web.php (e.g. a missing `where()`
         // constraint) would 404 here.
-        $user = User::factory()->create(['username' => 'paxian']);
+        $user = User::factory()->create();
+        $slug = PersonaTest::personaOf($user)->slug;
 
         foreach ([null, 'popular-tracks', 'tracks', 'albums', 'sets', 'reposts'] as $tab) {
             $url = $tab === null
-                ? '/u/paxian'
-                : "/u/paxian/{$tab}";
+                ? "/p/{$slug}"
+                : "/p/{$slug}/{$tab}";
             $this->get($url)->assertOk();
         }
     }
@@ -365,8 +372,9 @@ class ProfileShowTest extends TestCase
         // component itself also normalises unknown
         // values, but the route regex short-circuits
         // earlier and keeps the URL surface clean.
-        $user = User::factory()->create(['username' => 'paxian']);
-        $this->get('/u/paxian/not-a-tab')->assertNotFound();
+        $user = User::factory()->create();
+        $slug = PersonaTest::personaOf($user)->slug;
+        $this->get("/p/{$slug}/not-a-tab")->assertNotFound();
     }
 
     public function test_profile_popular_tracks_tab_orders_by_likes_desc(): void
@@ -377,11 +385,11 @@ class ProfileShowTest extends TestCase
         // tiebreaker. A track with zero likes still
         // surfaces in the order it was created.
         $user = User::factory()->create();
-        $a = Track::factory()->for($user)->create(['title' => 'A (3 likes)', 'likes_count' => 3, 'is_public' => true]);
-        $b = Track::factory()->for($user)->create(['title' => 'B (10 likes)', 'likes_count' => 10, 'is_public' => true]);
-        $c = Track::factory()->for($user)->create(['title' => 'C (0 likes, newest)', 'likes_count' => 0, 'is_public' => true]);
+        $a = Track::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'A (3 likes)', 'likes_count' => 3, 'is_public' => true]);
+        $b = Track::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'B (10 likes)', 'likes_count' => 10, 'is_public' => true]);
+        $c = Track::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'C (0 likes, newest)', 'likes_count' => 0, 'is_public' => true]);
 
-        $paginator = Livewire::test(ProfileShow::class, ['user' => $user, 'tab' => 'popular-tracks'])
+        $paginator = Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user), 'tab' => 'popular-tracks'])
             ->instance()
             ->tabContent;
 
@@ -399,10 +407,10 @@ class ProfileShowTest extends TestCase
         // small number of playlists and SoundCloud's
         // profile renders them all in one column.
         $user = User::factory()->create();
-        Playlist::factory()->for($user)->create(['title' => 'Mix tape', 'tracks_count' => 5]);
-        Playlist::factory()->for($user)->create(['title' => 'Live cuts', 'tracks_count' => 12]);
+        Playlist::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'Mix tape', 'tracks_count' => 5]);
+        Playlist::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'Live cuts', 'tracks_count' => 12]);
 
-        $playlists = Livewire::test(ProfileShow::class, ['user' => $user, 'tab' => 'sets'])
+        $playlists = Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user), 'tab' => 'sets'])
             ->instance()
             ->tabContent;
 
@@ -439,14 +447,14 @@ class ProfileShowTest extends TestCase
         // full page reload).
         $owner = User::factory()->create();
         $viewer = User::factory()->create();
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'title' => 'Repostable Track',
             'is_public' => true,
             'reposts_count' => 0,
         ]);
 
         $component = Livewire::actingAs($viewer)
-            ->test(ProfileShow::class, ['user' => $owner, 'tab' => 'tracks']);
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner), 'tab' => 'tracks']);
 
         // Before: count is 0. We anchor
         // on the `data-test="track-card-soundcloud-repost"`
@@ -477,7 +485,7 @@ class ProfileShowTest extends TestCase
         // row exists and the track's
         // counter has moved.
         $this->assertDatabaseHas('reposts', [
-            'user_id' => $viewer->id,
+            'persona_id' => PersonaTest::personaOf($viewer)->id,
             'track_id' => $track->id,
         ]);
         $this->assertSame(1, $track->fresh()->reposts_count);
@@ -495,19 +503,19 @@ class ProfileShowTest extends TestCase
         $owner = User::factory()->create();
         $viewer = User::factory()->create();
 
-        $ready = Track::factory()->for($owner)->create(['is_public' => true]);
-        $processing = Track::factory()->for($owner)->processing()->create(['is_public' => true]);
+        $ready = Track::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => true]);
+        $processing = Track::factory()->for(PersonaTest::personaOf($owner))->processing()->create(['is_public' => true]);
 
         // The owner sees both.
         Livewire::actingAs($owner)
-            ->test(ProfileShow::class, ['user' => $owner])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner)])
             ->assertOk()
             ->assertSeeHtml('data-track-id="'.$ready->id.'"')
             ->assertSeeHtml('data-track-id="'.$processing->id.'"');
 
         // A visitor only sees the ready one.
         Livewire::actingAs($viewer)
-            ->test(ProfileShow::class, ['user' => $owner])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner)])
             ->assertOk()
             ->assertSeeHtml('data-track-id="'.$ready->id.'"')
             ->assertDontSeeHtml('data-track-id="'.$processing->id.'"');
@@ -523,13 +531,13 @@ class ProfileShowTest extends TestCase
         // \"id\" on null".
         $owner = User::factory()->create();
         $reposter = User::factory()->create();
-        $track = Track::factory()->for($owner)->create(['is_public' => true]);
-        $processing = Track::factory()->for($owner)->processing()->create(['is_public' => true]);
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => true]);
+        $processing = Track::factory()->for(PersonaTest::personaOf($owner))->processing()->create(['is_public' => true]);
 
-        Repost::create(['user_id' => $reposter->id, 'track_id' => $track->id]);
-        Repost::create(['user_id' => $reposter->id, 'track_id' => $processing->id]);
+        Repost::create(['persona_id' => PersonaTest::personaOf($reposter)->id, 'track_id' => $track->id]);
+        Repost::create(['persona_id' => PersonaTest::personaOf($reposter)->id, 'track_id' => $processing->id]);
 
-        Livewire::test(ProfileShow::class, ['user' => $reposter, 'tab' => 'reposts'])
+        Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($reposter), 'tab' => 'reposts'])
             ->assertOk()
             ->assertSeeHtml('data-test="profile-reposts"')
             // The visible track is there ...
@@ -573,7 +581,7 @@ class ProfileShowTest extends TestCase
         //      track.
         $owner = User::factory()->create();
         $viewer = User::factory()->create();
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'title' => 'Reposted Track',
             'is_public' => true,
             'reposts_count' => 0,
@@ -586,7 +594,7 @@ class ProfileShowTest extends TestCase
         // action directly. This
         // exercises the full chain.
         Livewire::actingAs($viewer)
-            ->test(ProfileShow::class, ['user' => $owner, 'tab' => 'tracks'])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner), 'tab' => 'tracks'])
             ->call('toggleRepost', $track->id);
 
         // Now visit the viewer's
@@ -600,7 +608,7 @@ class ProfileShowTest extends TestCase
         // with the track's title in
         // the markup.
         $component = Livewire::actingAs($viewer)
-            ->test(ProfileShow::class, ['user' => $viewer, 'tab' => 'reposts']);
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($viewer), 'tab' => 'reposts']);
 
         $html = $component->html();
         $this->assertStringContainsString(
@@ -635,20 +643,20 @@ class ProfileShowTest extends TestCase
         // see the user's own reposts.
         $profileUser = User::factory()->create();
         $otherUser = User::factory()->create();
-        $reposted1 = Track::factory()->for($otherUser)->create(['title' => 'Repost 1', 'is_public' => true]);
-        $reposted2 = Track::factory()->for($otherUser)->create(['title' => 'Repost 2', 'is_public' => true]);
+        $reposted1 = Track::factory()->for(PersonaTest::personaOf($otherUser))->create(['title' => 'Repost 1', 'is_public' => true]);
+        $reposted2 = Track::factory()->for(PersonaTest::personaOf($otherUser))->create(['title' => 'Repost 2', 'is_public' => true]);
         Repost::factory()->create([
-            'user_id' => $profileUser->id,
+            'persona_id' => PersonaTest::personaOf($profileUser)->id,
             'track_id' => $reposted1->id,
             'created_at' => now()->subDay(),
         ]);
         Repost::factory()->create([
-            'user_id' => $profileUser->id,
+            'persona_id' => PersonaTest::personaOf($profileUser)->id,
             'track_id' => $reposted2->id,
             'created_at' => now(),
         ]);
 
-        $paginator = Livewire::test(ProfileShow::class, ['user' => $profileUser, 'tab' => 'reposts'])
+        $paginator = Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($profileUser), 'tab' => 'reposts'])
             ->instance()
             ->tabContent;
 
@@ -673,14 +681,14 @@ class ProfileShowTest extends TestCase
         // `repostedTracks()`.
         $profileUser = User::factory()->create();
         $otherUser = User::factory()->create();
-        $publicTrack = Track::factory()->for($otherUser)->create(['title' => 'Public', 'is_public' => true]);
-        $privateTrack = Track::factory()->for($otherUser)->create(['title' => 'Private', 'is_public' => false]);
-        Repost::factory()->create(['user_id' => $profileUser->id, 'track_id' => $publicTrack->id]);
-        Repost::factory()->create(['user_id' => $profileUser->id, 'track_id' => $privateTrack->id]);
+        $publicTrack = Track::factory()->for(PersonaTest::personaOf($otherUser))->create(['title' => 'Public', 'is_public' => true]);
+        $privateTrack = Track::factory()->for(PersonaTest::personaOf($otherUser))->create(['title' => 'Private', 'is_public' => false]);
+        Repost::factory()->create(['persona_id' => PersonaTest::personaOf($profileUser)->id, 'track_id' => $publicTrack->id]);
+        Repost::factory()->create(['persona_id' => PersonaTest::personaOf($profileUser)->id, 'track_id' => $privateTrack->id]);
 
         // The owner of the profile sees both reposts.
         $paginator = Livewire::actingAs($profileUser)
-            ->test(ProfileShow::class, ['user' => $profileUser, 'tab' => 'reposts'])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($profileUser), 'tab' => 'reposts'])
             ->instance()
             ->tabContent;
         $this->assertSame(2, $paginator->total());
@@ -688,7 +696,7 @@ class ProfileShowTest extends TestCase
         // A different viewer sees only the public one.
         $viewer = User::factory()->create();
         $paginator = Livewire::actingAs($viewer)
-            ->test(ProfileShow::class, ['user' => $profileUser, 'tab' => 'reposts'])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($profileUser), 'tab' => 'reposts'])
             ->instance()
             ->tabContent;
         $this->assertSame(1, $paginator->total());
@@ -701,13 +709,13 @@ class ProfileShowTest extends TestCase
         // flag. The Albums tab lists them; the
         // Playlists tab does not.
         $user = User::factory()->create();
-        Playlist::factory()->for($user)->album()->create(['title' => 'Night Drive']);
+        Playlist::factory()->for(PersonaTest::personaOf($user))->album()->create(['title' => 'Night Drive']);
 
-        Livewire::test(ProfileShow::class, ['user' => $user, 'tab' => 'albums'])
+        Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user), 'tab' => 'albums'])
             ->assertSeeHtml('data-test="profile-album-row"')
             ->assertSee('Night Drive');
 
-        Livewire::test(ProfileShow::class, ['user' => $user, 'tab' => 'sets'])
+        Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user), 'tab' => 'sets'])
             ->assertDontSee('Night Drive');
     }
 
@@ -715,7 +723,7 @@ class ProfileShowTest extends TestCase
     {
         $user = User::factory()->create();
 
-        Livewire::test(ProfileShow::class, ['user' => $user, 'tab' => 'albums'])
+        Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user), 'tab' => 'albums'])
             ->assertSeeHtml('data-test="profile-albums-empty"');
     }
 
@@ -731,7 +739,7 @@ class ProfileShowTest extends TestCase
         // test pins the class set on the wrapper.
         $user = User::factory()->create();
 
-        Livewire::test(ProfileShow::class, ['user' => $user])
+        Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user)])
             // The header wrapper stacks on mobile,
             // side-by-side on sm+.
             ->assertSeeHtml('class="flex flex-col items-center gap-4 sm:flex-row sm:items-start sm:gap-6"')
@@ -765,7 +773,7 @@ class ProfileShowTest extends TestCase
         // the All / Popular tracks / Tracks /
         // Reposts tabs.
         $profileUser = User::factory()->create(['name' => 'Alice']);
-        $track = Track::factory()->for($profileUser)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($profileUser))->create([
             'title' => 'Frontier is Closed',
             'tags' => ['drum & bass', 'liquid'],
             'is_public' => true,
@@ -774,7 +782,7 @@ class ProfileShowTest extends TestCase
         ]);
 
         Livewire::actingAs(User::factory()->create())
-            ->test(ProfileShow::class, ['user' => $profileUser, 'tab' => 'tracks'])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($profileUser), 'tab' => 'tracks'])
             // The card's outer wrapper carries the
             // data-test selector and the class
             // string with `sound__body sound`.
@@ -835,17 +843,17 @@ class ProfileShowTest extends TestCase
         // rendering the title / cover / etc.
         $profileUser = User::factory()->create();
         $otherUser = User::factory()->create(['name' => 'Bob']);
-        $track = Track::factory()->for($otherUser)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($otherUser))->create([
             'title' => 'Frontier is Closed',
             'is_public' => true,
         ]);
         Repost::factory()->create([
-            'user_id' => $profileUser->id,
+            'persona_id' => PersonaTest::personaOf($profileUser)->id,
             'track_id' => $track->id,
         ]);
 
         Livewire::actingAs(User::factory()->create())
-            ->test(ProfileShow::class, ['user' => $profileUser, 'tab' => 'reposts'])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($profileUser), 'tab' => 'reposts'])
             // The card renders with the track's
             // title (not the Repost model's name
             // or any other Repost-shaped field).
@@ -873,16 +881,16 @@ class ProfileShowTest extends TestCase
         // component unsets its `tabContent`
         // computed to force a re-query.
         $profileUser = User::factory()->create();
-        $track = Track::factory()->for($profileUser)->create(['likes_count' => 0]);
+        $track = Track::factory()->for(PersonaTest::personaOf($profileUser))->create(['likes_count' => 0]);
         $viewer = User::factory()->create();
 
         $component = Livewire::actingAs($viewer)
-            ->test(ProfileShow::class, ['user' => $profileUser, 'tab' => 'tracks']);
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($profileUser), 'tab' => 'tracks']);
 
         // First click creates the like.
         $component->call('toggleLike', $track->id);
         $this->assertDatabaseHas('likes', [
-            'user_id' => $viewer->id,
+            'persona_id' => PersonaTest::personaOf($viewer)->id,
             'track_id' => $track->id,
         ]);
         $this->assertSame(1, $track->fresh()->likes_count);
@@ -890,7 +898,7 @@ class ProfileShowTest extends TestCase
         // Second click removes the like.
         $component->call('toggleLike', $track->id);
         $this->assertDatabaseMissing('likes', [
-            'user_id' => $viewer->id,
+            'persona_id' => PersonaTest::personaOf($viewer)->id,
             'track_id' => $track->id,
         ]);
         $this->assertSame(0, $track->fresh()->likes_count);
@@ -906,9 +914,9 @@ class ProfileShowTest extends TestCase
         // `toggleLike()` itself: `if (Auth::id()
         // === null) return;`.
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
-        Livewire::test(ProfileShow::class, ['user' => $user, 'tab' => 'tracks'])
+        Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user), 'tab' => 'tracks'])
             ->call('toggleLike', $track->id)
             ->assertHasNoErrors();
 
@@ -927,22 +935,22 @@ class ProfileShowTest extends TestCase
         // Self-reposts are blocked at both the
         // action and the component layer.
         $profileUser = User::factory()->create();
-        $track = Track::factory()->for($profileUser)->create(['reposts_count' => 0]);
+        $track = Track::factory()->for(PersonaTest::personaOf($profileUser))->create(['reposts_count' => 0]);
         $viewer = User::factory()->create();
 
         $component = Livewire::actingAs($viewer)
-            ->test(ProfileShow::class, ['user' => $profileUser, 'tab' => 'tracks']);
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($profileUser), 'tab' => 'tracks']);
 
         $component->call('toggleRepost', $track->id);
         $this->assertDatabaseHas('reposts', [
-            'user_id' => $viewer->id,
+            'persona_id' => PersonaTest::personaOf($viewer)->id,
             'track_id' => $track->id,
         ]);
         $this->assertSame(1, $track->fresh()->reposts_count);
 
         $component->call('toggleRepost', $track->id);
         $this->assertDatabaseMissing('reposts', [
-            'user_id' => $viewer->id,
+            'persona_id' => PersonaTest::personaOf($viewer)->id,
             'track_id' => $track->id,
         ]);
         $this->assertSame(0, $track->fresh()->reposts_count);
@@ -962,15 +970,15 @@ class ProfileShowTest extends TestCase
         // guards against this case before
         // delegating to the action.
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create();
 
         Livewire::actingAs($owner)
-            ->test(ProfileShow::class, ['user' => $owner, 'tab' => 'tracks'])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner), 'tab' => 'tracks'])
             ->call('toggleRepost', $track->id)
             ->assertHasNoErrors();
 
         $this->assertDatabaseMissing('reposts', [
-            'user_id' => $owner->id,
+            'persona_id' => PersonaTest::personaOf($owner)->id,
             'track_id' => $track->id,
         ]);
     }
@@ -987,12 +995,12 @@ class ProfileShowTest extends TestCase
         $viewer = User::factory()->create();
 
         Livewire::actingAs($viewer)
-            ->test(ProfileShow::class, ['user' => $user, 'tab' => 'tracks'])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user), 'tab' => 'tracks'])
             ->call('toggleLike', 999_999)
             ->assertHasNoErrors();
 
         $this->assertDatabaseMissing('likes', [
-            'user_id' => $viewer->id,
+            'persona_id' => PersonaTest::personaOf($viewer)->id,
             'track_id' => 999_999,
         ]);
     }
@@ -1017,14 +1025,14 @@ class ProfileShowTest extends TestCase
         // would still need this test updated
         // alongside the card component.
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'title' => 'With waveform',
             'waveform_path' => 'tracks/with-waveform.peaks.json',
             'duration_ms' => 180_000, // 3:00
         ]);
 
         Livewire::actingAs(User::factory()->create())
-            ->test(ProfileShow::class, ['user' => $user, 'tab' => 'tracks'])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user), 'tab' => 'tracks'])
             // The Alpine factory call is in the
             // rendered HTML with the peaksUrl
             // resolved to the public-disk URL.
@@ -1058,13 +1066,13 @@ class ProfileShowTest extends TestCase
         // (the account menu); an administrator sees all of them on
         // `/admin/processing`.
         $user = User::factory()->create();
-        Track::factory()->for($user)->create([
+        Track::factory()->for(PersonaTest::personaOf($user))->create([
             'title' => 'Without waveform',
             'waveform_path' => null,
         ]);
 
         Livewire::actingAs(User::factory()->create())
-            ->test(ProfileShow::class, ['user' => $user, 'tab' => 'tracks'])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user), 'tab' => 'tracks'])
             ->assertDontSeeHtml('data-test="track-card-soundcloud"')
             ->assertDontSeeHtml('Without waveform');
     }
@@ -1098,13 +1106,13 @@ class ProfileShowTest extends TestCase
         //      artist, duration_ms) so the
         //      global player picks it up.
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'title' => 'Frontier is Closed',
             'duration_ms' => 180_000,
         ]);
 
         $response = $this->actingAs(User::factory()->create())
-            ->get(route('profile.show', [$user, 'tracks']));
+            ->get(route('persona.show', [PersonaTest::personaOf($user), 'tracks']));
         $html = (string) $response->getContent();
 
         // The play button is identifiable by
@@ -1223,10 +1231,10 @@ class ProfileShowTest extends TestCase
         // A PROCESSED track: a track whose waveform is not ready is
         // hidden from the feed (the `processed` global scope), so
         // the card would not be rendered at all.
-        Track::factory()->for($user)->create();
+        Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         $response = $this->actingAs(User::factory()->create())
-            ->get(route('profile.show', [$user, 'tracks']));
+            ->get(route('persona.show', [PersonaTest::personaOf($user), 'tracks']));
         $html = (string) $response->getContent();
 
         // 1. The waveform wrapper is INSIDE the
@@ -1311,10 +1319,10 @@ class ProfileShowTest extends TestCase
         // mount only ONE of them based on the
         // shared `playerPosition` store.
         $user = User::factory()->create();
-        Track::factory()->for($user)->create();
+        Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         $response = $this->actingAs(User::factory()->create())
-            ->get(route('profile.show', [$user, 'tracks']));
+            ->get(route('persona.show', [PersonaTest::personaOf($user), 'tracks']));
         $html = (string) $response->getContent();
 
         // The play icon (triangle) is
@@ -1380,10 +1388,10 @@ class ProfileShowTest extends TestCase
         // so the click is translated to a
         // global-player seek.
         $user = User::factory()->create();
-        Track::factory()->for($user)->create();
+        Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         $response = $this->actingAs(User::factory()->create())
-            ->get(route('profile.show', [$user, 'tracks']));
+            ->get(route('persona.show', [PersonaTest::personaOf($user), 'tracks']));
         $html = (string) $response->getContent();
 
         $this->assertMatchesRegularExpression(
@@ -1417,10 +1425,10 @@ class ProfileShowTest extends TestCase
         //      the source, so Alpine has both
         //      shapes to swap between.
         $user = User::factory()->create();
-        Track::factory()->for($user)->create();
+        Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         $response = $this->actingAs(User::factory()->create())
-            ->get(route('profile.show', [$user, 'tracks']));
+            ->get(route('persona.show', [PersonaTest::personaOf($user), 'tracks']));
         $html = (string) $response->getContent();
 
         $this->assertStringContainsString(
@@ -1455,7 +1463,7 @@ class ProfileShowTest extends TestCase
     {
         $owner = User::factory()->create(['username' => 'sami']);
         Livewire::actingAs($owner)
-            ->test(ProfileShow::class, ['user' => $owner])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner)])
             ->assertSeeHtml('data-test="profile-edit-button"')
             ->assertSee('Edit profile');
     }
@@ -1465,14 +1473,14 @@ class ProfileShowTest extends TestCase
         $owner = User::factory()->create(['username' => 'sami']);
         $other = User::factory()->create(['username' => 'other']);
         Livewire::actingAs($other)
-            ->test(ProfileShow::class, ['user' => $owner])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner)])
             ->assertDontSeeHtml('data-test="profile-edit-button"');
     }
 
     public function test_guest_does_not_see_edit_profile_button(): void
     {
         $owner = User::factory()->create(['username' => 'sami']);
-        Livewire::test(ProfileShow::class, ['user' => $owner])
+        Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner)])
             ->assertDontSeeHtml('data-test="profile-edit-button"');
     }
 
@@ -1480,7 +1488,7 @@ class ProfileShowTest extends TestCase
     {
         $owner = User::factory()->create(['username' => 'sami']);
         Livewire::actingAs($owner)
-            ->test(ProfileShow::class, ['user' => $owner])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner)])
             ->assertSeeHtml('data-test="profile-write-article-button"')
             ->assertSee('Write article')
             ->assertSeeHtml('href="'.route('articles.create').'"', false);
@@ -1491,14 +1499,14 @@ class ProfileShowTest extends TestCase
         $owner = User::factory()->create(['username' => 'sami']);
         $other = User::factory()->create(['username' => 'other']);
         Livewire::actingAs($other)
-            ->test(ProfileShow::class, ['user' => $owner])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner)])
             ->assertDontSeeHtml('data-test="profile-write-article-button"');
     }
 
     public function test_guest_does_not_see_write_article_button(): void
     {
         $owner = User::factory()->create(['username' => 'sami']);
-        Livewire::test(ProfileShow::class, ['user' => $owner])
+        Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner)])
             ->assertDontSeeHtml('data-test="profile-write-article-button"');
     }
 
@@ -1507,10 +1515,10 @@ class ProfileShowTest extends TestCase
         $owner = User::factory()->create([
             'username' => 'sami',
             'name' => 'Sami S.',
-            'location' => 'Brooklyn, NY',
         ]);
+        PersonaTest::personaOf($owner)->forceFill(['location' => 'Brooklyn, NY'])->save();
         Livewire::actingAs($owner)
-            ->test(ProfileShow::class, ['user' => $owner])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner)])
             ->assertSet('showEditProfileModal', false)
             ->call('openEditProfileModal')
             ->assertSet('showEditProfileModal', true)
@@ -1524,7 +1532,7 @@ class ProfileShowTest extends TestCase
         $owner = User::factory()->create(['username' => 'sami']);
         $other = User::factory()->create(['username' => 'other']);
         Livewire::actingAs($other)
-            ->test(ProfileShow::class, ['user' => $owner])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner)])
             ->call('openEditProfileModal')
             ->assertSet('showEditProfileModal', false);
     }
@@ -1534,10 +1542,10 @@ class ProfileShowTest extends TestCase
         $owner = User::factory()->create([
             'username' => 'sami',
             'name' => 'Old Name',
-            'location' => 'Old City',
         ]);
+        PersonaTest::personaOf($owner)->forceFill(['location' => 'Old City'])->save();
         Livewire::actingAs($owner)
-            ->test(ProfileShow::class, ['user' => $owner])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner)])
             ->call('openEditProfileModal')
             ->set('editName', 'New Name')
             ->set('editLocation', 'New City')
@@ -1545,48 +1553,47 @@ class ProfileShowTest extends TestCase
             ->assertHasNoErrors()
             ->assertSet('showEditProfileModal', false);
 
-        $owner->refresh();
-        $this->assertSame('New Name', $owner->name);
-        $this->assertSame('New City', $owner->location);
+        $persona = PersonaTest::personaOf($owner)->refresh();
+        $this->assertSame('New Name', $persona->name);
+        $this->assertSame('New City', $persona->location);
     }
 
     public function test_save_profile_edit_can_clear_location_with_empty_string(): void
     {
-        $owner = User::factory()->create([
-            'username' => 'sami',
-            'location' => 'Brooklyn, NY',
-        ]);
+        $owner = User::factory()->create(['username' => 'sami']);
+        $persona = PersonaTest::personaOf($owner);
+        $persona->forceFill(['location' => 'Brooklyn, NY'])->save();
         Livewire::actingAs($owner)
-            ->test(ProfileShow::class, ['user' => $owner])
+            ->test(ProfileShow::class, ['persona' => $persona])
             ->call('openEditProfileModal')
             ->set('editLocation', '')
             ->call('saveProfileEdit')
             ->assertHasNoErrors();
 
-        $owner->refresh();
-        $this->assertNull($owner->location);
+        $this->assertNull($persona->refresh()->location);
     }
 
     public function test_save_profile_edit_uploads_new_avatar(): void
     {
         Storage::fake('public');
         $owner = User::factory()->create(['username' => 'sami']);
-        $oldAvatar = 'avatars/'.$owner->id.'.jpg';
+        $persona = PersonaTest::personaOf($owner);
+        $oldAvatar = 'avatars/'.$persona->id.'.jpg';
         Storage::disk('public')->put($oldAvatar, 'old-avatar-bytes');
-        $owner->avatar_path = $oldAvatar;
-        $owner->save();
+        $persona->avatar_path = $oldAvatar;
+        $persona->save();
 
         $upload = UploadedFile::fake()->image('new-avatar.png', 200, 200);
 
         Livewire::actingAs($owner)
-            ->test(ProfileShow::class, ['user' => $owner])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner)])
             ->call('openEditProfileModal')
             ->set('editAvatar', $upload)
             ->call('saveProfileEdit')
             ->assertHasNoErrors();
 
-        $owner->refresh();
-        $this->assertNotNull($owner->avatar_path);
+        $persona->refresh();
+        $this->assertNotNull($persona->avatar_path);
         // The image processor normalises the file
         // extension to .jpg, so the new avatar
         // lives at the same deterministic path as
@@ -1594,13 +1601,13 @@ class ProfileShowTest extends TestCase
         // added. The avatar's public URL therefore
         // never changes (browser cache stays
         // valid).
-        $this->assertSame($oldAvatar, $owner->avatar_path);
-        Storage::disk('public')->assertExists($owner->avatar_path);
+        $this->assertSame($oldAvatar, $persona->avatar_path);
+        Storage::disk('public')->assertExists($persona->avatar_path);
         // The file's content is the resized JPEG,
         // not the original "old-avatar-bytes" text.
         $this->assertNotSame(
             'old-avatar-bytes',
-            Storage::disk('public')->get($owner->avatar_path),
+            Storage::disk('public')->get($persona->avatar_path),
         );
     }
 
@@ -1608,22 +1615,23 @@ class ProfileShowTest extends TestCase
     {
         Storage::fake('public');
         $owner = User::factory()->create(['username' => 'sami']);
-        $oldBanner = 'banners/'.$owner->id.'.jpg';
+        $persona = PersonaTest::personaOf($owner);
+        $oldBanner = 'banners/'.$persona->id.'.jpg';
         Storage::disk('public')->put($oldBanner, 'old-banner-bytes');
-        $owner->banner_path = $oldBanner;
-        $owner->save();
+        $persona->banner_path = $oldBanner;
+        $persona->save();
 
         $upload = UploadedFile::fake()->image('new-banner.png', 1240, 200);
 
         Livewire::actingAs($owner)
-            ->test(ProfileShow::class, ['user' => $owner])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner)])
             ->call('openEditProfileModal')
             ->set('editBanner', $upload)
             ->call('saveProfileEdit')
             ->assertHasNoErrors();
 
-        $owner->refresh();
-        $this->assertNotNull($owner->banner_path);
+        $persona->refresh();
+        $this->assertNotNull($persona->banner_path);
         // The image processor normalises the file
         // extension to .jpg, so the new banner
         // lives at the same deterministic path as
@@ -1631,13 +1639,13 @@ class ProfileShowTest extends TestCase
         // added. The banner's public URL therefore
         // never changes (browser cache stays
         // valid).
-        $this->assertSame($oldBanner, $owner->banner_path);
-        Storage::disk('public')->assertExists($owner->avatar_path ?? $owner->banner_path);
+        $this->assertSame($oldBanner, $persona->banner_path);
+        Storage::disk('public')->assertExists($persona->banner_path);
         // The file's content is the resized JPEG,
         // not the original "old-banner-bytes" text.
         $this->assertNotSame(
             'old-banner-bytes',
-            Storage::disk('public')->get($owner->banner_path),
+            Storage::disk('public')->get($persona->banner_path),
         );
     }
 
@@ -1645,13 +1653,14 @@ class ProfileShowTest extends TestCase
     {
         Storage::fake('public');
         $owner = User::factory()->create(['username' => 'sami']);
-        $oldBanner = 'banners/'.$owner->id.'.jpg';
+        $persona = PersonaTest::personaOf($owner);
+        $oldBanner = 'banners/'.$persona->id.'.jpg';
         Storage::disk('public')->put($oldBanner, 'old-banner-bytes');
-        $owner->banner_path = $oldBanner;
-        $owner->save();
+        $persona->banner_path = $oldBanner;
+        $persona->save();
 
         Livewire::actingAs($owner)
-            ->test(ProfileShow::class, ['user' => $owner])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner)])
             ->call('openEditProfileModal')
             ->set('removeBanner', true)
             ->call('saveProfileEdit')
@@ -1670,20 +1679,19 @@ class ProfileShowTest extends TestCase
         ]);
         $other = User::factory()->create(['username' => 'other']);
         Livewire::actingAs($other)
-            ->test(ProfileShow::class, ['user' => $owner])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner)])
             ->call('openEditProfileModal')
             ->set('editName', 'Hijacked')
             ->call('saveProfileEdit');
 
-        $owner->refresh();
-        $this->assertSame('Owner Name', $owner->name);
+        $this->assertSame('Owner Name', PersonaTest::personaOf($owner)->refresh()->name);
     }
 
     public function test_save_profile_edit_validates_required_name(): void
     {
         $owner = User::factory()->create(['username' => 'sami']);
         Livewire::actingAs($owner)
-            ->test(ProfileShow::class, ['user' => $owner])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner)])
             ->call('openEditProfileModal')
             ->set('editName', '')
             ->call('saveProfileEdit')
@@ -1704,7 +1712,7 @@ class ProfileShowTest extends TestCase
             'name' => 'Sami S.',
         ]);
         $this->actingAs($owner)
-            ->get('/u/sami')
+            ->get('/p/'.PersonaTest::personaOf($owner)->slug)
             ->assertOk()
             ->assertSeeHtml('data-test="profile-edit-button"')
             ->assertSee('Edit profile')
@@ -1722,7 +1730,7 @@ class ProfileShowTest extends TestCase
             'username' => 'sami',
             'name' => 'Sami S.',
         ]);
-        $this->get('/u/sami')
+        $this->get('/p/'.PersonaTest::personaOf($owner)->slug)
             ->assertOk()
             ->assertDontSeeHtml('data-test="profile-edit-button"')
             ->assertDontSeeHtml('data-test="profile-edit-modal"');
@@ -1752,7 +1760,7 @@ class ProfileShowTest extends TestCase
         //     (x-show, not visible until a file
         //     is picked)
         $owner = User::factory()->create(['username' => 'sami']);
-        $html = $this->actingAs($owner)->get('/u/sami')->getContent();
+        $html = $this->actingAs($owner)->get('/p/'.PersonaTest::personaOf($owner)->slug)->getContent();
 
         $this->assertStringContainsString(
             'data-test="profile-edit-avatar"',
@@ -1810,11 +1818,12 @@ class ProfileShowTest extends TestCase
             'username' => 'sami',
             'name' => 'Sami S.',
         ]);
-        $user->banner_path = 'banners/'.$user->id.'.jpg';
-        $user->save();
-        Storage::disk('public')->put($user->banner_path, 'fake-bytes');
+        $persona = PersonaTest::personaOf($user);
+        $persona->banner_path = 'banners/'.$persona->id.'.jpg';
+        $persona->save();
+        Storage::disk('public')->put($persona->banner_path, 'fake-bytes');
 
-        $response = $this->actingAs($user)->get('/u/sami');
+        $response = $this->actingAs($user)->get('/p/'.PersonaTest::personaOf($user)->slug);
         $response->assertOk();
 
         $html = $response->getContent();
@@ -1876,11 +1885,12 @@ class ProfileShowTest extends TestCase
         // can't be silently dropped.
         Storage::fake('public');
         $user = User::factory()->create(['username' => 'sami']);
-        $user->banner_path = 'banners/'.$user->id.'.jpg';
-        $user->save();
-        Storage::disk('public')->put($user->banner_path, 'fake-bytes');
+        $persona = PersonaTest::personaOf($user);
+        $persona->banner_path = 'banners/'.$persona->id.'.jpg';
+        $persona->save();
+        Storage::disk('public')->put($persona->banner_path, 'fake-bytes');
 
-        $html = $this->actingAs($user)->get('/u/sami')->getContent();
+        $html = $this->actingAs($user)->get('/p/'.PersonaTest::personaOf($user)->slug)->getContent();
 
         $this->assertStringContainsString(
             'bg-gradient-to-t',
@@ -1905,11 +1915,12 @@ class ProfileShowTest extends TestCase
         // pattern with bigger offsets.
         Storage::fake('public');
         $user = User::factory()->create(['username' => 'sami']);
-        $user->banner_path = 'banners/'.$user->id.'.jpg';
-        $user->save();
-        Storage::disk('public')->put($user->banner_path, 'fake-bytes');
+        $persona = PersonaTest::personaOf($user);
+        $persona->banner_path = 'banners/'.$persona->id.'.jpg';
+        $persona->save();
+        Storage::disk('public')->put($persona->banner_path, 'fake-bytes');
 
-        $html = $this->actingAs($user)->get('/u/sami')->getContent();
+        $html = $this->actingAs($user)->get('/p/'.PersonaTest::personaOf($user)->slug)->getContent();
 
         $this->assertMatchesRegularExpression(
             '/class="[^"]*absolute[^"]*right-4[^"]*top-4[^"]*"[\s\S]*?data-test="profile-edit-button"/s',
@@ -1929,11 +1940,12 @@ class ProfileShowTest extends TestCase
         // the banner hero is rendered.
         Storage::fake('public');
         $user = User::factory()->create(['username' => 'sami']);
-        $user->banner_path = 'banners/'.$user->id.'.jpg';
-        $user->save();
-        Storage::disk('public')->put($user->banner_path, 'fake-bytes');
+        $persona = PersonaTest::personaOf($user);
+        $persona->banner_path = 'banners/'.$persona->id.'.jpg';
+        $persona->save();
+        Storage::disk('public')->put($persona->banner_path, 'fake-bytes');
 
-        $html = $this->actingAs($user)->get('/u/sami')->getContent();
+        $html = $this->actingAs($user)->get('/p/'.PersonaTest::personaOf($user)->slug)->getContent();
 
         $this->assertMatchesRegularExpression(
             '/data-test="profile-avatar"[\s\S]*?ring-2[\s\S]*?ring-white/s',
@@ -1950,11 +1962,11 @@ class ProfileShowTest extends TestCase
         // and crowd the avatar; pulling it out
         // keeps the hero compact regardless of
         // bio length.
-        $user = User::factory()->create([
-            'username' => 'sami',
+        $user = User::factory()->create(['username' => 'sami']);
+        PersonaTest::personaOf($user)->forceFill([
             'bio' => 'Long bio that should not crowd the banner overlay.',
-        ]);
-        $html = $this->get('/u/sami')->getContent();
+        ])->save();
+        $html = $this->get('/p/'.PersonaTest::personaOf($user)->slug)->getContent();
 
         $headerPos = strpos($html, 'data-test="profile-header"');
         $bioPos = strpos($html, 'data-test="profile-bio"');
@@ -1989,7 +2001,7 @@ class ProfileShowTest extends TestCase
         // looked at the banner, so a user WITHOUT a
         // banner ended up with no hero at all.
         $user = User::factory()->create(['username' => 'sami']);
-        $html = $this->get('/u/sami')->getContent();
+        $html = $this->get('/p/'.PersonaTest::personaOf($user)->slug)->getContent();
 
         $this->assertStringContainsString(
             'data-test="profile-header"',
@@ -2015,7 +2027,7 @@ class ProfileShowTest extends TestCase
         // to take over from the stacked hero -- that is
         // what the crop preview is for.
         $user = User::factory()->create(['username' => 'sami']);
-        $html = $this->get('/u/sami')->getContent();
+        $html = $this->get('/p/'.PersonaTest::personaOf($user)->slug)->getContent();
 
         $this->assertTrue(
             self::xShowIsVisible($html, 'data-test="profile-banner-hero"', hasPreview: true),

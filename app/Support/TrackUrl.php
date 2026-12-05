@@ -45,12 +45,12 @@ final class TrackUrl
             // The track page resolves a track that is still being
             // processed (the `processed` global scope is dropped
             // there), so the URL helper has to find it too.
-            $track = Track::withoutGlobalScope('processed')->with('user')->find($trackId);
+            $track = Track::withoutGlobalScope('processed')->withoutGlobalScope('persona_not_blocked')->with('persona:id,name,slug')->find($trackId);
 
             $this->cache[$trackId] = $track === null
                 ? null
                 : route('tracks.show', [
-                    'user' => $track->user->username,
+                    'persona' => $track->persona->slug,
                     'track' => $track->slug,
                 ]);
         }

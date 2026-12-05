@@ -8,6 +8,7 @@ use App\Http\Middleware\SecurityHeaders;
 use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -62,11 +63,11 @@ class SecurityHeadersTest extends TestCase
     {
         $user = User::factory()->create();
         $track = Track::factory()->create([
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'is_public' => true,
         ]);
 
-        $response = $this->get('/u/'.$user->username.'/track/'.$track->slug);
+        $response = $this->get('/p/'.PersonaTest::personaOf($user)->slug.'/track/'.$track->slug);
 
         $response->assertOk();
         $response->assertHeader('X-Frame-Options', 'SAMEORIGIN');
@@ -84,7 +85,7 @@ class SecurityHeadersTest extends TestCase
     {
         $user = User::factory()->create();
         $track = Track::factory()->create([
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'is_public' => true,
         ]);
 

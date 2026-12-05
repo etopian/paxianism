@@ -14,6 +14,7 @@ use App\Models\CommunityPostVote;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -61,7 +62,7 @@ class PostShowVoteControlsTest extends TestCase
         ]);
         $post = CommunityPost::factory()->create([
             'community_id' => $community->id,
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'kind' => CommunityPostKind::Text,
             'title' => 'Vote on me',
             'score' => 3,
@@ -105,12 +106,12 @@ class PostShowVoteControlsTest extends TestCase
         $community = Community::factory()->create();
         $post = CommunityPost::factory()->create([
             'community_id' => $community->id,
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
         ]);
         // Plant a +1 vote for the viewer so the arrow should highlight.
         CommunityPostVote::create([
             'post_id' => $post->id,
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'value' => 1,
         ]);
 
@@ -149,11 +150,11 @@ class PostShowVoteControlsTest extends TestCase
         $community = Community::factory()->create();
         $post = CommunityPost::factory()->create([
             'community_id' => $community->id,
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
         ]);
         CommunityPostVote::create([
             'post_id' => $post->id,
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'value' => -1,
         ]);
 
@@ -181,7 +182,7 @@ class PostShowVoteControlsTest extends TestCase
         $community = Community::factory()->create();
         $post = CommunityPost::factory()->create([
             'community_id' => $community->id,
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
         ]);
 
         $html = $this->actingAs($user)
@@ -208,7 +209,7 @@ class PostShowVoteControlsTest extends TestCase
         $community = Community::factory()->create();
         $post = CommunityPost::factory()->create([
             'community_id' => $community->id,
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'score' => 0,
         ]);
 
@@ -221,7 +222,7 @@ class PostShowVoteControlsTest extends TestCase
 
         $fresh = $post->fresh();
         $this->assertSame(1, $fresh->score);
-        $this->assertSame(1, $fresh->votes()->where('user_id', $user->id)->first()->value);
+        $this->assertSame(1, $fresh->votes()->where('persona_id', PersonaTest::personaOf($user)->id)->first()->value);
     }
 
     public function test_clicking_downvote_button_decrements_score_and_persists_vote(): void
@@ -230,7 +231,7 @@ class PostShowVoteControlsTest extends TestCase
         $community = Community::factory()->create();
         $post = CommunityPost::factory()->create([
             'community_id' => $community->id,
-            'user_id' => $user->id,
+            'persona_id' => PersonaTest::personaOf($user)->id,
             'score' => 0,
         ]);
 
@@ -243,7 +244,7 @@ class PostShowVoteControlsTest extends TestCase
 
         $fresh = $post->fresh();
         $this->assertSame(-1, $fresh->score);
-        $this->assertSame(-1, $fresh->votes()->where('user_id', $user->id)->first()->value);
+        $this->assertSame(-1, $fresh->votes()->where('persona_id', PersonaTest::personaOf($user)->id)->first()->value);
     }
 
     public function test_vote_action_is_a_no_op_for_guests_and_redirects_to_login(): void

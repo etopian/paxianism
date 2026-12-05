@@ -9,6 +9,7 @@ use App\Models\Comment;
 use App\Models\Follow;
 use App\Models\Like;
 use App\Models\Listen;
+use App\Models\Persona;
 use App\Models\Playlist;
 use App\Models\Repost;
 use App\Models\Track;
@@ -16,6 +17,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -24,7 +26,7 @@ use Tests\TestCase;
  * The command exists because the MVP maintains eight denormalised
  * counter columns (playlists.tracks_count, tracks.likes_count,
  * tracks.reposts_count, tracks.comments_count, tracks.plays_count,
- * users.tracks_count, users.followers_count, users.following_count)
+ * personas.tracks_count, personas.followers_count, personas.following_count)
  * and several realistic edge cases can leave the column out of
  * sync with the source data. Most notably, the `playlist_track`
  * pivot's `track_id` FK has `cascadeOnDelete()` -- deleting a
@@ -63,9 +65,9 @@ class RecalculateCountersTest extends TestCase
         // back the decrement while keeping the detach, or a
         // data import that overwrote the column.
         $user = User::factory()->create();
-        $playlist = Playlist::factory()->for($user)->create();
-        $trackA = Track::factory()->for($user)->create();
-        $trackB = Track::factory()->for($user)->create();
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($user))->create();
+        $trackA = Track::factory()->for(PersonaTest::personaOf($user))->create();
+        $trackB = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         (new ManagePlaylistTracks)->add($playlist, $trackA);
         (new ManagePlaylistTracks)->add($playlist, $trackB);
@@ -98,9 +100,9 @@ class RecalculateCountersTest extends TestCase
         // Before the command, the playlist header would still
         // say "2 tracks" but the list would render one row.
         $user = User::factory()->create();
-        $playlist = Playlist::factory()->for($user)->create();
-        $trackA = Track::factory()->for($user)->create();
-        $trackB = Track::factory()->for($user)->create();
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($user))->create();
+        $trackA = Track::factory()->for(PersonaTest::personaOf($user))->create();
+        $trackB = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         (new ManagePlaylistTracks)->add($playlist, $trackA);
         (new ManagePlaylistTracks)->add($playlist, $trackB);
@@ -122,12 +124,12 @@ class RecalculateCountersTest extends TestCase
     public function test_track_likes_count_drift_is_corrected(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
         $likerA = User::factory()->create();
         $likerB = User::factory()->create();
 
-        Like::factory()->for($likerA)->for($track)->create();
-        Like::factory()->for($likerB)->for($track)->create();
+        Like::factory()->for(PersonaTest::personaOf($likerA))->for($track)->create();
+        Like::factory()->for(PersonaTest::personaOf($likerB))->for($track)->create();
         $this->assertSame(2, $track->fresh()->likes_count);
 
         DB::table('tracks')
@@ -143,12 +145,12 @@ class RecalculateCountersTest extends TestCase
     public function test_track_reposts_count_drift_is_corrected(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
         $reposterA = User::factory()->create();
         $reposterB = User::factory()->create();
 
-        Repost::factory()->for($reposterA)->for($track)->create();
-        Repost::factory()->for($reposterB)->for($track)->create();
+        Repost::factory()->for(PersonaTest::personaOf($reposterA))->for($track)->create();
+        Repost::factory()->for(PersonaTest::personaOf($reposterB))->for($track)->create();
         $this->assertSame(2, $track->fresh()->reposts_count);
 
         DB::table('tracks')->where('id', $track->id)->update(['reposts_count' => 7]);
@@ -162,12 +164,12 @@ class RecalculateCountersTest extends TestCase
     public function test_track_comments_count_drift_is_corrected(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
         $commenter = User::factory()->create();
 
-        Comment::factory()->for($commenter)->for($track)->create();
-        Comment::factory()->for($commenter)->for($track)->create();
-        Comment::factory()->for($commenter)->for($track)->create();
+        Comment::factory()->for(PersonaTest::personaOf($commenter))->for($track)->create();
+        Comment::factory()->for(PersonaTest::personaOf($commenter))->for($track)->create();
+        Comment::factory()->for(PersonaTest::personaOf($commenter))->for($track)->create();
         $this->assertSame(3, $track->fresh()->comments_count);
 
         DB::table('tracks')->where('id', $track->id)->update(['comments_count' => 0]);
@@ -186,7 +188,7 @@ class RecalculateCountersTest extends TestCase
         // both ends: the source list rows and the cached
         // column.
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         Listen::factory()->for($track)->for($user)->count(4)->create();
         $this->assertSame(4, $track->fresh()->plays_count);
@@ -202,15 +204,16 @@ class RecalculateCountersTest extends TestCase
     public function test_user_tracks_count_drift_is_corrected(): void
     {
         $user = User::factory()->create();
-        Track::factory()->for($user)->count(3)->create();
-        $this->assertSame(3, $user->fresh()->tracks_count);
+        $persona = PersonaTest::personaOf($user);
+        Track::factory()->for($persona)->count(3)->create();
+        $this->assertSame(3, $persona->fresh()->tracks_count);
 
-        DB::table('users')->where('id', $user->id)->update(['tracks_count' => 0]);
+        DB::table('personas')->where('id', $persona->id)->update(['tracks_count' => 0]);
 
-        $this->artisan('counters:recalculate', ['--only' => 'users.tracks'])
+        $this->artisan('counters:recalculate', ['--only' => 'personas.tracks'])
             ->assertSuccessful();
 
-        $this->assertSame(3, $user->fresh()->tracks_count);
+        $this->assertSame(3, $persona->fresh()->tracks_count);
     }
 
     public function test_user_followers_count_drift_is_corrected(): void
@@ -219,16 +222,17 @@ class RecalculateCountersTest extends TestCase
         $followerA = User::factory()->create();
         $followerB = User::factory()->create();
 
-        Follow::factory()->for($followerA, 'follower')->for($user, 'followed')->create();
-        Follow::factory()->for($followerB, 'follower')->for($user, 'followed')->create();
-        $this->assertSame(2, $user->fresh()->followers_count);
+        $persona = PersonaTest::personaOf($user);
+        Follow::factory()->for(PersonaTest::personaOf($followerA), 'follower')->for($persona, 'followed')->create();
+        Follow::factory()->for(PersonaTest::personaOf($followerB), 'follower')->for($persona, 'followed')->create();
+        $this->assertSame(2, $persona->fresh()->followers_count);
 
-        DB::table('users')->where('id', $user->id)->update(['followers_count' => 0]);
+        DB::table('personas')->where('id', $persona->id)->update(['followers_count' => 0]);
 
-        $this->artisan('counters:recalculate', ['--only' => 'users.followers'])
+        $this->artisan('counters:recalculate', ['--only' => 'personas.followers'])
             ->assertSuccessful();
 
-        $this->assertSame(2, $user->fresh()->followers_count);
+        $this->assertSame(2, $persona->fresh()->followers_count);
     }
 
     public function test_user_following_count_drift_is_corrected(): void
@@ -237,16 +241,17 @@ class RecalculateCountersTest extends TestCase
         $followedA = User::factory()->create();
         $followedB = User::factory()->create();
 
-        Follow::factory()->for($user, 'follower')->for($followedA, 'followed')->create();
-        Follow::factory()->for($user, 'follower')->for($followedB, 'followed')->create();
-        $this->assertSame(2, $user->fresh()->following_count);
+        $persona = PersonaTest::personaOf($user);
+        Follow::factory()->for($persona, 'follower')->for(PersonaTest::personaOf($followedA), 'followed')->create();
+        Follow::factory()->for($persona, 'follower')->for(PersonaTest::personaOf($followedB), 'followed')->create();
+        $this->assertSame(2, $persona->fresh()->following_count);
 
-        DB::table('users')->where('id', $user->id)->update(['following_count' => 0]);
+        DB::table('personas')->where('id', $persona->id)->update(['following_count' => 0]);
 
-        $this->artisan('counters:recalculate', ['--only' => 'users.following'])
+        $this->artisan('counters:recalculate', ['--only' => 'personas.following'])
             ->assertSuccessful();
 
-        $this->assertSame(2, $user->fresh()->following_count);
+        $this->assertSame(2, $persona->fresh()->following_count);
     }
 
     public function test_dry_run_does_not_write(): void
@@ -256,8 +261,8 @@ class RecalculateCountersTest extends TestCase
         // operator uses this to preview the damage before
         // committing to a write.
         $user = User::factory()->create();
-        $playlist = Playlist::factory()->for($user)->create();
-        $track = Track::factory()->for($user)->create();
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($user))->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
         (new ManagePlaylistTracks)->add($playlist, $track);
         DB::table('playlists')->where('id', $playlist->id)->update(['tracks_count' => 42]);
 
@@ -288,9 +293,9 @@ class RecalculateCountersTest extends TestCase
         // the latter is drifted. --only= is a precise filter,
         // not a hint.
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
         $liker = User::factory()->create();
-        Like::factory()->for($liker)->for($track)->create();
+        Like::factory()->for(PersonaTest::personaOf($liker))->for($track)->create();
         DB::table('tracks')->where('id', $track->id)->update(['likes_count' => 99]);
 
         $this->artisan('counters:recalculate', ['--only' => 'playlists.tracks'])
@@ -321,17 +326,18 @@ class RecalculateCountersTest extends TestCase
         // Sanity check for the parser: a comma-separated list
         // is interpreted as a union of specs, run in order.
         $user = User::factory()->create();
-        Track::factory()->for($user)->count(2)->create();
-        DB::table('users')->where('id', $user->id)->update(['tracks_count' => 0]);
+        $persona = PersonaTest::personaOf($user);
+        Track::factory()->for($persona)->count(2)->create();
+        DB::table('personas')->where('id', $persona->id)->update(['tracks_count' => 0]);
 
-        $exitCode = Artisan::call('counters:recalculate', ['--only' => 'playlists.tracks,users.tracks']);
+        $exitCode = Artisan::call('counters:recalculate', ['--only' => 'playlists.tracks,personas.tracks']);
         $output = Artisan::output();
 
         $this->assertSame(0, $exitCode, 'command should exit 0. Output: '.$output);
         // The summary mentions both specs were processed.
         $this->assertStringContainsString('2 spec(s)', $output);
 
-        $this->assertSame(2, $user->fresh()->tracks_count);
+        $this->assertSame(2, $persona->fresh()->tracks_count);
     }
 
     public function test_command_processes_all_specs_when_only_is_omitted(): void
@@ -341,11 +347,11 @@ class RecalculateCountersTest extends TestCase
         // command fixes both in a single run, with the summary
         // line acknowledging the total.
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
-        Like::factory()->for(User::factory())->for($track)->create();
-        Like::factory()->for(User::factory())->for($track)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
+        Like::factory()->for(Persona::factory())->for($track)->create();
+        Like::factory()->for(Persona::factory())->for($track)->create();
         DB::table('tracks')->where('id', $track->id)->update(['likes_count' => 0]);
-        DB::table('users')->where('id', $user->id)->update(['tracks_count' => 0]);
+        DB::table('personas')->where('id', PersonaTest::personaOf($user)->id)->update(['tracks_count' => 0]);
 
         $exitCode = Artisan::call('counters:recalculate');
         $output = Artisan::output();
@@ -356,7 +362,7 @@ class RecalculateCountersTest extends TestCase
         $this->assertStringContainsString('2 updated', $output);
 
         $this->assertSame(2, $track->fresh()->likes_count);
-        $this->assertSame(1, $user->fresh()->tracks_count);
+        $this->assertSame(1, PersonaTest::personaOf($user)->fresh()->tracks_count);
     }
 
     public function test_command_never_deletes_rows_or_files(): void

@@ -48,7 +48,9 @@ class DeletePost
             return false;
         }
 
-        $isAuthor = $post->user_id === $user->id;
+        // The author check is about the PERSONA that wrote the post:
+        // anybody who manages it may delete it.
+        $isAuthor = $post->persona->isManagedBy($user);
         $isMod = $post->community->userIsMod($user);
 
         if ($isMod) {

@@ -64,7 +64,9 @@ class Processing extends Component
     public function tracks(): LengthAwarePaginator
     {
         return Track::processing()
-            ->where('user_id', Auth::id())
+            // The account's processing uploads: provenance, not
+            // the public persona.
+            ->where('uploaded_by', Auth::id())
             ->latest('created_at')
             ->paginate(self::PER_PAGE);
     }

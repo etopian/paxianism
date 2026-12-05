@@ -2,8 +2,8 @@
 
 namespace Database\Factories;
 
+use App\Models\Persona;
 use App\Models\Track;
-use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -11,6 +11,19 @@ use Illuminate\Database\Eloquent\Factories\Factory;
  */
 class TrackFactory extends Factory
 {
+    public function configure(): static
+    {
+        // The internal provenance: the ACCOUNT that uploaded the
+        // track. In production the upload flow sets it; a factory
+        // track takes it from its persona's owner so the storage
+        // quota of that account includes the track.
+        return $this->afterCreating(function (Track $track): void {
+            if ($track->uploaded_by === null) {
+                $track->forceFill(['uploaded_by' => $track->persona->created_by])->saveQuietly();
+            }
+        });
+    }
+
     /**
      * Define the model's default state.
      *
@@ -19,7 +32,7 @@ class TrackFactory extends Factory
     public function definition(): array
     {
         return [
-            'user_id' => User::factory(),
+            'persona_id' => Persona::factory(),
             'title' => fake()->sentence(3),
             'description' => fake()->boolean(40) ? fake()->paragraph() : null,
             'audio_path' => 'tracks/sample.mp3',

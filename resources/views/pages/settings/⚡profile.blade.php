@@ -1,29 +1,34 @@
 <?php
 
-use App\Concerns\ProfileValidationRules;
+use App\Enums\UserPermission;
 use App\Livewire\Actions\UpdateProfile;
-use App\Rules\SupportedImageMime;
+use App\Concerns\ProfileValidationRules;
+use App\Support\ProfileSections;
 use Flux\Flux;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Session;
-use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
 use Livewire\Component;
-use Livewire\WithFileUploads;
 
 new #[Title('Profile settings')] class extends Component {
-    use ProfileValidationRules, WithFileUploads;
+    use ProfileValidationRules;
 
     public string $name = '';
 
     public string $email = '';
 
-    public ?string $bio = null;
-
-    /** @var \Livewire\Features\SupportFileUploads\TemporaryUploadedFile|null */
-    public $avatar = null;
+    /**
+     * The profile sections the account's DEFAULT persona switched
+     * off.
+     *
+     * A public property, so it is untrusted input: `saveSections()`
+     * only accepts the slugs the app knows about.
+     *
+     * @var array<int, string>
+     */
+    public array $hiddenSections = [];
 
     /**
      * Mount the component.
@@ -33,13 +38,67 @@ new #[Title('Profile settings')] class extends Component {
         $user = Auth::user();
         $this->name = $user->name;
         $this->email = $user->email;
-        $this->bio = $user->bio;
+        $this->hiddenSections = $this->defaultPersona()?->hiddenSectionSlugs() ?? [];
     }
 
     /**
-     * Validation rules for the profile form. Bio is optional with a
-     * 1000-char cap; avatar is optional but, when supplied, must be a
-     * server-detected jpeg/png ≤ 2 MB.
+     * The account's default persona -- the public identity its
+     * profile settings page is about.
+     */
+    #[Computed]
+    public function defaultPersona(): ?\App\Models\Persona
+    {
+        return Auth::user()?->defaultPersona();
+    }
+
+    /**
+     * Whether the account may edit a persona's public profile.
+     *
+     * The same permission the persona's own manage page asks for:
+     * without it the account keeps its personas but cannot change
+     * how they look.
+     */
+    #[Computed]
+    public function canManageSections(): bool
+    {
+        $user = Auth::user();
+
+        return $user !== null && $user->hasUserPermission(UserPermission::ManagePersonas);
+    }
+
+    /**
+     * Save the sections the default persona switched off.
+     */
+    public function saveSections(): void
+    {
+        if (! $this->canManageSections) {
+            return;
+        }
+
+        $persona = $this->defaultPersona();
+
+        if ($persona === null) {
+            return;
+        }
+
+        $validated = $this->validate([
+            'hiddenSections' => ['array'],
+            'hiddenSections.*' => ['string', 'in:'.implode(',', ProfileSections::slugs())],
+        ], [
+            'hiddenSections.*.in' => __('Unknown profile section.'),
+        ]);
+
+        $persona->forceFill([
+            'hidden_sections' => array_values(array_unique($validated['hiddenSections'])),
+        ])->save();
+
+        Flux::toast(variant: 'success', text: __('The profile sections have been saved.'));
+    }
+
+    /**
+     * Validation rules. Only the ACCOUNT fields live here: the
+     * public identity (display name, bio, avatar, banner) is a
+     * PERSONA and is edited on the persona's manage page.
      *
      * @return array<string, array<int, mixed>>
      */
@@ -50,13 +109,11 @@ new #[Title('Profile settings')] class extends Component {
         return [
             'name' => $this->nameRules(),
             'email' => $this->emailRules($userId),
-            'bio' => ['nullable', 'string', 'max:1000'],
-            'avatar' => ['nullable', new SupportedImageMime, 'max:2048'],
         ];
     }
 
     /**
-     * Update the profile information for the currently authenticated user.
+     * Update the account information for the currently authenticated user.
      */
     public function updateProfileInformation(): void
     {
@@ -64,29 +121,7 @@ new #[Title('Profile settings')] class extends Component {
 
         (new UpdateProfile)->update(Auth::user(), $validated);
 
-        // Clear the temporary upload so the form re-renders without
-        // it. `$this->avatar = null` would re-trigger validation on
-        // the (now-empty) field, so we use `reset()` to drop the
-        // property without validation side-effects.
-        $this->reset('avatar');
-
-        Flux::toast(variant: 'success', text: __('Profile updated.'));
-    }
-
-    /**
-     * Remove the user's avatar and delete the file from disk.
-     */
-    public function deleteAvatar(): void
-    {
-        $user = Auth::user();
-
-        if ($user->avatar_path !== null && Storage::disk('public')->exists($user->avatar_path)) {
-            Storage::disk('public')->delete($user->avatar_path);
-        }
-
-        $user->forceFill(['avatar_path' => null])->save();
-
-        Flux::toast(variant: 'success', text: __('Avatar removed.'));
+        Flux::toast(variant: 'success', text: __('Account updated.'));
     }
 
     /**
@@ -121,60 +156,58 @@ new #[Title('Profile settings')] class extends Component {
     }
 }; ?>
 
-<section class="w-full">
+<section class="w-full" x-data="{ tab: 'account' }">
     @include('partials.settings-heading')
 
     <flux:heading level="2" class="sr-only">{{ __('Profile settings') }}</flux:heading>
 
-    <x-pages::settings.layout :heading="__('Profile')" :subheading="__('Update your name, bio, and avatar')">
+    {{-- The tabs. "Account" is the account itself; "Profile
+         sections" is the public face -- the tabs of the profile
+         the visitors see. The second one needs the
+         `manage-personas` permission, so it is only offered to
+         the accounts that may edit a persona. --}}
+    <div
+        role="tablist"
+        class="mt-6 flex gap-1 border-b border-zinc-200 dark:border-zinc-700"
+        data-test="settings-profile-tabs"
+    >
+        <button
+            type="button"
+            role="tab"
+            x-on:click="tab = 'account'"
+            x-bind:aria-selected="tab === 'account'"
+            class="border-b-2 px-3 py-2.5 text-sm font-medium transition"
+            x-bind:class="tab === 'account'
+                ? 'border-rose-500 text-rose-600 dark:text-rose-400'
+                : 'border-transparent text-zinc-600 hover:border-zinc-300 hover:text-zinc-900 dark:text-zinc-400 dark:hover:border-zinc-600 dark:hover:text-zinc-100'"
+            data-test="settings-profile-tab-account"
+        >
+            <flux:icon.user-circle class="h-4 w-4" />
+            {{ __('Account') }}
+        </button>
+
+        @if ($this->canManageSections)
+            <button
+                type="button"
+                role="tab"
+                x-on:click="tab = 'sections'"
+                x-bind:aria-selected="tab === 'sections'"
+                class="border-b-2 px-3 py-2.5 text-sm font-medium transition"
+                x-bind:class="tab === 'sections'
+                    ? 'border-rose-500 text-rose-600 dark:text-rose-400'
+                    : 'border-transparent text-zinc-600 hover:border-zinc-300 hover:text-zinc-900 dark:text-zinc-400 dark:hover:border-zinc-600 dark:hover:text-zinc-100'"
+                data-test="settings-profile-tab-sections"
+            >
+                <flux:icon.rectangle-group class="h-4 w-4" />
+                {{ __('Profile sections') }}
+            </button>
+        @endif
+    </div>
+
+    <div x-show="tab === 'account'" x-cloak>
+    <x-pages::settings.layout :heading="__('Account')" :subheading="__('Update your account name and email')">
         <form wire:submit="updateProfileInformation" class="my-6 w-full space-y-6">
-            <div class="flex items-start gap-4">
-                <div class="shrink-0">
-                    @if ($avatar)
-                        <img
-                            src="{{ $avatar->temporaryUrl() }}"
-                            alt="{{ __('Avatar preview') }}"
-                            class="h-20 w-20 rounded-full object-cover ring-2 ring-rose-500"
-                        />
-                    @elseif (Auth::user()->avatar_path)
-                        <img
-                            src="{{ \App\Support\StorageUrl::public(Auth::user()->avatar_path, Auth::user()->avatarVersion()) }}"
-                            alt="{{ Auth::user()->name }}"
-                            class="h-20 w-20 rounded-full object-cover"
-                        />
-                    @else
-                        <div class="flex h-20 w-20 items-center justify-center rounded-full bg-rose-500 text-2xl font-medium text-white">
-                            {{ Auth::user()->initials() }}
-                        </div>
-                    @endif
-                </div>
-
-                <div class="flex-1 space-y-2">
-                    <flux:input
-                        wire:model="avatar"
-                        :label="__('Avatar')"
-                        type="file"
-                        accept="image/jpeg,image/png"
-                    />
-                    <p class="text-xs text-zinc-500 dark:text-zinc-400">
-                        {{ __('JPEG or PNG, up to 2 MB.') }}
-                    </p>
-                    @if (Auth::user()->avatar_path)
-                        <button
-                            type="button"
-                            wire:click="deleteAvatar"
-                            wire:confirm="{{ __('Remove your avatar?') }}"
-                            class="inline-flex items-center gap-1 text-xs text-rose-600 hover:underline"
-                            data-test="remove-avatar-button"
-                        >
-                            <flux:icon.trash class="h-3.5 w-3.5" />
-                            {{ __('Remove avatar') }}
-                        </button>
-                    @endif
-                </div>
-            </div>
-
-            <flux:input wire:model="name" :label="__('Display name')" type="text" required autofocus autocomplete="name" />
+            <flux:input wire:model="name" :label="__('Account name')" type="text" required autofocus autocomplete="name" />
 
             <div>
                 <flux:input wire:model="email" :label="__('Email')" type="email" required autocomplete="email" />
@@ -198,13 +231,9 @@ new #[Title('Profile settings')] class extends Component {
                 @endif
             </div>
 
-            <flux:textarea
-                wire:model="bio"
-                :label="__('Bio')"
-                :placeholder="__('Tell listeners a little about yourself…')"
-                rows="3"
-                maxlength="1000"
-            />
+            <p class="text-sm text-zinc-500 dark:text-zinc-400">
+                {{ __('Your public identity — the name listeners see, your bio and your avatar — belongs to your personas. Manage them under "My personas".') }}
+            </p>
 
             <div class="flex items-center gap-4">
                 <div class="flex items-center justify-end">
@@ -219,4 +248,37 @@ new #[Title('Profile settings')] class extends Component {
             <livewire:pages::settings.delete-user-form />
         @endif
     </x-pages::settings.layout>
+    </div>
+
+    @if ($this->canManageSections)
+        <div x-show="tab === 'sections'" x-cloak>
+            <x-pages::settings.layout
+                :heading="__('Profile sections')"
+                :subheading="__('Choose the sections your public profile shows')"
+            >
+                <form wire:submit="saveSections" class="my-6 w-full space-y-6">
+                    @if ($this->defaultPersona)
+                        <p class="text-sm text-zinc-500 dark:text-zinc-400">
+                            {{ __('These settings apply to your public profile:') }}
+                            <span class="font-medium text-zinc-700 dark:text-zinc-200">{{ $this->defaultPersona->name }}</span>
+                        </p>
+                    @endif
+
+                    <x-profile-sections-editor
+                        property="hiddenSections"
+                        :hidden="$hiddenSections"
+                        test-prefix="settings-profile-sections"
+                    />
+
+                    <flux:error name="hiddenSections" />
+
+                    <div class="flex items-center justify-end">
+                        <flux:button icon="check" variant="primary" type="submit" data-test="settings-profile-sections-save">
+                            {{ __('Save') }}
+                        </flux:button>
+                    </div>
+                </form>
+            </x-pages::settings.layout>
+        </div>
+    @endif
 </section>

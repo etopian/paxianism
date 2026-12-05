@@ -12,6 +12,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 class RecordListenTest extends TestCase
@@ -172,7 +173,7 @@ class RecordListenTest extends TestCase
     public function test_the_card_shows_the_play_count(): void
     {
         $user = User::factory()->create();
-        Track::factory()->for($user)->create(['plays_count' => 7]);
+        Track::factory()->for(PersonaTest::personaOf($user))->create(['plays_count' => 7]);
 
         $html = $this->actingAs($user)->get(route('home'))->assertOk()->getContent();
 

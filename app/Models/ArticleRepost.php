@@ -12,14 +12,17 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
+ * A repost of an article: one persona surfacing another persona's
+ * article on its own articles tab.
+ *
  * @property int $id
- * @property int $user_id
+ * @property int $persona_id
  * @property int $article_id
  * @property Carbon $created_at
- * @property-read User $user
+ * @property-read Persona $persona
  * @property-read Article $article
  */
-#[Fillable(['user_id', 'article_id', 'created_at'])]
+#[Fillable(['persona_id', 'article_id', 'created_at'])]
 class ArticleRepost extends Model
 {
     /** @use HasFactory<ArticleRepostFactory> */
@@ -28,13 +31,13 @@ class ArticleRepost extends Model
     public $timestamps = false;
 
     /**
-     * Bootstrap the model. Three concerns:
+     * Bootstrap the model. Two concerns:
      *
      *  1. No self-reposts. The unique
-     *     (user_id, article_id) constraint
+     *     (persona_id, article_id) constraint
      *     doesn't cover this case (the
      *     pair is always distinct from the
-     *     author's own user_id + article_id).
+     *     author's own persona_id + article_id).
      *     Throw at the model layer so the
      *     Livewire action gets a clear
      *     error.
@@ -49,7 +52,7 @@ class ArticleRepost extends Model
         parent::boot();
 
         static::creating(function (self $repost): void {
-            if ($repost->user_id === $repost->article->user_id) {
+            if ($repost->persona_id === $repost->article->persona_id) {
                 throw new \LogicException('You cannot repost your own article.');
             }
         });
@@ -64,11 +67,11 @@ class ArticleRepost extends Model
     }
 
     /**
-     * @return BelongsTo<User, $this>
+     * @return BelongsTo<Persona, $this>
      */
-    public function user(): BelongsTo
+    public function persona(): BelongsTo
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(Persona::class);
     }
 
     /**

@@ -47,6 +47,17 @@ enum UserPermission: string
     case PromoteTracks = 'promote-tracks';
 
     /**
+     * Create personas and edit the ones the account manages.
+     *
+     * A persona is a public musical identity. Only an account that
+     * holds this permission may run more than the one default
+     * persona every registration creates -- an account without it
+     * keeps the personas it has (they may be older than the
+     * permission) but cannot create new ones or edit them.
+     */
+    case ManagePersonas = 'manage-personas';
+
+    /**
      * Upload a new audio file for a track you own.
      *
      * This is what lets an artist fix a recording that did not
@@ -68,6 +79,7 @@ enum UserPermission: string
             self::ManageRoles => 'Manage roles',
             self::ModerateContent => 'Moderate content',
             self::PromoteTracks => 'Promote tracks',
+            self::ManagePersonas => 'Create and manage personas',
             self::ReuploadTracks => 'Re-upload tracks',
         };
     }
@@ -86,6 +98,7 @@ enum UserPermission: string
             self::ManageRoles => 'Create roles and change the permissions attached to them.',
             self::ModerateContent => 'Remove tracks, playlists and comments that belong to other people.',
             self::PromoteTracks => 'Put a track on the front page the visitors see before they sign in.',
+            self::ManagePersonas => 'Create personas and edit the public identity of the ones the account manages.',
             self::ReuploadTracks => 'Upload a new audio file for a track you own, to replace a missing or broken recording.',
         };
     }

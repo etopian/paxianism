@@ -5,35 +5,46 @@ declare(strict_types=1);
 namespace App\Livewire\Actions;
 
 use App\Models\Follow;
-use App\Models\User;
+use App\Models\Persona;
+use App\Support\ActingPersona;
 use App\Support\Throttle;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 
 /**
- * Toggle the authenticated user's follow on another user. Self-follow is
- * rejected at the model layer (`Follow::creating` throws LogicException);
- * we also short-circuit here so the action never even reaches the model.
+ * Toggle the ACTIVE PERSONA's follow on another persona.
  *
- * Counter-caches (`User.followers_count` / `User.following_count`) are
- * updated automatically by the Follow model's events.
+ * Followers follow personas, never accounts: following a band must
+ * not subscribe anybody to the other projects of the people who
+ * manage it. Self-follow is rejected at the model layer
+ * (`Follow::creating` throws LogicException); we also short-circuit
+ * here so the action never even reaches the model.
+ *
+ * Counter-caches (`Persona.followers_count` / `Persona.following_count`)
+ * are updated automatically by the Follow model's events.
  */
 class ToggleFollow
 {
-    public function toggle(User $user): ?RedirectResponse
+    public function toggle(Persona $persona): ?RedirectResponse
     {
-        $followerId = Auth::id();
+        $userId = Auth::id();
 
-        if ($followerId === null || $followerId === $user->id) {
+        if ($userId === null) {
+            return null;
+        }
+
+        $follower = ActingPersona::current();
+
+        if ($follower === null || (int) $follower->id === (int) $persona->id) {
             return null;
         }
 
         // Rate limit: 60 toggles a minute per user.
-        Throttle::hit('follows:'.$followerId, 60, 60);
+        Throttle::hit('follows:'.$userId, 60, 60);
 
         $existing = Follow::query()
-            ->where('follower_id', $followerId)
-            ->where('followed_id', $user->id)
+            ->where('follower_persona_id', $follower->id)
+            ->where('followed_persona_id', $persona->id)
             ->first();
 
         if ($existing !== null) {
@@ -42,9 +53,18 @@ class ToggleFollow
             return null;
         }
 
+        // A BLOCKED persona cannot gain new followers: its profile
+        // page 404s for the public, so the follow button is not
+        // even reachable for a stranger -- this guard is for the
+        // hand-crafted call. UN-following stays possible (an old
+        // follower can always leave).
+        if ($persona->isBlocked()) {
+            return null;
+        }
+
         Follow::create([
-            'follower_id' => $followerId,
-            'followed_id' => $user->id,
+            'follower_persona_id' => $follower->id,
+            'followed_persona_id' => $persona->id,
         ]);
 
         return null;

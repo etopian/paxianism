@@ -14,6 +14,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 class TrackUploadTest extends TestCase
@@ -22,7 +23,7 @@ class TrackUploadTest extends TestCase
 
     private function makeTrack(User $user, bool $isPublic = true, ?bool $isDownloadable = null): Track
     {
-        $factory = Track::factory()->for($user);
+        $factory = Track::factory()->for(PersonaTest::personaOf($user));
         if ($isDownloadable === false) {
             $factory = $factory->notDownloadable();
         }
@@ -190,7 +191,7 @@ class TrackUploadTest extends TestCase
         $track = $this->makeTrack($owner);
 
         $html = Livewire::actingAs($owner)
-            ->test(Show::class, ['user' => $owner, 'track' => $track])
+            ->test(Show::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->call('openEditModal')
             ->html();
 
@@ -219,7 +220,7 @@ class TrackUploadTest extends TestCase
         $track = $this->makeTrack($owner, isPublic: true, isDownloadable: false);
 
         $component = Livewire::actingAs($owner)
-            ->test(Show::class, ['user' => $owner, 'track' => $track])
+            ->test(Show::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->call('openEditModal');
 
         $this->assertFalse($component->get('editIsDownloadable'));
@@ -228,7 +229,7 @@ class TrackUploadTest extends TestCase
         // also seeds the checkbox correctly.
         $track2 = $this->makeTrack($owner, isPublic: true);
         $component2 = Livewire::actingAs($owner)
-            ->test(Show::class, ['user' => $owner, 'track' => $track2])
+            ->test(Show::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track2])
             ->call('openEditModal');
 
         $this->assertTrue($component2->get('editIsDownloadable'));
@@ -256,7 +257,7 @@ class TrackUploadTest extends TestCase
         $track = $this->makeTrack($owner);
 
         $component = Livewire::actingAs($owner)
-            ->test(Show::class, ['user' => $owner, 'track' => $track])
+            ->test(Show::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->call('openEditModal');
 
         $html = (string) $component->html();
@@ -299,7 +300,7 @@ class TrackUploadTest extends TestCase
         $track = $this->makeTrack($owner);
 
         $component = Livewire::actingAs($owner)
-            ->test(Show::class, ['user' => $owner, 'track' => $track])
+            ->test(Show::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->call('openEditModal');
 
         $this->assertSame($track->slug, $component->get('editSlug'));
@@ -336,7 +337,7 @@ class TrackUploadTest extends TestCase
         $track = $this->makeTrack($owner);
 
         $component = Livewire::actingAs($owner)
-            ->test(Show::class, ['user' => $owner, 'track' => $track])
+            ->test(Show::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->call('openEditModal')
             ->set('editSlug', 'My Cool Track! #2');
 
@@ -364,7 +365,7 @@ class TrackUploadTest extends TestCase
         $this->assertNotSame('renamed-slug', $oldSlug);
 
         Livewire::actingAs($owner)
-            ->test(Show::class, ['user' => $owner, 'track' => $track])
+            ->test(Show::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->call('openEditModal')
             ->set('editSlug', 'renamed-slug')
             ->call('saveEdit')
@@ -385,7 +386,7 @@ class TrackUploadTest extends TestCase
         $originalSlug = $track->slug;
 
         Livewire::actingAs($owner)
-            ->test(Show::class, ['user' => $owner, 'track' => $track])
+            ->test(Show::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->call('openEditModal')
             // Bypass the sanitizer by setting
             // the property AFTER the modal is
@@ -439,7 +440,7 @@ class TrackUploadTest extends TestCase
             $originalSlug = $track->fresh()->slug;
 
             Livewire::actingAs($owner)
-                ->test(Show::class, ['user' => $owner, 'track' => $track])
+                ->test(Show::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
                 ->call('openEditModal')
                 ->set('editSlug', $input)
                 ->call('saveEdit')
@@ -478,7 +479,7 @@ class TrackUploadTest extends TestCase
         $this->assertNotSame($first->slug, $second->slug);
 
         Livewire::actingAs($owner)
-            ->test(Show::class, ['user' => $owner, 'track' => $second])
+            ->test(Show::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $second])
             ->call('openEditModal')
             ->set('editSlug', $first->slug)
             ->call('saveEdit')
@@ -503,7 +504,7 @@ class TrackUploadTest extends TestCase
         $originalSlug = $track->slug;
 
         Livewire::actingAs($owner)
-            ->test(Show::class, ['user' => $owner, 'track' => $track])
+            ->test(Show::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->call('openEditModal')
             ->set('editSlug', $originalSlug)
             ->call('saveEdit')
@@ -527,7 +528,7 @@ class TrackUploadTest extends TestCase
         $this->assertTrue($track->is_downloadable);
 
         Livewire::actingAs($owner)
-            ->test(Show::class, ['user' => $owner, 'track' => $track])
+            ->test(Show::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->call('openEditModal')
             ->set('editIsDownloadable', false)
             ->call('saveEdit')
@@ -536,7 +537,7 @@ class TrackUploadTest extends TestCase
         $this->assertFalse($track->fresh()->is_downloadable);
 
         Livewire::actingAs($owner)
-            ->test(Show::class, ['user' => $owner, 'track' => $track->fresh()])
+            ->test(Show::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track->fresh()])
             ->call('openEditModal')
             ->set('editIsDownloadable', true)
             ->call('saveEdit')
@@ -565,13 +566,13 @@ class TrackUploadTest extends TestCase
             ->set('visibility', 'public')
             ->call('save')
             ->assertHasNoErrors()
-            ->assertRedirect(route('tracks.show', ['user' => $user->username, 'track' => 'sunset-drive']));
+            ->assertRedirect(route('tracks.show', ['persona' => PersonaTest::personaOf($user), 'track' => 'sunset-drive']));
 
         $track = Track::withoutGlobalScope('processed')->first();
         $this->assertNotNull($track);
         $this->assertSame('Sunset Drive', $track->title);
         $this->assertSame('A warm lo-fi cut.', $track->description);
-        $this->assertSame($user->id, $track->user_id);
+        $this->assertSame(PersonaTest::personaOf($user)->id, $track->persona_id);
         $this->assertSame('sunset-drive', $track->slug);
         $this->assertSame('audio/mpeg', $track->mime_type);
         $this->assertSame($audio->getSize(), $track->size_bytes);
@@ -600,7 +601,7 @@ class TrackUploadTest extends TestCase
             ->set('audio', $this->fakeAudio())
             ->set('title', 'Test Track')
             ->call('save')
-            ->assertRedirect(route('tracks.show', ['user' => $user->username, 'track' => 'test-track']));
+            ->assertRedirect(route('tracks.show', ['persona' => PersonaTest::personaOf($user), 'track' => 'test-track']));
     }
 
     public function test_it_increments_user_tracks_count(): void
@@ -610,7 +611,7 @@ class TrackUploadTest extends TestCase
         Bus::fake();
 
         $user = User::factory()->create();
-        $this->assertSame(0, $user->fresh()->tracks_count);
+        $this->assertSame(0, PersonaTest::personaOf($user)->fresh()->tracks_count);
 
         Livewire::actingAs($user)
             ->test(TrackUpload::class)
@@ -619,7 +620,7 @@ class TrackUploadTest extends TestCase
             ->call('save')
             ->assertHasNoErrors();
 
-        $this->assertSame(1, $user->fresh()->tracks_count);
+        $this->assertSame(1, PersonaTest::personaOf($user)->fresh()->tracks_count);
     }
 
     public function test_job_is_dispatched_with_the_track_id(): void

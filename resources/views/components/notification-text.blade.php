@@ -4,6 +4,14 @@
      notification dropdown, so the same notification always reads
      the same way in both places.
 
+     Two kinds of actor appear here:
+
+       - a PERSONA (likes, comments, reposts, follows, community
+         activity): links to its public page at /p/{slug};
+       - an ACCOUNT (messages, moderation): rendered as plain
+         text, because accounts have no public page -- who stands
+         behind a persona is never exposed, not even here.
+
      The track URL is resolved from the LIVE track (see
      `App\Support\TrackUrl`), so a renamed owner or a deleted
      track never produces a broken link -- a deleted track is
@@ -19,12 +27,21 @@
 
 @php
     $data = $notification->data;
+    // Notifications stored before the persona migration carry no
+    // `actor_slug` (they had `actor_username`). The actor renders
+    // as plain text for those -- never a broken /p/ link, and
+    // never an account-name link (accounts are not public).
+    $actorSlug = $data['actor_slug'] ?? null;
 @endphp
 
 @switch($data['type'] ?? '')
     @case('track_liked')
         <p>
-            <a href="/u/{{ $data['actor_username'] }}" wire:navigate class="font-medium hover:underline">{{ $data['actor_name'] }}</a>
+            @if ($actorSlug !== null)
+                <a href="/p/{{ $actorSlug }}" wire:navigate class="font-medium hover:underline">{{ $data['actor_name'] }}</a>
+            @else
+                <span class="font-medium">{{ $data['actor_name'] }}</span>
+            @endif
             {{ __('liked your track') }}
             @if ($trackUrl !== null)
                 <a href="{{ $trackUrl }}" wire:navigate class="font-medium hover:underline">{{ $data['track_title'] }}</a>
@@ -33,15 +50,39 @@
             @endif
         </p>
         @break
-    @case('user_followed')
+    @case('persona_followed')
         <p>
-            <a href="/u/{{ $data['actor_username'] }}" wire:navigate class="font-medium hover:underline">{{ $data['actor_name'] }}</a>
+            @if ($actorSlug !== null)
+                <a href="/p/{{ $actorSlug }}" wire:navigate class="font-medium hover:underline">{{ $data['actor_name'] }}</a>
+            @else
+                <span class="font-medium">{{ $data['actor_name'] }}</span>
+            @endif
             {{ __('started following you') }}
+        </p>
+        @break
+    @case('persona_invited')
+        <p>
+            {{ __('You are invited to manage') }}
+            <a href="/p/{{ $data['persona_slug'] }}" wire:navigate class="font-medium hover:underline">{{ $data['persona_name'] }}</a>
+            @if (! empty($data['inviter_name']))
+                {{ __('by :name', ['name' => $data['inviter_name']]) }}
+            @endif
+        </p>
+        <p class="mt-1">
+            <a
+                href="{{ route('personas.index') }}"
+                wire:navigate
+                class="font-medium hover:underline"
+            >{{ __('Review the invitation') }}</a>
         </p>
         @break
     @case('track_commented')
         <p>
-            <a href="/u/{{ $data['actor_username'] }}" wire:navigate class="font-medium hover:underline">{{ $data['actor_name'] }}</a>
+            @if ($actorSlug !== null)
+                <a href="/p/{{ $actorSlug }}" wire:navigate class="font-medium hover:underline">{{ $data['actor_name'] }}</a>
+            @else
+                <span class="font-medium">{{ $data['actor_name'] }}</span>
+            @endif
             {{ __('commented on') }}
             @if ($trackUrl !== null)
                 <a href="{{ $trackUrl }}" wire:navigate class="font-medium hover:underline">{{ $data['track_title'] }}</a>
@@ -55,7 +96,11 @@
         @break
     @case('track_reposted')
         <p>
-            <a href="/u/{{ $data['actor_username'] }}" wire:navigate class="font-medium hover:underline">{{ $data['actor_name'] }}</a>
+            @if ($actorSlug !== null)
+                <a href="/p/{{ $actorSlug }}" wire:navigate class="font-medium hover:underline">{{ $data['actor_name'] }}</a>
+            @else
+                <span class="font-medium">{{ $data['actor_name'] }}</span>
+            @endif
             {{ __('reposted') }}
             @if ($trackUrl !== null)
                 <a href="{{ $trackUrl }}" wire:navigate class="font-medium hover:underline">{{ $data['track_title'] }}</a>
@@ -66,7 +111,7 @@
         @break
     @case('community_post_commented')
         <p>
-            <a href="/u/{{ $data['commenter_username'] }}" wire:navigate class="font-medium hover:underline">{{ $data['commenter_username'] }}</a>
+            <a href="/p/{{ $data['commenter_slug'] }}" wire:navigate class="font-medium hover:underline">{{ $data['commenter_name'] }}</a>
             {{ __('commented on your post in') }}
             <a href="{{ route('community_posts.show', ['community' => $data['community_slug'] ?? '', 'post' => $data['post_id'] ?? 0]) }}" wire:navigate class="font-medium hover:underline">c/{{ $data['community_slug'] ?? '?' }}</a>
         </p>
@@ -76,14 +121,14 @@
         @break
     @case('community_post_voted')
         <p>
-            <a href="/u/{{ $data['voter_username'] }}" wire:navigate class="font-medium hover:underline">{{ $data['voter_username'] }}</a>
+            <a href="/p/{{ $data['voter_slug'] }}" wire:navigate class="font-medium hover:underline">{{ $data['voter_name'] }}</a>
             {{ __('upvoted your post in') }}
             <a href="{{ route('community_posts.show', ['community' => $data['community_slug'] ?? '', 'post' => $data['post_id'] ?? 0]) }}" wire:navigate class="font-medium hover:underline">c/{{ $data['community_slug'] ?? '?' }}</a>
         </p>
         @break
     @case('community_comment_replied')
         <p>
-            <a href="/u/{{ $data['replier_username'] }}" wire:navigate class="font-medium hover:underline">{{ $data['replier_username'] }}</a>
+            <a href="/p/{{ $data['replier_slug'] }}" wire:navigate class="font-medium hover:underline">{{ $data['replier_name'] }}</a>
             {{ __('replied to your comment in') }}
             <a href="{{ route('community_posts.show', ['community' => $data['community_slug'] ?? '', 'post' => $data['post_id'] ?? 0]) }}" wire:navigate class="font-medium hover:underline">c/{{ $data['community_slug'] ?? '?' }}</a>
         </p>
@@ -93,14 +138,16 @@
         @break
     @case('community_comment_voted')
         <p>
-            <a href="/u/{{ $data['voter_username'] }}" wire:navigate class="font-medium hover:underline">{{ $data['voter_username'] }}</a>
+            <a href="/p/{{ $data['voter_slug'] }}" wire:navigate class="font-medium hover:underline">{{ $data['voter_name'] }}</a>
             {{ __('upvoted your comment in') }}
             <a href="{{ route('community_posts.show', ['community' => $data['community_slug'] ?? '', 'post' => $data['post_id'] ?? 0]) }}" wire:navigate class="font-medium hover:underline">c/{{ $data['community_slug'] ?? '?' }}</a>
         </p>
         @break
     @case('community_post_removed')
+        {{-- The remover is a moderator ACCOUNT: plain text, no
+             link -- accounts have no public page. --}}
         <p>
-            <a href="/u/{{ $data['remover_username'] }}" wire:navigate class="font-medium hover:underline">{{ $data['remover_username'] }}</a>
+            <span class="font-medium">{{ $data['remover_username'] }}</span>
             {{ __('removed your post in') }}
             <a href="{{ route('community_posts.show', ['community' => $data['community_slug'] ?? '', 'post' => $data['post_id'] ?? 0]) }}" wire:navigate class="font-medium hover:underline">c/{{ $data['community_slug'] ?? '?' }}</a>
         </p>
@@ -109,19 +156,23 @@
         @endif
         @break
     @case('community_banned')
+        {{-- The banner is a moderator ACCOUNT: plain text. --}}
         <p>
             {{ __('You were banned from') }}
             <a href="{{ route('communities.show', ['community' => $data['community_slug'] ?? '']) }}" wire:navigate class="font-medium hover:underline">c/{{ $data['community_slug'] ?? '?' }}</a>
-            {{ __('by') }}
-            <a href="/u/{{ $data['banner_username'] }}" wire:navigate class="font-medium hover:underline">{{ $data['banner_username'] }}</a>
+            @if (! empty($data['banner_username']))
+                {{ __('by :name', ['name' => $data['banner_username']]) }}
+            @endif
         </p>
         @if (! empty($data['reason']))
             <p class="mt-1 text-zinc-600 dark:text-zinc-400">Reason: &ldquo;{{ $data['reason'] }}&rdquo;</p>
         @endif
         @break
     @case('message_received')
+        {{-- Messaging is account-level: the sender is a person,
+             not a persona, and accounts are not linked. --}}
         <p>
-            <a href="/u/{{ $data['actor_username'] }}" wire:navigate class="font-medium hover:underline">{{ $data['actor_name'] }}</a>
+            <span class="font-medium">{{ $data['actor_name'] }}</span>
             {{ __('sent you a message') }}
         </p>
         @if (! empty($data['body_excerpt']))

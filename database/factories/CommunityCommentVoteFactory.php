@@ -6,7 +6,7 @@ namespace Database\Factories;
 
 use App\Models\CommunityComment;
 use App\Models\CommunityCommentVote;
-use App\Models\User;
+use App\Models\Persona;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -20,7 +20,7 @@ class CommunityCommentVoteFactory extends Factory
     {
         return [
             'comment_id' => CommunityComment::factory(),
-            'user_id' => User::factory(),
+            'persona_id' => Persona::factory(),
             'value' => 1,
         ];
     }

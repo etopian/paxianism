@@ -9,6 +9,7 @@ use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -28,13 +29,13 @@ class EmbedTest extends TestCase
     public function test_the_embed_page_renders_the_player(): void
     {
         $owner = User::factory()->create(['username' => 'demo']);
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'title' => 'Midnight Drive',
             'slug' => 'midnight-drive',
             'is_public' => true,
         ]);
 
-        $response = $this->get(route('tracks.embed', ['user' => $owner->username, 'track' => $track->slug]));
+        $response = $this->get(route('tracks.embed', ['persona' => PersonaTest::personaOf($owner), 'track' => $track->slug]));
 
         $response->assertOk();
 
@@ -48,9 +49,9 @@ class EmbedTest extends TestCase
     public function test_the_embed_page_is_standalone(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create(['is_public' => true]);
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => true]);
 
-        $html = (string) $this->get(route('tracks.embed', ['user' => $owner->username, 'track' => $track->slug]))->getContent();
+        $html = (string) $this->get(route('tracks.embed', ['persona' => PersonaTest::personaOf($owner), 'track' => $track->slug]))->getContent();
 
         // No layout, no Livewire, no Vite assets: the page is loaded
         // inside somebody else's iframe and must not depend on the
@@ -63,9 +64,9 @@ class EmbedTest extends TestCase
     public function test_the_embed_response_allows_cross_site_framing(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create(['is_public' => true]);
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => true]);
 
-        $response = $this->get(route('tracks.embed', ['user' => $owner->username, 'track' => $track->slug]));
+        $response = $this->get(route('tracks.embed', ['persona' => PersonaTest::personaOf($owner), 'track' => $track->slug]));
 
         $response->assertOk();
         $response->assertHeaderMissing('X-Frame-Options');
@@ -83,9 +84,9 @@ class EmbedTest extends TestCase
         config(['app.embed_frame_ancestors' => 'https://blog.example.com']);
 
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create(['is_public' => true]);
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => true]);
 
-        $policy = (string) $this->get(route('tracks.embed', ['user' => $owner->username, 'track' => $track->slug]))
+        $policy = (string) $this->get(route('tracks.embed', ['persona' => PersonaTest::personaOf($owner), 'track' => $track->slug]))
             ->headers->get('Content-Security-Policy');
 
         $this->assertStringContainsString('frame-ancestors https://blog.example.com', $policy);
@@ -95,29 +96,29 @@ class EmbedTest extends TestCase
     {
         $owner = User::factory()->create();
         $stranger = User::factory()->create();
-        $track = Track::factory()->for($owner)->create(['is_public' => false]);
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => false]);
 
-        $this->get(route('tracks.embed', ['user' => $owner->username, 'track' => $track->slug]))->assertNotFound();
+        $this->get(route('tracks.embed', ['persona' => PersonaTest::personaOf($owner), 'track' => $track->slug]))->assertNotFound();
 
         $this->actingAs($stranger)
-            ->get(route('tracks.embed', ['user' => $owner->username, 'track' => $track->slug]))
+            ->get(route('tracks.embed', ['persona' => PersonaTest::personaOf($owner), 'track' => $track->slug]))
             ->assertNotFound();
     }
 
     public function test_the_owner_can_preview_their_own_private_embed(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create(['is_public' => false]);
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => false]);
 
         $this->actingAs($owner)
-            ->get(route('tracks.embed', ['user' => $owner->username, 'track' => $track->slug]))
+            ->get(route('tracks.embed', ['persona' => PersonaTest::personaOf($owner), 'track' => $track->slug]))
             ->assertOk();
     }
 
     public function test_the_share_modal_has_an_embed_tab_with_the_snippet(): void
     {
         $owner = User::factory()->create(['username' => 'demo']);
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'title' => 'Midnight Drive',
             'slug' => 'midnight-drive',
             'is_public' => true,
@@ -133,7 +134,7 @@ class EmbedTest extends TestCase
         $this->assertStringContainsString('data-test="share-modal-embed-code"', $html);
         $this->assertStringContainsString('data-test="share-modal-embed-instructions"', $html);
 
-        $expected = route('tracks.embed', ['user' => 'demo', 'track' => 'midnight-drive']);
+        $expected = route('tracks.embed', ['persona' => PersonaTest::personaOf($owner), 'track' => 'midnight-drive']);
 
         $this->assertStringContainsString($expected, $html);
         $this->assertStringContainsString('<iframe', $html);
@@ -142,7 +143,7 @@ class EmbedTest extends TestCase
     public function test_the_embed_snippet_is_valid_html(): void
     {
         $owner = User::factory()->create(['username' => 'demo']);
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'title' => 'Midnight Drive',
             'slug' => 'midnight-drive',
             'is_public' => true,
@@ -153,7 +154,7 @@ class EmbedTest extends TestCase
         $code = $component->instance()->embedCode();
 
         $this->assertStringStartsWith('<iframe ', $code);
-        $this->assertStringContainsString('src="'.route('tracks.embed', ['user' => 'demo', 'track' => 'midnight-drive']).'"', $code);
+        $this->assertStringContainsString('src="'.route('tracks.embed', ['persona' => PersonaTest::personaOf($owner), 'track' => 'midnight-drive']).'"', $code);
         $this->assertStringContainsString('allow="autoplay"', $code);
         $this->assertStringContainsString('</iframe>', $code);
         $this->assertStringContainsString('Midnight Drive by ', $code);
@@ -163,18 +164,18 @@ class EmbedTest extends TestCase
     {
         $owner = User::factory()->create(['username' => 'demo']);
         $other = User::factory()->create(['username' => 'someone-else']);
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'title' => 'Midnight Drive',
             'slug' => 'midnight-drive',
             'is_public' => true,
         ]);
 
         // The right track under the wrong owner is a 404.
-        $this->get(route('tracks.embed', ['user' => $other->username, 'track' => $track->slug]))
+        $this->get(route('tracks.embed', ['persona' => PersonaTest::personaOf($other), 'track' => $track->slug]))
             ->assertNotFound();
 
         // And the right owner with the right slug renders.
-        $this->get(route('tracks.embed', ['user' => $owner->username, 'track' => $track->slug]))
+        $this->get(route('tracks.embed', ['persona' => PersonaTest::personaOf($owner), 'track' => $track->slug]))
             ->assertOk();
     }
 

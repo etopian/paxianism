@@ -9,6 +9,7 @@ use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 class GlobalPlayerTest extends TestCase
@@ -31,7 +32,7 @@ class GlobalPlayerTest extends TestCase
     public function test_audio_url_resolves_to_a_path_relative_url(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         $component = new GlobalPlayer;
         $url = $component->audioUrl($track->id);
@@ -53,7 +54,7 @@ class GlobalPlayerTest extends TestCase
     public function test_peaks_url_resolves_to_a_path_relative_url(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'waveform_path' => 'tracks/'.$user->id.'/peaks.json',
         ]);
 
@@ -71,7 +72,7 @@ class GlobalPlayerTest extends TestCase
     public function test_peaks_url_returns_null_when_no_waveform(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'waveform_path' => null,
         ]);
 
@@ -83,7 +84,7 @@ class GlobalPlayerTest extends TestCase
     public function test_track_summary_returns_shape_alpine_can_consume(): void
     {
         $user = User::factory()->create();
-        $track = Track::factory()->for($user)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'duration_ms' => 1234,
         ]);
 

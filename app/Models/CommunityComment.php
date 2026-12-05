@@ -38,7 +38,7 @@ use Illuminate\Support\Carbon;
  *
  * @property int $id
  * @property int $post_id
- * @property int $user_id
+ * @property int $persona_id
  * @property int|null $parent_id
  * @property string $body
  * @property int $depth
@@ -50,14 +50,14 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read CommunityPost $post
- * @property-read User $user
+ * @property-read Persona $persona
  * @property-read CommunityComment|null $parent
  * @property-read Collection<int, CommunityComment> $replies
  * @property-read Collection<int, CommunityCommentVote> $votes
  */
 #[Fillable([
     'post_id',
-    'user_id',
+    'persona_id',
     'parent_id',
     'body',
     'depth',
@@ -142,13 +142,13 @@ class CommunityComment extends Model
     }
 
     /**
-     * The user that authored the comment.
+     * The persona that authored the comment.
      *
-     * @return BelongsTo<User, $this>
+     * @return BelongsTo<Persona, $this>
      */
-    public function user(): BelongsTo
+    public function persona(): BelongsTo
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(Persona::class);
     }
 
     /**
@@ -187,16 +187,16 @@ class CommunityComment extends Model
     }
 
     /**
-     * The user's vote on this comment, if any.
+     * The active persona's vote on this comment, if any.
      */
-    public function userVote(?User $user): ?int
+    public function personaVote(?Persona $persona): ?int
     {
-        if ($user === null) {
+        if ($persona === null) {
             return null;
         }
 
         $row = $this->votes()
-            ->where('user_id', $user->id)
+            ->where('persona_id', $persona->id)
             ->first();
 
         return $row?->value;

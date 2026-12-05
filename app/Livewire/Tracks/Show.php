@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Livewire\Tracks;
 
 use App\Enums\TrackLicense;
+use App\Enums\UserPermission;
 use App\Jobs\ProcessTrackAudio;
 use App\Livewire\Actions\DeleteTrack;
 use App\Livewire\Actions\PostComment;
@@ -15,10 +16,11 @@ use App\Livewire\Actions\ToggleTrackLike;
 use App\Livewire\Actions\UpdateTrack;
 use App\Models\Comment;
 use App\Models\Genre;
+use App\Models\Persona;
 use App\Models\Track;
-use App\Models\User;
 use App\Rules\SupportedAudioMime;
 use App\Rules\SupportedImageMime;
+use App\Support\ActingPersona;
 use Flux\Flux;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
@@ -42,7 +44,7 @@ use Livewire\WithFileUploads;
  * survives navigation.
  *
  * @property-read Collection<int, Comment> $comments
- * @property-read list<array{id:int,user_id:int,name:string,username:string,avatar_path:?string,initials:string,timestamp_ms:int}> $commentMarkers
+ * @property-read list<array{id:int,persona_id:int,name:string,username:string,avatar_path:?string,initials:string,timestamp_ms:int}> $commentMarkers
  * @property-read bool $audioIsMissing
  * @property-read bool $isStuckProcessing
  * @property-read bool $canReplaceAudio
@@ -152,28 +154,43 @@ class Show extends Component
 
     public string $editPLine = '';
 
-    public function mount(User $user, Track $track): void
+    public function mount(Persona $persona, Track $track): void
     {
-        // The URL shape is `/u/{user:username}/track/{track:slug}`
-        // so the owner is part of the URL. Reject requests where
-        // the track's owner doesn't match the URL's user -- this
-        // catches a hand-crafted URL like `/u/alice/track/bob-song`
-        // and prevents cross-user URL smuggling. 404 (not 403) so
-        // the existence of someone else's track under someone
-        // else's username doesn't leak.
-        abort_unless($track->user_id === $user->id, 404);
+        // The URL shape is `/p/{persona:slug}/track/{track:slug}`
+        // so the publishing PERSONA is part of the URL. Reject
+        // requests where the track's persona doesn't match the
+        // URL's persona -- this catches a hand-crafted URL like
+        // `/p/demo/track/other-song` and prevents URL smuggling.
+        // 404 (not 403) so the existence of a track under another
+        // persona's slug doesn't leak.
+        abort_unless((int) $track->persona_id === (int) $persona->id, 404);
 
-        // Visibility: private tracks are 404 for non-owners.
-        if (! $track->is_public && $track->user_id !== Auth::id()) {
+        $viewer = Auth::user();
+        $isManager = $viewer !== null && $track->persona->isManagedBy($viewer);
+
+        // Visibility: private tracks are 404 for anybody who does
+        // not manage the publishing persona.
+        if (! $track->is_public && ! $isManager) {
+            abort(404);
+        }
+
+        // Visibility: a BLOCKED persona's public tracks are 404 for
+        // everybody except the persona's managers and a
+        // `moderate-content` holder reviewing the block (the same
+        // rule the profile page applies).
+        if ($track->persona->isBlocked()
+            && ! $isManager
+            && ($viewer === null || ! $viewer->hasUserPermission(UserPermission::ModerateContent))) {
             abort(404);
         }
 
         // Visibility: a track whose waveform is not ready yet is
         // hidden from everybody (the `processed` global scope keeps
-        // it out of every feed). The owner still gets the page --
-        // the upload redirects here, and the page carries the
-        // "still processing" banner with the retry button.
-        if (! $track->isProcessed() && $track->user_id !== Auth::id()) {
+        // it out of every feed). A manager of the persona still
+        // gets the page -- the upload redirects here, and the page
+        // carries the "still processing" banner with the retry
+        // button.
+        if (! $track->isProcessed() && ! $isManager) {
             abort(404);
         }
 
@@ -200,7 +217,7 @@ class Show extends Component
         // `request()->boolean(...)` read is cheap
         // and only fires once per mount; we don't
         // need to wire it as a property.
-        if (request()->boolean('edit') && Auth::id() !== null && Auth::id() === $track->user_id) {
+        if (request()->boolean('edit') && $viewer !== null && $viewer->can('update', $track)) {
             $this->openEditModal();
         }
     }
@@ -227,7 +244,7 @@ class Show extends Component
     {
         return $this->track->comments()
             ->whereNull('parent_id')
-            ->with(['user:id,name,username,avatar_path', 'replies.user:id,name,username,avatar_path'])
+            ->with(['persona:id,name,slug,avatar_path', 'replies.persona:id,name,slug,avatar_path'])
             ->latest()
             ->get();
     }
@@ -258,7 +275,7 @@ class Show extends Component
         }
 
         return $this->track->comments()
-            ->with('user:id,name,username,avatar_path')
+            ->with('persona:id,name,slug,avatar_path')
             ->find($this->replyToCommentId);
     }
 
@@ -296,27 +313,31 @@ class Show extends Component
             return [];
         }
 
-        $queryBuilder = User::query()
-            ->where('username', 'like', $q.'%')
-            ->orderBy('username')
+        // Mentions name PERSONAS (the public identities), not
+        // accounts -- an @mention must never expose who manages
+        // whom.
+        $queryBuilder = Persona::query()
+            ->where('slug', 'like', $q.'%')
+            // A BLOCKED persona cannot be mentioned: its profile
+            // page 404s, so the mention would point at nothing.
+            ->whereNull('blocked_at')
+            ->orderBy('slug')
             ->limit(10);
 
-        // Filter the current user out so the autocomplete doesn't
-        // suggest yourself. `Auth::id()` is the cheap path; the
-        // guest case (composer is visible to signed-in users only,
-        // but defence in depth) skips the where.
-        $authId = Auth::id();
-        if ($authId !== null) {
-            $queryBuilder->where('id', '!=', $authId);
+        // Filter the ACTIVE persona out so the autocomplete
+        // doesn't suggest yourself.
+        $actingId = ActingPersona::id();
+        if ($actingId !== null) {
+            $queryBuilder->where('id', '!=', $actingId);
         }
 
         return array_values($queryBuilder
-            ->get(['id', 'username', 'name', 'avatar_path'])
-            ->map(fn (User $u): array => [
-                'id' => (int) $u->id,
-                'username' => $u->username,
-                'name' => $u->name,
-                'avatar_path' => $u->avatar_path,
+            ->get(['id', 'slug', 'name', 'avatar_path'])
+            ->map(fn (Persona $p): array => [
+                'id' => (int) $p->id,
+                'username' => $p->slug,
+                'name' => $p->name,
+                'avatar_path' => $p->avatar_path,
             ])
             ->all());
     }
@@ -347,7 +368,7 @@ class Show extends Component
      * which short-circuits the view's @if guard and avoids
      * rendering an empty overlay div.
      *
-     * @return list<array{id:int,user_id:int,name:string,username:string,avatar_path:?string,initials:string,timestamp_ms:int}>
+     * @return list<array{id:int,persona_id:int,name:string,username:string,avatar_path:?string,initials:string,timestamp_ms:int}>
      */
     #[Computed]
     public function commentMarkers(): array
@@ -360,16 +381,16 @@ class Show extends Component
         // and PHPStan can't prove reindexing happened.
         return array_values($this->track->comments()
             ->whereNotNull('timestamp_ms')
-            ->with('user:id,name,username,avatar_path')
+            ->with('persona:id,name,slug,avatar_path')
             ->orderBy('timestamp_ms')
             ->get()
             ->map(fn (Comment $c): array => [
                 'id' => (int) $c->id,
-                'user_id' => (int) $c->user_id,
-                'name' => $c->user->name,
-                'username' => $c->user->username,
-                'avatar_path' => $c->user->avatar_path,
-                'initials' => $c->user->initials(),
+                'persona_id' => (int) $c->persona_id,
+                'name' => $c->persona->name,
+                'username' => $c->persona->slug,
+                'avatar_path' => $c->persona->avatar_path,
+                'initials' => $c->persona->initials(),
                 'timestamp_ms' => (int) $c->timestamp_ms,
             ])
             ->all());
@@ -552,13 +573,13 @@ class Show extends Component
             return;
         }
 
-        (new ToggleFollow)->toggle($this->track->user);
+        (new ToggleFollow)->toggle($this->track->persona);
         // The follower's `following_count` and the followed's
         // `followers_count` are both incremented by the Follow
         // model's `created` event. We display `followers_count`
-        // on the track page, so refresh the followed user to
+        // on the track page, so refresh the followed persona to
         // pick up the new count.
-        $this->track->user->refresh();
+        $this->track->persona->refresh();
     }
 
     public function postComment(?int $timestampMs = null): void
@@ -633,7 +654,7 @@ class Show extends Component
         }
 
         $comment = $this->track->comments()
-            ->with('user:id,username')
+            ->with('persona:id,slug')
             ->find($commentId);
         if ($comment === null) {
             return;
@@ -649,7 +670,7 @@ class Show extends Component
         // The body is trimmed before the check so a few stray
         // spaces don't block the prefill.
         if (trim($this->newCommentBody) === '') {
-            $this->newCommentBody = '@'.$comment->user->username.' ';
+            $this->newCommentBody = '@'.$comment->persona->slug.' ';
         }
     }
 
@@ -673,14 +694,18 @@ class Show extends Component
             return;
         }
 
-        // Owners of the track (not the comment author) can delete any
-        // comment on their track; comment authors can delete their own.
-        $userId = Auth::id();
-        if ($userId === null) {
+        // A manager of the track's persona can delete any comment
+        // on the track; a comment's author persona may be deleted
+        // by any account that manages it.
+        $user = Auth::user();
+        if ($user === null) {
             return;
         }
 
-        if ($comment->user_id !== $userId && $this->track->user_id !== $userId) {
+        $authorManagedByViewer = $comment->persona->isManagedBy($user);
+        $viewerManagesTrack = $this->track->persona->isManagedBy($user);
+
+        if (! $authorManagedByViewer && ! $viewerManagesTrack) {
             return;
         }
 
@@ -720,7 +745,9 @@ class Show extends Component
             return;
         }
 
-        if (Auth::id() !== $this->track->user_id) {
+        $user = Auth::user();
+
+        if ($user === null || ! $user->can('update', $this->track)) {
             return;
         }
 
@@ -735,7 +762,9 @@ class Show extends Component
      */
     public function openEditModal(): void
     {
-        if (Auth::id() === null || Auth::id() !== $this->track->user_id) {
+        $user = Auth::user();
+
+        if ($user === null || ! $user->can('update', $this->track)) {
             return;
         }
 
@@ -920,7 +949,9 @@ class Show extends Component
      */
     public function saveEdit(): void
     {
-        if (Auth::id() === null || Auth::id() !== $this->track->user_id) {
+        $user = Auth::user();
+
+        if ($user === null || ! $user->can('update', $this->track)) {
             return;
         }
 
@@ -998,7 +1029,7 @@ class Show extends Component
     {
         return view('livewire.tracks.show', [
             'track' => $this->track,
-            'isOwner' => Auth::id() === $this->track->user_id,
+            'isOwner' => Auth::user() !== null && Auth::user()->can('update', $this->track),
             'authId' => Auth::id(),
             'audioIsMissing' => $this->audioIsMissing,
             'isStuckProcessing' => $this->isStuckProcessing,

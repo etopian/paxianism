@@ -11,6 +11,7 @@ use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -24,12 +25,13 @@ class AlbumsTest extends TestCase
     public function test_the_profile_tab_lists_the_albums(): void
     {
         $user = User::factory()->create(['username' => 'artist']);
-        $album = Playlist::factory()->for($user)->album()->create([
+        $persona = PersonaTest::personaOf($user);
+        $album = Playlist::factory()->for(PersonaTest::personaOf($user))->album()->create([
             'title' => 'Night Drive',
             'release_date' => '2024-03-01',
         ]);
 
-        $html = (string) $this->get(route('profile.show', ['user' => 'artist', 'tab' => 'albums']))
+        $html = (string) $this->get('/p/'.PersonaTest::personaOf($user)->slug.'/albums')
             ->assertOk()
             ->getContent();
 
@@ -37,7 +39,7 @@ class AlbumsTest extends TestCase
         $this->assertStringContainsString('data-test="profile-album-row"', $html);
         $this->assertStringContainsString('2024', $html);
         $this->assertStringContainsString(
-            route('albums.show', ['user' => 'artist', 'playlist' => $album->slug]),
+            route('albums.show', ['persona' => $persona, 'playlist' => $album->slug]),
             $html,
         );
     }
@@ -45,10 +47,11 @@ class AlbumsTest extends TestCase
     public function test_the_playlists_tab_does_not_list_the_albums(): void
     {
         $user = User::factory()->create(['username' => 'artist']);
-        Playlist::factory()->for($user)->album()->create(['title' => 'Night Drive']);
-        Playlist::factory()->for($user)->create(['title' => 'Road Trip']);
+        $persona = PersonaTest::personaOf($user);
+        Playlist::factory()->for(PersonaTest::personaOf($user))->album()->create(['title' => 'Night Drive']);
+        Playlist::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'Road Trip']);
 
-        $html = (string) $this->get(route('profile.show', ['user' => 'artist', 'tab' => 'sets']))
+        $html = (string) $this->get('/p/'.PersonaTest::personaOf($user)->slug.'/sets')
             ->assertOk()
             ->getContent();
 
@@ -59,7 +62,8 @@ class AlbumsTest extends TestCase
     public function test_the_album_page_renders(): void
     {
         $user = User::factory()->create(['username' => 'artist']);
-        $album = Playlist::factory()->for($user)->album()->create([
+        $persona = PersonaTest::personaOf($user);
+        $album = Playlist::factory()->for(PersonaTest::personaOf($user))->album()->create([
             'title' => 'Night Drive',
             'release_date' => '2024-03-01',
         ]);
@@ -67,7 +71,7 @@ class AlbumsTest extends TestCase
 
         $album->tracks()->attach($track->id, ['position' => 1]);
 
-        $this->get(route('albums.show', ['user' => 'artist', 'playlist' => $album->slug]))
+        $this->get(route('albums.show', ['persona' => $persona, 'playlist' => $album->slug]))
             ->assertOk()
             ->assertSee('Night Drive')
             ->assertSee('Midnight Run')
@@ -77,28 +81,31 @@ class AlbumsTest extends TestCase
     public function test_the_album_page_404s_for_a_playlist(): void
     {
         $user = User::factory()->create(['username' => 'artist']);
-        $playlist = Playlist::factory()->for($user)->create(['title' => 'Road Trip']);
+        $persona = PersonaTest::personaOf($user);
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'Road Trip']);
 
-        $this->get(route('albums.show', ['user' => 'artist', 'playlist' => $playlist->slug]))
+        $this->get(route('albums.show', ['persona' => $persona, 'playlist' => $playlist->slug]))
             ->assertNotFound();
     }
 
     public function test_a_private_album_is_hidden_from_other_people(): void
     {
         $user = User::factory()->create(['username' => 'artist']);
-        $album = Playlist::factory()->for($user)->album()->private()->create(['title' => 'Secret']);
+        $persona = PersonaTest::personaOf($user);
+        $album = Playlist::factory()->for(PersonaTest::personaOf($user))->album()->private()->create(['title' => 'Secret']);
 
-        $this->get(route('albums.show', ['user' => 'artist', 'playlist' => $album->slug]))
+        $this->get(route('albums.show', ['persona' => $persona, 'playlist' => $album->slug]))
             ->assertNotFound();
 
         $this->actingAs($user)
-            ->get(route('albums.show', ['user' => 'artist', 'playlist' => $album->slug]))
+            ->get(route('albums.show', ['persona' => $persona, 'playlist' => $album->slug]))
             ->assertOk();
     }
 
     public function test_the_owner_can_create_an_album(): void
     {
         $user = User::factory()->create(['username' => 'artist']);
+        $persona = PersonaTest::personaOf($user);
 
         Livewire::actingAs($user)
             ->test(PlaylistEdit::class, ['album' => true])
@@ -114,12 +121,13 @@ class AlbumsTest extends TestCase
         $this->assertNotNull($album);
         $this->assertSame('Night Drive', $album->title);
         $this->assertSame('2024-03-01', $album->release_date?->format('Y-m-d'));
-        $this->assertSame($user->id, $album->user_id);
+        $this->assertTrue($album->persona->isManagedBy($user));
     }
 
     public function test_the_create_page_is_the_album_flavour(): void
     {
         $user = User::factory()->create(['username' => 'artist']);
+        $persona = PersonaTest::personaOf($user);
 
         Livewire::actingAs($user)
             ->test(PlaylistEdit::class)
@@ -134,13 +142,14 @@ class AlbumsTest extends TestCase
     public function test_the_owner_can_edit_an_album(): void
     {
         $user = User::factory()->create(['username' => 'artist']);
-        $album = Playlist::factory()->for($user)->album()->create([
+        $persona = PersonaTest::personaOf($user);
+        $album = Playlist::factory()->for(PersonaTest::personaOf($user))->album()->create([
             'title' => 'Night Drive',
             'release_date' => '2024-03-01',
         ]);
 
         Livewire::actingAs($user)
-            ->test(PlaylistEdit::class, ['playlist' => $album, 'user' => $user, 'album' => true])
+            ->test(PlaylistEdit::class, ['playlist' => $album, 'persona' => PersonaTest::personaOf($user), 'album' => true])
             ->assertSet('isAlbum', true)
             ->assertSet('title', 'Night Drive')
             ->set('title', 'Night Drive II')
@@ -157,31 +166,34 @@ class AlbumsTest extends TestCase
     public function test_an_album_cannot_be_edited_through_the_playlist_url(): void
     {
         $user = User::factory()->create(['username' => 'artist']);
-        $album = Playlist::factory()->for($user)->album()->create(['title' => 'Night Drive']);
+        $persona = PersonaTest::personaOf($user);
+        $album = Playlist::factory()->for(PersonaTest::personaOf($user))->album()->create(['title' => 'Night Drive']);
 
         $this->actingAs($user)
-            ->get(route('playlists.edit', ['user' => 'artist', 'playlist' => $album->slug]))
+            ->get(route('playlists.edit', ['persona' => $persona, 'playlist' => $album->slug]))
             ->assertNotFound();
     }
 
     public function test_somebody_elses_album_cannot_be_edited(): void
     {
         $user = User::factory()->create(['username' => 'artist']);
+        $persona = PersonaTest::personaOf($user);
         $other = User::factory()->create(['username' => 'someone-else']);
-        $album = Playlist::factory()->for($other)->album()->create(['title' => 'Not yours']);
+        $album = Playlist::factory()->for(PersonaTest::personaOf($other))->album()->create(['title' => 'Not yours']);
 
         $this->actingAs($user)
-            ->get(route('albums.edit', ['user' => 'someone-else', 'playlist' => $album->slug]))
+            ->get(route('albums.edit', ['persona' => PersonaTest::personaOf($other), 'playlist' => $album->slug]))
             ->assertForbidden();
     }
 
     public function test_the_album_page_uses_the_album_wording(): void
     {
         $user = User::factory()->create(['username' => 'artist']);
-        $album = Playlist::factory()->for($user)->album()->create(['title' => 'Night Drive']);
+        $persona = PersonaTest::personaOf($user);
+        $album = Playlist::factory()->for(PersonaTest::personaOf($user))->album()->create(['title' => 'Night Drive']);
 
         $html = (string) $this->actingAs($user)
-            ->get(route('albums.show', ['user' => 'artist', 'playlist' => $album->slug]))
+            ->get(route('albums.show', ['persona' => $persona, 'playlist' => $album->slug]))
             ->assertOk()
             ->getContent();
 
@@ -194,19 +206,20 @@ class AlbumsTest extends TestCase
     public function test_the_album_page_shares_the_album_url(): void
     {
         $user = User::factory()->create(['username' => 'artist']);
-        $album = Playlist::factory()->for($user)->album()->create(['title' => 'Night Drive']);
+        $persona = PersonaTest::personaOf($user);
+        $album = Playlist::factory()->for(PersonaTest::personaOf($user))->album()->create(['title' => 'Night Drive']);
 
         $html = (string) $this->actingAs($user)
-            ->get(route('albums.show', ['user' => 'artist', 'playlist' => $album->slug]))
+            ->get(route('albums.show', ['persona' => $persona, 'playlist' => $album->slug]))
             ->assertOk()
             ->getContent();
 
         $this->assertStringContainsString(
-            route('albums.show', ['user' => 'artist', 'playlist' => $album->slug]),
+            route('albums.show', ['persona' => $persona, 'playlist' => $album->slug]),
             $html,
         );
         $this->assertStringNotContainsString(
-            route('playlists.show', ['user' => 'artist', 'playlist' => $album->slug]),
+            route('playlists.show', ['persona' => $persona, 'playlist' => $album->slug]),
             $html,
         );
     }
@@ -214,24 +227,25 @@ class AlbumsTest extends TestCase
     public function test_the_album_page_title_says_album(): void
     {
         $user = User::factory()->create(['username' => 'artist']);
-        $album = Playlist::factory()->for($user)->album()->create(['title' => 'Night Drive']);
+        $persona = PersonaTest::personaOf($user);
+        $album = Playlist::factory()->for(PersonaTest::personaOf($user))->album()->create(['title' => 'Night Drive']);
 
-        $component = Livewire::test(PlaylistShow::class, ['user' => $user, 'playlist' => $album, 'album' => true]);
+        $component = Livewire::test(PlaylistShow::class, ['persona' => PersonaTest::personaOf($user), 'playlist' => $album, 'album' => true]);
 
         $this->assertSame('Album', $component->instance()->title());
 
         // A playlist keeps its own title.
-        $playlist = Playlist::factory()->for($user)->create(['title' => 'Road Trip']);
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'Road Trip']);
 
-        $component = Livewire::test(PlaylistShow::class, ['user' => $user, 'playlist' => $playlist]);
+        $component = Livewire::test(PlaylistShow::class, ['persona' => PersonaTest::personaOf($user), 'playlist' => $playlist]);
 
         $this->assertSame('Playlist', $component->instance()->title());
 
         // The rendered page carries the title too.
-        $this->get(route('albums.show', ['user' => 'artist', 'playlist' => $album->slug]))
+        $this->get(route('albums.show', ['persona' => $persona, 'playlist' => $album->slug]))
             ->assertSee('Album - ', false);
 
-        $this->get(route('playlists.show', ['user' => 'artist', 'playlist' => $playlist->slug]))
+        $this->get(route('playlists.show', ['persona' => $persona, 'playlist' => $playlist->slug]))
             ->assertSee('Playlist - ', false);
     }
 }

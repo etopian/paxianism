@@ -10,6 +10,7 @@ use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 class CardCommentFormTest extends TestCase
@@ -20,10 +21,10 @@ class CardCommentFormTest extends TestCase
     {
         $owner = User::factory()->create();
         $viewer = User::factory()->create();
-        $track = Track::factory()->for($owner)->create(['title' => 'Test', 'is_public' => true]);
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create(['title' => 'Test', 'is_public' => true]);
 
         Livewire::actingAs($viewer)
-            ->test(ProfileShow::class, ['user' => $owner, 'tab' => 'tracks'])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner), 'tab' => 'tracks'])
             ->assertSee('data-test="track-card-soundcloud-comment-form"', false)
             ->assertSee('data-test="track-card-soundcloud-comment-input"', false)
             ->assertSee('data-test="track-card-soundcloud-comment-submit"', false);
@@ -32,9 +33,9 @@ class CardCommentFormTest extends TestCase
     public function test_card_comment_form_hidden_for_guests(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create(['title' => 'Test', 'is_public' => true]);
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create(['title' => 'Test', 'is_public' => true]);
 
-        $component = Livewire::test(ProfileShow::class, ['user' => $owner, 'tab' => 'tracks']);
+        $component = Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner), 'tab' => 'tracks']);
 
         $html = $component->html();
         $this->assertStringNotContainsString('data-test="track-card-soundcloud-comment-form"', $html);
@@ -44,18 +45,18 @@ class CardCommentFormTest extends TestCase
     {
         $owner = User::factory()->create();
         $viewer = User::factory()->create();
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'title' => 'Test',
             'is_public' => true,
             'comments_count' => 0,
         ]);
 
         Livewire::actingAs($viewer)
-            ->test(ProfileShow::class, ['user' => $owner, 'tab' => 'tracks'])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner), 'tab' => 'tracks'])
             ->call('postCommentFromCard', $track->id, 'Hello from a card!');
 
         $this->assertDatabaseHas('comments', [
-            'user_id' => $viewer->id,
+            'persona_id' => PersonaTest::personaOf($viewer)->id,
             'track_id' => $track->id,
             'body' => 'Hello from a card!',
         ]);
@@ -66,10 +67,10 @@ class CardCommentFormTest extends TestCase
     {
         $owner = User::factory()->create();
         $viewer = User::factory()->create();
-        $track = Track::factory()->for($owner)->create(['title' => 'Test', 'is_public' => true]);
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create(['title' => 'Test', 'is_public' => true]);
 
         Livewire::actingAs($viewer)
-            ->test(ProfileShow::class, ['user' => $owner, 'tab' => 'tracks'])
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner), 'tab' => 'tracks'])
             ->call('postCommentFromCard', $track->id, '')
             ->assertHasErrors(['body']);
 
@@ -79,9 +80,9 @@ class CardCommentFormTest extends TestCase
     public function test_card_comment_form_rejects_guest_submission(): void
     {
         $owner = User::factory()->create();
-        $track = Track::factory()->for($owner)->create(['title' => 'Test', 'is_public' => true]);
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create(['title' => 'Test', 'is_public' => true]);
 
-        Livewire::test(ProfileShow::class, ['user' => $owner, 'tab' => 'tracks'])
+        Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner), 'tab' => 'tracks'])
             ->call('postCommentFromCard', $track->id, 'Hello')
             ->assertHasErrors(['body']);
 
@@ -108,14 +109,14 @@ class CardCommentFormTest extends TestCase
         // until the next full page reload).
         $owner = User::factory()->create();
         $viewer = User::factory()->create();
-        $track = Track::factory()->for($owner)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'title' => 'Test',
             'is_public' => true,
             'comments_count' => 0,
         ]);
 
         $component = Livewire::actingAs($viewer)
-            ->test(ProfileShow::class, ['user' => $owner, 'tab' => 'tracks']);
+            ->test(ProfileShow::class, ['persona' => PersonaTest::personaOf($owner), 'tab' => 'tracks']);
 
         // Before: count is 0.
         $beforeHtml = $component->html();

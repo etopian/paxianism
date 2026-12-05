@@ -11,6 +11,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\AudioFixture;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 class DeleteTrackTest extends TestCase
@@ -19,7 +20,7 @@ class DeleteTrackTest extends TestCase
 
     private function makeTrack(User $user): Track
     {
-        $track = Track::factory()->for($user)->create([
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'audio_path' => 'tracks/delete-'.$user->id.'.wav',
             'mime_type' => 'audio/wav',
         ]);
@@ -90,11 +91,11 @@ class DeleteTrackTest extends TestCase
     {
         $user = User::factory()->create();
         $track = $this->makeTrack($user);
-        $this->assertSame(1, $user->fresh()->tracks_count);
+        $this->assertSame(1, PersonaTest::personaOf($user)->fresh()->tracks_count);
 
         $this->actingAs($user);
         (new DeleteTrack)->delete($track);
 
-        $this->assertSame(0, $user->fresh()->tracks_count);
+        $this->assertSame(0, PersonaTest::personaOf($user)->fresh()->tracks_count);
     }
 }

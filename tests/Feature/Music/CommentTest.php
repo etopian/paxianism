@@ -10,6 +10,7 @@ use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 class CommentTest extends TestCase
@@ -25,7 +26,7 @@ class CommentTest extends TestCase
         $comment = (new PostComment)->post($track, 'Great track!');
 
         $this->assertInstanceOf(Comment::class, $comment);
-        $this->assertSame($user->id, $comment->user_id);
+        $this->assertSame(PersonaTest::personaOf($user)->id, $comment->persona_id);
         $this->assertSame($track->id, $comment->track_id);
         $this->assertSame('Great track!', $comment->body);
         $this->assertNull($comment->timestamp_ms);

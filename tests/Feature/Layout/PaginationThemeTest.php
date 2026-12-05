@@ -9,6 +9,7 @@ use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 class PaginationThemeTest extends TestCase
@@ -49,7 +50,7 @@ class PaginationThemeTest extends TestCase
     public function test_the_active_page_uses_the_rose_accent(): void
     {
         $uploader = User::factory()->create();
-        Track::factory()->for($uploader)->count(13)->create();
+        Track::factory()->for(PersonaTest::personaOf($uploader))->count(13)->create();
 
         // Signed in: the feed shows the latest tracks. A visitor
         // (not signed in) sees the promoted tracks only.
@@ -62,7 +63,7 @@ class PaginationThemeTest extends TestCase
     public function test_the_paginator_still_navigates(): void
     {
         $uploader = User::factory()->create();
-        Track::factory()->for($uploader)->count(13)->create();
+        Track::factory()->for(PersonaTest::personaOf($uploader))->count(13)->create();
 
         Livewire::actingAs($uploader)
             ->test(StreamIndex::class)

@@ -16,10 +16,7 @@
                     <div class="text-sm">
                         <strong>{{ $entry->action->label() }}</strong>
                         by
-                        <a
-                            href="{{ route('profile.show', ['user' => $entry->actor->username]) }}"
-                            class="hover:underline"
-                        >@u{{ $entry->actor->username }}</a>
+                        <span>{{ $entry->actor->name }}</span>
                         <span class="text-xs text-zinc-500">&middot; {{ $entry->created_at->diffForHumans() }}</span>
                     </div>
                     @if ($entry->reason)

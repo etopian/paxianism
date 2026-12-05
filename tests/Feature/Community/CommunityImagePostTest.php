@@ -17,6 +17,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 /**
@@ -209,7 +210,7 @@ class CommunityImagePostTest extends TestCase
         $user = User::factory()->create();
         $post = CommunityPost::factory()
             ->for($community)
-            ->for($user)
+            ->for(PersonaTest::personaOf($user))
             ->withImage('community-post-images/99.jpg')
             ->create([
                 'body' => 'A photo of the lake.',
@@ -252,7 +253,7 @@ class CommunityImagePostTest extends TestCase
         $user = User::factory()->create();
         $post = CommunityPost::factory()
             ->for($community)
-            ->for($user)
+            ->for(PersonaTest::personaOf($user))
             ->withImage('community-post-images/does-not-exist.jpg')
             ->create();
 
@@ -284,7 +285,7 @@ class CommunityImagePostTest extends TestCase
         $user = User::factory()->create();
         $post = CommunityPost::factory()
             ->for($community)
-            ->for($user)
+            ->for(PersonaTest::personaOf($user))
             ->withImage('community-post-images/42.jpg')
             ->create();
 
@@ -356,7 +357,7 @@ class CommunityImagePostTest extends TestCase
         $user = User::factory()->create();
         $post = CommunityPost::factory()
             ->for($community)
-            ->for($user)
+            ->for(PersonaTest::personaOf($user))
             ->withImage('community-post-images/11.jpg')
             ->create();
         Storage::disk('public')->put('community-post-images/11.jpg', 'fake');
@@ -394,7 +395,7 @@ class CommunityImagePostTest extends TestCase
         $author = User::factory()->create();
         $post = CommunityPost::factory()
             ->for($community)
-            ->for($author)
+            ->for(PersonaTest::personaOf($author))
             ->withImage('community-post-images/22.jpg')
             ->create();
         Storage::disk('public')->put('community-post-images/22.jpg', 'fake');
@@ -425,7 +426,7 @@ class CommunityImagePostTest extends TestCase
         $user = User::factory()->create();
         $post = CommunityPost::factory()
             ->for($community)
-            ->for($user)
+            ->for(PersonaTest::personaOf($user))
             ->text()
             ->create(['image_path' => null]);
 
@@ -473,7 +474,7 @@ class CommunityImagePostTest extends TestCase
         $user = User::factory()->create();
         $post = CommunityPost::factory()
             ->for($community)
-            ->for($user)
+            ->for(PersonaTest::personaOf($user))
             ->withImage('community-post-images/55.jpg')
             ->create(['body' => 'My caption here.']);
 
@@ -497,7 +498,7 @@ class CommunityImagePostTest extends TestCase
         $user = User::factory()->create();
         $post = CommunityPost::factory()
             ->for($community)
-            ->for($user)
+            ->for(PersonaTest::personaOf($user))
             ->withImage('community-post-images/66.jpg')
             ->create(['body' => null]);
 
