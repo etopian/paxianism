@@ -6,8 +6,10 @@ namespace App\Livewire\Search;
 
 use App\Concerns\InteractsWithTrackLikesAndReposts;
 use App\Concerns\InteractsWithTrackPromotion;
+use App\Models\Persona;
+use App\Models\Playlist;
 use App\Models\Track;
-use App\Models\User;
+use App\Support\SearchEngine;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Collection as SupportCollection;
@@ -18,15 +20,19 @@ use Livewire\Attributes\Url;
 use Livewire\Component;
 
 /**
- * Cross-entity search. Queries track title / description and user
- * name / username with a single `q` URL parameter.
+ * Cross-entity search. Queries the track title / description, the
+ * PERSONA name / slug and the playlist title with a single `q` URL
+ * parameter. Accounts are never searchable: the public surface is
+ * the personas.
  *
- * Search runs two simple LIKE queries; for an MVP this is plenty.
- * SQLite's LIKE is case-insensitive for ASCII; on Postgres the
- * `LOWER()` wrapping keeps parity. We cap each result set at 25.
+ * The queries run through `App\Support\SearchEngine`, which searches
+ * the Typesense index (Laravel Scout) and falls back to the database
+ * when the search server is unreachable.
  *
- * @property-read Collection<int, Track> $tracks
- * @property-read Collection<int, User>  $users
+ * @property-read Collection<int, Track>        $tracks
+ * @property-read Collection<int, Persona>      $personas
+ * @property-read Collection<int, Playlist>     $playlists
+ * @property-read SupportCollection<int, non-empty-string> $tags
  */
 #[Layout('layouts.landing')]
 #[Title('Search')]
@@ -44,11 +50,25 @@ class Index extends Component
 
     /**
      * The longest query we search for. A longer one is truncated
-     * instead of being passed to the database: the query is used
-     * in a `LIKE '%...%'` pattern, so an unbounded string means an
-     * unbounded scan (and an unbounded URL).
+     * instead of being passed on: the query ends up in a search
+     * pattern (and in the URL), so an unbounded string means an
+     * unbounded scan.
      */
     private const MAX_QUERY_LENGTH = 100;
+
+    /**
+     * The search service.
+     *
+     * It is resolved lazily: Livewire instantiates a full-page
+     * component with `new static`, so a constructor dependency
+     * would never be injected.
+     */
+    private ?SearchEngine $search = null;
+
+    private function search(): SearchEngine
+    {
+        return $this->search ??= app(SearchEngine::class);
+    }
 
     /**
      * The (trimmed, length-capped) search query.
@@ -59,6 +79,8 @@ class Index extends Component
     }
 
     /**
+     * The tracks that match.
+     *
      * @return Collection<int, Track>
      */
     #[Computed]
@@ -70,25 +92,16 @@ class Index extends Component
             return new Collection;
         }
 
-        $like = '%'.strtolower($q).'%';
-
-        return Track::query()
-            ->where('is_public', true)
-            ->where(function ($builder) use ($like): void {
-                $builder->whereRaw('LOWER(title) LIKE ?', [$like])
-                    ->orWhereRaw('LOWER(description) LIKE ?', [$like]);
-            })
-            ->with('user:id,name,username,avatar_path')
-            ->latest('created_at')
-            ->limit(self::LIMIT)
-            ->get();
+        return $this->search()->tracks($q, self::LIMIT);
     }
 
     /**
-     * @return Collection<int, User>
+     * The personas whose name or slug matches.
+     *
+     * @return Collection<int, Persona>
      */
     #[Computed]
-    public function users(): Collection
+    public function personas(): Collection
     {
         $q = $this->searchQuery();
 
@@ -96,21 +109,30 @@ class Index extends Component
             return new Collection;
         }
 
-        $like = '%'.strtolower($q).'%';
-
-        return User::query()
-            ->whereRaw('LOWER(name) LIKE ?', [$like])
-            ->orWhereRaw('LOWER(username) LIKE ?', [$like])
-            ->limit(self::LIMIT)
-            ->get();
+        return $this->search()->personas($q, self::LIMIT);
     }
 
     /**
-     * Distinct tags whose name contains the query. JSON-search
-     * syntax varies per DB; for MVP we just `LIKE` the JSON-encoded
-     * text. Good enough for small libraries.
+     * The public playlists (and albums) that match.
      *
-     * @return SupportCollection<int, string>
+     * @return Collection<int, Playlist>
+     */
+    #[Computed]
+    public function playlists(): Collection
+    {
+        $q = $this->searchQuery();
+
+        if ($q === '') {
+            return new Collection;
+        }
+
+        return $this->search()->playlists($q, self::LIMIT);
+    }
+
+    /**
+     * The distinct tags of the tracks that match.
+     *
+     * @return SupportCollection<int, non-empty-string>
      */
     #[Computed]
     public function tags(): SupportCollection
@@ -121,18 +143,7 @@ class Index extends Component
             return new SupportCollection;
         }
 
-        $like = '%'.strtolower($q).'%';
-
-        return Track::query()
-            ->where('is_public', true)
-            ->whereNotNull('tags')
-            ->whereRaw('LOWER(tags) LIKE ?', [$like])
-            ->pluck('tags')
-            ->flatten()
-            ->unique()
-            ->filter(fn (string $tag) => str_contains(strtolower($tag), strtolower($q)))
-            ->sort()
-            ->values();
+        return $this->search()->tags($q, self::LIMIT);
     }
 
     public function render(): View

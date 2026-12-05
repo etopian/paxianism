@@ -9,6 +9,7 @@ use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
 class SearchIndexTest extends TestCase
@@ -25,8 +26,8 @@ class SearchIndexTest extends TestCase
     public function test_search_finds_tracks_by_title(): void
     {
         $owner = User::factory()->create();
-        Track::factory()->for($owner)->create(['title' => 'Sunset Drive', 'is_public' => true]);
-        Track::factory()->for($owner)->create(['title' => 'Ocean Floor', 'is_public' => true]);
+        Track::factory()->for(PersonaTest::personaOf($owner))->create(['title' => 'Sunset Drive', 'is_public' => true]);
+        Track::factory()->for(PersonaTest::personaOf($owner))->create(['title' => 'Ocean Floor', 'is_public' => true]);
 
         Livewire::test(SearchIndex::class, ['query' => 'sunset'])
             ->assertSee('Sunset Drive')
@@ -36,7 +37,7 @@ class SearchIndexTest extends TestCase
     public function test_search_finds_tracks_by_description(): void
     {
         $owner = User::factory()->create();
-        Track::factory()->for($owner)->create([
+        Track::factory()->for(PersonaTest::personaOf($owner))->create([
             'title' => 'Untitled',
             'description' => 'A morning ritual in the studio',
             'is_public' => true,
@@ -49,8 +50,8 @@ class SearchIndexTest extends TestCase
     public function test_search_excludes_private_tracks(): void
     {
         $owner = User::factory()->create();
-        Track::factory()->for($owner)->create(['title' => 'Private Find', 'is_public' => false]);
-        Track::factory()->for($owner)->create(['title' => 'Public Find', 'is_public' => true]);
+        Track::factory()->for(PersonaTest::personaOf($owner))->create(['title' => 'Private Find', 'is_public' => false]);
+        Track::factory()->for(PersonaTest::personaOf($owner))->create(['title' => 'Public Find', 'is_public' => true]);
 
         Livewire::test(SearchIndex::class, ['query' => 'find'])
             ->assertSee('Public Find')
@@ -67,12 +68,17 @@ class SearchIndexTest extends TestCase
             ->assertDontSee('Bob');
     }
 
-    public function test_search_finds_users_by_username(): void
+    public function test_search_finds_personas_by_slug(): void
     {
-        User::factory()->create(['name' => 'Alice', 'username' => 'cooper']);
+        // The slug is the persona's public URL fragment; a search on
+        // it must find the persona even when the name does not
+        // contain it.
+        $user = User::factory()->create(['name' => 'Alice', 'username' => 'cooper']);
+        $persona = PersonaTest::personaOf($user);
+        $persona->forceFill(['slug' => 'nightowl', 'name' => 'Alice'])->save();
         User::factory()->create(['name' => 'Bob', 'username' => 'bobby']);
 
-        Livewire::test(SearchIndex::class, ['query' => 'cooper'])
+        Livewire::test(SearchIndex::class, ['query' => 'nightowl'])
             ->assertSee('Alice')
             ->assertDontSee('Bob');
     }
@@ -80,8 +86,8 @@ class SearchIndexTest extends TestCase
     public function test_search_finds_tags(): void
     {
         $owner = User::factory()->create();
-        Track::factory()->for($owner)->create(['title' => 'A', 'tags' => ['rock', 'guitar'], 'is_public' => true]);
-        Track::factory()->for($owner)->create(['title' => 'B', 'tags' => ['jazz'], 'is_public' => true]);
+        Track::factory()->for(PersonaTest::personaOf($owner))->create(['title' => 'A', 'tags' => ['rock', 'guitar'], 'is_public' => true]);
+        Track::factory()->for(PersonaTest::personaOf($owner))->create(['title' => 'B', 'tags' => ['jazz'], 'is_public' => true]);
 
         Livewire::test(SearchIndex::class, ['query' => 'rock'])
             ->assertSee('search-tags', false)
@@ -91,7 +97,7 @@ class SearchIndexTest extends TestCase
     public function test_search_is_case_insensitive(): void
     {
         $owner = User::factory()->create();
-        Track::factory()->for($owner)->create(['title' => 'Bohemian Rhapsody', 'is_public' => true]);
+        Track::factory()->for(PersonaTest::personaOf($owner))->create(['title' => 'Bohemian Rhapsody', 'is_public' => true]);
 
         Livewire::test(SearchIndex::class, ['query' => 'BOHEMIAN'])
             ->assertSee('Bohemian Rhapsody');
@@ -112,7 +118,7 @@ class SearchIndexTest extends TestCase
     public function test_search_route_works_with_q_param(): void
     {
         $owner = User::factory()->create();
-        Track::factory()->for($owner)->create(['title' => 'Sample', 'is_public' => true]);
+        Track::factory()->for(PersonaTest::personaOf($owner))->create(['title' => 'Sample', 'is_public' => true]);
 
         $this->get(route('search.index', ['q' => 'sample']))
             ->assertOk()

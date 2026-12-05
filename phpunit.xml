@@ -15,6 +15,11 @@
     <groups>
         <exclude>
             <group>RequiresFfmpeg</group>
+            <!-- The search against a REAL Typesense server. The rest
+                 of the suite runs on Scout's in-memory engine, so it
+                 never needs a server. Run it on its own by enabling
+                 the group on the command line. -->
+            <group>RequiresTypesense</group>
         </exclude>
     </groups>
     <source>
@@ -57,6 +62,12 @@
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
+        <!-- The search runs through Scout's IN-MEMORY engine in the
+             test suite, so no test ever needs a running Typesense
+             server (and no test writes into the development
+             index). The `collection` driver searches the rows the
+             same way: it filters on the searchable payload. -->
+        <env name="SCOUT_DRIVER" value="collection"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>

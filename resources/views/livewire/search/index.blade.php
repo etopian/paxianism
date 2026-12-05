@@ -14,7 +14,7 @@
             {{ __('Type something in the search bar to find tracks, people, and tags.') }}
         </p>
     @else
-        @if ($this->tracks->isEmpty() && $this->users->isEmpty() && $this->tags->isEmpty())
+        @if ($this->tracks->isEmpty() && $this->personas->isEmpty() && $this->playlists->isEmpty() && $this->tags->isEmpty())
             <p class="rounded-lg border border-dashed border-zinc-300 p-8 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
                 {{ __('No matches.') }}
             </p>
@@ -31,20 +31,41 @@
             </section>
         @endif
 
-        @if ($this->users->isNotEmpty())
+        @if ($this->personas->isNotEmpty())
             <section class="space-y-2">
-                <h2 class="text-lg font-medium">{{ __('People') }} <span class="text-sm text-zinc-500">·</span> <span class="text-sm text-zinc-500">{{ $this->users->count() }}</span></h2>
+                <h2 class="text-lg font-medium">{{ __('Personas') }} <span class="text-sm text-zinc-500">·</span> <span class="text-sm text-zinc-500">{{ $this->personas->count() }}</span></h2>
                 <ul class="grid grid-cols-1 gap-1 sm:grid-cols-2" data-test="search-users">
-                    @foreach ($this->users as $user)
+                    @foreach ($this->personas as $persona)
                         <li class="flex items-center gap-3 rounded-md p-2 transition hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
-                            @if ($user->avatar_path)
-                                <img src="{{ \App\Support\StorageUrl::public($user->avatar_path, $user->avatarVersion()) }}" alt="{{ $user->name }}" class="h-10 w-10 rounded-full object-cover" />
+                            @if ($persona->avatar_path)
+                                <img src="{{ \App\Support\StorageUrl::public($persona->avatar_path, $persona->avatarVersion()) }}" alt="{{ $persona->name }}" class="h-10 w-10 rounded-full object-cover" />
                             @else
-                                <div class="flex h-10 w-10 items-center justify-center rounded-full bg-rose-500 text-sm font-medium text-white">{{ $user->initials() }}</div>
+                                <div class="flex h-10 w-10 items-center justify-center rounded-full bg-rose-500 text-sm font-medium text-white">{{ $persona->initials() }}</div>
                             @endif
                             <div class="min-w-0 flex-1">
-                                <a href="/u/{{ $user->username }}" wire:navigate class="truncate text-sm font-medium hover:underline">{{ $user->name }}</a>
-                                <p class="truncate text-xs text-zinc-500 dark:text-zinc-400">&#64;{{ $user->username }}</p>
+                                <a href="/p/{{ $persona->slug }}" wire:navigate class="truncate text-sm font-medium hover:underline">{{ $persona->name }}</a>
+                                <p class="truncate text-xs text-zinc-500 dark:text-zinc-400">{{ $persona->type->label() }}</p>
+                            </div>
+                        </li>
+                    @endforeach
+                </ul>
+            </section>
+        @endif
+
+        @if ($this->playlists->isNotEmpty())
+            <section class="space-y-2">
+                <h2 class="text-lg font-medium">{{ __('Playlists') }} <span class="text-sm text-zinc-500">·</span> <span class="text-sm text-zinc-500">{{ $this->playlists->count() }}</span></h2>
+                <ul class="grid grid-cols-1 gap-1 sm:grid-cols-2" data-test="search-playlists">
+                    @foreach ($this->playlists as $playlist)
+                        <li class="flex items-center gap-3 rounded-md p-2 transition hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+                            @if ($playlist->banner_path)
+                                <img src="{{ \App\Support\StorageUrl::public($playlist->banner_path, $playlist->updated_at?->timestamp) }}" alt="{{ $playlist->title }}" class="h-10 w-10 rounded object-cover" />
+                            @else
+                                <div class="flex h-10 w-10 items-center justify-center rounded bg-zinc-200 text-xs font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">{{ \Illuminate\Support\Str::limit($playlist->title, 2, '') }}</div>
+                            @endif
+                            <div class="min-w-0 flex-1">
+                                <a href="{{ route($playlist->is_album ? 'albums.show' : 'playlists.show', ['persona' => $playlist->persona->slug, 'playlist' => $playlist->slug]) }}" wire:navigate class="truncate text-sm font-medium hover:underline">{{ $playlist->title }}</a>
+                                <p class="truncate text-xs text-zinc-500 dark:text-zinc-400">{{ $playlist->is_album ? __('Album') : __('Playlist') }}</p>
                             </div>
                         </li>
                     @endforeach
