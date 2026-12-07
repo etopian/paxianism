@@ -92,6 +92,15 @@ return new class extends Migration
 
     public function down(): void
     {
+        // The foreign key on `primary_genre_id` goes FIRST: MariaDB
+        // refuses to drop a column (or the index behind it) while a
+        // constraint still uses it -- `1553 Cannot drop index
+        // 'tracks_primary_genre_id_foreign': needed in a foreign key
+        // constraint`. MySQL and SQLite do that implicitly.
+        Schema::table('tracks', function (Blueprint $table): void {
+            $table->dropForeign(['primary_genre_id']);
+        });
+
         Schema::table('tracks', function (Blueprint $table): void {
             $table->dropColumn([
                 'artists',

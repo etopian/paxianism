@@ -305,4 +305,25 @@ class ProfileEventsTest extends TestCase
 
         $this->assertDatabaseCount('events', 0);
     }
+
+    public function test_the_modal_panel_grows_instead_of_scrolling_its_contents(): void
+    {
+        // The form is taller than a laptop screen. A native
+        // <dialog> caps itself at the height of the viewport, so
+        // the fields would scroll INSIDE the panel. The modal
+        // scrolls the OVERLAY instead (`scroll="body"`), which
+        // leaves the panel as tall as its content.
+        $user = User::factory()->create(['username' => 'artist']);
+
+        $html = (string) $this->actingAs($user)
+            ->get('/p/'.PersonaTest::personaOf($user)->slug.'/events')
+            ->assertOk()
+            ->getContent();
+
+        $this->assertMatchesRegularExpression(
+            '/data-test="profile-event-modal".*?<dialog[^>]*data-flux-modal-overflow/s',
+            $html,
+            'The event modal must scroll the overlay, not the panel.',
+        );
+    }
 }

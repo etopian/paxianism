@@ -1407,10 +1407,19 @@
              dates from their own profile. The row is
              written by the `CreateEvent` action; the
              dates are `datetime-local` values, so they
-             arrive as "Y-m-d\TH:i". --}}
+             arrive as "Y-m-d\TH:i".
+
+             `scroll="body"` is what keeps the FORM from
+             scrolling inside the panel: the panel grows
+             with its content and the full-screen overlay
+             behind it scrolls instead. Without it the
+             native <dialog> caps itself at the height of
+             the viewport and the fields scroll INSIDE
+             the modal. --}}
         <flux:modal
             wire:model="showEventModal"
             focusable
+            scroll="body"
             class="max-w-2xl"
             data-test="profile-event-modal"
         >

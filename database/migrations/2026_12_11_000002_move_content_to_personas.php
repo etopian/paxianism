@@ -73,12 +73,17 @@ return new class extends Migration
 
         $this->moveFollows($map);
 
+        // The new indexes go in BEFORE the old columns leave: the
+        // `unique(post_id, persona_id)` created here is what keeps the
+        // `post_id` foreign key indexed once
+        // `unique(post_id, user_id)` is dropped together with the
+        // `user_id` column, so no replacement index has to be built.
+        $this->addIndexes();
+        $this->recount();
+
         foreach (self::CONTENT_TABLES as $table) {
             $this->dropColumns($table, ['user_id']);
         }
-
-        $this->addIndexes();
-        $this->recount();
     }
 
     public function down(): void
@@ -263,18 +268,28 @@ return new class extends Migration
      * Drop the given columns together with the foreign keys and the
      * indexes that use them.
      *
-     * The foreign keys that use a dropped column are removed first on
-     * every driver: SQLite refuses to drop such a column, and MySQL
-     * refuses with "needed in a foreign key constraint" as well.
+     * The order matters on EVERY driver:
      *
-     * The INDEXES are only removed by hand on SQLite, which refuses to
-     * drop a column an index still names. MySQL does not need it -- it
-     * shrinks or drops those indexes itself -- and it actively REFUSES
-     * when the index is still needed by a foreign key that survives the
-     * drop (`SQLSTATE[HY000]: 1553 Cannot drop index
-     * 'community_post_votes_post_id_user_id_unique': needed in a foreign
-     * key constraint`). Dropping the column afterwards leaves the
-     * surviving key with a usable index either way.
+     *  1. the foreign keys that USE a dropped column go first -- SQLite
+     *     and MySQL/MariaDB both refuse to drop such a column while the
+     *     constraint is there;
+     *  2. the indexes that NAME a dropped column go next. SQLite refuses
+     *     to drop a column an index still names, and **MariaDB refuses
+     *     too** (`SQLSTATE[42000]: 1072 Key column 'user_id' doesn't
+     *     exist in table`) whenever the index spans MORE than the
+     *     dropped column -- MySQL silently shrinks such an index, MariaDB
+     *     does not. Dropping the indexes by hand is therefore the only
+     *     portable way;
+     *  3. a SURVIVING foreign key may RELY on one of those doomed
+     *     indexes (InnoDB needs an index whose leftmost columns are the
+     *     key's -- `community_post_votes_post_id_user_id_unique` is the
+     *     only index of `post_id` there). Both MySQL and MariaDB then
+     *     refuse the drop with `1553 Cannot drop index ...: needed in a
+     *     foreign key constraint`, so a replacement index is created
+     *     BEFORE the doomed one goes away;
+     *  4. the columns are dropped in ONE `ALTER TABLE` -- MariaDB can
+     *     drop two columns of the same composite index only when they go
+     *     together.
      *
      * @param  array<int, string>  $columns
      */
@@ -288,31 +303,109 @@ return new class extends Migration
             }
 
             Schema::table($table, function (Blueprint $blueprint) use ($foreignKey): void {
+                // By COLUMNS, not by name: SQLite's grammar refuses to
+                // drop a foreign key by name. Laravel derives the
+                // conventional `{table}_{columns}_foreign` name.
                 $blueprint->dropForeign($foreignKey['columns']);
             });
         }
 
-        $dropIndexesByHand = Schema::getConnection()->getDriverName() === 'sqlite';
+        $survivingForeignKeys = array_values(array_filter(
+            $foreignKeys,
+            static fn (array $foreignKey): bool => array_intersect($foreignKey['columns'], $columns) === []
+        ));
 
-        foreach ($dropIndexesByHand ? Schema::getIndexes($table) : [] as $index) {
-            if ($index['name'] === 'primary') {
-                continue;
+        $indexes = Schema::getIndexes($table);
+
+        $doomed = array_values(array_filter(
+            $indexes,
+            static fn (array $index): bool => $index['name'] !== 'primary'
+                && array_intersect($index['columns'], $columns) !== []
+        ));
+
+        if ($doomed !== []) {
+            $doomedNames = array_column($doomed, 'name');
+
+            $kept = array_values(array_filter(
+                $indexes,
+                static fn (array $index): bool => $index['name'] !== 'primary'
+                    && ! in_array($index['name'], $doomedNames, true)
+            ));
+
+            foreach ($survivingForeignKeys as $foreignKey) {
+                if ($this->hasCoveringIndex($kept, $foreignKey['columns'])) {
+                    continue;
+                }
+
+                if (! $this->hasCoveringIndex($doomed, $foreignKey['columns'])) {
+                    continue;
+                }
+
+                // The key would be left without an index once the
+                // doomed one is gone -- give it a replacement first.
+                $name = $this->supportIndexName($table, $foreignKey['columns'], $indexes);
+
+                Schema::table($table, function (Blueprint $blueprint) use ($foreignKey, $name): void {
+                    $blueprint->index($foreignKey['columns'], $name);
+                });
+
+                $kept[] = ['name' => $name, 'columns' => $foreignKey['columns']];
             }
 
-            if (array_intersect($index['columns'], $columns) === []) {
-                continue;
+            foreach ($doomed as $index) {
+                Schema::table($table, function (Blueprint $blueprint) use ($index): void {
+                    $blueprint->dropIndex($index['name']);
+                });
             }
-
-            Schema::table($table, function (Blueprint $blueprint) use ($index): void {
-                $blueprint->dropIndex($index['name']);
-            });
         }
 
         Schema::table($table, function (Blueprint $blueprint) use ($columns): void {
-            foreach ($columns as $column) {
-                $blueprint->dropColumn($column);
-            }
+            $blueprint->dropColumn($columns);
         });
+    }
+
+    /**
+     * Whether one of the given indexes can serve a foreign key on the
+     * given columns -- InnoDB needs them as the LEFTMOST prefix.
+     *
+     * @param  array<int, array{name: string, columns: array<int, string>}>  $indexes
+     * @param  array<int, string>  $columns
+     */
+    private function hasCoveringIndex(array $indexes, array $columns): bool
+    {
+        foreach ($indexes as $index) {
+            $indexColumns = array_values($index['columns']);
+
+            if (count($indexColumns) < count($columns)) {
+                continue;
+            }
+
+            if (array_slice($indexColumns, 0, count($columns)) === $columns) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * A deterministic, unique and <= 64 character name for the index
+     * that keeps a surviving foreign key usable.
+     *
+     * @param  array<int, string>  $columns
+     * @param  array<int, array{name: string, columns: array<int, string>}>  $indexes
+     */
+    private function supportIndexName(string $table, array $columns, array $indexes): string
+    {
+        $name = $table.'_'.implode('_', $columns).'_support_index';
+
+        if (strlen($name) > 64) {
+            $name = substr($table, 0, 40).'_'.substr(md5($name), 0, 16).'_support_index';
+        }
+
+        $taken = array_column($indexes, 'name');
+
+        return in_array($name, $taken, true) ? $name.'_'.substr(md5($name), 0, 8) : $name;
     }
 
     /**

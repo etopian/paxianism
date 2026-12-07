@@ -43,8 +43,26 @@ return new class extends Migration
 
     public function down(): void
     {
+        // Three steps, in this order, on every driver:
+        //  1. the foreign key -- MariaDB refuses to drop the column (or
+        //     the index behind it) while a constraint still uses it
+        //     (`1553 ... needed in a foreign key constraint`);
+        //  2. the index -- SQLite refuses to drop a column an index
+        //     still names (`error in index tracks_uploaded_by_index
+        //     after drop column`);
+        //  3. the column itself.
         Schema::table('tracks', function (Blueprint $table): void {
-            $table->dropConstrainedForeignId('uploaded_by');
+            $table->dropForeign(['uploaded_by']);
+        });
+
+        if (Schema::hasIndex('tracks', ['uploaded_by'])) {
+            Schema::table('tracks', function (Blueprint $table): void {
+                $table->dropIndex(['uploaded_by']);
+            });
+        }
+
+        Schema::table('tracks', function (Blueprint $table): void {
+            $table->dropColumn('uploaded_by');
         });
     }
 };

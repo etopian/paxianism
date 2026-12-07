@@ -39,9 +39,18 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::table('playlists', function (Blueprint $table) {
-            $table->dropIndex(['user_id', 'is_album']);
+        // The index may be GONE already: `2026_12_11_000002` drops
+        // `playlists.user_id`, and every driver takes the indexes that
+        // name a dropped column with it (MariaDB has to be told to, the
+        // others do it themselves). Rolling back past that migration
+        // must not fail on an index that no longer exists.
+        if (Schema::hasIndex('playlists', ['user_id', 'is_album'])) {
+            Schema::table('playlists', function (Blueprint $table) {
+                $table->dropIndex(['user_id', 'is_album']);
+            });
+        }
 
+        Schema::table('playlists', function (Blueprint $table) {
             $table->dropColumn(['is_album', 'release_date']);
         });
     }

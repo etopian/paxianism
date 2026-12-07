@@ -37,12 +37,18 @@ use Illuminate\Support\Facades\DB;
  * dialect-aware:
  *
  *   - SQLite / PostgreSQL: emit the partial index DDL verbatim;
- *   - MySQL: skip silently. The existing full
+ *   - MySQL / MariaDB: skip silently. The existing full
  *     `(track_id, timestamp_ms)` composite index already covers the
- *     query on MySQL; the planner will use that and ignore the
- *     `IS NOT NULL` predicate as a row filter. Marked by a
- *         `DB::statement('SELECT VERSION()')` sniff rather than a
- *     fatal error so the same migration runs cleanly on both.
+ *     query on both; the planner will use that and ignore the
+ *     `IS NOT NULL` predicate as a row filter. The guard is a driver
+ *     check (no `SELECT VERSION()` sniff) so the same migration runs
+ *     cleanly on every driver.
+ *
+ *     NOTE: Laravel 11+ ships a DEDICATED `mariadb` driver whose
+ *     `getDriverName()` is `mariadb`, NOT `mysql`. Checking only
+ *     `=== 'mysql'` let the partial-index DDL through on MariaDB and
+ *     the migration died with a 1064 syntax error on the `WHERE`
+ *     clause. Both names have to be listed.
  *
  * Idempotency: re-running `up()` is safe because the
  * `CREATE INDEX IF NOT EXISTS` form is used (SQLite / PG both
@@ -54,12 +60,10 @@ return new class extends Migration
 {
     public function up(): void
     {
-        $driver = DB::connection()->getDriverName();
-
-        if ($driver === 'mysql') {
-            // MySQL has no partial-index syntax. The composite
-            // (track_id, timestamp_ms) index added in the previous
-            // migration is sufficient.
+        if ($this->hasNoPartialIndexes()) {
+            // MySQL and MariaDB have no partial-index syntax. The
+            // composite (track_id, timestamp_ms) index added in the
+            // previous migration is sufficient.
             return;
         }
 
@@ -72,12 +76,25 @@ return new class extends Migration
 
     public function down(): void
     {
-        $driver = DB::connection()->getDriverName();
-
-        if ($driver === 'mysql') {
+        if ($this->hasNoPartialIndexes()) {
             return;
         }
 
         DB::statement('DROP INDEX IF EXISTS comments_track_id_timestamped_idx');
+    }
+
+    /**
+     * Whether the connection is on a MySQL-family driver, which
+     * supports neither a `WHERE` clause on `CREATE INDEX` nor
+     * `CREATE INDEX IF NOT EXISTS` (MariaDB accepts the latter, MySQL
+     * does not, so neither may reach this DDL).
+     */
+    private function hasNoPartialIndexes(): bool
+    {
+        return in_array(
+            DB::connection()->getDriverName(),
+            ['mysql', 'mariadb'],
+            true
+        );
     }
 };
