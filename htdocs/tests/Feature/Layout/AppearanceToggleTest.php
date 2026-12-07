@@ -73,6 +73,36 @@ class AppearanceToggleTest extends TestCase
             ->assertSee('data-test="appearance-toggle"', false);
     }
 
+    /**
+     * The scope of the toggle lives in a bundled module (the
+     * CSP-safe build of Alpine cannot read a function body in an
+     * attribute), so the behaviour is asserted THERE.
+     */
+    private function toggleModule(): string
+    {
+        $module = file_get_contents(base_path('resources/js/appearance-toggle.js'));
+
+        $this->assertNotFalse($module);
+
+        return $module;
+    }
+
+    /**
+     * The body of the `toggle()` method of the module.
+     */
+    private function toggleMethod(): string
+    {
+        $module = $this->toggleModule();
+
+        $this->assertSame(
+            1,
+            preg_match('/\n        toggle\(\) \{(.*?)\n        \},/s', $module, $matches),
+            'The appearance toggle module must have exactly one toggle() method.',
+        );
+
+        return $matches[1];
+    }
+
     public function test_toggle_button_toggles_the_html_dark_class_directly_on_click(): void
     {
         // The click handler is the contract.
@@ -98,8 +128,7 @@ class AppearanceToggleTest extends TestCase
         // `classList.toggle('dark')` so a
         // future refactor that re-introduces
         // a broken Flux call fails in CI.
-        $html = $this->get(route('home'))->assertOk()->getContent();
-        $toggleHtml = $this->extractToggle($html);
+        $toggleHtml = $this->toggleMethod();
 
         $this->assertStringContainsString(
             "classList.toggle('dark')",
@@ -133,17 +162,17 @@ class AppearanceToggleTest extends TestCase
         // override the dark class the
         // anti-flicker script just set on
         // light-OS systems.
-        $html = $this->get(route('home'))->assertOk()->getContent();
-        $toggleHtml = $this->extractToggle($html);
+        $module = $this->toggleModule();
+        $toggleHtml = $this->toggleMethod();
 
         $this->assertStringContainsString(
             "localStorage.setItem('flux-appearance'",
-            $toggleHtml,
+            $module,
             'Appearance toggle must write the new mode to localStorage[\'flux-appearance\'] (dash form, read by the anti-flicker script on next page load)',
         );
         $this->assertStringContainsString(
             "localStorage.setItem('flux.appearance'",
-            $toggleHtml,
+            $module,
             'Appearance toggle must also write to localStorage[\'flux.appearance\'] (dot form, Flux library key) so the @fluxAppearance script reads the same value and does not fall back to the system preference',
         );
 
@@ -157,7 +186,7 @@ class AppearanceToggleTest extends TestCase
         // user was in light mode.
         $this->assertStringContainsString(
             'window.Flux.appearance =',
-            $toggleHtml,
+            $module,
             'Appearance toggle must sync the Flux library\'s reactive state (window.Flux.appearance) so its livewire:navigated handler applies the user\'s choice instead of the system preference',
         );
 
@@ -166,9 +195,13 @@ class AppearanceToggleTest extends TestCase
         // failure in the sync can never stop the toggle from
         // working. That is exactly what broke in commit 6cd3c19
         // (assignment first) and was reverted in 4310ed4.
+        // The ORDER is a RUNTIME contract: the class flip and the
+        // persistence happen before the reactive sync. The helper
+        // functions live ABOVE `toggle()` in the module, so the
+        // order is asserted on the method body.
         $classPos = strpos($toggleHtml, "classList.toggle('dark')");
-        $storagePos = strpos($toggleHtml, "localStorage.setItem('flux-appearance'");
-        $reactivePos = strpos($toggleHtml, 'window.Flux.appearance =');
+        $storagePos = strpos($toggleHtml, 'persistAppearance(value)');
+        $reactivePos = strpos($toggleHtml, 'syncFluxAppearance(value)');
 
         $this->assertNotFalse($classPos);
         $this->assertNotFalse($storagePos);
@@ -183,6 +216,13 @@ class AppearanceToggleTest extends TestCase
             $reactivePos,
             $storagePos,
             'Appearance toggle must persist to localStorage BEFORE syncing the Flux reactive state, so the sync can never abort the persistence',
+        );
+
+        // The persistence helper writes BOTH keys.
+        $this->assertLessThan(
+            strpos($module, "localStorage.setItem('flux.appearance'"),
+            strpos($module, "localStorage.setItem('flux-appearance'"),
+            'The dash key (ours) is written before the dot key (the Flux library\'s).',
         );
     }
 
@@ -220,18 +260,17 @@ class AppearanceToggleTest extends TestCase
         // flip and the localStorage writes happen
         // first, so the reactive assignment can
         // never abort them.
-        $html = $this->get(route('home'))->assertOk()->getContent();
-        $toggleHtml = $this->extractToggle($html);
+        $module = $this->toggleModule();
 
         $this->assertStringNotContainsString(
             'Flux.applyAppearance',
-            $toggleHtml,
-            'Appearance toggle must NOT call Flux.applyAppearance() in its @click -- that method is replaced by a reactive object on alpine:init. Use direct classList.toggle instead.',
+            $module,
+            'Appearance toggle must NOT call Flux.applyAppearance() -- that method is replaced by a reactive object on alpine:init. Use direct classList.toggle instead.',
         );
 
         $this->assertStringContainsString(
             'window.Flux.appearance =',
-            $toggleHtml,
+            $module,
             'Appearance toggle must sync the Flux reactive state so the library\'s livewire:navigated handler applies the user\'s choice instead of falling back to the system preference',
         );
     }
@@ -246,17 +285,16 @@ class AppearanceToggleTest extends TestCase
         // flips the `dark` class at sundown
         // (with `appearance = system`) would
         // see stale aria labels.
-        $html = $this->get(route('home'))->assertOk()->getContent();
-        $toggleHtml = $this->extractToggle($html);
+        $module = $this->toggleModule();
 
         $this->assertStringContainsString(
             'MutationObserver',
-            $toggleHtml,
+            $module,
             'Appearance toggle must use a MutationObserver to keep its local isDark flag in sync with the <html> class (so aria attributes stay correct when the OS theme changes)',
         );
         $this->assertStringContainsString(
             "attributeFilter: ['class']",
-            $toggleHtml,
+            $module,
             'MutationObserver must filter on the `class` attribute so it only fires for appearance changes, not any <html> attribute change',
         );
     }
@@ -425,25 +463,36 @@ class AppearanceToggleTest extends TestCase
         // init (so the initial render is correct)
         // and write the new mode to localStorage
         // (so the next page load restores it).
+        // The scope lives in the shared module, so the in-app
+        // header gets the SAME contract as the landing toggle.
+        $module = $this->toggleModule();
+
         $this->assertStringContainsString(
             "classList.toggle('dark')",
-            $html,
+            $module,
             'In-app header toggle must toggle classList.dark directly (same contract as the landing toggle)',
         );
         $this->assertStringContainsString(
             "localStorage.setItem('flux-appearance'",
-            $html,
+            $module,
             'In-app header toggle must write the new mode to localStorage[\'flux-appearance\']',
         );
         $this->assertStringContainsString(
             "localStorage.setItem('flux.appearance'",
-            $html,
+            $module,
             'In-app header toggle must also write to localStorage[\'flux.appearance\'] (Flux library key) so the @fluxAppearance script does not fall back to the system preference',
         );
         $this->assertStringContainsString(
             'window.Flux.appearance =',
-            $html,
+            $module,
             'In-app header toggle must sync the Flux reactive state so the library\'s livewire:navigated handler does not reset the page to the system appearance',
+        );
+
+        // ...and the header really renders the shared component.
+        $this->assertStringContainsString(
+            'x-data="appearanceToggle"',
+            $html,
+            'The in-app header toggle must use the shared appearanceToggle scope',
         );
     }
 
@@ -798,17 +847,16 @@ class AppearanceToggleTest extends TestCase
         // them re-creates the component. Without disconnecting the
         // old observer, every transition leaves another one
         // running against a dead Alpine scope.
-        $html = $this->get(route('home'))->assertOk()->getContent();
-        $toggleHtml = $this->extractToggle($html);
+        $module = $this->toggleModule();
 
         $this->assertStringContainsString(
             'destroy()',
-            $toggleHtml,
+            $module,
             'Appearance toggle must implement destroy() so it can tear down what it set up',
         );
         $this->assertStringContainsString(
             'this.observer.disconnect()',
-            $toggleHtml,
+            $module,
             'Appearance toggle must disconnect its MutationObserver on destroy so re-created toggles do not leak observers',
         );
     }

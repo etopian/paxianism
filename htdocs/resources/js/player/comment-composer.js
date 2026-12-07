@@ -204,6 +204,17 @@ export function registerCommentComposer(Alpine) {
             return (this.body ?? '').length;
         },
 
+        // The 90% threshold of the character cap.
+        //
+        // The counter turns amber at 90% of the cap (a warning) and
+        // rose at the cap itself. The threshold is computed HERE
+        // and not in the template: the expression language of the
+        // CSP-safe Alpine build knows no `Math` global, so
+        // `Math.floor(maxChars * 0.9)` in an attribute would fail.
+        get warningThreshold() {
+            return Math.floor(this.maxChars * 0.9);
+        },
+
         // Capture the current player position into `ts`. Called
         // from `submit()` (which the form's `@submit.prevent`
         // dispatches) right before Livewire forwards `ts` to
@@ -351,6 +362,51 @@ export function registerCommentComposer(Alpine) {
             this.mentionQuery = partial;
             this.mentionActiveIndex = -1;
             await this.searchUsers(partial);
+        },
+
+        // The `@input` handler of the textarea.
+        //
+        // The CSP-safe build of Alpine reads ONE expression, so
+        // the two statements the view used to carry (`expand();
+        // detectMention()`) live here instead.
+        onInput() {
+            this.expand();
+            this.detectMention();
+        },
+
+        // The avatar of a user of the mention dropdown.
+        //
+        // A template literal cannot be written in an attribute
+        // (the CSP-safe Alpine build has no backticks), so the
+        // path is built here.
+        avatarUrl(user) {
+            if (! user || ! user.avatar_path) {
+                return '';
+            }
+
+            return '/storage/' + user.avatar_path;
+        },
+
+        // The initials of a user of the mention dropdown ("Ada
+        // Lovelace" -> "AL").
+        //
+        // The arrow function the view used to carry cannot be
+        // written in an attribute either.
+        initials(user) {
+            if (! user || ! user.name) {
+                return '';
+            }
+
+            const parts = String(user.name)
+                .trim()
+                .split(/\s+/)
+                .filter((part) => part !== '');
+
+            return parts
+                .slice(0, 2)
+                .map((part) => part.charAt(0))
+                .join('')
+                .toUpperCase();
         },
 
         // Close the mention dropdown. Called whenever the user

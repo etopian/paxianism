@@ -7,6 +7,7 @@ use App\Http\Middleware\EnsureUserIsEnabled;
 use App\Models\Role;
 use App\Models\User;
 use App\Policies\NotificationPolicy;
+use App\Support\Csp;
 use App\Support\GeoIp;
 use App\Support\PlayOrigin;
 use App\Support\SeoContext;
@@ -63,6 +64,18 @@ class AppServiceProvider extends ServiceProvider
         // listener into a country.
         $this->app->singleton(GeoIp::class);
         $this->app->singleton(PlayOrigin::class);
+
+        // The Content Security Policy nonce.
+        //
+        // The policy (the middleware) and the markup (the views)
+        // must agree on the nonce, so it is generated once per
+        // request and shared by both.
+        //
+        // The binding is SCOPED, not a plain singleton: under
+        // Octane the application instance outlives the request, and
+        // a nonce that survived from the previous request would be
+        // a nonce the attacker could have read.
+        $this->app->scoped(Csp::class);
     }
 
     /**

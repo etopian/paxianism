@@ -215,7 +215,15 @@ export function registerCardWaveform(Alpine) {
         // at upload / update time). See the
         // factory header comment for the
         // migration rationale.
-        coverColors: config.coverColors ?? null,
+        // The cover colors.
+        //
+        // They arrive as a JSON STRING (`coverColorsJson`), because
+        // the expression language of the CSP-safe Alpine build has
+        // no `JSON` global -- a `JSON.parse(...)` call in an
+        // attribute would fail ("Undefined variable: JSON") and
+        // the whole scope would fail with it (no waveform at all).
+        // The string is decoded here, in plain JavaScript.
+        coverColors: config.coverColors ?? parseJson(config.coverColorsJson),
         // The actual WaveSurfer instance. NULL while
         // the create() promise is in flight; set on
         // resolve. Read by the position-sync logic in
@@ -403,6 +411,50 @@ export function registerCardWaveform(Alpine) {
         // when the underlying store updates.
         get showPauseIcon() {
             return this.isCurrentTrack && this.isPlaying;
+        },
+
+        // The cover tint: the gradient behind the
+        // track page's hero.
+        //
+        // The four hex strings come from the
+        // server (they are extracted from the
+        // uploaded cover at upload time), so the
+        // gradient is there on the FIRST paint --
+        // no client-side color quantizer.
+        //
+        // The light pair is used in dark mode, the
+        // dark pair in light mode. The mode is read
+        // from `window.Flux` (the reactive object
+        // Flux exposes) INSIDE a getter, so the
+        // style follows the appearance toggle
+        // without a round trip.
+        get hasCoverTint() {
+            const colors = this.coverColors;
+
+            return Boolean(colors) && typeof colors === 'object';
+        },
+
+        get coverTintStyle() {
+            const colors = this.coverColors;
+
+            if (! colors || typeof colors !== 'object') {
+                return '';
+            }
+
+            const isDarkMode = Boolean(window.Flux && window.Flux.dark);
+
+            const primary = isDarkMode
+                ? colors.color_one_light
+                : colors.color_one_dark;
+
+            const secondary = isDarkMode
+                ? colors.color_two_light
+                : colors.color_two_dark;
+
+            return 'background-image: linear-gradient(180deg, '
+                + primary + '7f 0%, '
+                + secondary + '59 50%, '
+                + primary + '40 100%)';
         },
 
         // Convenience getter for the shared
@@ -1438,4 +1490,30 @@ export function registerCardWaveform(Alpine) {
             }
         },
     }));
+}
+
+/**
+ * Decode a JSON string that came from an Alpine attribute.
+ *
+ * The CSP-safe build of Alpine has no `JSON` in its expression
+ * language, so a payload cannot be decoded in an attribute -- it
+ * travels as a string and is decoded here.
+ */
+function parseJson(value) {
+    if (typeof value !== 'string' || value === '') {
+        return null;
+    }
+
+    try {
+        const decoded = JSON.parse(value);
+
+        // An empty payload is "nothing", not "an empty list".
+        if (decoded === null || typeof decoded !== 'object') {
+            return null;
+        }
+
+        return decoded;
+    } catch {
+        return null;
+    }
 }

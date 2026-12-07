@@ -1166,7 +1166,7 @@ class ProfileShowTest extends TestCase
         // the payload carries the fields
         // the global player needs.
         $this->assertMatchesRegularExpression(
-            '/<button[^>]*@click="onPlayClick\([^"]*"[^>]*data-test="track-card-soundcloud-play"/s',
+            '/<button[^>]*x-on:click="onPlayClick\([^"]*"[^>]*data-test="track-card-soundcloud-play"/s',
             $html,
             'The play button must call onPlayClick(payload) on the Alpine factory',
         );
@@ -1402,9 +1402,9 @@ class ProfileShowTest extends TestCase
         $html = (string) $response->getContent();
 
         $this->assertMatchesRegularExpression(
-            '/<div[^>]*data-test="track-card-soundcloud-waveform"[^>]*@click="onWaveformClick/s',
+            '/<div[^>]*data-test="track-card-soundcloud-waveform"[^>]*x-on:click="onWaveformClick/s',
             $html,
-            'waveform wrapper must have @click="onWaveformClick" so clicks dispatch a seek-track event for the global player',
+            'waveform wrapper must have x-on:click="onWaveformClick" so clicks dispatch a seek-track event for the global player',
         );
     }
 

@@ -194,13 +194,23 @@ export function registerImageCropper(Alpine) {
         // empty black rectangle where the image
         // should be.
         init() {
-            window.addEventListener(
-                'profile-modal-closed',
-                () => {
-                    this.reset();
-                    this.clearPreview();
-                },
-            );
+            // The edit modal is closed by two different code paths
+            // (Cancel and Save changes), and neither of them goes
+            // through the cropper's own cancel method -- so the
+            // page broadcasts a "the modal is closed" event and
+            // the cropper resets itself.
+            //
+            // The profile page broadcasts `profile-modal-closed`,
+            // the community page `community-modal-closed`.
+            ['profile-modal-closed', 'community-modal-closed'].forEach((event) => {
+                window.addEventListener(
+                    event,
+                    () => {
+                        this.reset();
+                        this.clearPreview();
+                    },
+                );
+            });
         },
 
         // Called by `@change="onFileChange"` on

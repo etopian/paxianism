@@ -180,7 +180,7 @@
                      playing). --}}
                 <button
                     type="button"
-                    @click="onPlayClick({
+                    x-on:click="onPlayClick({
                         id: @js($track->id),
                         slug: @js($track->slug),
                         title: @js($track->title),
@@ -310,7 +310,7 @@
                      other music app puts it. --}}
                 <button
                     type="button"
-                    @click="window.dispatchEvent(new CustomEvent('track-queued', { detail: { id: @js($track->id) }}))"
+                    x-on:click="$dispatch('track-queued', { id: @js($track->id) })"
                     class="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                     :class="isQueued
                         ? 'bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400'
@@ -377,7 +377,7 @@
             data-track-id="{{ $track->id }}"
             wire:ignore
             wire:key="track-card-sc-waveform-{{ $track->id }}"
-            @click="onWaveformClick($event)"
+            x-on:click="onWaveformClick($event)"
         >
             <div
                 class="h-10 w-full cursor-pointer"
@@ -491,7 +491,7 @@
                 @if (filled($track->lyrics))
                     <button
                         type="button"
-                        @click="window.dispatchEvent(new CustomEvent('show-track-lyrics', { detail: { id: @js($track->id) }}))"
+                        x-on:click="$dispatch('show-track-lyrics', { id: @js($track->id) })"
                         class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
                         aria-label="{{ __('Lyrics for :title', ['title' => $track->title]) }}"
                         title="{{ __('Lyrics') }}"
@@ -632,7 +632,7 @@
                 @if ($track->is_public)
                     <button
                         type="button"
-                        x-on:click="window.dispatchEvent(new CustomEvent('show-track-share', { detail: { id: @js($track->id) } }))"
+                        x-on:click="$dispatch('show-track-share', { id: @js($track->id) })"
                         class="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
                         aria-label="{{ __('Share :title', ['title' => $track->title]) }}"
                         title="{{ __('Share') }}"
@@ -683,9 +683,14 @@
                      is more reliable. --}}
                 <div
                     class="relative"
-                    x-data="{ moreOpen: false }"
-                    x-on:keydown.escape.window="moreOpen = false"
-                    x-on:click.outside.window="if (!$event.target.closest('[data-track-card-more-panel]') && !$event.target.closest('[data-track-card-more-trigger]')) moreOpen = false"
+                    x-data="trackCardMenu({
+                        trackId: @js($track->id),
+                        trackTitle: @js($track->title),
+                        trackUploaderSlug: @js($track->persona->slug),
+                        trackCoverPath: @js($track->cover_image_path),
+                    })"
+                    x-on:keydown.escape.window="closeMore()"
+                    x-on:click.outside.window="onOutsideClick($event)"
                 >
                     <button
                         type="button"
@@ -748,15 +753,7 @@
                                  clean page. --}}
                             <button
                                 type="button"
-                                x-on:click="
-                                    moreOpen = false;
-                                    window.dispatchEvent(new CustomEvent('post-track-to-community', { detail: {
-                                        trackId: @js($track->id),
-                                        trackTitle: @js($track->title),
-                                        trackUploaderSlug: @js($track->persona->slug),
-                                        trackCoverPath: @js($track->cover_image_path),
-                                    }}))
-                                "
+                                x-on:click="postToCommunity()"
                                 role="menuitem"
                                 class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-700"
                                 data-test="track-card-soundcloud-post-to-community"
@@ -835,8 +832,8 @@
              something). --}}
         @auth
             <form
-                x-data="{ body: '', submitting: false, error: '', async submit() { if (! this.body.trim()) return; this.submitting = true; this.error = ''; try { await $wire.postCommentFromCard({{ (int) $track->id }}, this.body); this.body = ''; } catch (e) { this.error = (e && e.message) ? e.message : 'Could not post comment.'; } finally { this.submitting = false; } } }"
-                @submit.prevent="submit()"
+                x-data="trackCardComment({ trackId: @js((int) $track->id) })"
+                x-on:submit.prevent="submit()"
                 class="sound__commentForm mt-1 flex items-center gap-2"
                 data-test="track-card-soundcloud-comment-form"
                 data-track-id="{{ $track->id }}"
@@ -860,7 +857,7 @@
                         <input
                             type="text"
                             x-model="body"
-                            @keydown.enter.prevent="submit()"
+                            x-on:keydown.enter.prevent="submit()"
                             maxlength="2000"
                             autocomplete="off"
                             placeholder="{{ __('Write a comment') }}"

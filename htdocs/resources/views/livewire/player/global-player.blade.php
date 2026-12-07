@@ -1,8 +1,10 @@
 <div
     x-data="globalPlayer()"
+    data-like-label="{{ __('Like') }}"
+    data-unlike-label="{{ __('Unlike') }}"
     x-init="init()"
-    @track-selected.window="playTrack($event.detail)"
-    @track-resumed.window="resume()"
+    x-on:track-selected.window="playTrack($event.detail)"
+    x-on:track-resumed.window="resume()"
     data-test="global-player-root"
     class="fixed inset-x-0 bottom-0 z-40"
 >
@@ -13,16 +15,16 @@
             role="region"
             aria-label="Audio player"
             tabindex="0"
-            @keydown.space.prevent="togglePlay"
-            @keydown.k.prevent="togglePlay"
-            @keydown.arrow-left.prevent="seekBy(-5)"
-            @keydown.arrow-right.prevent="seekBy(5)"
+            x-on:keydown.space.prevent="togglePlay"
+            x-on:keydown.k.prevent="togglePlay"
+            x-on:keydown.arrow-left.prevent="seekBy(-5)"
+            x-on:keydown.arrow-right.prevent="seekBy(5)"
         >
             <div class="mx-auto flex h-12 max-w-7xl items-center gap-2 px-3">
 
                 <button
                     type="button"
-                    @click="togglePlay"
+                    x-on:click="togglePlay"
                     class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white transition hover:bg-zinc-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
                     :aria-label="isPlaying ? 'Pause' : 'Play'"
                     :aria-pressed="isPlaying ? 'true' : 'false'"
@@ -55,7 +57,7 @@
 
                 <button
                     type="button"
-                    @click="previous()"
+                    x-on:click="previous()"
                     :disabled="! currentTrack"
                     class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-zinc-700 transition hover:bg-zinc-100 disabled:opacity-30 disabled:hover:bg-transparent dark:text-zinc-300 dark:hover:bg-zinc-800"
                     aria-label="Previous track"
@@ -69,7 +71,7 @@
 
                 <button
                     type="button"
-                    @click="next()"
+                    x-on:click="next()"
                     :disabled="currentIndex < 0 || currentIndex >= queue.length - 1"
                     class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-zinc-700 transition hover:bg-zinc-100 disabled:opacity-30 disabled:hover:bg-transparent dark:text-zinc-300 dark:hover:bg-zinc-800"
                     aria-label="Next track"
@@ -105,10 +107,10 @@
                                      nothing. --}}
                                 data-auth-required="follow"
                             @else
-                                @click="toggleArtistFollow()"
+                                x-on:click="toggleArtistFollow()"
                             @endif
                             :aria-pressed="followingArtist ? 'true' : 'false'"
-                            :aria-label="followingArtist ? `Unfollow ${currentTrack?.artist ?? ''}` : `Follow ${currentTrack?.artist ?? ''}`"
+                            :aria-label="followLabel"
                             :title="followingArtist ? 'Unfollow' : 'Follow'"
                             class="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium transition disabled:cursor-not-allowed disabled:opacity-50"
                             :class="followingArtist
@@ -150,19 +152,19 @@
                             :aria-valuemin="0"
                             :aria-valuemax="duration || 0"
                             :aria-valuenow="position || 0"
-                            :aria-valuetext="`${formatTime(position)} of ${formatTime(duration)}`"
+                            :aria-valuetext="progressAriaText"
                             aria-label="Seek"
-                            @click="_seekFromClick($event)"
+                            x-on:click="_seekFromClick($event)"
                             data-test="global-player-progress-bar"
                         >
                             <div
                                 class="absolute inset-y-0 left-0 rounded-full bg-rose-500"
-                                :style="`width: ${progressPercent}%`"
+                                :style="progressFillStyle"
                                 data-test="global-player-progress-fill"
                             ></div>
                             <div
                                 class="pointer-events-none absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-rose-500 bg-white shadow-sm transition-transform group-hover:scale-110 dark:bg-zinc-900"
-                                :style="`left: ${progressPercent}%`"
+                                :style="progressHandleStyle"
                                 data-test="global-player-progress-handle"
                             ></div>
                         </div>
@@ -189,11 +191,11 @@
                              instead of a like that does nothing. --}}
                         data-auth-required="like"
                     @else
-                        @click="toggleLike()"
+                        x-on:click="toggleLike()"
                     @endif
                     class="inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs font-medium text-zinc-600 transition hover:bg-zinc-50 disabled:hover:bg-transparent dark:text-zinc-300 dark:hover:bg-zinc-800"
                     :class="liked ? 'text-rose-500' : ''"
-                    :aria-label="liked ? `${@js(__('Unlike'))} ${currentTrack?.title ?? ''}` : `${@js(__('Like'))} ${currentTrack?.title ?? ''}`"
+                    :aria-label="likeLabel"
                     :aria-pressed="liked ? 'true' : 'false'"
                     aria-label="{{ __('Like the track that is playing') }}"
                     :title="liked ? @js(__('Unlike')) : @js(__('Like'))"
@@ -224,7 +226,7 @@
 
                 <button
                     type="button"
-                    @click="openQueue()"
+                    x-on:click="openQueue()"
                     class="relative flex h-6 shrink-0 items-center gap-1 rounded-md border border-zinc-200 px-2 text-xs font-medium text-zinc-700 transition hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
                     aria-label="Open queue"
                     title="{{ __('Queue') }}"
@@ -426,31 +428,31 @@
             class="mb-3 flex items-center gap-3 rounded-lg border border-rose-200 bg-rose-50/70 p-2 dark:border-rose-900 dark:bg-rose-950/40"
             data-test="queue-panel-now-playing"
         >
-            <template x-if="currentTrack?.cover_url">
+            <template x-if="hasCover">
                 <img
                     x-bind:src="currentTrack.cover_url"
                     alt=""
                     class="h-10 w-10 shrink-0 rounded object-cover"
                 />
             </template>
-            <template x-if="! currentTrack?.cover_url">
+            <template x-if="! hasCover">
                 <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-zinc-200 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
                     <flux:icon.musical-note class="h-5 w-5" />
                 </span>
             </template>
 
             <div class="min-w-0 flex-1">
-                <p class="truncate text-sm font-medium text-zinc-900 dark:text-zinc-100" x-text="currentTrack?.title"></p>
+                <p class="truncate text-sm font-medium text-zinc-900 dark:text-zinc-100" x-text="currentTitle"></p>
                 <p class="truncate text-xs text-zinc-500 dark:text-zinc-400">
                     <span class="font-semibold uppercase tracking-wide text-rose-600 dark:text-rose-400">{{ __('Now playing') }}</span>
                     <span aria-hidden="true">·</span>
-                    <span x-text="currentTrack?.artist"></span>
+                    <span x-text="currentArtist"></span>
                 </p>
             </div>
 
             <span
                 class="shrink-0 text-xs tabular-nums text-zinc-500 dark:text-zinc-400"
-                x-text="formatDuration(currentTrack?.duration_ms)"
+                x-text="formatDuration(currentDurationMs)"
                 data-test="queue-panel-now-playing-duration"
             ></span>
 
@@ -488,10 +490,10 @@
                              and the new order is persisted by the
                              server (`reorderQueue`). --}}
                         draggable="true"
-                        @dragstart="onQueueDragStart($event, {{ $item['queue_item_id'] ?? $item['id'] }})"
-                        @dragover.prevent="onQueueDragOver($event, {{ $item['queue_item_id'] ?? $item['id'] }})"
-                        @drop.prevent="onQueueDrop($event, {{ $item['queue_item_id'] ?? $item['id'] }})"
-                        @dragend="onQueueDragEnd()"
+                        x-on:dragstart="onQueueDragStart($event, {{ $item['queue_item_id'] ?? $item['id'] }})"
+                        x-on:dragover.prevent="onQueueDragOver($event, {{ $item['queue_item_id'] ?? $item['id'] }})"
+                        x-on:drop.prevent="onQueueDrop($event, {{ $item['queue_item_id'] ?? $item['id'] }})"
+                        x-on:dragend="onQueueDragEnd()"
                     >
                         {{-- The drop indicator: a rose line above or
                              below the row the dragged item would land
@@ -515,7 +517,7 @@
                              track over. --}}
                         <button
                             type="button"
-                            @click="onQueueItemPlay({{ $item['id'] }})"
+                            x-on:click="onQueueItemPlay({{ $item['id'] }})"
                             class="relative flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                             :aria-label="(isCurrent({{ $item['id'] }}) && isPlaying) ? @js(__('Pause :title', ['title' => $item['title']])) : @js(__('Play :title', ['title' => $item['title']]))"
                             :title="(isCurrent({{ $item['id'] }}) && isPlaying) ? @js(__('Pause')) : @js(__('Play'))"

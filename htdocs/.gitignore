@@ -3,6 +3,9 @@
 # The paths are relative to THIS directory: the repository root holds
 # the docker stack and the documentation, the application lives here.
 /.phpunit.cache
+# The browser smoke tests: the plugin saves a screenshot of the page
+# when an assertion fails (and a trace with `--trace`).
+/Tests
 /node_modules
 /public/build
 /public/fonts-manifest.dev.json

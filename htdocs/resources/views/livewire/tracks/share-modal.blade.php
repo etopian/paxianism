@@ -43,57 +43,12 @@
     @if ($shareUrl !== null)
         <div
             class="space-y-5"
-            x-data="{
-                tab: 'share',
+            x-data="shareModal({
                 url: @js($shareUrl),
                 embedCode: @js($embedCode),
-                copied: false,
-                failed: false,
-                embedCopied: false,
-                nativeShare: typeof navigator !== 'undefined' && typeof navigator.share === 'function',
-                async copy(text, flag) {
-                    let ok = false;
-
-                    try {
-                        await navigator.clipboard.writeText(text);
-                        ok = true;
-                    } catch (e) {
-                        // Fallback for browsers without the async
-                        // clipboard API (or a non-secure context).
-                        const field = document.createElement('textarea');
-                        field.value = text;
-                        field.setAttribute('readonly', '');
-                        field.style.position = 'absolute';
-                        field.style.left = '-9999px';
-                        document.body.appendChild(field);
-                        field.select();
-                        try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
-                        document.body.removeChild(field);
-                    }
-
-                    // Only claim success when the clipboard really took
-                    // the text -- otherwise tell the user to copy it by
-                    // hand (the field next to the button is selectable).
-                    if (flag === 'embed') {
-                        this.embedCopied = ok;
-                    } else {
-                        this.copied = ok;
-                        this.failed = ! ok;
-                    }
-
-                    setTimeout(() => { this.copied = false; this.failed = false; this.embedCopied = false; }, 2000);
-                },
-                async share() {
-                    if (! this.nativeShare) return;
-                    try {
-                        await navigator.share({
-                            title: @js($trackTitle),
-                            text: @js($trackArtist !== null ? $trackTitle.' — '.$trackArtist : $trackTitle),
-                            url: this.url,
-                        });
-                    } catch (e) { /* the user dismissed the sheet */ }
-                },
-            }"
+                trackTitle: @js($trackTitle),
+                trackArtist: @js($trackArtist),
+            })"
         >
             <div>
                 <flux:heading size="lg">{{ __('Share track') }}</flux:heading>
@@ -173,7 +128,7 @@
                             type="text"
                             readonly
                             value="{{ $shareUrl }}"
-                            onclick="this.select()"
+                            x-on:click="$event.target.select()"
                             class="min-w-0 flex-1 rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-700 focus:border-rose-500 focus:ring-rose-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
                             data-test="share-modal-url"
                         />
@@ -243,7 +198,7 @@
                     <textarea
                         readonly
                         rows="4"
-                        onclick="this.select()"
+                        x-on:click="$event.target.select()"
                         class="w-full resize-none rounded-md border border-zinc-200 bg-zinc-50 p-3 font-mono text-xs text-zinc-700 focus:border-rose-500 focus:ring-rose-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
                         data-test="share-modal-embed-code"
                     >{{ $embedCode }}</textarea>

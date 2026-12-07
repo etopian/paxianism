@@ -61,6 +61,14 @@ class AllowEmbedding
         // The app-wide policy (see `SecurityHeaders`) is rebuilt
         // with a permissive `frame-ancestors` so the rest of the
         // policy still applies to the embed page.
+        //
+        // The policy is only sent when the app's CSP is enabled --
+        // `CSP_ENABLED=false` turns the whole policy off, this
+        // route included.
+        if (! config('app.csp.enabled')) {
+            return $response;
+        }
+
         $policy = (new SecurityHeaders)->policy([
             'frame-ancestors' => self::frameAncestors(),
         ]);

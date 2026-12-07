@@ -323,9 +323,21 @@ class PlaylistCrudTest extends TestCase
         // The button carries the track ids of the playlist, in
         // the playlist's order -- that is what the global player
         // appends to the queue.
+        // The button calls a scope method (the CSP-safe build of
+        // Alpine cannot read a function body in an attribute), and
+        // the scope dispatches the window event the global player
+        // listens to.
+        $this->assertStringContainsString(
+            'x-on:click="queue()"',
+            $html,
+            'The button must call the scope method that queues the playlist.',
+        );
+
+        $module = (string) file_get_contents(base_path('resources/js/playlist-editor.js'));
+
         $this->assertStringContainsString(
             'playlist-queued',
-            $html,
+            $module,
             'The button dispatches a window event the global player listens to.',
         );
 

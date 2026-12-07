@@ -18,8 +18,8 @@
 <div
     class="relative"
     wire:poll.10s.visible="poll"
-    x-data="{ open: false }"
-    x-on:message-received.window="open = true"
+    x-data="messagesIcon()"
+    x-on:message-received.window="show()"
 >
     <a
         href="{{ route('messages.index') }}"
@@ -50,7 +50,7 @@
         <div
             x-show="open"
             x-cloak
-            x-init="setTimeout(() => { open = false; $wire.dismiss() }, 10000)"
+            x-init="scheduleClose()"
             @class([
                 'absolute right-0 top-10 z-50 w-72 max-w-[calc(100vw-2rem)] rounded-lg border border-zinc-200 bg-white p-3 shadow-lg',
                 'dark:border-zinc-700 dark:bg-zinc-900',

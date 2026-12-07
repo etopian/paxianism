@@ -609,7 +609,7 @@ class PlayQueueTest extends TestCase
         // The play button is a sibling of the title (it sits ON the
         // cover), so pressing the row's text does not play anything.
         $this->assertStringContainsString('data-test="queue-panel-item-play"', $html);
-        $this->assertStringContainsString('@click="onQueueItemPlay(', $html);
+        $this->assertStringContainsString('x-on:click="onQueueItemPlay(', $html);
 
         // The title is plain text -- it is NOT inside a button.
         $this->assertStringNotContainsString(

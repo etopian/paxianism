@@ -207,9 +207,16 @@ class AppearanceServerRenderTest extends TestCase
             'Could not locate the appearance toggle button (data-test="appearance-toggle") in the rendered HTML',
         );
 
+        // The scope lives in a bundled module (the CSP-safe build
+        // of Alpine cannot read a function body in an attribute),
+        // so the cookie is written THERE.
+        $module = file_get_contents(base_path('resources/js/appearance-toggle.js'));
+
+        $this->assertNotFalse($module);
+
         $this->assertStringContainsString(
             'paxianism-appearance=',
-            $matches[0],
+            $module,
             'The appearance toggle must mirror the chosen mode into the cookie -- the server renders the class on <html> from it',
         );
     }

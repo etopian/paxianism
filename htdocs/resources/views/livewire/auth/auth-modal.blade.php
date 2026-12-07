@@ -25,7 +25,8 @@
     wire:model="open"
     focusable
     class="max-w-md"
-    x-on:auth-required.window="$wire.show($event.detail?.reason ?? '')"
+    x-data="authModal"
+    x-on:auth-required.window="showFromEvent($event)"
     data-test="auth-modal"
 >
     <div class="space-y-5">

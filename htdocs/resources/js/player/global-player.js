@@ -865,6 +865,83 @@ export function registerGlobalPlayer(Alpine) {
             return Boolean(this.currentTrack) && this.currentTrack.id === trackId;
         },
 
+        // The cover of the track that is playing (an empty string
+        // when it has none).
+        get hasCover() {
+            return Boolean(this.currentTrack && this.currentTrack.cover_url);
+        },
+
+        // The title of the track that is playing.
+        //
+        // The CSP-safe build of Alpine has no optional chaining
+        // (`?.`), so the view cannot write `currentTrack?.title`.
+        // The getter does it in JavaScript, where it belongs.
+        get currentTitle() {
+            return this.currentTrack ? this.currentTrack.title : '';
+        },
+
+        // The artist of the track that is playing.
+        get currentArtist() {
+            return this.currentTrack ? this.currentTrack.artist : '';
+        },
+
+        // The duration of the track that is playing (in
+        // milliseconds).
+        get currentDurationMs() {
+            return this.currentTrack && this.currentTrack.duration_ms
+                ? this.currentTrack.duration_ms
+                : 0;
+        },
+
+        // The label of the follow button: "Follow X" /
+        // "Unfollow X".
+        get followLabel() {
+            const artist = this.currentArtist;
+
+            return this.followingArtist
+                ? 'Unfollow ' + artist
+                : 'Follow ' + artist;
+        },
+
+        // The label of the like button: "Like X" / "Unlike X".
+        //
+        // The two words are translated on the server and handed to
+        // the factory through the root element's `data-` attributes
+        // -- the CSP-safe Alpine build cannot read a template
+        // literal in an attribute, and the `x-data` attribute has
+        // to stay CONSTANT across Livewire re-renders (a changed
+        // attribute string re-creates the Alpine instance and leaves
+        // a stale wavesurfer playing).
+        get likeLabel() {
+            const title = this.currentTitle;
+            const element = this.$el;
+            const dataset = element && element.dataset ? element.dataset : {};
+
+            if (this.liked) {
+                return (dataset.unlikeLabel || 'Unlike') + ' ' + title;
+            }
+
+            return (dataset.likeLabel || 'Like') + ' ' + title;
+        },
+
+        // The text of the progress bar's `aria-valuetext`:
+        // "0:42 of 3:07".
+        get progressAriaText() {
+            return this.formatTime(this.position)
+                + ' of '
+                + this.formatTime(this.duration);
+        },
+
+        // The style of the filled part of the progress bar.
+        get progressFillStyle() {
+            return 'width: ' + this.progressPercent + '%';
+        },
+
+        // The style of the handle of the progress bar.
+        get progressHandleStyle() {
+            return 'left: ' + this.progressPercent + '%';
+        },
+
         // Is this track part of the queue? Used to decide
         // whether the panel needs a separate "Now playing"
         // strip at the top -- when the current track IS in the

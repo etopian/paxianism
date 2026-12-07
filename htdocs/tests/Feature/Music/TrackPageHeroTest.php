@@ -116,7 +116,10 @@ class TrackPageHeroTest extends TestCase
         $html = Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             ->html();
 
-        $this->assertStringContainsString('coverColors: null', $html);
+        // The colors travel as a JSON string (the CSP-safe Alpine
+        // build knows no `JSON` global), so "no colors" is an
+        // empty JSON array.
+        $this->assertStringContainsString('coverColorsJson: \'[]\'', $html);
     }
 
     public function test_track_page_passes_show_cursor_and_waveform_height(): void
@@ -638,8 +641,16 @@ class TrackPageHeroTest extends TestCase
         // the test passes against both
         // the test harness AND a real
         // browser.
-        $this->assertStringContainsString(':style="typeof coverColors', $html, 'Hero must have an Alpine :style binding that reads coverColors');
-        $this->assertStringContainsString('linear-gradient(180deg', $html, 'The gradient must be a top-to-bottom linear gradient');
+        // The gradient is BUILT by the factory (the CSP-safe build
+        // of Alpine cannot read a template literal in an
+        // attribute), so the view binds the getter and the module
+        // holds the colours.
+        $this->assertStringContainsString(':style="coverTintStyle', $html, 'Hero must have an Alpine :style binding that reads the cover tint');
+        $this->assertStringContainsString(':data-has-cover-tint="hasCoverTint', $html, 'Hero must bind the tint flag');
+
+        $module = (string) file_get_contents(base_path('resources/js/player/card-waveform.js'));
+
+        $this->assertStringContainsString('linear-gradient(180deg', $module, 'The gradient must be a top-to-bottom linear gradient');
 
         // The binding must read ALL FOUR
         // stored colors. The light pair
@@ -655,11 +666,11 @@ class TrackPageHeroTest extends TestCase
         // background). The picker is
         // `$flux.dark` (Flux's reactive
         // dark-mode boolean).
-        $this->assertStringContainsString('coverColors.color_one_light', $html, 'The gradient must reference color_one_light (used in dark mode)');
-        $this->assertStringContainsString('coverColors.color_one_dark', $html, 'The gradient must reference color_one_dark (used in light mode)');
-        $this->assertStringContainsString('coverColors.color_two_light', $html, 'The gradient must reference color_two_light (used in dark mode)');
-        $this->assertStringContainsString('coverColors.color_two_dark', $html, 'The gradient must reference color_two_dark (used in light mode)');
-        $this->assertStringContainsString('$flux.dark', $html, 'The gradient binding must use $flux.dark to pick the right pair for the current page mode (re-evaluates when the user toggles appearance)');
+        $this->assertStringContainsString('color_one_light', $module, 'The gradient must reference color_one_light (used in dark mode)');
+        $this->assertStringContainsString('color_one_dark', $module, 'The gradient must reference color_one_dark (used in light mode)');
+        $this->assertStringContainsString('color_two_light', $module, 'The gradient must reference color_two_light (used in dark mode)');
+        $this->assertStringContainsString('color_two_dark', $module, 'The gradient must reference color_two_dark (used in light mode)');
+        $this->assertStringContainsString('window.Flux.dark', $module, 'The gradient must read the Flux reactive dark flag to pick the right pair for the current page mode (re-evaluates when the user toggles appearance)');
 
         // The binding MUST be wrapped in
         // a `typeof coverColors !== 'undefined'`
@@ -674,7 +685,7 @@ class TrackPageHeroTest extends TestCase
         // `'undefined'` for an
         // undeclared identifier instead
         // of throwing.
-        $this->assertStringContainsString("typeof coverColors !== 'undefined'", $html, 'The :style binding must use `typeof coverColors !== \'undefined\'` to guard against the property being missing (otherwise Alpine throws "ReferenceError: coverColors is not defined")');
+        $this->assertStringContainsString("typeof colors !== 'object'", $module, 'The cover tint getter must guard against a missing set of colors (a track without a cover has none)');
 
         // The `data-has-cover-tint`
         // attribute must be present
@@ -764,14 +775,19 @@ class TrackPageHeroTest extends TestCase
         $html = Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             ->html();
 
-        $this->assertStringContainsString('}7f 0%', $html, 'Hero gradient top stop must use 50% alpha (0x7f) so the *light-variant tint is clearly visible on a dark page -- 50% blends a vivid red source (#ff0000) to ~#801414 on zinc-900 (#18181b), a clearly visible dark red.');
-        $this->assertStringContainsString('}59 50%', $html, 'Hero gradient mid stop must use 35% alpha (0x59) so the *light-variant tint reads as a moderate color, not a wash');
-        $this->assertStringContainsString('}40 100%', $html, 'Hero gradient bottom stop must be a SOLID *light-variant tint at 25% alpha (0x40) -- NOT transparent. The user said "the color on the bottom is black" when this stop was transparent 100%, because the dark page background showed through.');
-        $this->assertStringNotContainsString('}1f 0%', $html, 'Hero gradient must NOT use the old 0x1f / 12% top stop alpha -- it was too transparent to see on a dark page');
-        $this->assertStringNotContainsString('}14 50%', $html, 'Hero gradient must NOT use the old 0x14 / 8% mid stop alpha -- it was too transparent to see on a light page');
-        $this->assertStringNotContainsString('}4d 0%', $html, 'Hero gradient must NOT use the old 0x4d / 30% top stop alpha -- 30% was still too transparent to read as light-tinted on a dark page');
-        $this->assertStringNotContainsString('}33 50%', $html, 'Hero gradient must NOT use the old 0x33 / 20% mid stop alpha -- 20% was still too transparent to read as light-tinted on a dark page');
-        $this->assertStringNotContainsString('transparent 100%', $html, 'Hero gradient bottom stop must NOT be transparent -- the user said "the color on the bottom is black" when it was, because the dark page background showed through. The bottom must be a solid *light-variant tint (in dark mode) or *dark-variant tint (in light mode) at >= 25% alpha.');
+        // The gradient is BUILT by the factory (the CSP-safe build
+        // of Alpine cannot read a template literal in an
+        // attribute), so the opacities are asserted THERE.
+        $module = (string) file_get_contents(base_path('resources/js/player/card-waveform.js'));
+
+        $this->assertStringContainsString("+ primary + '7f 0%, '", $module, 'Hero gradient top stop must use 50% alpha (0x7f) so the *light-variant tint is clearly visible on a dark page -- 50% blends a vivid red source (#ff0000) to ~#801414 on zinc-900 (#18181b), a clearly visible dark red.');
+        $this->assertStringContainsString("+ secondary + '59 50%, '", $module, 'Hero gradient mid stop must use 35% alpha (0x59) so the *light-variant tint reads as a moderate color, not a wash');
+        $this->assertStringContainsString("+ primary + '40 100%)'", $module, 'Hero gradient bottom stop must be a SOLID *light-variant tint at 25% alpha (0x40) -- NOT transparent. The user said "the color on the bottom is black" when this stop was transparent 100%, because the dark page background showed through.');
+        $this->assertStringNotContainsString("'1f 0%'", $module, 'Hero gradient must NOT use the old 0x1f / 12% top stop alpha -- it was too transparent to see on a dark page');
+        $this->assertStringNotContainsString("'14 50%'", $module, 'Hero gradient must NOT use the old 0x14 / 8% mid stop alpha -- it was too transparent to see on a light page');
+        $this->assertStringNotContainsString("'4d 0%'", $module, 'Hero gradient must NOT use the old 0x4d / 30% top stop alpha -- 30% was still too transparent to read as light-tinted on a dark page');
+        $this->assertStringNotContainsString("'33 50%'", $module, 'Hero gradient must NOT use the old 0x33 / 20% mid stop alpha -- 20% was still too transparent to read as light-tinted on a dark page');
+        $this->assertStringNotContainsString('transparent 100%', $module, 'Hero gradient bottom stop must NOT be transparent -- the user said "the color on the bottom is black" when it was, because the dark page background showed through. The bottom must be a solid *light-variant tint (in dark mode) or *dark-variant tint (in light mode) at >= 25% alpha.');
     }
 
     public function test_track_page_hero_omits_cover_tint_binding_when_no_cover(): void
@@ -802,7 +818,7 @@ class TrackPageHeroTest extends TestCase
         $html = Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             ->html();
 
-        $this->assertStringContainsString(':style="typeof coverColors', $html);
+        $this->assertStringContainsString(':style="coverTintStyle', $html);
         $this->assertStringContainsString('coverColors', $html);
         $this->assertStringContainsString('data-has-cover-tint', $html);
     }

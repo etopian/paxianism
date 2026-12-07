@@ -419,8 +419,8 @@ class JsModulesTest extends TestCase
             base_path('resources/views/components/player-mode-buttons.blade.php'),
         );
 
-        $this->assertStringContainsString('@click="toggleShuffle()"', $component);
-        $this->assertStringContainsString('@click="cycleRepeat()"', $component);
+        $this->assertStringContainsString('x-on:click="toggleShuffle()"', $component);
+        $this->assertStringContainsString('x-on:click="cycleRepeat()"', $component);
 
         // Both buttons report their state to assistive tech.
         $this->assertStringContainsString(":aria-pressed=\"shuffle ? 'true' : 'false'\"", $component);
@@ -550,7 +550,7 @@ class JsModulesTest extends TestCase
         // The button itself.
         $this->assertStringContainsString('data-test="global-player-like"', $view);
         $this->assertStringContainsString('data-test="global-player-likes-count"', $view);
-        $this->assertStringContainsString('@click="toggleLike()"', $view);
+        $this->assertStringContainsString('x-on:click="toggleLike()"', $view);
     }
 
     /**
@@ -609,7 +609,7 @@ class JsModulesTest extends TestCase
 
         // The button itself.
         $this->assertStringContainsString('data-test="global-player-follow"', $view);
-        $this->assertStringContainsString('@click="toggleArtistFollow()"', $view);
+        $this->assertStringContainsString('x-on:click="toggleArtistFollow()"', $view);
     }
 
     public function test_blade_view_no_longer_inlines_a_dead_script(): void
@@ -2963,19 +2963,23 @@ class JsModulesTest extends TestCase
         // in the browser console.
         //
         // The exact pattern is
-        // `coverColors: config.coverColors ?? null`
-        // (a config read with a null
-        // fallback), not the older
+        // `coverColors: config.coverColors ?? parseJson(config.coverColorsJson)`
+        // (a config read with a null fallback), not the older
         // `coverColors: null` (the colors
         // used to be assigned asynchronously
         // after client-side colorthief
         // resolved, but the extraction is
         // now server-side, so the value is
         // set once at factory init).
+        //
+        // The JSON string is the SECOND way in: the expression
+        // language of the CSP-safe Alpine build knows no `JSON`
+        // global, so a payload cannot be decoded in an attribute --
+        // it travels as a string and the factory decodes it.
         $this->assertMatchesRegularExpression(
-            '/coverColors:\s*config\.coverColors\s*\?\?\s*null/',
+            '/coverColors:\s*config\.coverColors\s*\?\?\s*parseJson\(config\.coverColorsJson\)/',
             $module,
-            'cardWaveform factory MUST declare `coverColors` as initial reactive state (initialised from `config.coverColors ?? null`) -- the hero\'s :style and :data-has-cover-tint bindings read this property, and without it Alpine throws "coverColors is not defined" in the browser',
+            'cardWaveform factory MUST declare `coverColors` as initial reactive state (initialised from `config.coverColors ?? parseJson(config.coverColorsJson)`) -- the hero\'s :style and :data-has-cover-tint bindings read this property, and without it Alpine throws "coverColors is not defined" in the browser',
         );
 
         // The factory must read the value
@@ -2984,7 +2988,7 @@ class JsModulesTest extends TestCase
         // for the card grid (which doesn't
         // pass a coverColors config).
         $this->assertStringContainsString(
-            'config.coverColors ?? null',
+            'config.coverColors ?? parseJson(config.coverColorsJson)',
             $module,
             'cardWaveform must read coverColors from the config object (with a null fallback for the card grid)',
         );
@@ -3089,14 +3093,17 @@ class JsModulesTest extends TestCase
 
         // The view must pass the `coverColors`
         // config (the 4-color object) to the
-        // factory. The @js() helper
-        // serialises the PHP array as a JS
-        // object literal so the factory can
-        // read it directly.
+        // factory. The colors travel as a JSON
+        // STRING (`coverColorsJson`): the
+        // expression language of the CSP-safe
+        // Alpine build knows no `JSON` global,
+        // so a `JSON.parse(...)` call in an
+        // attribute would fail -- and with it
+        // the whole scope (no waveform at all).
         $this->assertStringContainsString(
-            'coverColors: @js(',
+            'coverColorsJson: @js(json_encode(',
             $view,
-            'track page must serialise the cover colors via @js() into the cardWaveform factory config',
+            'track page must serialise the cover colors as a JSON string into the cardWaveform factory config',
         );
         $this->assertStringContainsString(
             '$track->cover_colors',
@@ -3252,13 +3259,17 @@ class JsModulesTest extends TestCase
         );
 
         // The hero's `:style` binding must
-        // read `coverColors` (the reactive
-        // Alpine state on the
-        // `cardWaveform` factory).
+        // read the tint of the `cardWaveform`
+        // factory (the reactive Alpine state
+        // on it). The gradient itself is
+        // BUILT by the factory -- the CSP-safe
+        // build of Alpine cannot read a
+        // template literal in an attribute --
+        // so the view binds the getter.
         $this->assertStringContainsString(
-            'coverColors',
+            ':style="coverTintStyle"',
             $view,
-            'Hero must have an Alpine :style binding that reads coverColors',
+            'Hero must have an Alpine :style binding that reads the cover tint',
         );
 
         // The gradient must be a
@@ -3268,9 +3279,11 @@ class JsModulesTest extends TestCase
         // cleaner "tinted glass" feel
         // and works at every viewport
         // size.
+        $module = file_get_contents(base_path('resources/js/player/card-waveform.js'));
+
         $this->assertStringContainsString(
             'linear-gradient(180deg',
-            $view,
+            $module,
             'Hero gradient must be a top-to-bottom linear-gradient(180deg, ...) so the tint fades from top to bottom',
         );
 
@@ -3291,28 +3304,28 @@ class JsModulesTest extends TestCase
         // dark-mode boolean).
         $this->assertStringContainsString(
             'coverColors.color_one_light',
-            $view,
+            $module,
             'Hero gradient must reference coverColors.color_one_light (used in dark mode)',
         );
         $this->assertStringContainsString(
             'coverColors.color_one_dark',
-            $view,
+            $module,
             'Hero gradient must reference coverColors.color_one_dark (used in light mode)',
         );
         $this->assertStringContainsString(
-            'coverColors.color_two_light',
-            $view,
-            'Hero gradient must reference coverColors.color_two_light (used in dark mode)',
+            'color_two_light',
+            $module,
+            'Hero gradient must reference the color_two_light variant (used in dark mode)',
         );
         $this->assertStringContainsString(
-            'coverColors.color_two_dark',
-            $view,
-            'Hero gradient must reference coverColors.color_two_dark (used in light mode)',
+            'color_two_dark',
+            $module,
+            'Hero gradient must reference the color_two_dark variant (used in light mode)',
         );
         $this->assertStringContainsString(
-            '$flux.dark',
-            $view,
-            'Hero gradient binding must use $flux.dark to pick the right pair for the current page mode (re-evaluates when the user toggles appearance)',
+            'window.Flux.dark',
+            $module,
+            'Hero gradient must read the Flux reactive dark flag to pick the right pair for the current page mode (re-evaluates when the user toggles appearance)',
         );
 
         // The top stop must use the
@@ -3365,18 +3378,18 @@ class JsModulesTest extends TestCase
         // (which contain BOTH the light
         // and dark variants).
         $this->assertStringContainsString(
-            'coverColors.color_one_light : coverColors.color_one_dark)}7f',
-            $view,
+            "+ primary + '7f 0%, '",
+            $module,
             'Hero gradient top stop must use the color_one family (light in dark mode, dark in light mode) at 50% alpha (0x7f suffix) so the *light-variant tint is clearly visible on a dark page -- the literal Blade text uses a JS ternary that picks between the two at render time',
         );
         $this->assertStringContainsString(
-            'coverColors.color_two_light : coverColors.color_two_dark)}59',
-            $view,
+            "+ secondary + '59 50%, '",
+            $module,
             'Hero gradient middle stop must use the color_two family (light in dark mode, dark in light mode) at 35% alpha (0x59 suffix) so the *light-variant tint reads as a moderate color, not a wash -- the literal Blade text uses a JS ternary that picks between the two at render time',
         );
         $this->assertStringContainsString(
-            'coverColors.color_one_light : coverColors.color_one_dark)}40 100%',
-            $view,
+            "+ primary + '40 100%)'",
+            $module,
             'Hero gradient bottom stop must use the color_one family at 25% alpha (0x40 suffix) at 100% -- a SOLID *light-variant tint (in dark mode) or *dark-variant tint (in light mode), NOT transparent. The user said "the color on the bottom is black" when this was transparent, because the dark page background showed through.',
         );
 
@@ -3390,7 +3403,7 @@ class JsModulesTest extends TestCase
         // itself, so it's safe to assert against.
         $this->assertStringNotContainsString(
             ', transparent 100%',
-            $view,
+            $module,
             'Hero gradient must NOT fade to transparent at 100% -- the user said "the color on the bottom is black" when it did, because the dark page background showed through. The bottom must be a solid *light-variant tint (in dark mode) or *dark-variant tint (in light mode) at >= 25% alpha so the gradient stays tinted all the way through.',
         );
 
@@ -3423,9 +3436,14 @@ class JsModulesTest extends TestCase
         // before the user sees the
         // browser error.
         $this->assertStringContainsString(
-            "typeof coverColors !== 'undefined'",
-            $view,
-            'The hero :style binding must guard with `typeof coverColors !== \'undefined\'` to prevent `ReferenceError: coverColors is not defined` if the JS factory ever ships without the field',
+            'get coverTintStyle()',
+            $module,
+            'The hero :style binding must read the coverTintStyle getter of the factory',
+        );
+        $this->assertStringContainsString(
+            "typeof colors !== 'object'",
+            $module,
+            'The cover tint getter must guard against a missing set of colors (a track without a cover has none)',
         );
     }
 
@@ -3480,7 +3498,7 @@ class JsModulesTest extends TestCase
         // same `onPlayClick` method the card
         // uses -- a method on the
         // `cardWaveform` factory.
-        $this->assertStringContainsString('@click="onPlayClick(', $view);
+        $this->assertStringContainsString('x-on:click="onPlayClick(', $view);
         $this->assertStringContainsString('data-test="header-play-button"', $view);
         // The old local `play-button` and
         // `play-on-global-button` selectors are
@@ -3804,8 +3822,18 @@ class JsModulesTest extends TestCase
         // The bar must be a slider (for screen readers) and
         // must wire the click through to Alpine's seek method.
         $this->assertStringContainsString('role="slider"', $blade);
-        $this->assertStringContainsString('@click="_seekFromClick($event)"', $blade);
-        $this->assertStringContainsString(':style="`width: ${progressPercent}%`"', $blade);
+        $this->assertStringContainsString('x-on:click="_seekFromClick($event)"', $blade);
+
+        // The width of the fill and the position of the handle are
+        // built by the factory (a template literal cannot be read
+        // by the CSP-safe build of Alpine), so the view binds the
+        // two getters.
+        $this->assertStringContainsString(':style="progressFillStyle"', $blade);
+        $this->assertStringContainsString(':style="progressHandleStyle"', $blade);
+
+        $module = file_get_contents(base_path('resources/js/player/global-player.js'));
+        $this->assertStringContainsString('get progressFillStyle()', $module);
+        $this->assertStringContainsString('get progressHandleStyle()', $module);
     }
 
     public function test_global_player_progress_bar_is_visible(): void
@@ -5020,10 +5048,22 @@ REGEX;
         // blob URL would briefly flash.
         $view = file_get_contents(base_path('resources/views/livewire/profiles/show.blade.php'));
 
+        // The scope lives in a bundled module (the CSP-safe build
+        // of Alpine cannot read a function body in an attribute),
+        // so the WATCH lives there -- and the page tells the
+        // factory WHICH property to watch.
         $this->assertStringContainsString(
-            "this.\$wire.\$watch('showEditProfileModal'",
+            "watchProperty: 'showEditProfileModal'",
             $view,
-            'profile page must $watch the Livewire showEditProfileModal property',
+            'profile page must tell the cropper preview to watch the Livewire showEditProfileModal property',
+        );
+
+        $module = file_get_contents(base_path('resources/js/cropper-preview.js'));
+
+        $this->assertStringContainsString(
+            'this.$wire.$watch(this.watchProperty',
+            $module,
+            'the cropper preview must $watch the Livewire property it was given',
         );
     }
 
@@ -5049,9 +5089,17 @@ REGEX;
         $view = file_get_contents(base_path('resources/views/livewire/profiles/show.blade.php'));
 
         $this->assertStringContainsString(
-            "new CustomEvent('profile-modal-closed')",
+            "closedEvent: 'profile-modal-closed'",
             $view,
-            'profile page must dispatch a profile-modal-closed window event when the modal closes',
+            'profile page must tell the cropper preview to broadcast a profile-modal-closed window event when the modal closes',
+        );
+
+        $module = file_get_contents(base_path('resources/js/cropper-preview.js'));
+
+        $this->assertStringContainsString(
+            'window.dispatchAppEvent(this.closedEvent)',
+            $module,
+            'the cropper preview must broadcast the modal-closed event',
         );
     }
 
@@ -5067,9 +5115,9 @@ REGEX;
         $src = file_get_contents(base_path('resources/js/player/image-cropper.js'));
 
         $this->assertStringContainsString(
-            "addEventListener(\n                'profile-modal-closed'",
+            "['profile-modal-closed', 'community-modal-closed']",
             $src,
-            'image-cropper init() must listen for the profile-modal-closed event',
+            'image-cropper init() must listen for the profile-modal-closed event (and for the community one)',
         );
         $this->assertStringContainsString(
             'this.reset();',

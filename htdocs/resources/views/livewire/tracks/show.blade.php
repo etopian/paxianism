@@ -141,8 +141,19 @@
               (initialised from the JS-side
               data below) and the hero's
               `:style` binding reads it.
+
+              The colors travel as a JSON
+              STRING (`coverColorsJson`): the
+              expression language of the
+              CSP-safe Alpine build knows no
+              `JSON` global, so a
+              `JSON.parse(...)` call in an
+              attribute would fail -- and with
+              it the whole scope (no waveform,
+              no play button). The factory
+              decodes the string.
             --}}
-            coverColors: @js($track->hasCoverColors() ? $track->cover_colors : null),
+            coverColorsJson: @js(json_encode($track->hasCoverColors() ? $track->cover_colors : [])),
             {{--
               The track-page hero passes:
                 - `showCursor: true` so the 1 px
@@ -346,8 +357,8 @@
               clearly tinted (not
               "black").
             --}}
-            :style="typeof coverColors !== 'undefined' && coverColors ? `background-image: linear-gradient(180deg, ${($flux.dark ? coverColors.color_one_light : coverColors.color_one_dark)}7f 0%, ${($flux.dark ? coverColors.color_two_light : coverColors.color_two_dark)}59 50%, ${($flux.dark ? coverColors.color_one_light : coverColors.color_one_dark)}40 100%)` : ''"
-            :data-has-cover-tint="typeof coverColors !== 'undefined' && coverColors ? 'true' : 'false'"
+            :style="coverTintStyle"
+            :data-has-cover-tint="hasCoverTint ? 'true' : 'false'"
             data-test="track-page-hero"
         >
             {{--
@@ -459,7 +470,7 @@
                     <div class="flex items-start gap-4">
                         <button
                             type="button"
-                            @click="onPlayClick({
+                            x-on:click="onPlayClick({
                                 id: @js($track->id),
                                 slug: @js($track->slug),
                                 title: @js($track->title),
@@ -710,7 +721,7 @@
                      AND from any track card. --}}
                 <button
                     type="button"
-                    x-on:click="window.dispatchEvent(new CustomEvent('show-track-lyrics', { detail: { id: @js($track->id) } }))"
+                    x-on:click="$dispatch('show-track-lyrics', { id: @js($track->id) })"
                     class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
                     data-test="lyrics-button"
                 >
@@ -728,7 +739,7 @@
                 @if ($track->is_public)
                     <button
                         type="button"
-                        x-on:click="window.dispatchEvent(new CustomEvent('show-track-share', { detail: { id: @js($track->id) } }))"
+                        x-on:click="$dispatch('show-track-share', { id: @js($track->id) })"
                         class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
                         data-test="share-button"
                     >
@@ -844,7 +855,7 @@
                         wire:key="track-page-waveform-{{ $track->id }}"
                     >
                         <div
-                            @click="onWaveformClick($event)"
+                            x-on:click="onWaveformClick($event)"
                             class="h-24 w-full cursor-pointer sm:h-32"
                             data-test="track-page-waveform"
                             data-track-id="{{ $track->id }}"
@@ -911,7 +922,7 @@
                                 @foreach ($this->commentMarkers as $marker)
                                     <button
                                         type="button"
-                                        onclick='window.dispatchEvent(new CustomEvent("seek-track", { detail: { trackId: {{ (int) $track->id }}, positionMs: {{ (int) $marker['timestamp_ms'] }} } }))'
+                                        x-on:click="$dispatch('seek-track', { trackId: {{ (int) $track->id }}, positionMs: {{ (int) $marker['timestamp_ms'] }} })"
                                         class="pointer-events-auto absolute top-0 -translate-x-1/2 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-900"
                                         style="left: {{ number_format(((int) $marker['timestamp_ms'] / (int) $track->duration_ms) * 100, 4, '.', '') }}%"
                                         aria-label="{{ __('Jump to :name’s comment at :time', ['name' => $marker['name'], 'time' => $formatMs((int) $marker['timestamp_ms'])]) }}"
@@ -1095,7 +1106,7 @@
                       Comment composer (Phase 7 — timestamp capture).
 
                       Alpine-bound, not pure Livewire. The reason this
-                      uses `@submit.prevent="submit()"` (Alpine) rather
+                      uses `x-on:submit.prevent="submit()"` (Alpine) rather
                       than `wire:submit.prevent="postComment"` is that
                       we need access to the Alpine-local `ts` value at
                       submit time, and Livewire's `wire:` directives
@@ -1113,7 +1124,7 @@
                       again.
 
                       Flow now:
-                        1. Alpine `@submit.prevent="submit()"` fires
+                        1. Alpine `x-on:submit.prevent="submit()"` fires
                            the form's submit event in the Alpine scope.
                         2. `submit()` calls `captureTs()` (Alpine
                            method on the same x-data) which reads
@@ -1145,7 +1156,7 @@
                       comment…" otherwise (or before they hit Play).
                     --}}
                     <form
-                        @submit.prevent="submit()"
+                        x-on:submit.prevent="submit()"
                         x-data="commentComposer({ trackId: @js((int) $track->id), minHeight: 48, maxHeight: 200, maxChars: 2000 })"
                         class="overflow-hidden rounded-lg border border-zinc-200 focus-within:border-zinc-400 focus-within:ring-1 focus-within:ring-zinc-400 dark:border-zinc-700 dark:focus-within:border-zinc-500 dark:focus-within:ring-zinc-500"
                         data-test="comment-composer"
@@ -1196,8 +1207,8 @@
                                 rows="2"
                                 maxlength="2000"
                                 x-init="expand()"
-                                @input="expand(); detectMention()"
-                                @keydown="onComposerKeydown($event)"
+                                x-on:input="onInput()"
+                                x-on:keydown="onComposerKeydown($event)"
                                 :placeholder="placeholder"
                                 aria-describedby="comment-composer-meta"
                                 class="block w-full resize-none border-0 bg-transparent px-3 py-3 text-sm leading-6 text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-0 dark:bg-transparent dark:text-zinc-100 min-h-[48px] max-h-[200px]"
@@ -1242,22 +1253,22 @@
                             <div
                                 x-show="suggestedUsers.length > 0"
                                 x-cloak
-                                @click.outside="_closeMention()"
+                                x-on:click.outside="_closeMention()"
                                 class="absolute left-2 right-2 top-full z-20 mt-1 max-h-60 overflow-y-auto rounded-md border border-zinc-200 bg-white py-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-800"
                                 data-test="comment-mention-dropdown"
                             >
                                 <template x-for="(user, idx) in suggestedUsers" :key="user.id">
                                     <button
                                         type="button"
-                                        @mousedown.prevent="selectMention(user)"
-                                        @mouseenter="mentionActiveIndex = idx"
+                                        x-on:mousedown.prevent="selectMention(user)"
+                                        x-on:mouseenter="mentionActiveIndex = idx"
                                         :class="mentionActiveIndex === idx ? 'bg-zinc-100 dark:bg-zinc-700' : ''"
                                         class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm"
                                         data-test="comment-mention-option"
                                     >
                                         <template x-if="user.avatar_path">
                                             <img
-                                                :src="`/storage/${user.avatar_path}`"
+                                                :src="avatarUrl(user)"
                                                 :alt="user.name"
                                                 class="h-6 w-6 shrink-0 rounded-full object-cover"
                                             />
@@ -1266,7 +1277,7 @@
                                             <span
                                                 class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-rose-500 text-[10px] font-semibold text-white"
                                                 aria-hidden="true"
-                                            ><span x-text="user.name.split(' ').map(p => p[0]).join('').slice(0, 2).toUpperCase()"></span></span>
+                                            ><span x-text="initials(user)"></span></span>
                                         </template>
                                         <span class="min-w-0 flex-1 truncate">
                                             <span class="font-medium" x-text="user.name"></span>
@@ -1307,8 +1318,8 @@
                                     data-test="comment-composer-char-count"
                                     :class="{
                                         'text-rose-600 dark:text-rose-400 font-semibold': charCount >= maxChars,
-                                        'text-amber-600 dark:text-amber-400': charCount >= Math.floor(maxChars * 0.9) && charCount < maxChars,
-                                        'text-zinc-500 dark:text-zinc-400': charCount < Math.floor(maxChars * 0.9),
+                                        'text-amber-600 dark:text-amber-400': charCount >= warningThreshold && charCount < maxChars,
+                                        'text-zinc-500 dark:text-zinc-400': charCount < warningThreshold,
                                     }"
                                 >
                                     <span x-text="charCount"></span> / <span x-text="maxChars"></span>
@@ -1520,7 +1531,7 @@
                                          can't misdirect a seek. --}}
                                     <button
                                         type="button"
-                                        onclick='window.dispatchEvent(new CustomEvent("seek-track", { detail: { trackId: {{ (int) $track->id }}, positionMs: {{ (int) $comment->timestamp_ms }} } }))'
+                                        x-on:click="$dispatch('seek-track', { trackId: {{ (int) $track->id }}, positionMs: {{ (int) $comment->timestamp_ms }} })"
                                         class="inline-flex items-center gap-1 rounded-full bg-zinc-900 px-2 py-0.5 text-xs font-medium text-white hover:bg-zinc-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 focus-visible:ring-offset-2 dark:bg-white dark:text-zinc-900 dark:focus-visible:ring-offset-zinc-800"
                                         aria-label="{{ __('Jump to :time', ['time' => $formatMs((int) $comment->timestamp_ms)]) }}"
                                         data-test="comment-timestamp"

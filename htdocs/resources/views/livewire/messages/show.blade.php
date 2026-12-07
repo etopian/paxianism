@@ -83,6 +83,7 @@
          send the half-typed message. --}}
     <form
         wire:submit="reply"
+        x-data="messageComposer()"
         class="sticky bottom-[calc(var(--player-height,3rem)+0.5rem)] rounded-xl border border-zinc-200 bg-white p-2 shadow-sm dark:border-zinc-700 dark:bg-zinc-900"
     >
         <div class="flex items-end gap-2">
@@ -92,7 +93,7 @@
                 wire:model="body"
                 rows="1"
                 placeholder="{{ __('Write a message…') }}"
-                x-on:keydown.enter="if (! event.shiftKey && ! event.isComposing && $el.value.trim() !== '') { event.preventDefault(); $el.closest('form').requestSubmit(); }"
+                x-on:keydown.enter="onKeydown($event)"
                 class="max-h-40 min-h-[2.5rem] flex-1 resize-y rounded-md border-0 bg-transparent px-2 py-2 text-sm focus:ring-0 focus:outline-none"
                 data-test="message-input"
             ></textarea>

@@ -15,23 +15,18 @@
     `role="status"` + `aria-live="polite"` means a screen reader
     announces the message when it appears (the toast is visible
     feedback, not decoration).
+
+    The scope lives in `resources/js/copy-toast.js` (the
+    `copyToast` Alpine data factory) and not in an inline
+    `x-data` object: with `livewire.csp_safe` on, Livewire ships
+    the CSP-safe build of Alpine, whose expression parser cannot
+    evaluate a function body.
 --}}
 <div
-    x-data="{
-        visible: false,
-        message: '',
-        timer: null,
-        show(detail) {
-            this.message = detail?.ok === false
-                ? @js(__('Could not copy — select the text and copy it by hand.'))
-                : (detail?.message || @js(__('Copied to the clipboard.')));
-
-            this.visible = true;
-
-            clearTimeout(this.timer);
-            this.timer = setTimeout(() => { this.visible = false; }, 2500);
-        },
-    }"
+    x-data="copyToast({
+        successMessage: @js(__('Copied to the clipboard.')),
+        failureMessage: @js(__('Could not copy — select the text and copy it by hand.')),
+    })"
     x-on:app:copied.window="show($event.detail)"
     x-show="visible"
     x-cloak

@@ -35,7 +35,7 @@
      value, we fall back to the system preference
      (`prefers-color-scheme: dark`) so the page
      matches the OS theme out of the box. --}}
-<script>
+<script nonce="{{ app(\App\Support\Csp::class)->nonce() }}">
     (function () {
         // Mirror the resolved appearance into a cookie.
         //
@@ -282,6 +282,6 @@
      and `$flux.dark` properties return the right value
      inside Alpine components (e.g. the settings page
      that shows a radio for the current mode). --}}
-@fluxAppearance
+@fluxAppearance(['nonce' => app(\App\Support\Csp::class)->nonce()])
 
 @vite(['resources/css/app.css', 'resources/js/app.js'])

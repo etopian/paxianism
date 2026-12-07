@@ -18,17 +18,6 @@
      and the track becomes the "now playing" item of the queue. --}}
 
 @php
-    $playPayload = [
-        'id' => $track->id,
-        'slug' => $track->slug,
-        'title' => $track->title,
-        'artist' => $track->persona->name ?? '',
-        'duration_ms' => $track->duration_ms,
-        'cover_url' => $track->cover_image_path
-            ? \App\Support\StorageUrl::public($track->cover_image_path)
-            : null,
-    ];
-
     $trackUrl = route('tracks.show', [
         'persona' => $track->persona->slug,
         'track' => $track->slug,
@@ -55,7 +44,14 @@
 
         <button
             type="button"
-            x-on:click="window.dispatchEvent(new CustomEvent('track-selected', { detail: @js($playPayload) }))"
+            x-on:click="$dispatch('track-selected', {
+                id: @js($track->id),
+                slug: @js($track->slug),
+                title: @js($track->title),
+                artist: @js($track->persona->name ?? ''),
+                duration_ms: @js($track->duration_ms),
+                cover_url: @js($track->cover_image_path ? \App\Support\StorageUrl::public($track->cover_image_path) : null),
+            })"
             class="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition group-hover:opacity-100 focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
             aria-label="{{ __('Play :title', ['title' => $track->title]) }}"
             title="{{ __('Play') }}"
@@ -158,7 +154,7 @@
         {{-- Share --}}
         <button
             type="button"
-            x-on:click="window.dispatchEvent(new CustomEvent('show-track-share', { detail: { id: @js($track->id) } }))"
+            x-on:click="$dispatch('show-track-share', { id: @js($track->id) })"
             @click.stop
             class="inline-flex h-7 w-7 items-center justify-center rounded text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
             aria-label="{{ __('Share :title', ['title' => $track->title]) }}"

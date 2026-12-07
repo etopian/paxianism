@@ -18,7 +18,7 @@
 >
     <button
         type="button"
-        @click="open = ! open"
+        x-on:click="open = ! open"
         :aria-expanded="open ? 'true' : 'false'"
         aria-label="{{ $unread > 0 ? __('Notifications, :count unread', ['count' => $unread]) : __('Notifications') }}"
         title="{{ __('Notifications') }}"
@@ -124,7 +124,7 @@
             <a
                 href="{{ route('notifications.index') }}"
                 wire:navigate
-                @click="open = false"
+                x-on:click="open = false"
                 class="text-xs font-medium text-rose-600 hover:underline dark:text-rose-400"
                 data-test="notifications-dropdown-view-all"
             >{{ __('View all notifications') }}</a>

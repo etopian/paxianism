@@ -262,9 +262,20 @@ return [
     | of Alpine in its bundle. This is useful for applications that are using
     | strict Content Security Policy (CSP) to protect against XSS attacks.
     |
+    | It is ON: the CSP-safe build of Alpine reads its expressions with a
+    | small parser that understands literals, property access, calls, the
+    | ternary and an assignment -- and NOTHING else. No function body, no
+    | arrow function, no `new`, no `?.`, no `??`, no template literal and
+    | no second statement.
+    |
+    | Every inline Alpine expression in the views therefore has to live in
+    | that little language (the scopes themselves live in the modules
+    | under `resources/js/`). The rule is enforced by
+    | `tests/Feature/Layout/CspSafeExpressionsTest.php`.
+    |
     */
 
-    'csp_safe' => false,
+    'csp_safe' => true,
 
     /*
     |---------------------------------------------------------------------------

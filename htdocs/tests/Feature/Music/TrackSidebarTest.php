@@ -140,10 +140,17 @@ class TrackSidebarTest extends TestCase
             // references both pairs of
             // colors so dark/light mode
             // can switch at runtime.
-            ->assertSeeHtml('coverColors.color_one_light', false)
-            ->assertSeeHtml('coverColors.color_one_dark', false)
-            ->assertSeeHtml('coverColors.color_two_light', false)
-            ->assertSeeHtml('coverColors.color_two_dark', false);
+            ->assertSeeHtml('coverTint(', false);
+
+        // The four colours are read by the factory (the CSP-safe
+        // build of Alpine cannot read a template literal in an
+        // attribute), so they live in the module.
+        $module = (string) file_get_contents(base_path('resources/js/cover-tint.js'));
+
+        $this->assertStringContainsString('color_one_light', $module);
+        $this->assertStringContainsString('color_one_dark', $module);
+        $this->assertStringContainsString('color_two_light', $module);
+        $this->assertStringContainsString('color_two_dark', $module);
     }
 
     public function test_sidebar_cover_color_tint_uses_visible_opacities_not_subtle_ones(): void
@@ -223,10 +230,15 @@ class TrackSidebarTest extends TestCase
         // so a future refactor that
         // reverts to the invisible
         // version fails CI.
-        $this->assertStringContainsString('}7f 0%', $html, 'Sidebar gradient top stop must use 50% alpha (0x7f) so the *light-variant tint is clearly visible on a dark page -- 50% blends a vivid red source (#ff0000) to ~#801414 on zinc-900 (#18181b), a clearly visible dark red.');
-        $this->assertStringContainsString('}59 50%', $html, 'Sidebar gradient mid stop must use 35% alpha (0x59) so the *light-variant tint reads as a moderate color, not a wash');
-        $this->assertStringContainsString('}40 100%', $html, 'Sidebar gradient bottom stop must be a SOLID *light-variant tint at 25% alpha (0x40) -- NOT transparent. The user said "the color on the bottom is black" when this stop was transparent 100%, because the dark page background showed through.');
-        $this->assertStringContainsString("'59'", $html, 'Sidebar border must use 35% alpha (0x59) so the card edge has a clearly visible hue rather than blending with the page bg');
+        // The gradient is built by the factory (the CSP-safe build
+        // of Alpine cannot read a template literal in an
+        // attribute).
+        $module = (string) file_get_contents(base_path('resources/js/cover-tint.js'));
+
+        $this->assertStringContainsString("+ primary + '7f 0%, '", $module, 'Sidebar gradient top stop must use 50% alpha (0x7f) so the *light-variant tint is clearly visible on a dark page -- 50% blends a vivid red source (#ff0000) to ~#801414 on zinc-900 (#18181b), a clearly visible dark red.');
+        $this->assertStringContainsString("+ secondary + '59 50%, '", $module, 'Sidebar gradient mid stop must use 35% alpha (0x59) so the *light-variant tint reads as a moderate color, not a wash');
+        $this->assertStringContainsString("+ primary + '40 100%)'", $module, 'Sidebar gradient bottom stop must be a SOLID *light-variant tint at 25% alpha (0x40) -- NOT transparent. The user said "the color on the bottom is black" when this stop was transparent 100%, because the dark page background showed through.');
+        $this->assertStringContainsString("primary + '59'", $module, 'Sidebar border must use 35% alpha (0x59) so the card edge has a clearly visible hue rather than blending with the page bg');
 
         // And the OLD invisible / subtle
         // values must NOT be in the
@@ -263,7 +275,10 @@ class TrackSidebarTest extends TestCase
             ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
             ->html();
 
-        $this->assertStringContainsString('coverColors: null', $html);
+        // The colors travel as a JSON string (the CSP-safe Alpine
+        // build knows no `JSON` global), so "no colors" is an
+        // empty JSON array.
+        $this->assertStringContainsString('colorsJson: \'[]\'', $html);
     }
 
     public function test_sidebar_does_not_render_an_artist_header_card(): void

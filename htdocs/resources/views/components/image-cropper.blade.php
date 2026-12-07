@@ -119,7 +119,7 @@
     <input
         type="file"
         x-ref="fileInput"
-        @change="onFileChange($event)"
+        x-on:change="onFileChange($event)"
         accept="image/jpeg,image/png"
         {{-- This file input is NOT bound to
              wire:model -- the cropper reads
@@ -189,7 +189,7 @@
                     variant="filled"
                     icon="x-mark"
                     type="button"
-                    @click="cancel"
+                    x-on:click="cancel"
                     x-bind:disabled="state === 'uploading'"
                     data-test="{{ $cropperTest }}-cancel"
                 >
@@ -199,7 +199,7 @@
                     variant="primary"
                     icon="check"
                     type="button"
-                    @click="save"
+                    x-on:click="save"
                     x-bind:disabled="state === 'uploading'"
                     data-test="{{ $cropperTest }}-save"
                 >

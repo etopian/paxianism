@@ -8,6 +8,22 @@ import { registerArticleGallery } from './player/article-gallery.js';
 import { registerCommunityTrackCard } from './player/community-track-card.js';
 import { registerHeroBannerStore } from './hero-banner.js';
 import { registerAuthRequiredListener } from './auth-required.js';
+import { registerAppearanceToggle } from './appearance-toggle.js';
+import { registerCopyToast } from './copy-toast.js';
+import { registerPasskeyRegistration } from './passkey-registration.js';
+import { registerPasskeyVerify } from './passkey-verify.js';
+import { registerTrackCard } from './track-card.js';
+import { registerPlaylistEditor } from './playlist-editor.js';
+import { registerPlaylistPicker } from './playlist-picker.js';
+import { registerTwoFactor } from './two-factor.js';
+import { registerArticleEditor } from './article-editor.js';
+import { registerCropperPreview } from './cropper-preview.js';
+import { registerStreamHero } from './stream-hero.js';
+import { registerShareModal } from './share-modal.js';
+import { registerMessages } from './messages.js';
+import { registerModals } from './modals.js';
+import { registerCoverTint } from './cover-tint.js';
+import { registerUploadCover } from './upload-cover.js';
 
 // Cropt is the image cropper used by the
 // profile edit modal. The library ships its
@@ -64,6 +80,46 @@ window.copyToClipboard = async (text, message) => {
     return ok;
 };
 
+// Dispatch a window event.
+//
+// The CSP-safe build of Alpine -- the one Livewire ships when
+// `livewire.csp_safe` is on -- reads its expressions with a small
+// parser, and `new` is not part of that language. An inline
+// `window.dispatchEvent(new CustomEvent('x', { detail: ... }))`
+// in an attribute is therefore a parse error there, and the
+// control it drives silently stops working.
+//
+// This helper is the way to fire an event from an attribute:
+//
+//   x-on:click="window.dispatchAppEvent('track-selected', { id: 12 })"
+//
+window.dispatchAppEvent = (name, detail = null) => {
+    window.dispatchEvent(new CustomEvent(name, { detail }));
+};
+
+// The initials of a name ("Ada Lovelace" -> "AL").
+//
+// The same reason as `dispatchAppEvent`: the expression language of
+// the CSP-safe Alpine build has no arrow functions, so
+// `name.split(' ').map(p => p[0])` cannot be written in an
+// attribute.
+window.initials = (name) => {
+    const parts = String(name ?? '')
+        .trim()
+        .split(/\s+/)
+        .filter((part) => part !== '');
+
+    if (parts.length === 0) {
+        return '';
+    }
+
+    return parts
+        .slice(0, 2)
+        .map((part) => part.charAt(0))
+        .join('')
+        .toUpperCase();
+};
+
 // A guest who clicks a control that needs an account (the heart on
 // a track card, the repost button, the follow button) gets the
 // "sign in to continue" modal instead of a silent no-op. ONE
@@ -100,5 +156,25 @@ document.addEventListener('alpine:init', () => {
         // header button that brings it back live in different
         // Alpine scopes, so the state travels through this store.
         registerHeroBannerStore(window.Alpine);
+
+        // The scopes that used to be inline `x-data` objects.
+        // They live in modules because the CSP-safe build of
+        // Alpine cannot parse a function body in an attribute.
+        registerAppearanceToggle(window.Alpine);
+        registerCopyToast(window.Alpine);
+        registerPasskeyRegistration(window.Alpine);
+        registerPasskeyVerify(window.Alpine);
+        registerTrackCard(window.Alpine);
+        registerPlaylistEditor(window.Alpine);
+        registerPlaylistPicker(window.Alpine);
+        registerTwoFactor(window.Alpine);
+        registerArticleEditor(window.Alpine);
+        registerCropperPreview(window.Alpine);
+        registerStreamHero(window.Alpine);
+        registerShareModal(window.Alpine);
+        registerMessages(window.Alpine);
+        registerModals(window.Alpine);
+        registerCoverTint(window.Alpine);
+        registerUploadCover(window.Alpine);
     }
 });

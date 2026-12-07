@@ -20,11 +20,7 @@
              `x-cloak` until Alpine has read the storage, so a
              dismissed banner never flashes on the screen. --}}
         <div
-            x-data="{
-                dismiss() {
-                    $store.streamHero.dismiss();
-                },
-            }"
+            x-data="streamHeroBanner()"
             x-show="! $store.streamHero.dismissed"
             x-cloak
             x-transition:enter="transition ease-out duration-500"

@@ -271,7 +271,7 @@ class CommunityTrackCardTest extends TestCase
             'The play button must exist in the rendered HTML.',
         );
         $this->assertStringContainsString(
-            '@click="onPlayClick(',
+            'x-on:click="onPlayClick(',
             $html,
             'The play button must delegate to onPlayClick() so the factory can decide play vs pause.',
         );

@@ -96,7 +96,7 @@
 
         <button
             type="button"
-            @click="onPlayClick({
+            x-on:click="onPlayClick({
                 id: @js($track->id),
                 slug: @js($track->slug),
                 title: @js($track->title),

@@ -33,7 +33,8 @@
     focusable
     class="max-w-xl"
     x-on:show-track-lyrics.window="$wire.openLyrics($event.detail.id)"
-    x-on:show-track-lyrics-compose.window="$wire.openComposer($event.detail.lyrics ?? '')"
+    x-data="lyricsModal"
+    x-on:show-track-lyrics-compose.window="openComposerFromEvent($event)"
     data-test="lyrics-modal"
 >
     @if ($composing)

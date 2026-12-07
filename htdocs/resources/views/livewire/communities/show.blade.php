@@ -20,34 +20,10 @@
     class="mx-auto w-full max-w-6xl space-y-6"
     data-test="community-show"
     data-community-slug="{{ $community->slug }}"
-    x-data="{
-        previewAvatarUrl: null,
-        previewBannerUrl: null,
-        init() {
-            window.addEventListener('cropper:editAvatar:preview-ready', (e) => {
-                this.previewAvatarUrl = e.detail.previewUrl;
-            });
-            window.addEventListener('cropper:editAvatar:preview-cleared', () => {
-                this.previewAvatarUrl = null;
-            });
-            window.addEventListener('cropper:editBanner:preview-ready', (e) => {
-                this.previewBannerUrl = e.detail.previewUrl;
-            });
-            window.addEventListener('cropper:editBanner:preview-cleared', () => {
-                this.previewBannerUrl = null;
-            });
-            if (this.$wire && typeof this.$wire.$watch === 'function') {
-                this.$wire.$watch('showEditCommunityModal', (isOpen) => {
-                    if (isOpen) {
-                        return;
-                    }
-                    this.previewAvatarUrl = null;
-                    this.previewBannerUrl = null;
-                    window.dispatchEvent(new CustomEvent('community-modal-closed'));
-                });
-            }
-        },
-    }"
+    x-data="cropperPreview({
+        watchProperty: 'showEditCommunityModal',
+        closedEvent: 'community-modal-closed',
+    })"
 >
     {{-- Banner-overlay hero (only when there's
          a saved banner OR a fresh crop preview).

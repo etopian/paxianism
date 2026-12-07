@@ -106,7 +106,15 @@ return [
 
         'directives' => [
             'default-src' => "'self'",
-            'script-src' => "'self' 'unsafe-inline'",
+            // The nonce of the request is added by the
+            // `SecurityHeaders` middleware -- the inline scripts
+            // of the page (the anti-flicker script, Flux's
+            // appearance script, Livewire's bootstrap script) carry
+            // it, so `'unsafe-inline'` is not needed.
+            'script-src' => "'self'",
+            // The inline STYLE attributes (Alpine's `x-bind:style`)
+            // still need `'unsafe-inline'`: a nonce in this
+            // directive would switch `'unsafe-inline'` off.
             'style-src' => "'self' 'unsafe-inline'",
             'img-src' => "'self' data: blob: https:",
             'media-src' => "'self' blob:",

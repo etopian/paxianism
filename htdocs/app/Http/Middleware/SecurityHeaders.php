@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Support\Csp;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
+use Illuminate\Support\Facades\Vite;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -17,10 +19,26 @@ use Symfony\Component\HttpFoundation\Response;
  * The directives live in `config/app.php` (`csp.directives`) so
  * they can be tightened without touching this class.
  *
- * The policy is deliberately permissive about inline scripts and
- * styles (`'unsafe-inline'`): the app ships inline Alpine
- * expressions, inline `x-bind:style` rules and Livewire's inline
- * bootstrap script, and removing them is a separate refactor.
+ * The policy used to be permissive about inline scripts AND
+ * styles (`'unsafe-inline'`), because the app shipped inline
+ * Alpine expressions, inline `x-bind:style` rules and Livewire's
+ * inline bootstrap script.
+ *
+ * The inline Alpine expressions are GONE (the app runs the
+ * CSP-safe build of Alpine -- see `config/livewire.php` -- and the
+ * complex scopes live in `resources/js/`), so the inline scripts
+ * are now limited to the three the framework needs: the
+ * anti-flicker script in `partials/head.blade.php`, Flux's
+ * appearance script and Livewire's bootstrap script. All three
+ * carry the request's nonce, and the policy names that nonce
+ * instead of `'unsafe-inline'` -- so an injected `<script>` (the
+ * payload of an XSS) has no nonce and is blocked.
+ *
+ * The inline STYLES still need `'unsafe-inline'`: Alpine binds
+ * styles as attributes (`x-bind:style`), and a nonce in
+ * `style-src` would switch `'unsafe-inline'` off for the whole
+ * directive. The styles are a much smaller risk than the scripts.
+ *
  * Everything else is locked to the app's own origin.
  *
  * The embed route replaces the policy's `frame-ancestors` directive
@@ -34,6 +52,16 @@ class SecurityHeaders
 {
     public function handle(Request $request, Closure $next): Response
     {
+        // The nonce of this request has to be known BEFORE the page
+        // is rendered, because the views put it on their inline
+        // scripts. Livewire reads it from `Vite::cspNonce()` (it
+        // puts it on its own script and on its `<style>` block).
+        //
+        // The middleware is the right place for it: it runs on every
+        // request, also under Octane (where the application instance
+        // outlives the request).
+        Vite::useCspNonce(app(Csp::class)->nonce());
+
         $response = $next($request);
 
         // The nosniff / referrer headers are always ours.
@@ -103,6 +131,14 @@ class SecurityHeaders
             $directives[$name] = $value;
         }
 
+        // The scripts of the page carry the request's nonce, and the
+        // policy names that nonce -- so `'unsafe-inline'` is not
+        // needed (and must not be there: a browser ignores it as
+        // soon as a nonce is present in the directive).
+        $directives['script-src'] = $this->scriptSource(
+            (string) ($directives['script-src'] ?? "'self'"),
+        );
+
         $parts = [];
 
         foreach ($directives as $name => $value) {
@@ -112,5 +148,25 @@ class SecurityHeaders
         }
 
         return implode('; ', $parts);
+    }
+
+    /**
+     * The `script-src` sources, with the request's nonce added and
+     * `'unsafe-inline'` removed.
+     */
+    private function scriptSource(string $configured): string
+    {
+        $sources = array_values(array_filter(
+            preg_split('/\s+/', trim($configured)) ?: [],
+            fn (string $source): bool => $source !== "'unsafe-inline'",
+        ));
+
+        $nonce = app(Csp::class)->source();
+
+        if (! in_array($nonce, $sources, true)) {
+            $sources[] = $nonce;
+        }
+
+        return implode(' ', $sources);
     }
 }

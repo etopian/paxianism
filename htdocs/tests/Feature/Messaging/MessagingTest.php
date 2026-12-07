@@ -130,21 +130,26 @@ class MessagingTest extends TestCase
             'The message box must send on Enter',
         );
 
+        // The handler lives in a bundled module (the CSP-safe
+        // build of Alpine cannot read a function body in an
+        // attribute), so the guards are asserted THERE.
+        $module = (string) file_get_contents(base_path('resources/js/messages.js'));
+
         $this->assertStringContainsString(
-            '! event.shiftKey',
-            $html,
+            'event.shiftKey',
+            $module,
             'Shift+Enter must insert a newline instead of sending',
         );
 
         $this->assertStringContainsString(
-            '! event.isComposing',
-            $html,
+            'event.isComposing',
+            $module,
             'An IME composition must not be interrupted by the Enter key',
         );
 
         $this->assertStringContainsString(
             'requestSubmit()',
-            $html,
+            $module,
             'The Enter key must submit the form (the same path as the Send button)',
         );
 

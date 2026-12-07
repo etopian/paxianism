@@ -103,7 +103,7 @@
                 <div class="flex items-center gap-3">
                     <button
                         type="button"
-                        @click="onPlayClick({
+                        x-on:click="onPlayClick({
                             id: {{ $article->track->id }},
                             slug: @js($article->track->slug),
                             title: @js($article->track->title),

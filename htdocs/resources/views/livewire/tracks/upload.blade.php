@@ -31,7 +31,7 @@
             wire:submit="save"
             class="mt-6 mb-20 space-y-6"
             data-test="upload-form"
-            x-data="{ coverPreview: @js($cover ? $cover->temporaryUrl() : null) }"
+            x-data="uploadCover({ initial: @js($cover ? $cover->temporaryUrl() : null) })"
         >
             {{-- ------------------------------------------------------------------
                  The artwork + the main fields
@@ -74,7 +74,7 @@
                         accept="image/jpeg,image/png,image/gif"
                         class="sr-only"
                         data-test="upload-cover-input"
-                        x-on:change="coverPreview = $event.target.files[0] ? URL.createObjectURL($event.target.files[0]) : null"
+                        x-on:change="preview($event)"
                     />
 
                     <flux:error name="cover" />
@@ -195,7 +195,7 @@
                             <flux:button
                                 type="button"
                                 variant="filled"
-                                x-on:click="window.dispatchEvent(new CustomEvent('show-track-lyrics-compose', { detail: { lyrics: @js($lyrics) } }))"
+                                x-on:click="$dispatch('show-track-lyrics-compose', { lyrics: @js($lyrics) })"
                                 data-test="upload-lyrics-open"
                             >
                                 <flux:icon.document-text class="h-4 w-4" />

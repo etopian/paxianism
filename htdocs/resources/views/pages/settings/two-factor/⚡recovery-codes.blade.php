@@ -67,7 +67,7 @@ new class extends Component {
                 icon="eye"
                 icon:variant="outline"
                 variant="primary"
-                @click="showRecoveryCodes = true;"
+                x-on:click="showRecoveryCodes = true;"
                 aria-expanded="false"
                 aria-controls="recovery-codes-section"
             >
@@ -79,7 +79,7 @@ new class extends Component {
                 icon="eye-slash"
                 icon:variant="outline"
                 variant="primary"
-                @click="showRecoveryCodes = false"
+                x-on:click="showRecoveryCodes = false"
                 aria-expanded="true"
                 aria-controls="recovery-codes-section"
             >

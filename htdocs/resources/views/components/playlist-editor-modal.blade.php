@@ -72,71 +72,18 @@
          with every re-render. --}}
     <div
         class="space-y-4"
-        x-data="{
-            order: @js($editOrder),
-            tracks: @js($editTracks),
-            dragging: null,
-            dirty: false,
+        x-data="playlistEditorTracks({
+            orderJson: @js(json_encode($editOrder)),
+            tracksJson: @js(json_encode($editTracks)),
             permalinkBase: @js($permalinkBase),
-            drop(targetId) {
-                if (! this.dragging || this.dragging === targetId) {
-                    this.dragging = null;
-                    return;
-                }
-
-                const from = this.order.indexOf(this.dragging);
-                const to = this.order.indexOf(targetId);
-
-                if (from === -1 || to === -1) {
-                    this.dragging = null;
-                    return;
-                }
-
-                this.order.splice(from, 1);
-                this.order.splice(to, 0, this.dragging);
-                this.dragging = null;
-                this.dirty = true;
-            },
-            track(id) {
-                return this.tracks.find((t) => t.id === id) ?? null;
-            },
-            slug(value) {
-                return String(value ?? '')
-                    .toLowerCase()
-                    .trim()
-                    .replace(/[^a-z0-9\s-]/g, '')
-                    .replace(/[\s-]+/g, '-')
-                    .replace(/^-+|-+$/g, '') || 'playlist';
-            },
-            previewPermalink() {
-                return this.permalinkBase + '/' + this.slug(this.$wire.playlistTitle);
-            },
-            durationLabel(milliseconds) {
-                if (! milliseconds) return '';
-                const seconds = Math.floor(milliseconds / 1000);
-                const minutes = Math.floor(seconds / 60);
-                return minutes + ':' + String(seconds % 60).padStart(2, '0');
-            },
-            async remove(id) {
-                await $wire.removeTrack(id);
-                this.order = this.order.filter((trackId) => trackId !== id);
-                this.tracks = this.tracks.filter((t) => t.id !== id);
-                this.dirty = true;
-            },
-        }"
-        x-on:playlist-order-saved.window="order = $event.detail.order; dirty = false"
+        })"
+        x-on:playlist-order-saved.window="applyOrder($event.detail.order)"
         {{-- A track added through the picker in this tab. The list
              is an Alpine list, so the server tells the scope about
              the new track. The check keeps it idempotent: a
              re-render may have re-seeded the list from the server
              already (the track is in the playlist by then). --}}
-        x-on:playlist-track-added.window="
-            const added = $event.detail.track;
-            if (! this.order.includes(added.id)) {
-                this.order.push(added.id);
-                this.tracks.push(added);
-            }
-        "
+        x-on:playlist-track-added.window="addTrack($event.detail.track)"
     >
         <div class="flex shrink-0 items-center gap-3">
             {{-- The COVER of the album / playlist. It is the
@@ -377,7 +324,7 @@
                         @else
                             value="{{ $permalink }}"
                         @endif
-                        onclick="this.select()"
+                        x-on:click="$event.target.select()"
                         class="min-w-0 flex-1 rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2 font-mono text-xs text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
                         data-test="{{ $testPrefix }}-permalink"
                     >

@@ -182,9 +182,14 @@ class AuthModalTest extends TestCase
             $view,
             'The modal must listen for the auth-required window event.',
         );
+        // The scope lives in a bundled module (the CSP-safe build
+        // of Alpine cannot read a function body in an attribute),
+        // so the call to the server lives THERE.
+        $module = (string) file_get_contents(base_path('resources/js/modals.js'));
+
         $this->assertStringContainsString(
             '$wire.show(',
-            $view,
+            $module,
             'The window event must open the modal.',
         );
     }

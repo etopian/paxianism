@@ -294,7 +294,7 @@ class TracksShowTest extends TestCase
             // click-to-seek wired through
             // onWaveformClick.
             ->assertSee('data-test="track-page-waveform"', false)
-            ->assertSee('@click="onWaveformClick($event)"', false)
+            ->assertSee('x-on:click="onWaveformClick($event)"', false)
             // wire:ignore keeps Livewire's morphdom
             // from touching the WaveSurfer canvas
             // (which would reset the playhead and
@@ -1175,7 +1175,7 @@ class TracksShowTest extends TestCase
             // before substring-matching, so the literal
             // `@submit.prevent="submit()"` is the exact text
             // we want to land in the rendered HTML.
-            ->assertSeeHtml('@submit.prevent="submit()"')
+            ->assertSeeHtml('x-on:submit.prevent="submit()"')
             // And it must NOT contain the broken multi-statement
             // wire:submit expression. assertDontSeeHtml is the
             // literal-needle counterpart that catches the
@@ -1224,12 +1224,22 @@ class TracksShowTest extends TestCase
             //    order, so the substring `@input="expand(); detectMention()"`
             //    confirms both calls land on the same handler.
             ->assertSeeHtml('x-init="expand()"')
-            ->assertSeeHtml('@input="expand(); detectMention()"')
+            ->assertSeeHtml('x-on:input="onInput()"')
             // Visual cap stays in lock-step with the JS clamp
             // so an unstyled height (e.g. from a future CSS
             // reset) can't make the field grow without bound.
             ->assertSeeHtml('min-h-[48px]')
             ->assertSeeHtml('max-h-[200px]');
+
+        // The two calls the input handler used to carry
+        // (`expand(); detectMention();`) live in the factory --
+        // the CSP-safe build of Alpine cannot read two
+        // statements in an attribute.
+        $module = (string) file_get_contents(base_path('resources/js/player/comment-composer.js'));
+
+        $this->assertStringContainsString('onInput()', $module);
+        $this->assertStringContainsString('this.expand();', $module);
+        $this->assertStringContainsString('this.detectMention();', $module);
     }
 
     public function test_comment_composer_renders_enter_to_submit_hint(): void
@@ -1263,12 +1273,12 @@ class TracksShowTest extends TestCase
             ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
             // Keydown handler is wired on the textarea so
             // Enter (no shift) routes to submit().
-            ->assertSeeHtml('@keydown="onComposerKeydown($event)"')
+            ->assertSeeHtml('x-on:keydown="onComposerKeydown($event)"')
             // The form's @submit handler is the second
             // entry point (the Post button) and is what
             // submit() actually fires through. Pin both
             // so the chain is provable from markup alone.
-            ->assertSeeHtml('@submit.prevent="submit()"')
+            ->assertSeeHtml('x-on:submit.prevent="submit()"')
             // The hint block has a stable test selector
             // and shows both key combinations. The two
             // <kbd> chips are inside a single paragraph
@@ -1326,18 +1336,23 @@ class TracksShowTest extends TestCase
             ->assertSeeHtml('x-text="charCount"')
             ->assertSeeHtml('x-text="maxChars"')
             // Colour-coded :class object form. The 90% branch
-            // uses Math.floor(maxChars * 0.9) so the threshold
-            // is stable for any future maxChars change. Each
-            // branch must be present; dropping one is a UX
-            // regression (user loses the warning colour at the
-            // threshold).
+            // uses the scope's `warningThreshold` getter
+            // (the CSP-safe Alpine build knows no `Math` global,
+            // so `Math.floor(maxChars * 0.9)` cannot be written
+            // in an attribute). Each branch must be present;
+            // dropping one is a UX regression (user loses the
+            // warning colour at the threshold).
             ->assertSeeHtml(
                 'charCount >= maxChars',
                 'char counter must switch to rose at the cap',
             )
             ->assertSeeHtml(
-                'charCount >= Math.floor(maxChars * 0.9)',
+                'charCount >= warningThreshold',
                 'char counter must switch to amber at 90% of the cap',
+            )
+            ->assertSeeHtml(
+                'charCount < warningThreshold',
+                'char counter must stay gray below 90% of the cap',
             )
             // 5. The textarea must be aria-describedby the
             //    meta block so screen readers announce the

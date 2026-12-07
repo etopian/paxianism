@@ -82,84 +82,21 @@
      performs the same sync as a safety net, for
      a mode picked somewhere else (e.g. the
      Appearance settings page, which binds
-     x-model="$flux.appearance"). --}}
+     x-model="$flux.appearance").
+
+     The scope itself lives in
+     resources/js/appearance-toggle.js (the
+     `appearanceToggle` Alpine data factory),
+     NOT in an inline `x-data` object: with
+     `livewire.csp_safe` on, Livewire ships the
+     CSP-safe build of Alpine, whose expression
+     parser cannot evaluate a function body --
+     an inline object with methods is a parse
+     error there and the button stops working. --}}
 <button
     type="button"
-    x-data="{
-        isDark: document.documentElement.classList.contains('dark'),
-        init() {
-            this.observer = new MutationObserver(() => {
-                this.isDark = document.documentElement.classList.contains('dark');
-            }).observe(document.documentElement, {
-                attributes: true,
-                attributeFilter: ['class'],
-            });
-        },
-        destroy() {
-            // Disconnect the observer when the component is torn
-            // down. Without this, every `wire:navigate` transition
-            // that re-creates the toggle (the landing page and the
-            // in-app header use different persist keys) leaves
-            // another observer running against a dead Alpine scope.
-            if (this.observer) {
-                this.observer.disconnect();
-            }
-        },
-        toggle() {
-            const html = document.documentElement;
-            const nextIsDark = !html.classList.contains('dark');
-            const value = nextIsDark ? 'dark' : 'light';
-
-            // 1. Flip the class first so the UI reacts immediately
-            //    and does not depend on anything below succeeding.
-            html.classList.toggle('dark');
-
-            // 2. Persist the choice under both keys: ours (read by
-            //    the anti-flicker script) and the Flux library's
-            //    (read by the Flux appearance script on the next
-            //    full page load).
-            try {
-                localStorage.setItem('flux-appearance', value);
-                localStorage.setItem('flux.appearance', value);
-            } catch (e) { /* private mode / quota -- best-effort */ }
-
-            // 2b. Mirror the choice into a cookie. The SERVER
-            //     renders the `class` attribute on <html> from it
-            //     (see App\Support\Appearance), because Livewire's
-            //     `wire:navigate` swap strips the class attribute
-            //     off <html> -- the new page is inserted and
-            //     style-computed before the class is back, so it
-            //     briefly paints in light mode.
-            try {
-                const secure = window.location.protocol === 'https:' ? '; Secure' : '';
-                document.cookie = 'paxianism-appearance=' + value
-                    + '; path=/; max-age=31536000; SameSite=Lax' + secure;
-            } catch (e) { /* cookies disabled -- best-effort */ }
-
-            // 3. Keep the Flux library's reactive state in sync.
-            //
-            //    This is the important one. The Flux library
-            //    registers `livewire:navigated -> applyAppearance(Flux.appearance)`
-            //    and its reactive value starts life as 'system'.
-            //    While it is 'system', EVERY page transition makes
-            //    Flux clear `localStorage.flux.appearance` and
-            //    repaint the page from the OS preference -- which
-            //    is why pressing a header link while in light mode
-            //    flipped the whole app to dark.
-            //
-            //    Writing the reactive value makes Flux apply the
-            //    user's own choice on the next transition instead
-            //    of the system one. It is wrapped in try/catch and
-            //    runs last so that a failure here can never stop
-            //    the toggle from working.
-            try {
-                if (window.Flux && typeof window.Flux.appearance !== 'undefined') {
-                    window.Flux.appearance = value;
-                }
-            } catch (e) { /* never let the sync break the toggle */ }
-        },
-    }"
-    @click="toggle()"
+    x-data="appearanceToggle"
+    x-on:click="toggle()"
     :aria-label="isDark ? @js(__('Switch to light mode')) : @js(__('Switch to dark mode'))"
     :aria-pressed="isDark ? 'true' : 'false'"
     :title="isDark ? @js(__('Light mode')) : @js(__('Dark mode'))"

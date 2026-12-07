@@ -229,7 +229,7 @@
 
     <audio id="audio" src="{{ $audioUrl }}" preload="none"></audio>
 
-    <script>
+    <script nonce="{{ app(\App\Support\Csp::class)->nonce() }}">
         (function () {
             var audio = document.getElementById('audio');
             var play = document.getElementById('play');

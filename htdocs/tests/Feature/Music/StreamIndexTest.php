@@ -123,7 +123,13 @@ class StreamIndexTest extends TestCase
         // ... the state it keeps (the `streamHero` Alpine store,
         // which writes the local storage) ...
         $this->assertStringContainsString('$store.streamHero.dismissed', $html);
-        $this->assertStringContainsString('$store.streamHero.dismiss()', $html);
+
+        // The dismiss itself lives in a bundled module (the
+        // CSP-safe build of Alpine cannot read a function body in
+        // an attribute).
+        $module = (string) file_get_contents(base_path('resources/js/stream-hero.js'));
+
+        $this->assertStringContainsString("Alpine.store('streamHero').dismiss()", $module);
     }
 
     public function test_the_hero_is_animated(): void

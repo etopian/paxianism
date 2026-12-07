@@ -63,12 +63,11 @@
 
         <button
             type="button"
-            @click="window.dispatchEvent(new CustomEvent('track-queued', { detail: {
+            x-on:click="$dispatch('track-queued', {
                 id: @js($track->id),
-            }}))"
+            })"
             class="inline-flex h-7 w-7 items-center justify-center rounded-full text-zinc-500 opacity-0 transition group-hover:opacity-100 focus:opacity-100 hover:bg-zinc-200 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
-            :aria-label="`Add ${@js($track->title)} to queue`"
-            aria-label="{{ __('Add to queue') }}"
+            aria-label="{{ __('Add :title to queue', ['title' => $track->title]) }}"
             title="{{ __('Add to queue') }}"
             data-test="track-card-add-to-queue"
         >
@@ -79,14 +78,14 @@
 
         <button
             type="button"
-            @click="window.dispatchEvent(new CustomEvent('track-selected', { detail: {
+            x-on:click="$dispatch('track-selected', {
                 id: @js($track->id),
                 slug: @js($track->slug),
                 title: @js($track->title),
                 artist: @js($track->persona->name),
                 duration_ms: @js($track->duration_ms),
                 cover_url: @js($track->cover_image_path ? \App\Support\StorageUrl::public($track->cover_image_path) : null),
-            }}))"
+            })"
             class="inline-flex h-7 w-7 items-center justify-center rounded-full bg-zinc-900 text-white opacity-0 transition group-hover:opacity-100 focus:opacity-100 dark:bg-white dark:text-zinc-900"
             aria-label="{{ __('Play track') }}"
             title="{{ __('Play') }}"

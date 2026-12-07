@@ -191,8 +191,8 @@
                 @if (! $this->tracks->isEmpty())
                     <button
                         type="button"
-                        x-data="{ added: false }"
-                        @click="window.dispatchEvent(new CustomEvent('playlist-queued', { detail: { ids: @js($this->tracks->pluck('id')->all()) } })); added = true; setTimeout(() => { added = false }, 2500)"
+                        x-data="playlistQueueButton({ ids: @js($this->tracks->pluck('id')->all()) })"
+                        x-on:click="queue()"
                         class="inline-flex items-center gap-1.5 rounded-md bg-rose-500 px-3 py-1.5 text-sm font-medium text-white shadow-sm transition hover:bg-rose-600 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:ring-offset-2 dark:focus:ring-offset-zinc-900"
                         data-test="playlist-add-to-player"
                     >
@@ -360,23 +360,23 @@
 
                             <span class="w-5 shrink-0 text-right text-xs tabular-nums text-zinc-400" x-text="index + 1"></span>
 
-                            <template x-if="track(id)?.artwork">
+                            <template x-if="trackArtwork(id)">
                                 <img
-                                    x-bind:src="track(id).artwork"
+                                    x-bind:src="trackArtwork(id)"
                                     alt=""
                                     class="h-8 w-8 shrink-0 rounded object-cover"
                                 >
                             </template>
 
                             <div class="min-w-0 flex-1 truncate text-sm">
-                                <span class="font-medium" x-text="track(id)?.title"></span>
+                                <span class="font-medium" x-text="trackTitle(id)"></span>
                                 <span class="px-1 text-zinc-300 dark:text-zinc-600" aria-hidden="true">·</span>
-                                <span class="text-zinc-500 dark:text-zinc-400" x-text="track(id)?.artist"></span>
+                                <span class="text-zinc-500 dark:text-zinc-400" x-text="trackArtist(id)"></span>
                             </div>
 
                             <span
                                 class="shrink-0 text-xs tabular-nums text-zinc-500 dark:text-zinc-400"
-                                x-text="durationLabel(track(id)?.duration)"
+                                x-text="durationLabel(trackDuration(id))"
                             ></span>
 
                             <button

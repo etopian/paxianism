@@ -84,7 +84,10 @@ class SeoMetadataTest extends TestCase
 
         // The Open Graph card.
         $this->assertStringContainsString('<meta property="og:type" content="music.song">', $html);
-        $this->assertStringContainsString('<meta property="og:title" content="Midnight Drive by '.$persona->name, $html);
+        // The name is escaped in the attribute -- a persona whose
+        // name carries an apostrophe ("O'Connell") would
+        // otherwise fail this assertion on some runs only.
+        $this->assertStringContainsString('<meta property="og:title" content="Midnight Drive by '.e($persona->name), $html);
         $this->assertStringContainsString('<meta name="robots" content="index, follow">', $html);
 
         // The structured data.

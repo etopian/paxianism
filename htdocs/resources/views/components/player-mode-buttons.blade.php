@@ -33,7 +33,7 @@
          queue instead of walking it in order. --}}
     <button
         type="button"
-        @click="toggleShuffle()"
+        x-on:click="toggleShuffle()"
         :class="shuffle ? 'text-rose-500' : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white'"
         :aria-pressed="shuffle ? 'true' : 'false'"
         :aria-label="shuffle ? 'Shuffle on' : 'Shuffle off'"
@@ -55,7 +55,7 @@
          reading the label. --}}
     <button
         type="button"
-        @click="cycleRepeat()"
+        x-on:click="cycleRepeat()"
         :class="repeat !== 'off' ? 'text-rose-500' : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white'"
         :aria-pressed="repeat !== 'off' ? 'true' : 'false'"
         :aria-label="repeat === 'one' ? 'Repeat one' : (repeat === 'all' ? 'Repeat all' : 'Repeat off')"

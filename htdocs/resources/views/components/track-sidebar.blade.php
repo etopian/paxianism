@@ -59,10 +59,13 @@
     are bound via Alpine (`:style`) so the
     dark/light variants can switch in
     response to `$flux.dark` at runtime,
-    just like the hero. The values are
-    json-encoded with `@js(...)` so the
-    Alpine scope picks them up as a plain
-    object.
+    just like the hero. The values travel as
+    a JSON STRING (`colorsJson`) and are
+    decoded by the `coverTint` factory: the
+    expression language of the CSP-safe
+    Alpine build knows no `JSON` global, so
+    a `JSON.parse(...)` call in an attribute
+    would fail.
 
     Opacities:
     - top stop   : 50% (0x7f) of color one
@@ -109,11 +112,9 @@
     class="space-y-4 rounded-xl p-3 lg:sticky lg:top-4"
     data-test="track-sidebar"
     aria-label="{{ __('Track statistics') }}"
-    x-data="{ coverColors: @js($coverColors ?? null) }"
-    :style="typeof coverColors === 'object' && coverColors !== null
-        ? `background-image: linear-gradient(180deg, ${($flux.dark ? coverColors.color_one_light : coverColors.color_one_dark)}7f 0%, ${($flux.dark ? coverColors.color_two_light : coverColors.color_two_dark)}59 50%, ${($flux.dark ? coverColors.color_one_light : coverColors.color_one_dark)}40 100%)` + ';' + `border: 1px solid ${$flux.dark ? coverColors.color_one_light + '59' : coverColors.color_one_dark + '59'}`
-        : ''"
-    :data-has-cover-tint="typeof coverColors === 'object' && coverColors !== null ? 'true' : 'false'"
+    x-data="coverTint({ colorsJson: @js(json_encode($coverColors ?? [])), withBorder: true })"
+    :style="coverTintStyle"
+    :data-has-cover-tint="hasCoverTint ? 'true' : 'false'"
 >
     {{-- TRACK STATS CARD --}}
     <section
@@ -191,7 +192,7 @@
                     <a
                         href="#comments"
                         class="hover:underline"
-                        onclick="document.getElementById('comments-list')?.scrollIntoView({behavior:'smooth'})"
+                        x-on:click="scrollToComments()"
                     >
                         {{ __('Comments') }}
                     </a>
