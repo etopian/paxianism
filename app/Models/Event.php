@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Notifications\EventAnnounced;
 use Database\Factories\EventFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -30,6 +31,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $ends_at
  * @property string|null $description
  * @property string|null $ticket_url
+ * @property array<int, mixed>|null $links
  * @property bool $is_public
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -45,10 +47,16 @@ use Illuminate\Support\Carbon;
     'ends_at',
     'description',
     'ticket_url',
+    'links',
     'is_public',
 ])]
 class Event extends Model
 {
+    /**
+     * How many extra links an event may carry.
+     */
+    public const MAX_LINKS = 10;
+
     /** @use HasFactory<EventFactory> */
     use HasFactory;
 
@@ -63,7 +71,34 @@ class Event extends Model
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
             'is_public' => 'boolean',
+            'links' => 'array',
         ];
+    }
+
+    /**
+     * Tell the followers that the event was announced.
+     *
+     * The notification goes to the accounts behind the personas
+     * that follow the announcer -- never to the artist's own
+     * accounts, and never for a private event (a private event is
+     * a reminder for its owner, not an announcement).
+     */
+    protected static function booted(): void
+    {
+        static::created(function (self $event): void {
+            if (! $event->is_public) {
+                return;
+            }
+
+            // The persona exists: the foreign key cascades the
+            // events away with it.
+            $persona = $event->persona;
+
+            $persona->notifyFollowers(
+                new EventAnnounced($persona, $event),
+                $persona,
+            );
+        });
     }
 
     /**
@@ -128,5 +163,54 @@ class Event extends Model
     public function startsAtLabel(): string
     {
         return $this->starts_at->translatedFormat('D, j M Y \a\t H:i');
+    }
+
+    /**
+     * The extra links of the event (the `links` column), the
+     * empty rows dropped.
+     *
+     * @return list<array{label: string, url: string}>
+     */
+    public function extraLinkRows(): array
+    {
+        $rows = [];
+
+        foreach ($this->links ?? [] as $link) {
+            if (! is_array($link)) {
+                continue;
+            }
+
+            $url = trim((string) ($link['url'] ?? ''));
+
+            if ($url === '') {
+                continue;
+            }
+
+            $label = trim((string) ($link['label'] ?? ''));
+
+            $rows[] = [
+                'label' => $label !== '' ? $label : __('Link'),
+                'url' => $url,
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * The links of the event: the tickets first, then the extra
+     * ones the artist added.
+     *
+     * @return list<array{label: string, url: string}>
+     */
+    public function linkRows(): array
+    {
+        $rows = [];
+
+        if ($this->ticket_url !== null && trim($this->ticket_url) !== '') {
+            $rows[] = ['label' => __('Tickets'), 'url' => $this->ticket_url];
+        }
+
+        return [...$rows, ...$this->extraLinkRows()];
     }
 }

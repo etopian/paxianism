@@ -1185,6 +1185,17 @@ class Show extends Component
 
     public string $eventTicketUrl = '';
 
+    /**
+     * The extra links of the event (the tickets have their own
+     * field).
+     *
+     * A public property, so it is untrusted input: the action
+     * cleans every row again before it is written.
+     *
+     * @var array<int, array{label: string, url: string}>
+     */
+    public array $eventLinks = [];
+
     public bool $eventIsPublic = true;
 
     /**
@@ -1233,6 +1244,7 @@ class Show extends Component
         $this->eventEndsAt = $event->ends_at?->format('Y-m-d\TH:i') ?? '';
         $this->eventDescription = (string) $event->description;
         $this->eventTicketUrl = (string) $event->ticket_url;
+        $this->eventLinks = $event->extraLinkRows();
         $this->eventIsPublic = (bool) $event->is_public;
         $this->resetErrorBag();
         $this->showEventModal = true;
@@ -1246,6 +1258,48 @@ class Show extends Component
         $this->showEventModal = false;
         $this->editingEventId = null;
         $this->resetEventForm();
+    }
+
+    /**
+     * Add a link row to the modal.
+     *
+     * The "+" button next to the links: an event often has more
+     * than one address (the tickets, the venue, the band's page).
+     * Owner-only, and it never grows past `Event::MAX_LINKS`.
+     */
+    public function addEventLink(): void
+    {
+        if (! $this->canManageContent()) {
+            return;
+        }
+
+        if (count($this->eventLinks) >= Event::MAX_LINKS) {
+            return;
+        }
+
+        $this->eventLinks[] = ['label' => '', 'url' => ''];
+    }
+
+    /**
+     * Remove a link row from the modal.
+     *
+     * The index comes from the browser, so it is checked against
+     * the current list before anything is removed.
+     */
+    public function removeEventLink(int $index): void
+    {
+        if (! $this->canManageContent()) {
+            return;
+        }
+
+        if (! array_key_exists($index, $this->eventLinks)) {
+            return;
+        }
+
+        unset($this->eventLinks[$index]);
+
+        // The list is a list again (the keys were the indexes).
+        $this->eventLinks = array_values($this->eventLinks);
     }
 
     /**
@@ -1272,6 +1326,7 @@ class Show extends Component
             'ends_at' => $validated['eventEndsAt'] ?? null,
             'description' => $validated['eventDescription'] ?? null,
             'ticket_url' => $validated['eventTicketUrl'] ?? null,
+            'links' => $validated['eventLinks'] ?? [],
             'is_public' => (bool) ($validated['eventIsPublic'] ?? true),
         ];
 
@@ -1345,6 +1400,12 @@ class Show extends Component
             ],
             'eventDescription' => ['nullable', 'string', 'max:2000'],
             'eventTicketUrl' => ['nullable', 'string', 'url', 'max:2048'],
+            // The extra links: a list of label + url rows the
+            // artist added with the "+" button. The rules are
+            // per row, so a broken row points at itself.
+            'eventLinks' => ['array', 'max:'.Event::MAX_LINKS],
+            'eventLinks.*.label' => ['nullable', 'string', 'max:60'],
+            'eventLinks.*.url' => ['nullable', 'string', 'url:http,https', 'max:2048'],
             'eventIsPublic' => ['boolean'],
         ];
     }
@@ -1362,6 +1423,7 @@ class Show extends Component
         $this->eventEndsAt = '';
         $this->eventDescription = '';
         $this->eventTicketUrl = '';
+        $this->eventLinks = [];
         $this->eventIsPublic = true;
     }
 

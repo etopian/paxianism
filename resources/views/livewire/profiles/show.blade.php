@@ -873,7 +873,7 @@
                                         </p>
                                     @endif
                                 </div>
-                                <div class="flex shrink-0 items-center gap-1">
+                                <div class="flex shrink-0 flex-wrap items-center justify-end gap-1">
                                     @if ($event->ticket_url)
                                         <a
                                             href="{{ $event->ticket_url }}"
@@ -888,6 +888,9 @@
                                             <span>{{ __('Tickets') }}</span>
                                         </a>
                                     @endif
+                                    @foreach ($event->extraLinkRows() as $link)
+                                        <x-event-link :label="$link['label']" :url="$link['url']" />
+                                    @endforeach
                                     @if ($canManageContent)
                                         {{-- Edit. Manager-only: it opens the
                                              same modal, pre-filled with the
@@ -930,6 +933,13 @@
                                         <p class="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400" data-test="profile-event-location">
                                             {{ $event->locationLabel() }}
                                         </p>
+                                    @endif
+                                    @if ($event->extraLinkRows() !== [])
+                                        <div class="mt-2 flex flex-wrap items-center gap-1">
+                                            @foreach ($event->extraLinkRows() as $link)
+                                                <x-event-link :label="$link['label']" :url="$link['url']" />
+                                            @endforeach
+                                        </div>
                                     @endif
                                 </div>
                                 @if ($canManageContent)
@@ -1499,6 +1509,61 @@
                     />
                     <flux:error name="eventTicketUrl" />
                     <flux:description>{{ __('Optional. Where the tickets are sold.') }}</flux:description>
+                </flux:field>
+
+                {{-- The extra links. An event often has more than
+                     one address (the venue's page, the band's
+                     page, a video of the last one), so the artist
+                     adds a row with the "+" button. --}}
+                <flux:field>
+                    <flux:label>{{ __('Links') }}</flux:label>
+                    <flux:description>{{ __('Optional. Other places: the venue, the band, a video.') }}</flux:description>
+
+                    <div class="space-y-2" data-test="profile-event-links">
+                        @foreach ($this->eventLinks as $index => $link)
+                            <div class="flex items-start gap-2" data-test="profile-event-link-row">
+                                <flux:input
+                                    wire:model="eventLinks.{{ $index }}.label"
+                                    maxlength="60"
+                                    :placeholder="__('Label')"
+                                    class="w-1/3"
+                                    data-test="profile-event-link-label"
+                                />
+                                <flux:input
+                                    wire:model="eventLinks.{{ $index }}.url"
+                                    type="url"
+                                    maxlength="2048"
+                                    :placeholder="__('https://')"
+                                    class="flex-1"
+                                    data-test="profile-event-link-url"
+                                />
+                                <flux:button
+                                    type="button"
+                                    variant="ghost"
+                                    icon="trash"
+                                    :aria-label="__('Remove the link')"
+                                    title="{{ __('Remove the link') }}"
+                                    wire:click="removeEventLink({{ $index }})"
+                                    data-test="profile-event-link-remove"
+                                />
+                            </div>
+
+                            <flux:error name="eventLinks.{{ $index }}.label" />
+                            <flux:error name="eventLinks.{{ $index }}.url" />
+                        @endforeach
+                    </div>
+
+                    <div>
+                        <flux:button
+                            type="button"
+                            variant="ghost"
+                            icon="plus"
+                            wire:click="addEventLink"
+                            data-test="profile-event-link-add"
+                        >
+                            {{ __('Add a link') }}
+                        </flux:button>
+                    </div>
                 </flux:field>
 
                 <flux:field>

@@ -26,7 +26,7 @@ class UpdateEvent
     use NormalizesEventAttributes;
 
     /**
-     * @param  array{title: string, venue?: string|null, city?: string|null, country?: string|null, starts_at: string, ends_at?: string|null, description?: string|null, ticket_url?: string|null, is_public?: bool}  $data
+     * @param  array{title: string, venue?: string|null, city?: string|null, country?: string|null, starts_at: string, ends_at?: string|null, description?: string|null, ticket_url?: string|null, links?: array<int, mixed>|null, is_public?: bool}  $data
      */
     public function update(Event $event, array $data): Event
     {
@@ -50,6 +50,7 @@ class UpdateEvent
             'ends_at' => $endsAt,
             'description' => $this->cleanEventField($data['description'] ?? null),
             'ticket_url' => $this->cleanEventField($data['ticket_url'] ?? null),
+            'links' => $this->normaliseEventLinks(is_array($data['links'] ?? null) ? $data['links'] : null),
             'is_public' => (bool) ($data['is_public'] ?? true),
         ]);
 

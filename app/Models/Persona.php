@@ -732,6 +732,69 @@ class Persona extends Model
     }
 
     /**
+     * Notify the accounts behind the personas that follow this
+     * one.
+     *
+     * A follower is a PERSONA, so the notification is sent to the
+     * accounts that manage it -- the same way the persona's own
+     * notifications work.
+     *
+     * Two groups never hear about it:
+     *
+     *  - the accounts that manage THIS persona (the artist
+     *    announces their own event; they know about it already),
+     *  - the accounts that manage the actor's persona (they are the
+     *    ones who posted it).
+     *
+     * @param  Notification  $notification
+     */
+    public function notifyFollowers(object $notification, ?self $actor = null): void
+    {
+        $followers = $this->followers()
+            ->where('personas.id', '!=', $this->id)
+            ->get();
+
+        if ($followers->isEmpty()) {
+            return;
+        }
+
+        // The accounts that manage this persona: they are the
+        // artist, they do not need to be told about their own
+        // announcement.
+        $ownManagers = $this->members()
+            ->wherePivot('status', PersonaMember::STATUS_ACTIVE)
+            ->pluck('users.id')
+            ->map(fn (mixed $id): int => (int) $id)
+            ->all();
+
+        // The accounts that manage the actor's persona: they are
+        // the ones who posted the event.
+        $actorManagers = $actor !== null
+            ? $actor->members()
+                ->wherePivot('status', PersonaMember::STATUS_ACTIVE)
+                ->pluck('users.id')
+                ->map(fn (mixed $id): int => (int) $id)
+                ->all()
+            : [];
+
+        $skip = array_values(array_unique([...$ownManagers, ...$actorManagers]));
+
+        foreach ($followers as $follower) {
+            $members = $follower->members()
+                ->wherePivot('status', PersonaMember::STATUS_ACTIVE)
+                ->get();
+
+            foreach ($members as $member) {
+                if (in_array((int) $member->id, $skip, true)) {
+                    continue;
+                }
+
+                $member->notify($notification);
+            }
+        }
+    }
+
+    /**
      * The personas this one follows.
      *
      * @return BelongsToMany<Persona, $this>

@@ -32,6 +32,11 @@
     // as plain text for those -- never a broken /p/ link, and
     // never an account-name link (accounts are not public).
     $actorSlug = $data['actor_slug'] ?? null;
+    // The date of an announced event (the notification carries the
+    // ISO stamp, so it survives a timezone change).
+    $eventStartsAt = ! empty($data['event_starts_at'])
+        ? \Illuminate\Support\Carbon::parse($data['event_starts_at'])
+        : null;
 @endphp
 
 @switch($data['type'] ?? '')
@@ -108,6 +113,32 @@
                 <span class="font-medium text-zinc-500 line-through">{{ $data['track_title'] }}</span>
             @endif
         </p>
+        @break
+    @case('event_announced')
+        <p>
+            @if ($actorSlug !== null)
+                <a href="/p/{{ $actorSlug }}" wire:navigate class="font-medium hover:underline">{{ $data['actor_name'] }}</a>
+            @else
+                <span class="font-medium">{{ $data['actor_name'] }}</span>
+            @endif
+            {{ __('announced the event') }}
+            <span class="font-medium">{{ $data['event_title'] }}</span>
+        </p>
+        @if ($eventStartsAt !== null)
+            <p class="mt-1 text-zinc-600 dark:text-zinc-400">
+                {{ $eventStartsAt->translatedFormat('D, j M Y \a\t H:i') }}
+            </p>
+        @endif
+        @if ($actorSlug !== null)
+            <p class="mt-1">
+                <a
+                    href="/p/{{ $actorSlug }}/events"
+                    wire:navigate
+                    class="font-medium hover:underline"
+                    data-test="notification-event-link"
+                >{{ __('See the events') }}</a>
+            </p>
+        @endif
         @break
     @case('community_post_commented')
         <p>
