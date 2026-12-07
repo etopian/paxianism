@@ -101,20 +101,62 @@
 
         {{-- Primary navigation. Labels collapse to icons on small
              screens; the links themselves are always present, so no
-             destination is hidden behind the overflow popup. --}}
+             destination is hidden behind the overflow popup.
+
+             The "persona" entry is special: it points at the
+             account's OWN public page -- the persona it is acting
+             as right now -- so its href carries that persona's
+             slug and its tooltip names that persona. It is skipped
+             when the account has no active persona. --}}
         <nav class="flex items-center gap-0.5" data-test="landing-header-nav">
             @foreach (\App\Navigation\MainMenu::primaryItems() as $item)
                 @continue(! \App\Navigation\MainMenu::isVisibleTo($item, $authenticated))
+
+                @php
+                    // The active persona, for the item that points
+                    // at the account's own public page.
+                    $activePersona = \App\Navigation\MainMenu::needsActivePersona($item) && $authenticated
+                        ? auth()->user()->activePersona()
+                        : null;
+                @endphp
+
+                @continue(\App\Navigation\MainMenu::needsActivePersona($item) && $activePersona === null)
+
+                @php
+                    $href = $activePersona !== null
+                        ? route($item['route'], ['persona' => $activePersona])
+                        : route($item['route']);
+
+                    // The persona's own page is current when that
+                    // persona's page is the one being viewed.
+                    $isCurrent = $activePersona !== null
+                        ? request()->routeIs('persona.show')
+                            && request()->route('persona')?->slug === $activePersona->slug
+                        : \App\Navigation\MainMenu::isCurrent($item);
+                @endphp
+
                 <a
-                    href="{{ route($item['route']) }}"
+                    href="{{ $href }}"
                     wire:navigate
-                    @if (\App\Navigation\MainMenu::isCurrent($item)) aria-current="page" @endif
+                    @if ($isCurrent) aria-current="page" @endif
+                    @if ($activePersona !== null) title="{{ __('View :persona', ['persona' => $activePersona->name]) }}" @endif
                     class="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
                     data-test="header-nav-{{ $item['key'] }}"
                 >
                     <flux:icon :icon="$item['icon']" class="size-4 shrink-0" />
+                    {{-- Every menu item shows its LABEL as the visible
+                         text (the label is what the menu contract
+                         promises). The persona entry names the
+                         persona it points at in its tooltip and in
+                         the screen-reader label on the narrow
+                         screens, where there is no room for a
+                         second word. --}}
                     <span class="hidden md:inline">{{ __($item['label']) }}</span>
-                    <span class="sr-only md:hidden">{{ __($item['label']) }}</span>
+                    <span class="sr-only md:hidden">
+                        {{ $activePersona !== null
+                            ? __(':label: :persona', ['label' => __($item['label']), 'persona' => $activePersona->name])
+                            : __($item['label']) }}
+                    </span>
                 </a>
             @endforeach
         </nav>

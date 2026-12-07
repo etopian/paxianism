@@ -51,6 +51,14 @@ class PersonaFactory extends Factory
     public function configure(): static
     {
         return $this->afterCreating(function (Persona $persona): void {
+            // The factory was told WHO owns the persona (forUser /
+            // managedBy stamp the owner on the row), so that
+            // account is attached by their own hook -- a fresh
+            // stranger must not claim the persona first.
+            if ($persona->created_by !== null) {
+                return;
+            }
+
             if (PersonaMember::query()->where('persona_id', $persona->id)->exists()) {
                 return;
             }
@@ -68,13 +76,14 @@ class PersonaFactory extends Factory
      */
     public function forUser(User $user, bool $makeDefault = false): static
     {
-        return $this->afterCreating(function (Persona $persona) use ($user, $makeDefault): void {
-            if (PersonaMember::query()->where('persona_id', $persona->id)->exists()) {
-                return;
-            }
+        return $this->state(['created_by' => $user->id])
+            ->afterCreating(function (Persona $persona) use ($user, $makeDefault): void {
+                if (PersonaMember::query()->where('persona_id', $persona->id)->exists()) {
+                    return;
+                }
 
-            self::attachOwner($persona, $user, $makeDefault);
-        });
+                self::attachOwner($persona, $user, $makeDefault);
+            });
     }
 
     /**
@@ -112,16 +121,29 @@ class PersonaFactory extends Factory
      */
     public function managedBy(User $user, PersonaRole $role = PersonaRole::Owner): static
     {
-        return $this->afterCreating(function (Persona $persona) use ($user, $role): void {
-            PersonaMember::query()->updateOrCreate(
-                ['persona_id' => $persona->id, 'user_id' => $user->id],
-                [
-                    'role' => $role,
-                    'status' => PersonaMember::STATUS_ACTIVE,
-                    'joined_at' => now(),
-                ],
-            );
-        });
+        // A MANAGER (any role but the owner) joins the persona's
+        // team -- the persona still gets the automatic owner from
+        // the factory's own hook, so it is never left without one.
+        if ($role !== PersonaRole::Owner) {
+            return $this->afterCreating(function (Persona $persona) use ($user, $role): void {
+                PersonaMember::query()->updateOrCreate(
+                    ['persona_id' => $persona->id, 'user_id' => $user->id],
+                    [
+                        'role' => $role,
+                        'status' => PersonaMember::STATUS_ACTIVE,
+                        'joined_at' => now(),
+                    ],
+                );
+            });
+        }
+
+        // The owner: the account IS the creator of the persona, so
+        // the row says so and the factory's own hook does not
+        // invent a stranger owner.
+        return $this->state(['created_by' => $user->id])
+            ->afterCreating(function (Persona $persona) use ($user): void {
+                self::attachOwner($persona, $user);
+            });
     }
 
     public function verified(): static

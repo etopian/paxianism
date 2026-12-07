@@ -48,6 +48,11 @@ namespace App\Navigation;
  *                           the href. Omit for placeholder / non-
  *                           linked items (e.g. the disabled Search
  *                           entry, which currently has no route).
+ *   persona          bool    When true the item points at the
+ *                           ACTIVE persona's own page, so its href
+ *                           needs that persona (its slug). The
+ *                           entry is skipped when the account has
+ *                           no active persona.
  *   routes           ?list<string>  Optional. When set, the "is
  *                           current" check matches if ANY of these
  *                           route names is the active one. Use this
@@ -149,6 +154,19 @@ final class MainMenu
                 // next to About for guests.
                 'placement' => self::PLACEMENT_PRIMARY,
                 'guest' => true,
+            ],
+            [
+                'key' => 'persona',
+                'label' => 'Profile',
+                'icon' => 'megaphone',
+                'route' => 'persona.show',
+                'placement' => self::PLACEMENT_PRIMARY,
+                'authed' => true,
+                // The account's own public page: the persona it is
+                // ACTING as right now. The href is dynamic (it
+                // carries the persona's slug), and the bar's
+                // tooltip names that persona.
+                'persona' => true,
             ],
             [
                 'key' => 'upload',
@@ -283,6 +301,21 @@ final class MainMenu
         }
 
         return true;
+    }
+
+    /**
+     * Whether the item's route points at the ACTIVE persona's own
+     * page.
+     *
+     * Such an item needs the persona to build its href (the route
+     * is `/p/{persona:slug}`), and it is skipped when the account
+     * has no active persona.
+     *
+     * @param  array<string, mixed>  $item
+     */
+    public static function needsActivePersona(array $item): bool
+    {
+        return (bool) ($item['persona'] ?? false);
     }
 
     /**
