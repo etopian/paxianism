@@ -1,0 +1,48 @@
+# Build image for the Paxianism application.
+#
+# It is the SAME image the live containers run (`paxianism/app`) plus the
+# two tools the live image deliberately does not carry: Composer and
+# Node.js. Nothing else changes -- same PHP, same extensions, same
+# ffmpeg -- so `composer install` resolves against exactly the runtime
+# the application is served by.
+#
+# The container runs ONCE, before app / worker / scheduler: it looks at
+# the bind-mounted project and, when something is missing, installs the
+# PHP dependencies and builds the front-end assets. It then exits 0, so
+# compose's `service_completed_successfully` lets the rest start.
+#
+#   docker build -f Dockerfile.build -t paxianism/build:latest .
+
+ARG BASE_IMAGE=paxianism/app:latest
+ARG COMPOSER_VERSION=2
+
+FROM composer:${COMPOSER_VERSION} AS composer
+
+FROM ${BASE_IMAGE}
+
+# nodejs/npm build the assets (`npm run build` -> `vp build`, Vite Plus);
+# git + unzip are what Composer needs for a package that is installed
+# from a VCS repository or a dist archive.
+RUN apk add --no-cache \
+        nodejs \
+        npm \
+        git \
+        unzip \
+    && rm -rf /var/cache/apk/*
+
+COPY --from=composer /usr/bin/composer /usr/local/bin/composer
+
+# The container runs as the HOST user (PUID/PGID through compose), whose
+# HOME does not exist in the image -- Composer and npm both want a
+# writable home for their caches.
+ENV HOME=/tmp \
+    COMPOSER_HOME=/tmp/composer \
+    NPM_CONFIG_CACHE=/tmp/npm-cache \
+    COMPOSER_ALLOW_SUPERUSER=0
+
+COPY resources/build-entrypoint.sh /usr/local/sbin/build-entrypoint
+RUN chmod +x /usr/local/sbin/build-entrypoint
+
+WORKDIR /app
+
+ENTRYPOINT ["/usr/local/sbin/build-entrypoint"]

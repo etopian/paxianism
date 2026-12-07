@@ -10,13 +10,15 @@ stays owned by your host user.
 ```
 docker/
   Dockerfile                     php-fpm + nginx + supervisor + ffmpeg (no app code)
-  docker-compose.yml             app + worker + scheduler + typesense
+  Dockerfile.build               the same image + Composer + Node.js (one-shot build)
+  docker-compose.yml             build + app + worker + scheduler + typesense
   docker-compose.mysql.yml       MySQL -- its own container and stack
   docker-compose.nginx-proxy.yml the shared front door (optional)
   .env.example                   -> copy to .env
-  build.sh                       build / push the runtime image
+  build.sh                       build / push both images
   resources/
     entrypoint.sh                waits for MySQL, optional migrations, execs supervisord
+    build-entrypoint.sh          installs vendor/ + builds public/build when missing
     nginx/nginx.conf             non-root nginx (pid + temp paths in /tmp)
     nginx/laravel.conf           the Laravel site, incl. the /storage alias
     php/php.ini                  upload limits (config/media.php caps at 50 MB)
@@ -30,6 +32,7 @@ docker/
 
 | Service     | Container runs                                | Network                 |
 | ----------- | --------------------------------------------- | ----------------------- |
+| `build`     | one-shot: `composer install` + `npm run build` when missing, then exits | `paxianism` |
 | `app`       | supervisord → `php-fpm` + `nginx` (:8080)     | `paxianism`, `nginx-proxy` |
 | `worker`    | supervisord → `php artisan queue:work`        | `paxianism`             |
 | `scheduler` | supervisord → `php artisan schedule:work`     | `paxianism`             |
@@ -63,7 +66,8 @@ cp .env.example .env
 $EDITOR .env                       # passwords, VIRTUAL_HOST, APP_URL
 php ../artisan key:generate --show # put the key into APP_KEY
 
-# 2. the dependencies live on the HOST (the project is bind-mounted)
+# 2. (optional) the dependencies -- the `build` service below does this
+#    for you when vendor/ or public/build/ are missing
 cd .. && composer install && npm ci && npm run build && cd docker
 
 # 3. the front door and the database
@@ -80,6 +84,45 @@ Then open `http://paxianism.localhost` (or whatever `VIRTUAL_HOST` says).
 
 `RUN_MIGRATIONS=true` in `.env` makes the app container migrate on every
 start; leave it off and run migrations by hand when you deploy.
+
+## The `build` service (the site is built for you)
+
+The project is bind-mounted, so `vendor/` and `public/build/` come from
+the HOST -- and on a fresh checkout they are not there, which makes
+every page 500 until somebody runs Composer and npm by hand.
+
+The **`build`** service answers exactly that question, once, before the
+other three start:
+
+```bash
+docker compose up -d          # build runs first, app/worker/scheduler wait for it
+docker compose logs build     # what it decided and what it installed
+```
+
+* `vendor/autoload.php` (and `vendor/composer/installed.json`) missing
+  -> `composer install --no-interaction --prefer-dist`
+* `public/build/manifest.json` missing -> `npm ci` (or `npm install`
+  without a lock file) and `npm run build`
+* both present -> it says so and exits in a second, touching nothing
+
+`app`, `worker` and `scheduler` declare
+`depends_on: build: condition: service_completed_successfully`, so a
+FAILED build (a broken `composer.lock`, a Vite error) keeps the stack
+down instead of serving 500s. `restart: "no"` -- it is a one-shot job,
+never a loop.
+
+**The image** (`Dockerfile.build` -> `paxianism/build:latest`) is the
+**same image the live containers run** (`paxianism/app:latest`, built
+from `Dockerfile`) plus Composer and Node.js, so the PHP dependencies
+are resolved against exactly the PHP the application is served by.
+Compose passes the base as a named context (`service:app`), so a fresh
+machine never needs a hand-built `paxianism/app:latest` first;
+`./build.sh` builds both images by hand.
+
+It runs as `PUID:PGID` like the others, so `vendor/` and
+`public/build/` stay owned by you on the host. Extra flags go through
+`COMPOSER_FLAGS` / `NPM_FLAGS` in `docker/.env`
+(e.g. `COMPOSER_FLAGS=--no-dev`).
 
 ## MySQL and the migrations
 

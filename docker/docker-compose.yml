@@ -1,5 +1,6 @@
 # The Paxianism application stack.
 #
+#   build      composer install + npm run build, ONCE, before the others
 #   app        nginx + php-fpm (supervisord) -- reached through proxy
 #   worker     php artisan queue:work        (supervisord, auto-restart)
 #   scheduler  php artisan schedule:work     (supervisord, auto-restart)
@@ -39,6 +40,46 @@ x-app: &app-common
 
 services:
   # ------------------------------------------------------------------
+  # The build container: it answers "has the site been built?" against
+  # the bind-mounted project and, when it has not, runs `composer
+  # install` and `npm ci && npm run build`. Then it EXITS 0 -- the three
+  # application containers wait for that (`service_completed_successfully`).
+  #
+  # It is the SAME image as the live one (paxianism/app) plus Composer
+  # and Node.js, so the dependencies are resolved against exactly the
+  # PHP the application is served by. The base is built through the
+  # named context below, so a fresh machine never needs a hand-built
+  # paxianism/app:latest first.
+  # ------------------------------------------------------------------
+  build:
+    build:
+      context: .
+      dockerfile: Dockerfile.build
+      args:
+        BASE_IMAGE: paxianism/app:latest
+      # BuildKit resolves the FROM in Dockerfile.build against this
+      # named context, so the base is the `app` service's own image --
+      # built from the same Dockerfile -- instead of something that has
+      # to exist on the machine already.
+      additional_contexts:
+        paxianism/app:latest: service:app
+    image: paxianism/build:latest
+    # A one-shot job: it must never be restarted into an endless loop.
+    restart: "no"
+    user: "${PUID:-1000}:${PGID:-1000}"
+    # The same environment the live containers get: `composer install`
+    # runs `php artisan package:discover`, which boots the application.
+    env_file:
+      - .env
+    environment:
+      COMPOSER_FLAGS: ${COMPOSER_FLAGS:-}
+      NPM_FLAGS: ${NPM_FLAGS:-}
+    volumes:
+      - ..:/app
+    networks:
+      - paxianism
+
+  # ------------------------------------------------------------------
   # The web container. proxy discovers it through VIRTUAL_HOST /
   # VIRTUAL_PORT on the shared `proxy` network.
   # ------------------------------------------------------------------
@@ -57,6 +98,8 @@ services:
       - paxianism
       - proxy
     depends_on:
+      build:
+        condition: service_completed_successfully
       typesense:
         condition: service_healthy
     healthcheck:
@@ -80,6 +123,8 @@ services:
       WORKER_PROCESSES: ${WORKER_PROCESSES:-2}
       WAIT_FOR_DB: "true"
     depends_on:
+      build:
+        condition: service_completed_successfully
       typesense:
         condition: service_healthy
     healthcheck:
@@ -105,6 +150,8 @@ services:
     <<: *app-common
     command: ["/usr/bin/supervisord", "-c", "/etc/supervisor/supervisord-scheduler.conf"]
     depends_on:
+      build:
+        condition: service_completed_successfully
       typesense:
         condition: service_healthy
     healthcheck:
