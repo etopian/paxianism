@@ -93,6 +93,27 @@ class Persona extends Model
     use BuildsSearchPayload, HasFactory, Searchable;
 
     /**
+     * The banner every NEWLY created persona starts with (see
+     * `App\Actions\Personas\CreatePersona`). The file ships with
+     * the repo (`resources/images/default-profile-banner.jpg`)
+     * and the migration
+     * `2026_12_16_000001_add_default_persona_banner` places it at
+     * this path on the public disk.
+     *
+     * The path is RESERVED: uploaded banners live at
+     * `banners/{persona_id}.{ext}`, so nothing can collide with
+     * it, and `App\Livewire\Actions\UpdatePersona` refuses to
+     * delete it when a persona replaces or removes its banner --
+     * one shared file serves every new profile.
+     *
+     * Removing a banner (the manage page's "remove") still nulls
+     * `banner_path` on purpose: "I do not want a banner" is an
+     * explicit choice, and the profile falls back to the stacked
+     * hero.
+     */
+    public const DEFAULT_BANNER_PATH = 'banners/default.jpg';
+
+    /**
      * Bootstrap the model: derive a unique slug from the name when
      * the caller did not provide one.
      */
@@ -107,6 +128,25 @@ class Persona extends Model
 
             if (empty($persona->type)) {
                 $persona->type = PersonaType::Artist;
+            }
+        });
+
+        static::saving(function (self $persona): void {
+            // The free text never carries surrounding whitespace.
+            //
+            // It is shown in the header, on the profile, in the page
+            // titles and in the search results: a trailing space
+            // ("Ali ") is invisible in a form but visible in a title
+            // ("Ali  | Paxianism"), and a trailing newline in a bio
+            // ends up in the meta description.
+            $persona->name = trim($persona->name);
+
+            if (is_string($persona->bio)) {
+                $persona->bio = trim($persona->bio);
+            }
+
+            if (is_string($persona->location)) {
+                $persona->location = trim($persona->location);
             }
         });
     }

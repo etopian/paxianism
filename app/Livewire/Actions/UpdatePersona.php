@@ -164,7 +164,7 @@ class UpdatePersona
         $processed = (new ImageProcessor)->process($file, 'banner');
         $path = sprintf('banners/%d.%s', $persona->id, $processed['extension']);
 
-        $this->deleteFileIfExists($persona->banner_path);
+        $this->deleteOwnedBannerFile($persona);
 
         Storage::disk('public')->put($path, $processed['bytes']);
 
@@ -176,9 +176,29 @@ class UpdatePersona
      */
     private function removeBanner(Persona $persona): void
     {
-        $this->deleteFileIfExists($persona->banner_path);
+        $this->deleteOwnedBannerFile($persona);
 
         $persona->forceFill(['banner_path' => null])->save();
+    }
+
+    /**
+     * Delete the persona's CURRENT banner file -- unless it is the
+     * SHARED default.
+     *
+     * A newly created persona starts with
+     * `Persona::DEFAULT_BANNER_PATH` (`banners/default.jpg`), one
+     * file that serves every new profile. The persona does not OWN
+     * that file, so replacing or removing its banner must leave it
+     * on the disk -- otherwise the first persona to upload its own
+     * banner would strip the default off every other new profile.
+     */
+    private function deleteOwnedBannerFile(Persona $persona): void
+    {
+        if ($persona->banner_path === null || $persona->banner_path === Persona::DEFAULT_BANNER_PATH) {
+            return;
+        }
+
+        $this->deleteFileIfExists($persona->banner_path);
     }
 
     /**

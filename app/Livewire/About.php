@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Livewire;
 
+use App\Support\Seo;
+use App\Support\SeoContext;
 use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -28,6 +30,15 @@ class About extends Component
 {
     public function render(): View
     {
+        // The SEO metadata of the page.
+        app(SeoContext::class)->set(Seo::forStaticPage(
+            'About',
+            __(':site is a music platform with a conscience: artists publish, listeners discover, and nobody is ranked by an algorithm.', [
+                'site' => (string) config('app.name', 'Paxianism'),
+            ]),
+            route('about'),
+        ));
+
         return view('livewire.about');
     }
 }

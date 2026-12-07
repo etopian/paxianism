@@ -132,6 +132,22 @@ class Track extends Model
             }
         });
 
+        static::saving(function (self $track): void {
+            // The free text never carries surrounding whitespace:
+            // the title and the description end up in the page
+            // titles and in the meta description, where a trailing
+            // space is invisible in the form but visible in a title.
+            $track->title = trim($track->title);
+
+            if (is_string($track->description)) {
+                $track->description = trim($track->description);
+            }
+
+            if (is_string($track->lyrics)) {
+                $track->lyrics = trim($track->lyrics);
+            }
+        });
+
         // Counter cache: the persona's tracks_count reflects how many
         // tracks it has. Incrementing via the relation issues a single
         // UPDATE.
@@ -547,7 +563,12 @@ class Track extends Model
             return $artists[0];
         }
 
-        return $this->persona->name;
+        // A track whose persona is gone (a deleted account, a
+        // fixture without one) must not blow up the page that
+        // shows it -- the method promises a string.
+        $persona = $this->getRelationValue('persona');
+
+        return $persona instanceof Persona ? $persona->name : '';
     }
 
     /**

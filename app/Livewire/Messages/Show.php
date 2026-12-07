@@ -32,6 +32,7 @@ use Livewire\Component;
  * they are concerned.
  *
  * @property-read Collection<int, MessengerMessage> $messages
+ * @property-read array<int, int> $deletableIds
  * @property-read string $title
  * @property-read Collection<int, User> $participants
  */
@@ -104,6 +105,39 @@ class Show extends Component
     }
 
     /**
+     * Which of the loaded messages the signed-in user may delete.
+     *
+     * A message is deletable while nobody else has seen it, or up
+     * to `Conversation::DELETE_WINDOW_MINUTES` after it was posted
+     * (see `Conversation::canBeDeleted()`). The view only renders
+     * the delete button for these ids -- and the action re-checks
+     * the same rule on the server, so a stale button (the window
+     * closed while the page was open) deletes nothing.
+     *
+     * @return array<int, int>
+     */
+    #[Computed]
+    public function deletableIds(): array
+    {
+        $user = Auth::user();
+
+        if (! $user instanceof User) {
+            return [];
+        }
+
+        $conversation = app(Conversation::class);
+        $ids = [];
+
+        foreach ($this->messages as $message) {
+            if ($conversation->canBeDeleted($message, $this->thread, $user)) {
+                $ids[] = (int) $message->id;
+            }
+        }
+
+        return $ids;
+    }
+
+    /**
      * The other people in the conversation.
      *
      * @return Collection<int, User>
@@ -161,6 +195,65 @@ class Show extends Component
         // The thread's `updated_at` moved (messages touch it), so
         // the list has to be re-rendered.
         unset($this->messages);
+    }
+
+    /**
+     * Delete one of MY messages from the conversation.
+     *
+     * The message is SOFT deleted (the package's `Message` model
+     * has `SoftDeletes` and the table a `deleted_at` column), so
+     * the row survives but disappears from every read: this
+     * thread's history, the inbox's preview line and the header
+     * notification all read through the model, and the model's
+     * default scope excludes soft-deleted rows.
+     *
+     * THE WINDOW: a message may only be deleted while nobody else
+     * has seen it, or up to `Conversation::DELETE_WINDOW_MINUTES`
+     * (10) after it was posted. The check is `Conversation::
+     * canBeDeleted()` -- the same rule the view uses to render the
+     * button, and the server is what decides: a stale button (the
+     * window closed while the page sat open) is a silent no-op.
+     *
+     * Two further server-side guards -- a hand-crafted Livewire
+     * call is not a click:
+     *
+     *   - the id must belong to THIS thread (an id from another
+     *     conversation is not ours to touch),
+     *   - the message must be the CALLER's own (nobody deletes
+     *     somebody else's words).
+     */
+    public function deleteMessage(int $messageId): void
+    {
+        $user = Auth::user();
+
+        if (! $user instanceof User) {
+            return;
+        }
+
+        $message = MessengerMessage::query()
+            ->where('thread_id', $this->thread->id)
+            ->find($messageId);
+
+        // Not from this thread, already gone, or somebody else's
+        // message: nothing to do.
+        if ($message === null || (int) $message->user_id !== (int) $user->id) {
+            return;
+        }
+
+        // Seen by a recipient AND older than the window: the
+        // message is locked now.
+        if (! app(Conversation::class)->canBeDeleted($message, $this->thread, $user)) {
+            return;
+        }
+
+        // Rate limit: 30 deletions a minute per user.
+        Throttle::hit('message-deletes:'.$user->id, 30, 60);
+
+        $message->delete();
+
+        // The list and the deletable ids are computed properties;
+        // drop both caches so the re-render reads them again.
+        unset($this->messages, $this->deletableIds);
     }
 
     public function render(): View

@@ -23,6 +23,8 @@ use App\Models\Repost;
 use App\Models\Track;
 use App\Rules\SupportedImageMime;
 use App\Support\ActingPersona;
+use App\Support\Seo;
+use App\Support\SeoContext;
 use Flux\Flux;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Relations\Pivot;
@@ -1458,6 +1460,11 @@ class Show extends Component
     public function render(): View
     {
         $acting = ActingPersona::current();
+
+        // The SEO metadata of the profile. The tabs are the same
+        // page (the canonical url is the profile itself), so the
+        // metadata does not change with the tab.
+        app(SeoContext::class)->set(Seo::forPersona($this->persona));
 
         return view('livewire.profiles.show', [
             'tabs' => $this->visibleTabs,

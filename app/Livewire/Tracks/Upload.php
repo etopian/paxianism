@@ -8,6 +8,7 @@ use App\Enums\TrackLicense;
 use App\Jobs\ProcessTrackAudio;
 use App\Models\Genre;
 use App\Models\Track;
+use App\Rules\NoSelfReference;
 use App\Rules\SupportedAudioMime;
 use App\Rules\SupportedImageMime;
 use App\Support\ActingPersona;
@@ -208,7 +209,7 @@ class Upload extends Component
             ],
             'title' => ['required', 'string', 'min:1', 'max:255'],
             'slug' => ['nullable', 'string', 'max:120', 'alpha_dash'],
-            'artists' => ['nullable', 'string', 'max:255'],
+            'artists' => ['nullable', 'string', 'max:255', new NoSelfReference],
             'genreId' => $genreRules,
             'tags' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'],

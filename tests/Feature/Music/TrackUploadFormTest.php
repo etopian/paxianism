@@ -310,6 +310,59 @@ class TrackUploadFormTest extends TestCase
         $this->assertFalse($notDue->fresh()->is_public);
     }
 
+    public function test_the_main_artist_may_not_be_a_self_reference(): void
+    {
+        Storage::fake('public');
+        Storage::fake('tracks');
+        Bus::fake();
+
+        $user = User::factory()->create();
+
+        // "Me" is what an artist types when the track is their own.
+        // It ends up on the card and in the page title as the
+        // artist's name, where it tells the visitor nothing.
+        Livewire::actingAs($user)
+            ->test(TrackUpload::class)
+            ->set('audio', $this->fakeAudio())
+            ->set('title', 'Midnight Drive')
+            ->set('artists', 'Me')
+            ->call('save')
+            ->assertHasErrors('artists');
+
+        $this->assertSame(0, Track::count());
+
+        // A self-reference inside a list is refused as well.
+        Livewire::actingAs($user)
+            ->test(TrackUpload::class)
+            ->set('audio', $this->fakeAudio())
+            ->set('title', 'Midnight Drive')
+            ->set('artists', 'Ali Hassan, myself')
+            ->call('save')
+            ->assertHasErrors('artists');
+
+        $this->assertSame(0, Track::count());
+    }
+
+    public function test_a_real_artist_name_is_accepted(): void
+    {
+        Storage::fake('public');
+        Storage::fake('tracks');
+        Bus::fake();
+
+        $user = User::factory()->create();
+
+        Livewire::actingAs($user)
+            ->test(TrackUpload::class)
+            ->set('audio', $this->fakeAudio())
+            ->set('title', 'Midnight Drive')
+            ->set('artists', 'Ali Hassan, Danial Ahmed')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertSame(1, Track::withoutGlobalScope('processed')->count());
+        $this->assertSame(['Ali Hassan', 'Danial Ahmed'], Track::withoutGlobalScope('processed')->firstOrFail()->artistNames());
+    }
+
     public function test_the_buy_link_must_be_a_url(): void
     {
         Storage::fake('public');

@@ -1923,6 +1923,26 @@ class TracksShowTest extends TestCase
         );
     }
 
+    public function test_save_edit_refuses_a_self_referencing_artist(): void
+    {
+        $owner = User::factory()->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
+            'artists' => ['Ali Hassan'],
+        ]);
+
+        Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
+            ->call('openEditModal')
+            ->set('editTitle', 'Tagged')
+            ->set('editArtists', 'Me')
+            ->set('editSlug', $track->slug)
+            ->call('saveEdit')
+            ->assertHasErrors('editArtists');
+
+        // The old artist is untouched.
+        $this->assertSame(['Ali Hassan'], $track->fresh()->artists);
+    }
+
     public function test_save_edit_closes_the_modal_on_success(): void
     {
         $owner = User::factory()->create();

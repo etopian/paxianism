@@ -34,6 +34,20 @@ class LibraryTracksTest extends TestCase
             ->assertSee('Your tracks');
     }
 
+    public function test_the_empty_library_has_no_noise_text(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user);
+
+        // The header already carries the "Upload" button, so the
+        // empty state does not repeat it in a line of text.
+        Livewire::test(LibraryTracks::class)
+            ->assertOk()
+            ->assertDontSee("You haven't uploaded anything yet.")
+            ->assertDontSee('Upload your first track');
+    }
+
     public function test_shows_only_auth_users_own_tracks(): void
     {
         $me = User::factory()->create();
@@ -80,8 +94,11 @@ class LibraryTracksTest extends TestCase
 
         $this->actingAs($me);
 
+        // The header already carries the "Upload" button, so the
+        // empty state does not repeat it in a line of text.
         Livewire::test(LibraryTracks::class)
-            ->assertSee("haven't uploaded anything yet");
+            ->assertDontSee("haven't uploaded anything yet")
+            ->assertSee('Upload');
     }
 
     public function test_component_self_aborts_403_if_reached_unauthenticated(): void

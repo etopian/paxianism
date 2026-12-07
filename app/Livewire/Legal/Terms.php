@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Livewire\Legal;
 
+use App\Support\Seo;
+use App\Support\SeoContext;
 use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -27,6 +29,15 @@ class Terms extends Component
 {
     public function render(): View
     {
+        // The SEO metadata of the page.
+        app(SeoContext::class)->set(Seo::forStaticPage(
+            'Terms of Service',
+            __('The rules of :site: what an account is, who owns the music, and what the platform promises in return.', [
+                'site' => (string) config('app.name', 'Paxianism'),
+            ]),
+            route('terms.show'),
+        ));
+
         return view('livewire.legal.terms');
     }
 }

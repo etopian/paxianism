@@ -11,6 +11,7 @@ use Cmgmyr\Messenger\Models\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
 /**
@@ -29,6 +30,12 @@ use Illuminate\Support\Str;
  */
 final class Conversation
 {
+    /**
+     * How long after posting a message may ALWAYS be deleted by
+     * its sender, even if the recipient has already read it.
+     */
+    public const DELETE_WINDOW_MINUTES = 10;
+
     /**
      * The threads a user takes part in, most recently active
      * first.
@@ -190,6 +197,57 @@ final class Conversation
             // Accounts have no avatar: the message surface shows
             // initials, computed by the consumer from `actor_name`.
         ];
+    }
+
+    /**
+     * Whether the user may delete the given message.
+     *
+     * The rule has two halves, and EITHER one is enough:
+     *
+     *   - the message is the CALLER's own AND nobody else in the
+     *     thread has seen it yet (deleting it then removes it
+     *     before it was ever read), OR
+     *   - it was posted less than `DELETE_WINDOW_MINUTES` ago
+     *     (the WhatsApp-style grace period: taking back a message
+     *     the other person may have just read).
+     *
+     * Already-deleted messages are never deletable again.
+     */
+    public function canBeDeleted(MessengerMessage $message, MessengerThread $thread, User $user): bool
+    {
+        if ((int) $message->user_id !== (int) $user->id) {
+            return false;
+        }
+
+        if ($message->trashed()) {
+            return false;
+        }
+
+        if ($message->created_at->gt(now()->subMinutes(self::DELETE_WINDOW_MINUTES))) {
+            return true;
+        }
+
+        return ! $this->hasBeenSeen($message, $thread);
+    }
+
+    /**
+     * Whether anybody OTHER than the sender has read the message.
+     *
+     * A participant's `last_read` marker is written when they open
+     * the thread (`Thread::markAsRead`), so a message counts as
+     * seen once a recipient's marker has passed its timestamp. The
+     * sender's own marker (replying marks the sender read) does
+     * not count.
+     */
+    public function hasBeenSeen(MessengerMessage $message, MessengerThread $thread): bool
+    {
+        $reads = $thread->participants()
+            ->where('user_id', '!=', $message->user_id)
+            ->pluck('last_read');
+
+        return $reads->contains(
+            fn ($lastRead): bool => $lastRead !== null && Carbon::parse($lastRead)->gte($message->created_at),
+        );
     }
 
     /**

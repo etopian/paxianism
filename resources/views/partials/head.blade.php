@@ -222,9 +222,29 @@
     })();
 </script>
 
+{{-- The SEO metadata.
+
+     The page component fills `App\Support\SeoContext` during its
+     `render()` -- and the component renders BEFORE the layout, so
+     the payload is in place by the time this partial reads it.
+
+     A page WITHOUT a payload is a page that is not in the sitemap
+     (the dashboard, the library, the messages, the search
+     results, ...). Those are not for a search engine, so they
+     carry a `noindex` directive. --}}
+@php($seoPayload = app(\App\Support\SeoContext::class)->payload())
+
 <title>
-    {{ filled($title ?? null) ? $title.' - '.config('app.name', 'Paxianism') : config('app.name', 'Paxianism') }}
+    {{ filled($seoPayload['title'] ?? null)
+        ? $seoPayload['title']
+        : (filled($title ?? null) ? $title.' - '.config('app.name', 'Paxianism') : config('app.name', 'Paxianism')) }}
 </title>
+
+@if (filled($seoPayload))
+    <x-seo-meta :seo="$seoPayload" />
+@else
+    <meta name="robots" content="noindex, follow">
+@endif
 
 {{-- Favicons. The icon set lives in `public/` and was
      generated with favicon.io: an `.ico` holding the 16x16 and

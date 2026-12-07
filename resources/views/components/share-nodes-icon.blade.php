@@ -3,7 +3,8 @@
 {{-- The SHARE glyph: three nodes joined by two links.
 
      The app ships no icon library, so the artwork is inlined. The
-     geometry is traced from the reference mark (512x512): two
+     geometry is traced from the reference mark (512x512, kept as
+     `resources/images/share-nodes-source.png`): two
      nodes on the right (top and bottom), one on the left, each a
      ring with an outer radius of 96 and an inner radius of 62
      (a 34 unit stroke), joined by two 34 unit links.

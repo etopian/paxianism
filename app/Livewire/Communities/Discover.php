@@ -7,6 +7,8 @@ namespace App\Livewire\Communities;
 use App\Livewire\Communities\Actions\ToggleSubscription;
 use App\Models\Community;
 use App\Models\CommunityMember;
+use App\Support\Seo;
+use App\Support\SeoContext;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
@@ -90,6 +92,15 @@ class Discover extends Component
 
     public function render(): View
     {
+        // The SEO metadata of the communities directory.
+        app(SeoContext::class)->set(Seo::forStaticPage(
+            'Communities',
+            __('Find the communities of :site: the places where the listeners of a scene, a genre or a cause meet.', [
+                'site' => (string) config('app.name', 'Paxianism'),
+            ]),
+            route('communities.discover'),
+        ));
+
         $userId = Auth::id();
 
         $communities = Community::query()

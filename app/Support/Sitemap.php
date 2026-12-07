@@ -218,6 +218,7 @@ class Sitemap
             ['loc' => route('about'), 'lastmod' => $now],
             ['loc' => route('terms.show'), 'lastmod' => $now],
             ['loc' => route('policy.show'), 'lastmod' => $now],
+            ['loc' => route('install.show'), 'lastmod' => $now],
         ];
     }
 

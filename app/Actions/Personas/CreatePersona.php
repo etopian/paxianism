@@ -61,12 +61,18 @@ class CreatePersona
 
             $type = $attributes['type'] ?? PersonaType::Artist;
 
+            // A fresh profile starts with the SHARED default banner
+            // (the banner hero, not the empty stacked one) -- until
+            // its owner uploads one of their own. The file is
+            // shared, so `UpdatePersona` protects it from deletion
+            // when a persona replaces or removes its banner.
             $persona = Persona::create([
                 'name' => $attributes['name'],
                 'slug' => $attributes['slug'] ?? null,
                 'type' => $type instanceof PersonaType ? $type->value : $type,
                 'bio' => $attributes['bio'] ?? null,
                 'location' => $attributes['location'] ?? null,
+                'banner_path' => Persona::DEFAULT_BANNER_PATH,
                 'created_by' => $owner->id,
             ]);
 

@@ -1832,7 +1832,7 @@
                     <flux:field>
                         <flux:label>{{ __('Main Artist(s)') }}</flux:label>
                         <flux:input wire:model="editArtists" maxlength="255" placeholder="{{ __('Your artist name') }}" data-test="edit-artists" />
-                        <flux:description>{{ __('Tip: Use commas to add multiple artist names.') }}</flux:description>
+                        <flux:description>{{ __('Tip: Use commas to add multiple artist names. Leave it empty to use your profile name.') }}</flux:description>
                         <flux:error name="editArtists" />
                     </flux:field>
 

@@ -229,6 +229,13 @@ class ProfileShowTest extends TestCase
         PersonaTest::personaOf($with)->forceFill(['banner_path' => 'banners/with.jpg'])->save();
         $without = User::factory()->create();
 
+        // A persona created through `CreatePersona` now starts with
+        // the SHARED default banner (`Persona::DEFAULT_BANNER_PATH`).
+        // The state this test is about is "the persona has NO
+        // banner" -- which is an explicit choice now, so it is
+        // spelled out here.
+        PersonaTest::personaOf($without)->forceFill(['banner_path' => null])->save();
+
         Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($with)])
             ->assertSeeHtml('data-test="profile-banner"')
             ->assertSeeHtml('banners\\/with.jpg');
@@ -2001,6 +2008,13 @@ class ProfileShowTest extends TestCase
         // looked at the banner, so a user WITHOUT a
         // banner ended up with no hero at all.
         $user = User::factory()->create(['username' => 'sami']);
+
+        // The default persona starts with the SHARED default banner
+        // (see `Persona::DEFAULT_BANNER_PATH`); the state this test
+        // is about is a persona WITHOUT any banner -- an explicit
+        // choice now, spelled out here.
+        PersonaTest::personaOf($user)->forceFill(['banner_path' => null])->save();
+
         $html = $this->get('/p/'.PersonaTest::personaOf($user)->slug)->getContent();
 
         $this->assertStringContainsString(

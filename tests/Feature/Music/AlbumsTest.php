@@ -241,11 +241,14 @@ class AlbumsTest extends TestCase
 
         $this->assertSame('Playlist', $component->instance()->title());
 
-        // The rendered page carries the title too.
+        // The rendered page carries the title too. The page's
+        // `<title>` is the SEO one: the name of the release, the
+        // word that says whether it is an album or a playlist, and
+        // the artist.
         $this->get(route('albums.show', ['persona' => $persona, 'playlist' => $album->slug]))
-            ->assertSee('Album - ', false);
+            ->assertSee('Night Drive (Album) by', false);
 
         $this->get(route('playlists.show', ['persona' => $persona, 'playlist' => $playlist->slug]))
-            ->assertSee('Playlist - ', false);
+            ->assertSee('Road Trip (Playlist) by', false);
     }
 }

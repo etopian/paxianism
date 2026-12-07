@@ -7,6 +7,8 @@ namespace App\Livewire\Stream;
 use App\Concerns\InteractsWithTrackLikesAndReposts;
 use App\Concerns\InteractsWithTrackPromotion;
 use App\Models\Track;
+use App\Support\Seo;
+use App\Support\SeoContext;
 use Illuminate\Contracts\View\View;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
@@ -84,6 +86,13 @@ class Index extends Component
 
     public function render(): View
     {
+        // The SEO metadata of the front page. The home page and
+        // the stream are the same component, so each one
+        // canonicalizes to ITSELF.
+        app(SeoContext::class)->set(Seo::forHomePage(
+            request()->routeIs('home') ? route('home') : route('stream.index')
+        ));
+
         return view('livewire.stream.index', [
             'tracks' => $this->tracks,
             'showsPromotedOnly' => $this->showsPromotedOnly,

@@ -1000,17 +1000,32 @@
                  the title row. --}}
             @php $paginator = $this->tabContent; @endphp
             @if ($paginator->isEmpty())
-                <p
-                    class="rounded-lg border border-dashed border-zinc-300 p-8 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400"
-                    data-test="profile-tracks-empty"
-                >
-                    @if ($canManageContent)
-                        {{ __('You haven\'t uploaded anything yet.') }}
-                        <a href="{{ route('tracks.upload') }}" wire:navigate class="font-medium underline">{{ __('Upload your first track') }}</a>
-                    @else
+                @if ($canManageContent)
+                    {{-- An owner with no tracks sees ONLY the upload
+                         button -- no "you haven't uploaded anything"
+                         text. Right-aligned, exactly where the button
+                         of a filled list sits. --}}
+                    <div class="flex justify-end" data-test="profile-tracks-empty">
+                        <a
+                            href="{{ route('tracks.upload') }}"
+                            wire:navigate
+                            class="inline-flex items-center gap-1.5 rounded-full bg-rose-500 px-4 py-1.5 text-sm font-medium text-white shadow hover:bg-rose-600"
+                            data-test="profile-tracks-empty-add"
+                        >
+                            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 5v14M5 12h14" />
+                            </svg>
+                            <span>{{ __('Upload track') }}</span>
+                        </a>
+                    </div>
+                @else
+                    <p
+                        class="rounded-lg border border-dashed border-zinc-300 p-8 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400"
+                        data-test="profile-tracks-empty"
+                    >
                         {{ __('No public tracks yet.') }}
-                    @endif
-                </p>
+                    </p>
+                @endif
             @else
                 <div
                     class="space-y-2"

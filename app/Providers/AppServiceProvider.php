@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Actions\Teams\EnsureCurrentTeam;
 use App\Enums\UserPermission;
 use App\Models\User;
+use App\Support\SeoContext;
 use App\Support\Vite as ResilientVite;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Middleware\RedirectIfAuthenticated;
@@ -39,6 +40,14 @@ class AppServiceProvider extends ServiceProvider
         // registered before the application providers, so this
         // binding wins.
         $this->app->singleton(BaseVite::class, ResilientVite::class);
+
+        // The SEO metadata of the page that is being rendered.
+        //
+        // The payload itself lives in the REQUEST's attributes (see
+        // `App\Support\SeoContext`), so the binding is only a
+        // convenience: the state is per request whatever the
+        // container does.
+        $this->app->scoped(SeoContext::class);
     }
 
     /**

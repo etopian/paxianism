@@ -11,14 +11,7 @@
         </a>
     </header>
 
-    @if ($this->tracks->isEmpty())
-        <p class="rounded-lg border border-dashed border-zinc-300 p-8 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
-            {{ __("You haven't uploaded anything yet.") }}
-            <a href="{{ route('tracks.upload') }}" wire:navigate class="font-medium underline">
-                {{ __('Upload your first track') }}
-            </a>
-        </p>
-    @else
+    @if (! $this->tracks->isEmpty())
         <div class="space-y-2" data-test="library-tracks-grid">
             @foreach ($this->tracks as $track)
                 <x-track-card-soundcloud :track="$track" :show-uploader="false" />

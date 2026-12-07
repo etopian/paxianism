@@ -12,6 +12,8 @@ use App\Models\Persona;
 use App\Models\Playlist;
 use App\Models\Track;
 use App\Rules\SupportedImageMime;
+use App\Support\Seo;
+use App\Support\SeoContext;
 use App\Support\StorageUrl;
 use Flux\Flux;
 use Illuminate\Contracts\View\View;
@@ -504,6 +506,11 @@ class Show extends Component
 
     public function render(): View
     {
+        // The SEO metadata of the page. An album and a playlist
+        // share the component; the wording and the structured
+        // data follow the flag.
+        app(SeoContext::class)->set(Seo::forPlaylist($this->playlist));
+
         // The payload for the edit modal's "Tracks" tab: the
         // tracks in their current order plus the little bit of
         // metadata the drag & drop rows render.

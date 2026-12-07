@@ -26,8 +26,35 @@
                         <p class="mb-1 text-xs font-semibold opacity-70">{{ $message->user?->name }}</p>
                     @endunless
                     <p class="whitespace-pre-wrap break-words">{{ $message->body }}</p>
-                    <p class="mt-1 text-right text-[11px] opacity-60">
+                    <p class="mt-1 flex items-center justify-end gap-1.5 text-right text-[11px] opacity-60">
                         {{ $message->created_at->diffForHumans() }}
+
+                        @if (in_array((int) $message->id, $this->deletableIds, true))
+                            {{-- Delete. The sender can take back their
+                                 own words while nobody has read them
+                                 -- or within 10 minutes of posting
+                                 (`Conversation::canBeDeleted()`).
+                                 The message is SOFT deleted, so it
+                                 disappears for EVERYONE in the
+                                 conversation (the thread history, the
+                                 inbox preview and the header
+                                 notification all read through the
+                                 model, whose scope hides the deleted
+                                 rows). `wire:confirm` is the one
+                                 extra step -- a mis-click must not
+                                 silently destroy a message. --}}
+                            <button
+                                type="button"
+                                wire:click="deleteMessage({{ $message->id }})"
+                                wire:confirm="{{ __('Delete this message?') }}"
+                                class="inline-flex items-center hover:opacity-100"
+                                title="{{ __('Delete message') }}"
+                                aria-label="{{ __('Delete message') }}"
+                                data-test="message-delete"
+                            >
+                                <flux:icon.trash class="h-3 w-3" />
+                            </button>
+                        @endif
                     </p>
                 </div>
             </li>

@@ -25,6 +25,7 @@ use App\Livewire\Communities\Posts\Show as CommunityPostShow;
 use App\Livewire\Communities\Settings as CommunitySettings;
 use App\Livewire\Communities\Show as CommunityShow;
 use App\Livewire\Communities\Submit as CommunitySubmit;
+use App\Livewire\Install;
 use App\Livewire\Legal\Policy as PrivacyPolicy;
 use App\Livewire\Legal\Terms;
 use App\Livewire\Library\Likes as LibraryLikes;
@@ -66,6 +67,12 @@ Route::get('/about', About::class)->name('about');
 // `App\Actions\Fortify\CreateNewUser`).
 Route::get('/terms', Terms::class)->name('terms.show');
 Route::get('/privacy', PrivacyPolicy::class)->name('policy.show');
+
+// "Add the app": the public walkthrough for putting Paxianism on
+// a phone's home screen as an app icon (the PWA install). It is a
+// PUBLIC page on the landing layout, like `/about` -- see
+// `App\Navigation\MainMenu` for the two header entries.
+Route::get('/install', Install::class)->name('install.show');
 
 // Public track page at `/p/{persona:slug}/track/{track:slug}`.
 // Mounted under the owning PERSONA's URL (SoundCloud-style

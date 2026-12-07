@@ -32,7 +32,7 @@ class MainMenuTest extends TestCase
         $keys = array_column(MainMenu::appItems(), 'key');
 
         $this->assertSame(
-            ['stream', 'communities', 'about', 'upload', 'dashboard', 'library', 'about.account'],
+            ['stream', 'communities', 'about', 'install', 'upload', 'dashboard', 'library', 'about.account', 'install.account'],
             $keys,
         );
     }
@@ -101,16 +101,17 @@ class MainMenuTest extends TestCase
         // The whole point of the split: the destinations people
         // use most stay one click away in the bar. Stream is the
         // discovery surface, Communities is the flagship feature,
-        // About is the public mission statement (for guests) and
+        // About is the public mission statement (for guests),
+        // Add-the-app is the phone walkthrough (for guests) and
         // Upload is the primary action.
         $this->assertSame(
-            ['stream', 'communities', 'about', 'upload'],
+            ['stream', 'communities', 'about', 'install', 'upload'],
             array_column(MainMenu::primaryItems(), 'key'),
         );
 
         // The long tail lives in the popup.
         $this->assertSame(
-            ['dashboard', 'library', 'about.account'],
+            ['dashboard', 'library', 'about.account', 'install.account'],
             array_column(MainMenu::overflowItems(), 'key'),
         );
     }

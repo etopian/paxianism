@@ -8,10 +8,12 @@ use App\Livewire\Messages\Create as MessagesCreate;
 use App\Livewire\Messages\Icon as MessagesIcon;
 use App\Livewire\Messages\Index as MessagesIndex;
 use App\Livewire\Messages\Show as MessagesShow;
+use App\Messaging\Conversation;
 use App\Models\MessengerMessage;
 use App\Models\MessengerParticipant;
 use App\Models\MessengerThread;
 use App\Models\User;
+use Cmgmyr\Messenger\Models\Models;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\Support\PersonaTest;
@@ -167,6 +169,214 @@ class MessagingTest extends TestCase
             ->assertHasErrors(['body' => 'required']);
 
         $this->assertDatabaseCount('messages', 1);
+    }
+
+    /**
+     * The sender can take back their own words.
+     *
+     * The message is SOFT deleted, so it disappears for EVERYONE
+     * in the conversation -- the thread history, the other
+     * participant's view and the inbox's preview line all read
+     * through the model, whose scope hides soft-deleted rows.
+     */
+    public function test_the_sender_can_delete_their_own_message(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create(['name' => 'Grace Hopper']);
+        $thread = $this->conversation($user, $other, 'Take this back');
+        $messageId = MessengerMessage::query()->where('thread_id', $thread->id)->value('id');
+
+        // The delete button only renders on the sender's own
+        // bubbles.
+        Livewire::actingAs($user)
+            ->test(MessagesShow::class, ['thread' => $thread])
+            ->assertSee('Take this back')
+            ->assertSeeHtml('data-test="message-delete"')
+            ->call('deleteMessage', $messageId)
+            ->assertHasNoErrors()
+            ->assertDontSee('Take this back');
+
+        // The row survives (soft delete), but carries a stamp.
+        $this->assertSoftDeleted('messages', ['id' => $messageId]);
+
+        // The other participant no longer sees it either.
+        Livewire::actingAs($other)
+            ->test(MessagesShow::class, ['thread' => $thread])
+            ->assertDontSee('Take this back')
+            ->assertDontSeeHtml('data-test="message-delete"');
+    }
+
+    public function test_the_inbox_preview_forgets_a_deleted_message(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $thread = $this->conversation($other, $user, 'Latest news');
+
+        $inbox = fn (): ?string => app(Conversation::class)
+            ->forUser($user)
+            ->where(Models::table('threads').'.id', $thread->id)
+            ->first()
+            ?->last_message_body;
+
+        $this->assertSame('Latest news', $inbox());
+
+        MessengerMessage::query()->where('thread_id', $thread->id)->first()->delete();
+
+        $this->assertNull($inbox());
+    }
+
+    /**
+     * THE WINDOW: a message stays deletable while the recipient
+     * has not seen it -- and for `Conversation::
+     * DELETE_WINDOW_MINUTES` after posting even if they have.
+     * Seen AND older than the window means locked.
+     */
+    public function test_an_unseen_message_stays_deletable_past_the_window(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $thread = $this->conversation($user, $other, 'Old but unread');
+        $message = MessengerMessage::query()->where('thread_id', $thread->id)->first();
+
+        // Posted 11 minutes ago -- past the grace window. But the
+        // recipient has never opened the thread.
+        // The package's `Message` model has a `$fillable` list that
+        // excludes `created_at`, so `update()` would silently drop
+        // the backdate -- assign the attribute directly.
+        $message->created_at = now()->subMinutes(Conversation::DELETE_WINDOW_MINUTES + 1);
+        $message->save();
+
+        Livewire::actingAs($user)
+            ->test(MessagesShow::class, ['thread' => $thread])
+            ->assertSeeHtml('data-test="message-delete"')
+            ->call('deleteMessage', $message->id)
+            ->assertHasNoErrors()
+            ->assertDontSee('Old but unread');
+
+        $this->assertSoftDeleted('messages', ['id' => $message->id]);
+    }
+
+    public function test_a_seen_message_is_deletable_within_the_ten_minute_window(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $thread = $this->conversation($user, $other, 'Fresh and read');
+        $message = MessengerMessage::query()->where('thread_id', $thread->id)->first();
+
+        // The recipient has opened the thread (their `last_read`
+        // marker passed the message), but the message is fresh.
+        $thread->markAsRead($other->id);
+
+        Livewire::actingAs($user)
+            ->test(MessagesShow::class, ['thread' => $thread])
+            ->assertSeeHtml('data-test="message-delete"')
+            ->call('deleteMessage', $message->id)
+            ->assertHasNoErrors();
+
+        $this->assertSoftDeleted('messages', ['id' => $message->id]);
+    }
+
+    public function test_a_seen_message_older_than_ten_minutes_is_locked(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $thread = $this->conversation($user, $other, 'Gone for good');
+        $message = MessengerMessage::query()->where('thread_id', $thread->id)->first();
+
+        // Seen, AND past the window: nobody can take it back now.
+        // The package's `Message` model has a `$fillable` list that
+        // excludes `created_at`, so `update()` would silently drop
+        // the backdate -- assign the attribute directly.
+        $message->created_at = now()->subMinutes(Conversation::DELETE_WINDOW_MINUTES + 1);
+        $message->save();
+        $thread->markAsRead($other->id);
+
+        Livewire::actingAs($user)
+            ->test(MessagesShow::class, ['thread' => $thread])
+            ->assertSee('Gone for good')
+            ->assertDontSeeHtml('data-test="message-delete"')
+            ->call('deleteMessage', $message->id)
+            ->assertHasNoErrors()
+            ->assertSee('Gone for good');
+
+        $this->assertDatabaseHas('messages', ['id' => $message->id, 'deleted_at' => null]);
+    }
+
+    public function test_the_sender_reading_the_thread_does_not_count_as_seen(): void
+    {
+        // Opening the thread marks the OPENER read -- but the
+        // sender's own read marker must not lock their message.
+        // Only a RECIPIENT's marker does.
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $thread = $this->conversation($user, $other, 'Mine, still unsent-seen');
+        $message = MessengerMessage::query()->where('thread_id', $thread->id)->first();
+
+        // The package's `Message` model has a `$fillable` list that
+        // excludes `created_at`, so `update()` would silently drop
+        // the backdate -- assign the attribute directly.
+        $message->created_at = now()->subMinutes(Conversation::DELETE_WINDOW_MINUTES + 1);
+        $message->save();
+
+        // The sender re-opens the conversation; nobody else has.
+        $thread->markAsRead($user->id);
+
+        Livewire::actingAs($user)
+            ->test(MessagesShow::class, ['thread' => $thread])
+            ->assertSeeHtml('data-test="message-delete"');
+    }
+
+    public function test_a_user_cannot_delete_somebody_elses_message(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $thread = $this->conversation($other, $user, 'Not yours');
+        $messageId = MessengerMessage::query()->where('thread_id', $thread->id)->value('id');
+
+        // The button does not even render on their bubbles.
+        Livewire::actingAs($user)
+            ->test(MessagesShow::class, ['thread' => $thread])
+            ->assertSee('Not yours')
+            ->assertDontSeeHtml('data-test="message-delete"')
+            // A hand-crafted Livewire call changes nothing.
+            ->call('deleteMessage', $messageId)
+            ->assertHasNoErrors()
+            ->assertSee('Not yours');
+
+        $this->assertDatabaseHas('messages', ['id' => $messageId, 'deleted_at' => null]);
+    }
+
+    public function test_a_message_id_from_another_thread_is_ignored(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $mine = $this->conversation($user, $other, 'In this thread');
+        $elsewhere = $this->conversation($user, $other, 'From another thread');
+
+        $foreignId = MessengerMessage::query()->where('thread_id', $elsewhere->id)->value('id');
+
+        Livewire::actingAs($user)
+            ->test(MessagesShow::class, ['thread' => $mine])
+            ->call('deleteMessage', $foreignId)
+            ->assertHasNoErrors();
+
+        // The foreign message is untouched.
+        $this->assertDatabaseHas('messages', ['id' => $foreignId, 'deleted_at' => null]);
+    }
+
+    public function test_a_guest_cannot_delete_anything(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $thread = $this->conversation($user, $other, 'Still there');
+
+        // The conversation page is behind `auth`: a guest is sent
+        // to the login screen instead of reaching the thread (and
+        // its delete action) at all.
+        $this->get(route('messages.show', ['thread' => $thread->id]))
+            ->assertRedirect(route('login'));
+
+        $this->assertDatabaseHas('messages', ['thread_id' => $thread->id, 'deleted_at' => null]);
     }
 
     public function test_a_non_participant_cannot_open_a_thread(): void

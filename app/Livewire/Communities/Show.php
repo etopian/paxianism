@@ -14,6 +14,8 @@ use App\Models\CommunityMember;
 use App\Models\CommunityPost;
 use App\Models\Track;
 use App\Rules\SupportedImageMime;
+use App\Support\Seo;
+use App\Support\SeoContext;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -464,6 +466,10 @@ class Show extends Component
 
     public function render(): View
     {
+        // The SEO metadata of the community. A PRIVATE community is
+        // not for a search engine.
+        app(SeoContext::class)->set(Seo::forCommunity($this->community));
+
         return view('livewire.communities.show', [
             'posts' => $this->posts,
             'topTracks' => $this->topTracks,

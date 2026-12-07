@@ -142,6 +142,19 @@ class PlaylistCrudTest extends TestCase
             ->assertRedirect(route('login'));
     }
 
+    public function test_the_empty_library_has_no_noise_text(): void
+    {
+        $user = User::factory()->create();
+
+        // The header already carries the "New playlist" button, so
+        // the empty state does not repeat it in a line of text.
+        $this->actingAs($user)
+            ->get(route('library.playlists'))
+            ->assertOk()
+            ->assertDontSee("You haven't created any playlists yet.")
+            ->assertDontSee('Create your first playlist');
+    }
+
     public function test_playlists_new_is_not_shadowed_by_show_route(): void
     {
         // Regression: /playlists/new was 404 because the public

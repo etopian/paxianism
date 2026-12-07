@@ -139,6 +139,18 @@ final class MainMenu
                 'guest' => true,
             ],
             [
+                'key' => 'install',
+                'label' => 'Add the app',
+                'icon' => 'device-phone-mobile',
+                'route' => 'install.show',
+                // The install walkthrough is written for someone
+                // HOLDING their phone -- most often a visitor who
+                // has not signed in yet, so it sits in the bar
+                // next to About for guests.
+                'placement' => self::PLACEMENT_PRIMARY,
+                'guest' => true,
+            ],
+            [
                 'key' => 'upload',
                 'label' => 'Upload',
                 'icon' => 'arrow-up-tray',
@@ -202,6 +214,17 @@ final class MainMenu
                 // the "More" popup: the bar is for the
                 // destinations people use while they browse, and
                 // the About page is read once, not lived in.
+                'placement' => self::PLACEMENT_OVERFLOW,
+                'authed' => true,
+            ],
+            [
+                'key' => 'install.account',
+                'label' => 'Add the app',
+                'icon' => 'device-phone-mobile',
+                'route' => 'install.show',
+                // The signed-in counterpart of the guest's bar
+                // entry: same page, second surface (the keys have
+                // to differ -- see the class docblock).
                 'placement' => self::PLACEMENT_OVERFLOW,
                 'authed' => true,
             ],

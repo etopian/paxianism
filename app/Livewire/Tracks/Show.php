@@ -18,9 +18,12 @@ use App\Models\Comment;
 use App\Models\Genre;
 use App\Models\Persona;
 use App\Models\Track;
+use App\Rules\NoSelfReference;
 use App\Rules\SupportedAudioMime;
 use App\Rules\SupportedImageMime;
 use App\Support\ActingPersona;
+use App\Support\Seo;
+use App\Support\SeoContext;
 use Flux\Flux;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
@@ -875,7 +878,7 @@ class Show extends Component
             'editIsPublic' => ['boolean'],
             'editIsDownloadable' => ['boolean'],
             'editCover' => ['nullable', 'file', 'max:'.$coverMaxKb, new SupportedImageMime],
-            'editArtists' => ['nullable', 'string', 'max:255'],
+            'editArtists' => ['nullable', 'string', 'max:255', new NoSelfReference],
             // The genre is optional: the select uses 0 for "no
             // genre", so the `exists` rule only applies to a real
             // id.
@@ -1027,6 +1030,11 @@ class Show extends Component
 
     public function render(): View
     {
+        // The SEO metadata of the page: the title, the
+        // description (with a line of the lyrics), the canonical
+        // url and the structured data of the track.
+        app(SeoContext::class)->set(Seo::forTrack($this->track));
+
         return view('livewire.tracks.show', [
             'track' => $this->track,
             'isOwner' => Auth::user() !== null && Auth::user()->can('update', $this->track),

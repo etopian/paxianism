@@ -8,6 +8,8 @@ use App\Livewire\Actions\ToggleArticleRepost;
 use App\Models\Article;
 use App\Models\Persona;
 use App\Support\ActingPersona;
+use App\Support\Seo;
+use App\Support\SeoContext;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
@@ -173,6 +175,9 @@ class Show extends Component
 
     public function render(): View
     {
+        // The SEO metadata of the article.
+        app(SeoContext::class)->set(Seo::forArticle($this->article));
+
         return view('livewire.articles.show', [
             'article' => $this->article,
         ]);

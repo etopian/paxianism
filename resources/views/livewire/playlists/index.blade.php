@@ -23,12 +23,7 @@
         </div>
     </header>
 
-    @if ($this->playlists->isEmpty())
-        <p class="rounded-lg border border-dashed border-zinc-300 p-8 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
-            {{ __("You haven't created any playlists yet.") }}
-            <a href="{{ route('playlists.create') }}" wire:navigate class="font-medium underline">{{ __('Create your first playlist') }}</a>
-        </p>
-    @else
+    @if (! $this->playlists->isEmpty())
         <ul class="grid grid-cols-1 gap-1 sm:grid-cols-2" data-test="playlists-grid">
             @foreach ($this->playlists as $playlist)
                 <li class="flex items-center gap-3 rounded-md p-2 transition hover:bg-zinc-50 dark:hover:bg-zinc-800/50">

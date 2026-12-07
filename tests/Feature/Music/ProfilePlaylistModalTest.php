@@ -84,6 +84,30 @@ class ProfilePlaylistModalTest extends TestCase
         $this->assertStringNotContainsString("You haven't released any albums yet.", $html);
     }
 
+    public function test_the_empty_tracks_tab_has_only_the_upload_button(): void
+    {
+        $user = User::factory()->create(['username' => 'artist']);
+
+        $html = (string) $this->actingAs($user)
+            ->get('/p/'.PersonaTest::personaOf($user)->slug.'/tracks')
+            ->assertOk()
+            ->getContent();
+
+        // ONLY the button: an owner with no tracks gets no "you
+        // haven't uploaded anything" text either.
+        $this->assertStringContainsString('data-test="profile-tracks-empty-add"', $html);
+        $this->assertStringNotContainsString("You haven't uploaded anything yet.", $html);
+    }
+
+    public function test_a_guest_still_gets_the_quiet_tracks_line(): void
+    {
+        $user = User::factory()->create(['username' => 'artist']);
+
+        $this->get('/p/'.PersonaTest::personaOf($user)->slug.'/tracks')
+            ->assertOk()
+            ->assertSee('No public tracks yet.');
+    }
+
     public function test_a_guest_still_gets_an_empty_state_line(): void
     {
         // A visitor has no create button; without the line the tab

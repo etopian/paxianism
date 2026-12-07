@@ -144,7 +144,7 @@
                             data-test="upload-artists"
                         />
                         <flux:error name="artists" />
-                        <flux:description>{{ __('Tip: Use commas to add multiple artist names.') }}</flux:description>
+                        <flux:description>{{ __('Tip: Use commas to add multiple artist names. Leave it empty to use your profile name.') }}</flux:description>
                     </flux:field>
 
                     <flux:field>

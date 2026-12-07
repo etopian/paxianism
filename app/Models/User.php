@@ -95,6 +95,14 @@ class User extends Authenticatable implements LaratrustUser, MustVerifyEmail, Pa
                 $user->username = static::generateUniqueUsername($user->name);
             }
         });
+
+        static::saving(function (self $user): void {
+            // The display name never carries surrounding whitespace:
+            // it is shown in the header, on the profile and in the
+            // page titles (a trailing space is invisible in a form
+            // but visible in a title).
+            $user->name = trim($user->name);
+        });
     }
 
     /**
