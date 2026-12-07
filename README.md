@@ -14,7 +14,11 @@ paxianism/            the git repository
 │   ├── app/          bootstrap/  config/  database/  public/  resources/
 │   ├── routes/       storage/    tests/    vendor/    node_modules/
 │   └── artisan, composer.json, package.json, phpunit.xml, .env, ...
-└── README.md, AGENTS.md, PLAN.md, ...
+├── docs/             the project's documents (PLAN.md, EMBEDDING.md,
+│                     SECURITY_AUDIT.md, SECURITY_TODO.md,
+│                     COMMUNITY-FEATURE.md) -- new documents go here
+├── AGENTS.md         the guidance for AI coding agents
+└── README.md         this file
 ```
 
 The **application lives in `htdocs/`** and the **docker configuration in
@@ -475,8 +479,10 @@ sitemap with an absolute URL.
 
 ## Conventions
 
-See `AGENTS.md` (gitignored, agent-local) for the full list. In
-short:
+See [`AGENTS.md`](./AGENTS.md) for the full list, and [`docs/`](./docs)
+for the project's documents (the implementation plan, the embedding
+webserver configuration, the security audit and its follow-up, the
+communities feature). In short:
 
 - `declare(strict_types=1);` everywhere
 - 4-space indent, LF line endings, final newline (Pint laravel preset)

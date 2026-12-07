@@ -6,7 +6,7 @@ The remaining security work after the
 Everything here is **not** a live vulnerability that is exploitable
 today — it is either a deployment step, a hardening improvement, or
 a gap in the test net. The checklist the work is measured against
-lives in [`AGENTS.md`](./AGENTS.md#livewire-4-security-checklist).
+lives in [`AGENTS.md`](../AGENTS.md#livewire-4-security-checklist).
 
 **Legend:** 🔴 do before production · 🟡 do soon · 🟢 nice to have
 
@@ -115,7 +115,7 @@ community's role ladder and its `CommunityPermission` enum are
 untouched; the policy is simply their only consumer now, so the rule
 of a surface exists in exactly one place.
 
-The layer is documented in `AGENTS.md` (see "The policies (the
+The layer is documented in [`AGENTS.md`](../AGENTS.md) (see "The policies (the
 authorization layer)") and in `SECURITY_AUDIT.md` §0.1.
 
 ---
@@ -162,7 +162,7 @@ and three previously unguarded callers were added to the allow-list:
 `Communities\UpdateCommunityProfile`.
 
 **Suggested follow-up:** make sure the allow-list stays in sync with
-`AGENTS.md`, which documents each caller's scope.
+[`AGENTS.md`](../AGENTS.md), which documents each caller's scope.
 
 ---
 
@@ -221,7 +221,7 @@ are not shipped to production.
 
 ### 12. Re-run the audit periodically
 
-The audit was a point-in-time review. The checklist in `AGENTS.md`
+The audit was a point-in-time review. The checklist in [`AGENTS.md`](../AGENTS.md)
 is the standing reference — run it against every new Livewire
 component before it is merged, and re-run the full audit whenever
 the dependency tree moves.

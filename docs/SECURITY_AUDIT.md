@@ -17,7 +17,7 @@ application file modified. The findings were then fixed in
 priority order; the remediation status is in §0 below and the
 follow-up work is tracked in
 [`SECURITY_TODO.md`](./SECURITY_TODO.md). The checklist itself lives
-in [`AGENTS.md`](./AGENTS.md#livewire-4-security-checklist).
+in [`AGENTS.md`](../AGENTS.md#livewire-4-security-checklist).
 
 ---
 
@@ -29,7 +29,7 @@ in [`AGENTS.md`](./AGENTS.md#livewire-4-security-checklist).
 | H-1 | High | Private-track metadata leak to guests (`GlobalPlayer::trackSummary()` / `peaksUrl()` / `audioUrl()`) | **Fixed** — a private `visibleTrack()` helper applies `is_public \|\| owner`. 9 tests in `tests/Feature/Security/PrivateTrackVisibilityTest.php` |
 | H-2 | High | Private-track lyrics leak to guests (`LyricsModal::openLyrics()`) | **Fixed** — same rule as the share modal |
 | M-1 | Medium | Private audio lived on the public disk | **Fixed** — the audio + peaks now live on the private `tracks` disk; the peaks are streamed by `AudioStreamController::peaks()`. `php artisan tracks:migrate-audio-to-private` moves the existing files |
-| M-2 | Medium | No rate limiting on sensitive Livewire actions | **Fixed** — `App\Support\Throttle` budgets every content-creating action (see the table in `AGENTS.md`) |
+| M-2 | Medium | No rate limiting on sensitive Livewire actions | **Fixed** — `App\Support\Throttle` budgets every content-creating action (see the table in [`AGENTS.md`](../AGENTS.md)) |
 | M-3 | Medium | No Content-Security-Policy | **Fixed** — `App\Http\Middleware\SecurityHeaders` sets the policy from `config('app.csp.directives')` |
 | M-4 | Medium | No `TrustProxies` configuration | **Fixed** — `TRUSTED_PROXIES` is read in `bootstrap/app.php` |
 | M-5 | Medium | `SESSION_SECURE_COOKIE` missing from `.env.example` | **Fixed** |
@@ -485,7 +485,7 @@ Livewire's snapshot checksum is a keyed HMAC (see §7) — but
 ### L-6 — The public disk is not hardened against script execution
 
 `public/.htaccess` does not disable PHP execution inside
-`public/storage`, and nginx/Caddy configs (see `EMBEDDING.md`)
+`public/storage`, and nginx/Caddy configs (see [`EMBEDDING.md`](./EMBEDDING.md))
 have no such rule either. Today this is harmless — every stored
 file has a server-detected MIME from a safe allow-list and a
 generated extension — but it removes the last line of defence if

@@ -626,7 +626,7 @@ phpunit default + 4/4 with `--group=RequiresFfmpeg` = 221 total).
     position changes on demand.
   - Close button + play button get `focus-visible:ring-2
     focus-visible:ring-rose-500`.
-- [x] **`README.md`** — created (didn't exist). Documents: stack,
+- [x] **`README.md`** — created (didn't exist; it stays in the repository root). Documents: stack,
       quick-start, ffmpeg install + env overrides, audio processing
       pipeline + the queue worker (foreground, `--watch`, production
       via `supervisord`/Horizon), per-route component table,
@@ -711,7 +711,7 @@ user-scoped routes.
       (`max(position) + 1`) and bumps `tracks_count`; `remove()`
       detaches and decrements. Both are idempotent and wrapped in
       `DB::transaction`. `BelongsToMany::attach` does not fire
-      model events (per the documented gotcha in `AGENTS.md`), so
+      model events (per the documented gotcha in [`AGENTS.md`](../AGENTS.md)), so
       the counter is bumped manually here.
 - [x] **`App\Livewire\Playlists\Index`** — paginated list of the
       authed user's own playlists (12/page). Same auth gate pattern

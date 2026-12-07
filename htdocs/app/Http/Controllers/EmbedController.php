@@ -38,7 +38,7 @@ use Illuminate\Support\Facades\Gate;
  * `X-Frame-Options` and sets a permissive
  * `Content-Security-Policy: frame-ancestors ...`. A webserver
  * that adds its own `X-Frame-Options` AFTER PHP has run would
- * still block the iframe -- see `EMBEDDING.md` in the repository
+ * still block the iframe -- see `docs/EMBEDDING.md` in the repository
  * root for the nginx / Apache / Caddy configuration.
  */
 class EmbedController extends Controller

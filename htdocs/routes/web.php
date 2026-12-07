@@ -124,7 +124,7 @@ Route::get('/p/{persona:slug}/track/{track:slug}/stats', TrackStats::class)
 // actually renders the frame.
 //
 // A webserver that adds its own `X-Frame-Options` AFTER PHP ran
-// still blocks the frame -- see EMBEDDING.md in the repository root
+// still blocks the frame -- see docs/EMBEDDING.md in the repository root
 // for the nginx / Apache / Caddy configuration.
 Route::get('/embed/{persona:slug}/{track:slug}', [EmbedController::class, 'show'])
     ->middleware(AllowEmbedding::class)

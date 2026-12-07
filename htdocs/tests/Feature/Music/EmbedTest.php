@@ -179,13 +179,14 @@ class EmbedTest extends TestCase
             ->assertOk();
     }
 
-    public function test_the_webserver_instructions_are_documented_in_the_project_root(): void
+    public function test_the_webserver_instructions_are_documented_in_the_project_docs(): void
     {
-        // EMBEDDING.md documents the nginx / Apache / Caddy
-        // configuration, so it lives in the REPOSITORY root -- next to
-        // the docker stack it talks about -- and not inside the Laravel
-        // application (htdocs/), which is what the containers mount.
-        $path = base_path('../EMBEDDING.md');
+        // docs/EMBEDDING.md documents the nginx / Apache / Caddy
+        // configuration, so it lives in the REPOSITORY's docs/ folder --
+        // next to the docker stack it talks about -- and not inside the
+        // Laravel application (htdocs/), which is what the containers
+        // mount.
+        $path = base_path('../docs/EMBEDDING.md');
 
         $this->assertFileExists($path);
 

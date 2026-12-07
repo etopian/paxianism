@@ -19,7 +19,7 @@ use Tests\TestCase;
  *
  * Every test here tries to reach data that belongs to somebody
  * else. They are the regression net for the security audit in
- * `SECURITY_AUDIT.md` -- if one of them starts failing, a
+ * `docs/SECURITY_AUDIT.md` -- if one of them starts failing, a
  * visibility rule was broken.
  */
 class PrivateTrackVisibilityTest extends TestCase

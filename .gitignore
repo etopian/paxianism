@@ -1,7 +1,8 @@
 # The repository root.
 #
-# It holds the docker stack (docker/) and the documentation; the
-# Laravel application lives in htdocs/, which has its own .gitignore.
+# It holds the docker stack (docker/), the documentation (docs/) and
+# AGENTS.md; the Laravel application lives in htdocs/, which has its
+# own .gitignore.
 /.fleet
 /.idea
 /.nova
@@ -17,7 +18,6 @@
 /.kiro
 /.pi
 /.mcp.json
-/AGENTS.md
 /CLAUDE.md
 /boost.json
 /opencode.json
