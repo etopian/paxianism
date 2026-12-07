@@ -3,12 +3,17 @@
 The application is **bind-mounted, not baked into the image**: the
 container only carries the runtime (php-fpm + nginx + supervisord +
 ffmpeg) and its configuration, and `docker-compose.yml` mounts the
-project directory at `/app`. An edit on the host is live in the
-container, and everything PHP writes (uploads, logs, compiled views)
-stays owned by your host user.
+**`htdocs/`** directory (the Laravel project) at `/app`. An edit on the
+host is live in the container, and everything PHP writes (uploads, logs,
+compiled views) stays owned by your host user.
+
+Only `htdocs/` is mounted: this directory -- the docker configuration
+itself -- stays outside the containers, so the application can never
+read it.
 
 ```
-docker/
+htdocs/                            the Laravel application (mounted at /app)
+docker/                            the docker configuration (NOT mounted)
   Dockerfile                     php-fpm + nginx + supervisor + ffmpeg (no app code)
   Dockerfile.build               the same image + Composer + Node.js (one-shot build)
   docker-compose.yml             build + app + worker + scheduler + typesense
@@ -63,12 +68,12 @@ docker network create nginx-proxy
 
 # 1. the container environment
 cp .env.example .env
-$EDITOR .env                       # passwords, VIRTUAL_HOST, APP_URL
-php ../artisan key:generate --show # put the key into APP_KEY
+$EDITOR .env                              # passwords, VIRTUAL_HOST, APP_URL
+php ../htdocs/artisan key:generate --show # put the key into APP_KEY
 
 # 2. (optional) the dependencies -- the `build` service below does this
 #    for you when vendor/ or public/build/ are missing
-cd .. && composer install && npm ci && npm run build && cd docker
+cd ../htdocs && composer install && npm ci && npm run build && cd ../docker
 
 # 3. the front door and the database
 docker compose -f docker-compose.nginx-proxy.yml up -d
@@ -87,9 +92,10 @@ start; leave it off and run migrations by hand when you deploy.
 
 ## The `build` service (the site is built for you)
 
-The project is bind-mounted, so `vendor/` and `public/build/` come from
-the HOST -- and on a fresh checkout they are not there, which makes
-every page 500 until somebody runs Composer and npm by hand.
+The `htdocs/` directory is bind-mounted, so `vendor/` and
+`public/build/` come from the HOST -- and on a fresh checkout they are
+not there, which makes every page 500 until somebody runs Composer and
+npm by hand.
 
 The **`build`** service answers exactly that question, once, before the
 other three start:
@@ -155,7 +161,7 @@ instead of breaking it.
 
 ## Why the containers run as PUID:PGID
 
-The project directory is bind-mounted, so its files belong to your host
+The `htdocs/` directory is bind-mounted, so its files belong to your host
 user. If the container ran as root (or as `www-data`), PHP could not
 write to `storage/` or `bootstrap/cache`, and every upload would land on
 your disk owned by someone else. `user: "${PUID}:${PGID}"` in compose
@@ -168,7 +174,7 @@ image needs root.
 ## `/storage` and the public disk
 
 `public/storage` on the host is a symlink to a **host** path
-(`/home/<you>/paxianism/storage/app/public`), which is dead inside the
+(`/home/<you>/paxianism/htdocs/storage/app/public`), which is dead inside the
 container. Because the project is bind-mounted, `php artisan
 storage:link` would rewrite a file in your working copy -- so nginx
 serves it with an alias instead:
@@ -261,15 +267,15 @@ is broken -- work through it from the outside in.
 The project's own `.env` is bind-mounted and still read by Laravel, but
 the container environment wins: Laravel loads `.env` with an immutable
 dotenv, so `DB_HOST=mysql`, `TYPESENSE_HOST=typesense`, `APP_KEY`, ...
-from `docker/.env` override the same keys in `~/paxianism/.env`. Keep
-the project's `.env` for the host-side tooling (`php artisan test`,
+from `docker/.env` override the same keys in `~/paxianism/htdocs/.env`.
+Keep the project's `.env` for the host-side tooling (`php artisan test`,
 `composer lint`, tinker); `docker/.env` is what the containers see.
 
 ## The test suite
 
-The suite runs on the **host**, against
-`database/database.testing.sqlite` -- not inside these containers. Keep
-using `composer test` there.
+The suite runs on the **host**, from `htdocs/`, against
+`htdocs/database/database.testing.sqlite` -- not inside these
+containers. Keep using `composer test` there.
 
 ## Troubleshooting
 
@@ -288,7 +294,7 @@ docker compose ps                          # health of every service
   exist"** -- only happens when `/data` is not a volume; keep the
   `typesense-data` volume.
 * **A stale `public/hot` file** blanks the page (see the project's
-  `AGENTS.md`): `rm -f ../public/hot && npm run build`.
+  `AGENTS.md`): `rm -f ../htdocs/public/hot && npm run build`.
 * **The queue worker never picks anything up** -- the container needs
   `QUEUE_CONNECTION=database` and the `jobs` table
   (`php artisan migrate`).

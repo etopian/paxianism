@@ -67,7 +67,7 @@ return [
     |   'https://blog.example.com'      -- one site only
     |   "'self' https://blog.example.com" -- a list
     |
-    | See EMBEDDING.md in the project root for the webserver
+    | See EMBEDDING.md in the repository root for the webserver
     | configuration that goes with it.
     |
     */

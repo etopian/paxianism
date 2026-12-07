@@ -83,7 +83,7 @@ dedicated location for the embed route:
 server {
     listen 80;
     server_name paxianism.test;
-    root /home/ibrahim/paxianism/public;
+    root /home/ibrahim/paxianism/htdocs/public;
     index index.php;
 
     # --- Embeddable player -------------------------------------
@@ -143,9 +143,9 @@ With `mod_headers` enabled:
 ```apache
 <VirtualHost *:80>
     ServerName paxianism.test
-    DocumentRoot /home/ibrahim/paxianism/public
+    DocumentRoot /home/ibrahim/paxianism/htdocs/public
 
-    <Directory /home/ibrahim/paxianism/public>
+    <Directory /home/ibrahim/paxianism/htdocs/public>
         AllowOverride All
         Require all granted
     </Directory>
@@ -181,7 +181,7 @@ Or in `public/.htaccess`:
 
 ```caddy
 paxianism.test {
-    root * /home/ibrahim/paxianism/public
+    root * /home/ibrahim/paxianism/htdocs/public
     php_fastcgi unix//run/php/php8.3-fpm.sock
 
     # The embed route may be framed by other sites.

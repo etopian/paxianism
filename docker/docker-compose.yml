@@ -10,9 +10,11 @@
 #   * MySQL       -> docker-compose.mysql.yml   (its own container/service)
 #   * proxy -> docker-compose.proxy.yml (the shared front door)
 #
-# The application code is BIND-MOUNTED (`..:/app`), never copied into the
-# image, so an edit on the host is live in the container. The containers
-# run as PUID:PGID so whatever PHP writes stays owned by you.
+# The application code is BIND-MOUNTED (`../htdocs:/app`), never copied into the
+# image, so an edit on the host is live in the container. Only the
+# `htdocs/` directory is mounted: the docker configuration itself stays
+# outside the containers, where the application cannot reach it. The
+# containers run as PUID:PGID so whatever PHP writes stays owned by you.
 
 name: paxianism
 
@@ -32,9 +34,11 @@ x-app: &app-common
   env_file:
     - .env
   volumes:
-    # The whole Laravel project. vendor/ and public/build come from the
+    # The whole Laravel application. vendor/ and public/build come from the
     # host: run `composer install` and `npm run build` there.
-    - ..:/app
+    # The mount source is htdocs/ -- the docker configuration (this
+    # directory) is NOT part of it, so the containers never see it.
+    - ../htdocs:/app
   networks:
     - paxianism
 
@@ -75,7 +79,7 @@ services:
       COMPOSER_FLAGS: ${COMPOSER_FLAGS:-}
       NPM_FLAGS: ${NPM_FLAGS:-}
     volumes:
-      - ..:/app
+      - ../htdocs:/app
     networks:
       - paxianism
 

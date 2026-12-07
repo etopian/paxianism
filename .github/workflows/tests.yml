@@ -3,7 +3,7 @@ name: tests
 on:
   push:
     branches:
-      - main
+      - master
   pull_request:
 
 permissions:
@@ -32,7 +32,9 @@ jobs:
           node-version: '22'
 
       - name: Setup Application
+        working-directory: htdocs
         run: composer setup
 
       - name: Run CI Checks
+        working-directory: htdocs
         run: composer ci:check

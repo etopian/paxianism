@@ -181,7 +181,11 @@ class EmbedTest extends TestCase
 
     public function test_the_webserver_instructions_are_documented_in_the_project_root(): void
     {
-        $path = base_path('EMBEDDING.md');
+        // EMBEDDING.md documents the nginx / Apache / Caddy
+        // configuration, so it lives in the REPOSITORY root -- next to
+        // the docker stack it talks about -- and not inside the Laravel
+        // application (htdocs/), which is what the containers mount.
+        $path = base_path('../EMBEDDING.md');
 
         $this->assertFileExists($path);
 

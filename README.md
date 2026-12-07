@@ -4,6 +4,29 @@ A Laravel 13 + Livewire 4 application customised with a SoundCloud-style
 music platform. The starter kit's Teams feature is preserved untouched;
 the music data lives at the top level (user-scoped URLs).
 
+## Repository layout
+
+```
+paxianism/            the git repository
+├── docker/           the docker stack (images, compose files, nginx, supervisor)
+│                     -- NOT mounted into the application containers
+├── htdocs/           the Laravel application (everything Laravel needs)
+│   ├── app/          bootstrap/  config/  database/  public/  resources/
+│   ├── routes/       storage/    tests/    vendor/    node_modules/
+│   └── artisan, composer.json, package.json, phpunit.xml, .env, ...
+└── README.md, AGENTS.md, PLAN.md, ...
+```
+
+The **application lives in `htdocs/`** and the **docker configuration in
+`docker/`**. The containers bind-mount `htdocs/` at `/app`, so the
+docker configuration is never exposed to the Laravel container.
+
+Every command below runs **inside `htdocs/`**:
+
+```bash
+cd htdocs
+```
+
 ## Stack
 
 - **Framework:** Laravel 13 (`^13.17`)
@@ -19,6 +42,8 @@ the music data lives at the top level (user-scoped URLs).
 ## Quick start
 
 ```bash
+cd htdocs                    # the Laravel application lives here
+
 composer setup          # First-time install (composer + .env + key + migrate + npm + build)
 composer dev           # Run artisan dev (server + queue + logs + vite) concurrently
 composer test          # Full CI gate: config:clear + lint:check + types:check + phpunit

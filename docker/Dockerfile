@@ -1,8 +1,10 @@
 # Runtime image for the Paxianism Laravel application.
 #
 # The application source is NOT copied into the image: docker-compose
-# bind-mounts the project directory to /app, so the image only carries
-# the runtime (php-fpm + nginx + supervisord + ffmpeg) and its config.
+# bind-mounts the htdocs/ directory (the Laravel project) to /app, so
+# the image only carries the runtime (php-fpm + nginx + supervisord +
+# ffmpeg) and its config. The docker configuration itself is never
+# mounted into the container.
 #
 # Because the code is bind-mounted, the container runs as the HOST user
 # (PUID/PGID in docker/.env, wired through `user:` in compose) so that

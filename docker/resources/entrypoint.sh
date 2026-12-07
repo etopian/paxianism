@@ -30,7 +30,7 @@ export WORKER_PROCESSES="${WORKER_PROCESSES:-1}"
 # --- sanity: is the application actually mounted? ---------------------
 if [ ! -f /app/artisan ]; then
     echo "entrypoint: /app/artisan is missing -- the project directory is not bind-mounted." >&2
-    echo "entrypoint: expected a volume like  - ..:/app  in docker-compose.yml." >&2
+    echo "entrypoint: expected a volume like  - ../htdocs:/app  in docker-compose.yml." >&2
     exit 1
 fi
 

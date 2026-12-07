@@ -28,7 +28,7 @@ use Symfony\Component\HttpFoundation\Response;
  * NOTE: a webserver (nginx / Apache / Caddy) that adds its own
  * `X-Frame-Options` header AFTER PHP has produced the response
  * still wins — the middleware cannot remove a header that does
- * not exist yet. `EMBEDDING.md` in the project root documents
+ * not exist yet. `EMBEDDING.md` in the repository root documents
  * the webserver configuration.
  */
 class AllowEmbedding

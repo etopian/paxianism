@@ -28,7 +28,7 @@ fi
 # --- sanity: is the application actually mounted? ---------------------
 if [ ! -f /app/composer.json ]; then
     echo "build: /app/composer.json is missing -- the project directory is not bind-mounted." >&2
-    echo "build: expected a volume like  - ..:/app  in docker-compose.yml." >&2
+    echo "build: expected a volume like  - ../htdocs:/app  in docker-compose.yml." >&2
     exit 1
 fi
 
