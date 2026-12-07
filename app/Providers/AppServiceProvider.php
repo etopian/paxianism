@@ -5,6 +5,8 @@ namespace App\Providers;
 use App\Actions\Teams\EnsureCurrentTeam;
 use App\Enums\UserPermission;
 use App\Models\User;
+use App\Support\GeoIp;
+use App\Support\PlayOrigin;
 use App\Support\SeoContext;
 use App\Support\Vite as ResilientVite;
 use Carbon\CarbonImmutable;
@@ -48,6 +50,15 @@ class AppServiceProvider extends ServiceProvider
         // convenience: the state is per request whatever the
         // container does.
         $this->app->scoped(SeoContext::class);
+
+        // The audience analytics.
+        //
+        // The geocoder holds the MaxMind reader, and opening the
+        // database costs a file read -- so it is shared for the
+        // request. The resolver uses it to turn the address of a
+        // listener into a country.
+        $this->app->singleton(GeoIp::class);
+        $this->app->singleton(PlayOrigin::class);
     }
 
     /**

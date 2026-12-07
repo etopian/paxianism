@@ -118,6 +118,12 @@ class UploadAuditTest extends TestCase
             // verified the copy's size byte for byte. The path comes
             // from the track row, never a wildcard.
             'app/Console/Commands/MigrateAudioToPrivateDisk.php',
+            // The geocoder: deletes ONLY its OWN temporary file
+            // when the unpack of the country database fails
+            // half-way (`{cache}.{pid}.tmp`) -- a deterministic
+            // path in the geocoding cache, never a wildcard and
+            // never a file of the application.
+            'app/Support/GeoIp.php',
         ];
 
         $suspicious = [];

@@ -778,6 +778,20 @@
                         </button>
                     @endif
 
+                    {{-- The audience: WHO listened to this track.
+                         The artist sees the aggregates (the plays,
+                         the countries, the sources) -- never a
+                         listener. --}}
+                    <a
+                        href="{{ route('tracks.stats', ['persona' => $track->persona->slug, 'track' => $track->slug]) }}"
+                        wire:navigate
+                        class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                        data-test="track-stats-link"
+                    >
+                        <flux:icon.chart-bar class="h-4 w-4" />
+                        {{ __('Stats') }}
+                    </a>
+
                     <button
                         type="button"
                         wire:click="deleteTrack"

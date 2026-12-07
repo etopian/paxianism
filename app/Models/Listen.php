@@ -22,10 +22,23 @@ use Illuminate\Support\Carbon;
  * @property int|null $user_id
  * @property string|null $session_token
  * @property Carbon $played_at
+ * @property string|null $country_code
+ * @property string|null $city
+ * @property string|null $source
+ * @property string|null $referrer_host
  * @property-read Track $track
  * @property-read User|null $user
  */
-#[Fillable(['track_id', 'user_id', 'session_token', 'played_at'])]
+#[Fillable([
+    'track_id',
+    'user_id',
+    'session_token',
+    'played_at',
+    'country_code',
+    'city',
+    'source',
+    'referrer_host',
+])]
 class Listen extends Model
 {
     /** @use HasFactory<ListenFactory> */

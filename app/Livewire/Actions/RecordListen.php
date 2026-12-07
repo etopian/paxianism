@@ -6,6 +6,7 @@ namespace App\Livewire\Actions;
 
 use App\Models\Listen;
 use App\Models\Track;
+use App\Support\PlayOrigin;
 use App\Support\Throttle;
 use Illuminate\Http\Request;
 
@@ -36,6 +37,8 @@ class RecordListen
 
     /** A replay inside this window is the same listen. */
     public const DEDUPE_WINDOW_SECONDS = 1800;
+
+    public function __construct(private readonly PlayOrigin $origin) {}
 
     /**
      * Record the play. Returns true when a NEW listen was counted.
@@ -72,9 +75,23 @@ class RecordListen
             return false;
         }
 
-        Listen::query()->create($key + ['played_at' => now()]);
+        Listen::query()->create($key + ['played_at' => now()] + $this->audience($request));
 
         return true;
+    }
+
+    /**
+     * Where the play came from: the country of the listener, the
+     * page it was played on and the site it was referred from.
+     *
+     * The address itself is never stored -- it is looked up in the
+     * geocoding database and thrown away.
+     *
+     * @return array{country_code: ?string, source: ?string, referrer_host: ?string}
+     */
+    private function audience(?Request $request): array
+    {
+        return $this->origin->resolve($request);
     }
 
     private function tokenFor(?Request $request): string

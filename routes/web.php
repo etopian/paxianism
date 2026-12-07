@@ -45,6 +45,7 @@ use App\Livewire\Search\Index as SearchIndex;
 use App\Livewire\Stream\Index as StreamIndex;
 use App\Livewire\Tags\Show as TagShow;
 use App\Livewire\Tracks\Show as TrackShow;
+use App\Livewire\Tracks\Stats as TrackStats;
 use App\Livewire\Tracks\Upload;
 use App\Models\Playlist;
 use Illuminate\Support\Facades\Route;
@@ -92,6 +93,16 @@ Route::get('/install', Install::class)->name('install.show');
 // pattern and makes the precedence obvious to readers.
 Route::get('/p/{persona:slug}/track/{track:slug}', TrackShow::class)
     ->name('tracks.show');
+
+// The audience of a track: WHO listened to it.
+//
+// The route only demands an account; the component's `mount()`
+// checks that the viewer MANAGES the persona (the artist sees
+// their own audience, nobody else does) and that the track
+// belongs to the persona in the url.
+Route::get('/p/{persona:slug}/track/{track:slug}/stats', TrackStats::class)
+    ->middleware(['auth', 'verified'])
+    ->name('tracks.stats');
 
 // The embeddable player. A standalone page (no layout, no Vite
 // assets, no Livewire) that is meant to be dropped into an iframe

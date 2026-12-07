@@ -370,7 +370,7 @@ class GlobalPlayer extends Component
             return 0;
         }
 
-        (new RecordListen)->record($track, request());
+        app(RecordListen::class)->record($track, request());
 
         return (int) $track->fresh()->plays_count;
     }

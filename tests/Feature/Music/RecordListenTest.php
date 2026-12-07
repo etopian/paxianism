@@ -25,7 +25,7 @@ class RecordListenTest extends TestCase
         $track = Track::factory()->create();
 
         $this->actingAs($user);
-        (new RecordListen)->record($track);
+        app(RecordListen::class)->record($track);
 
         $this->assertSame(1, Listen::query()->where('user_id', $user->id)->count());
         $this->assertSame(1, $track->fresh()->plays_count);
@@ -37,9 +37,9 @@ class RecordListenTest extends TestCase
         $track = Track::factory()->create();
 
         $this->actingAs($user);
-        (new RecordListen)->record($track);
-        (new RecordListen)->record($track);
-        (new RecordListen)->record($track);
+        app(RecordListen::class)->record($track);
+        app(RecordListen::class)->record($track);
+        app(RecordListen::class)->record($track);
 
         $this->assertSame(1, Listen::query()->where('user_id', $user->id)->count());
         $this->assertSame(1, $track->fresh()->plays_count);
@@ -54,7 +54,7 @@ class RecordListenTest extends TestCase
             'HTTP_USER_AGENT' => 'TestAgent/1.0',
         ]);
 
-        (new RecordListen)->record($track, $request);
+        app(RecordListen::class)->record($track, $request);
 
         $this->assertSame(1, Listen::query()->whereNull('user_id')->count());
         $this->assertSame(1, $track->fresh()->plays_count);
@@ -73,8 +73,8 @@ class RecordListenTest extends TestCase
             'HTTP_USER_AGENT' => 'TestAgent/1.0',
         ]);
 
-        (new RecordListen)->record($track, $request1);
-        (new RecordListen)->record($track, $request2);
+        app(RecordListen::class)->record($track, $request1);
+        app(RecordListen::class)->record($track, $request2);
 
         $this->assertSame(1, Listen::query()->whereNull('user_id')->count());
         $this->assertSame(1, $track->fresh()->plays_count);
@@ -93,8 +93,8 @@ class RecordListenTest extends TestCase
             'HTTP_USER_AGENT' => 'Android',
         ]);
 
-        (new RecordListen)->record($track, $iphone);
-        (new RecordListen)->record($track, $android);
+        app(RecordListen::class)->record($track, $iphone);
+        app(RecordListen::class)->record($track, $android);
 
         $this->assertSame(2, Listen::query()->whereNull('user_id')->count());
         $this->assertSame(2, $track->fresh()->plays_count);
@@ -107,10 +107,10 @@ class RecordListenTest extends TestCase
         $b = User::factory()->create();
 
         $this->actingAs($a);
-        (new RecordListen)->record($track);
+        app(RecordListen::class)->record($track);
 
         $this->actingAs($b);
-        (new RecordListen)->record($track);
+        app(RecordListen::class)->record($track);
 
         $this->assertSame(2, Listen::query()->where('track_id', $track->id)->count());
         $this->assertSame(2, $track->fresh()->plays_count);
@@ -132,14 +132,14 @@ class RecordListenTest extends TestCase
         $track = Track::factory()->create();
 
         $this->actingAs($user);
-        (new RecordListen)->record($track);
+        app(RecordListen::class)->record($track);
 
         // The first listen is older than the window now.
         Listen::query()
             ->where('track_id', $track->id)
             ->update(['played_at' => now()->subSeconds(RecordListen::DEDUPE_WINDOW_SECONDS + 60)]);
 
-        (new RecordListen)->record($track);
+        app(RecordListen::class)->record($track);
 
         $this->assertSame(2, Listen::query()->where('track_id', $track->id)->count());
         $this->assertSame(2, $track->fresh()->plays_count);

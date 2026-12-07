@@ -195,6 +195,67 @@ before it ever reaches PHP.
 by every generated vhost. If you run your own nginx-proxy, add the
 equivalent there.
 
+## The client IP (the audience analytics need it)
+
+The analytics answer "who listened to my music?" -- and the only way to
+know where a listener is, is their address. The chain that carries it
+has three links, and every one of them has to be right or EVERY play
+is attributed to the proxy:
+
+```
+visitor -> nginx-proxy -> the app's nginx -> php-fpm
+```
+
+1. **nginx-proxy** forwards the address out of the box: it sets
+   `X-Forwarded-For` (the incoming value plus its own `$remote_addr`)
+   and `X-Real-IP` to the client that talked to it. Nothing to
+   configure -- but it only knows the address of the host in front of
+   it, so a CDN has to be in front of nginx-proxy for that to be the
+   visitor's address.
+
+2. **The app's nginx** restores it with the realip module
+   (`docker/resources/nginx/nginx.conf`):
+
+   ```nginx
+   real_ip_header X-Forwarded-For;
+   real_ip_recursive on;
+   set_real_ip_from 10.0.0.0/8;
+   set_real_ip_from 172.16.0.0/12;
+   set_real_ip_from 192.168.0.0/16;
+   ```
+
+   The `set_real_ip_from` lines are the DOCKER networks: only a proxy
+   on those networks may rewrite the address. **If you add a CDN (or
+   any other proxy) in front of nginx-proxy, add its ranges here too**,
+   otherwise nginx ignores the header and PHP sees the address of the
+   previous hop.
+
+3. **Laravel** has to trust the proxies as well, or `$request->ip()`
+   returns the address of the proxy it received the request from. That
+   is what `TRUSTED_PROXIES` in `docker/.env` is for:
+
+   ```dotenv
+   # The networks the proxies live on. "*" trusts every proxy, which is
+   # only safe while nothing can reach PHP directly -- the app publishes
+   # no port in production, so it is safe here.
+   TRUSTED_PROXIES=*
+   ```
+
+   With the chain above in place, `$request->ip()` is the visitor's
+   address and the geocoder (`App\Support\GeoIp`, the GeoLite2 country
+   database in `resources/geoip/`) turns it into a country.
+
+To check what the app sees:
+
+```bash
+docker compose exec app php artisan tinker --execute="echo request()->ip();"
+# or, in the app's nginx:
+docker compose exec app curl -s http://127.0.0.1:8080/ | grep -o 'REMOTE_ADDR.*'
+```
+
+If every play comes from one country (or none at all), the chain above
+is broken -- work through it from the outside in.
+
 ## Environment precedence
 
 The project's own `.env` is bind-mounted and still read by Laravel, but
