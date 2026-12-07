@@ -7,9 +7,13 @@
 # the application is served by.
 #
 # The container runs ONCE, before app / worker / scheduler: it looks at
-# the bind-mounted project and, when something is missing, installs the
-# PHP dependencies and builds the front-end assets. It then exits 0, so
-# compose's `service_completed_successfully` lets the rest start.
+# the bind-mounted project and builds what is missing (vendor/,
+# public/build/) AND what changed since the last build -- it records a
+# manifest of its inputs (sha256sum listings under
+# storage/app/build/) and re-runs `composer install`, `npm install`
+# and `npm run build` when the composer files, the npm files or the
+# front-end sources differ from it. It then exits 0, so compose's
+# `service_completed_successfully` lets the rest start.
 #
 #   docker build -f Dockerfile.build -t paxianism/build:latest .
 

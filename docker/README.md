@@ -23,7 +23,8 @@ docker/                            the docker configuration (NOT mounted)
   build.sh                       build / push both images
   resources/
     entrypoint.sh                waits for MySQL, optional migrations, execs supervisord
-    build-entrypoint.sh          installs vendor/ + builds public/build when missing
+    build-entrypoint.sh          installs vendor/ + builds public/build when missing or stale
+                                 (a manifest of hashed inputs lives in storage/app/build/)
     nginx/nginx.conf             non-root nginx (pid + temp paths in /tmp)
     nginx/laravel.conf           the Laravel site, incl. the /storage alias
     php/php.ini                  upload limits (config/media.php caps at 50 MB)
@@ -37,7 +38,7 @@ docker/                            the docker configuration (NOT mounted)
 
 | Service     | Container runs                                | Network                 |
 | ----------- | --------------------------------------------- | ----------------------- |
-| `build`     | one-shot: `composer install` + `npm run build` when missing, then exits | `paxianism` |
+| `build`     | one-shot: `composer install` + `npm install` + `npm run build` when missing OR changed, then exits | `paxianism` |
 | `app`       | supervisord → `php-fpm` + `nginx` (:8080)     | `paxianism`, `nginx-proxy` |
 | `worker`    | supervisord → `php artisan queue:work`        | `paxianism`             |
 | `scheduler` | supervisord → `php artisan schedule:work`     | `paxianism`             |
@@ -105,11 +106,35 @@ docker compose up -d          # build runs first, app/worker/scheduler wait for 
 docker compose logs build     # what it decided and what it installed
 ```
 
-* `vendor/autoload.php` (and `vendor/composer/installed.json`) missing
+It also records a MANIFEST of what it built: sha256sum listings of its
+inputs under `htdocs/storage/app/build/` (`composer.manifest`,
+`npm.manifest`, `assets.manifest`). Every start re-hashes the inputs
+and compares them with the recorded manifest, so a `git pull` +
+`docker compose up` rebuilds what moved without anybody running
+anything by hand:
+
+* vendor/autoload.php (and vendor/composer/installed.json) missing
   -> `composer install --no-interaction --prefer-dist`
-* `public/build/manifest.json` missing -> `npm ci` (or `npm install`
-  without a lock file) and `npm run build`
-* both present -> it says so and exits in a second, touching nothing
+* composer.json / composer.lock changed since the recorded manifest
+  -> `composer install` (and a `composer update` fallback when the
+  lock is out of sync with composer.json)
+* node_modules incomplete -> `npm ci` (or `npm install` without a lock
+  file)
+* package.json / package-lock.json changed -> `npm install`
+* public/build/manifest.json missing, OR the Vite config, the files
+  under resources/ or public/, or the npm files changed
+  -> `npm run build`
+* nothing missing and nothing changed -> it says so and exits in a
+  second, touching nothing
+
+The manifests are content hashes in a fixed order -- never mtimes (a
+`git checkout` refreshes mtimes and must not look like a change), and
+never the build output itself. They live under `storage/` (gitignored)
+and outside the caches `optimize:clear` wipes, so the baseline survives
+a deploy. A failed step exits non-zero BEFORE its manifest is recorded,
+so the next start retries it. The very first run after upgrading to
+this entrypoint only RECORDS the baseline -- an already-built site is
+not rebuilt.
 
 `app`, `worker` and `scheduler` declare
 `depends_on: build: condition: service_completed_successfully`, so a
