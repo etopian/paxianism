@@ -152,6 +152,16 @@
               it the whole scope (no waveform,
               no play button). The factory
               decodes the string.
+
+              A track with no cover sends an
+              EMPTY ARRAY (`[]`) -- NOT null
+              (JSON has no undefined). The
+              factory's `hasCoverColorSet`
+              rejects arrays, so a cover-less
+              track gets the DEFAULT brand
+              gradient and brand bars instead
+              of an invalid gradient and
+              black bars.
             --}}
             coverColorsJson: @js(json_encode($track->hasCoverColors() ? $track->cover_colors : [])),
             {{--
@@ -164,23 +174,27 @@
                   glanceable on a tall hero
                   waveform; the card grid
                   omits it).
-                - `waveformHeight: 128` to
-                  match the wrapper's
-                  `sm:h-32` (Tailwind's
-                  `h-32` is 8 rem = 128 px).
-                  The hero looks like a
-                  hero on desktop; on
-                  mobile the wrapper
-                  collapses to `h-24`
-                  (96 px) and the
-                  bars still fit
-                  (WaveSurfer scales
-                  internally; the
-                  `height` option is
-                  the canvas pixel
-                  height, which the
-                  browser scales to
-                  the wrapper).
+                - `waveformHeight: 128` as the
+                  canvas-height FALLBACK. The
+                  real height is MEASURED from
+                  the wrapper at init time
+                  (`cardWaveform._setup()`),
+                  because the wrapper's height
+                  comes from rem utilities and
+                  the app's root font size is
+                  14px: `sm:h-32` resolves to
+                  112px, NOT the 128px a 16px
+                  root would give -- a
+                  hard-coded height spilled the
+                  bars out of the wrapper's
+                  box. The value here only
+                  matters for a container that
+                  cannot be measured yet; it
+                  still names the DESKTOP
+                  intent (a hero-sized wave),
+                  on mobile the wrapper
+                  collapses to `h-24` and the
+                  measured height follows it.
             --}}
             showCursor: true,
             waveformHeight: 128,
@@ -822,7 +836,12 @@
               Same peaks-only WaveSurfer as the
               card, with the extra hero config
               (`showCursor: true`,
-              `waveformHeight: 128`,
+              `waveformHeight: 128` as the
+              canvas-height fallback -- the
+              real height is measured from
+              the wrapper, whose rem height
+              resolves against the 14px root
+              font size,
               `coverImageUrl: ...`). The
               waveform wrapper has `wire:ignore`
               + `wire:key` so Livewire's
@@ -1458,8 +1477,18 @@
                         data-test="track-cover"
                     />
                 @else
+                    {{--
+                      No cover uploaded: the DEFAULT BRAND GRADIENT
+                      (violet into rose -- the logo's palette, the
+                      same one the front-page hero uses) instead of a
+                      flat zinc block. The gradient is dark in BOTH
+                      modes, so the icon stays white in both.
+                      `coverTintStyle` (the Alpine getter of
+                      `cardWaveform`) tints the hero behind it with
+                      the same palette when `cover_colors` is empty.
+                    --}}
                     <div
-                        class="mx-auto flex aspect-square w-full max-w-[12rem] items-center justify-center rounded-lg bg-zinc-200 text-zinc-500 sm:mx-0 sm:max-w-none dark:bg-zinc-800 dark:text-zinc-400"
+                        class="mx-auto flex aspect-square w-full max-w-[12rem] items-center justify-center rounded-lg bg-gradient-to-br from-violet-900 via-violet-800 to-rose-900 text-white/70 shadow-md sm:mx-0 sm:max-w-none"
                         data-test="track-cover-placeholder"
                     >
                         <flux:icon.musical-note class="h-1/2 w-1/2" />

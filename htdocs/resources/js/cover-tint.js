@@ -11,10 +11,26 @@
 // them on the track. The light pair is used in dark mode, the dark
 // pair in light mode.
 //
+// WITHOUT a cover there are no colors to read -- the view sends an
+// EMPTY JSON ARRAY (`[]`) -- and the factory falls back to the
+// DEFAULT brand gradient: violet into rose, the same palette as the
+// logo, the front-page hero and the track page's own fallback hero
+// tint. A cover-less track's sidebar is therefore tinted like any
+// other, just with the brand palette instead of a cover palette.
+//
 // The mode is read from `window.Flux` -- the reactive object Flux
 // exposes -- so the gradient follows the appearance toggle without
 // a round trip. It is read inside a GETTER, so Alpine's reactivity
 // re-evaluates the style when the mode changes.
+
+// The DEFAULT brand gradient stops for a track without a cover:
+// LIGHT stops (violet-400 / rose-400) read on the dark page, DEEP
+// stops (violet-900 / rose-900) on the white one -- the same
+// pairing the cover-derived colors use.
+const DEFAULT_TINT = {
+    dark: { primary: '#a78bfa', secondary: '#fb7185' },
+    light: { primary: '#4c1d95', secondary: '#881337' },
+};
 
 export function registerCoverTint(Alpine) {
     Alpine.data('coverTint', (config = {}) => ({
@@ -84,12 +100,20 @@ export function registerCoverTint(Alpine) {
 
         // The inline style of the element.
         get coverTintStyle() {
-            if (! this.hasCoverTint) {
-                return '';
-            }
+            // WITH a cover: the server-extracted pair, picked for the
+            // current mode. WITHOUT one (the view sends an empty JSON
+            // array, which `parseJson` turns into null): the DEFAULT
+            // brand gradient -- violet into rose -- so a cover-less
+            // track's sidebar is tinted like every other, just with
+            // the brand palette. `hasCoverTint` stays FALSE in that
+            // case on purpose: the flag means "the tint is derived
+            // from a COVER", and tests and debugging use it to tell
+            // the two apart.
+            const hasColors = this.hasCoverTint;
+            const fallback = this.isDarkMode ? DEFAULT_TINT.dark : DEFAULT_TINT.light;
 
-            const primary = this.primaryColor;
-            const secondary = this.secondaryColor;
+            const primary = hasColors ? this.primaryColor : fallback.primary;
+            const secondary = hasColors ? this.secondaryColor : fallback.secondary;
 
             let style = 'background-image: linear-gradient(180deg, '
                 + primary + '7f 0%, '

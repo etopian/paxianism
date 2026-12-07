@@ -685,7 +685,20 @@ class TrackPageHeroTest extends TestCase
         // `'undefined'` for an
         // undeclared identifier instead
         // of throwing.
-        $this->assertStringContainsString("typeof colors !== 'object'", $module, 'The cover tint getter must guard against a missing set of colors (a track without a cover has none)');
+        // The guard is now a POSITIVE check (`hasColors`) that picks
+        // between the cover-derived pair and the DEFAULT brand
+        // gradient -- a track without a cover no longer falls back
+        // to "no tint" (see
+        // `test_a_track_without_a_cover_gets_the_default_brand_gradient`).
+        $this->assertStringContainsString('hasCoverColorSet(colors)', $module, 'The cover tint getter must guard the colors through hasCoverColorSet (a track without a cover has none, and falls back to the default gradient)');
+
+        // The track page sends an EMPTY ARRAY (`[]`) for a cover-less
+        // track -- and `typeof []` is `'object'`, so the previous
+        // truthiness + typeof guard treated it as a REAL set, read
+        // `color_one_light` off it (undefined) and produced an
+        // INVALID gradient string (no tint anywhere) plus undefined
+        // WaveSurfer colors (BLACK bars on the dark page).
+        $this->assertStringContainsString('! Array.isArray(colors)', $module, 'The cover-color guard must reject the empty array the track page passes for a cover-less track');
 
         // The `data-has-cover-tint`
         // attribute must be present
@@ -798,9 +811,11 @@ class TrackPageHeroTest extends TestCase
         // image to extract from). The
         // `:style` binding is still in
         // the HTML (it's the same
-        // template for both cases), but
-        // `coverColors` stays null and
-        // the gradient is never applied.
+        // template for both cases), and
+        // `coverColors` stays null -- the
+        // factory then applies the DEFAULT
+        // brand gradient instead (pinned
+        // by the next test).
         //
         // This test pins that the binding
         // is present in both cases (so a
@@ -821,6 +836,118 @@ class TrackPageHeroTest extends TestCase
         $this->assertStringContainsString(':style="coverTintStyle', $html);
         $this->assertStringContainsString('coverColors', $html);
         $this->assertStringContainsString('data-has-cover-tint', $html);
+    }
+
+    public function test_a_track_without_a_cover_gets_the_default_brand_gradient(): void
+    {
+        // A track that has NO cover picture must not look broken:
+        //
+        //   - its cover cell renders a PLACEHOLDER carrying the
+        //     brand gradient (violet into rose -- the logo's
+        //     palette, the same one the front-page hero uses)
+        //     instead of a flat zinc block;
+        //
+        //   - the hero behind it is tinted with the SAME palette:
+        //     the `coverTintStyle` getter of `cardWaveform` falls
+        //     back to the brand stops when `coverColors` is empty
+        //     (the light stops in dark mode, the deep stops in
+        //     light mode -- the same mode pick the cover-derived
+        //     pair uses).
+        //
+        // The gradient is built CLIENT-SIDE by the factory, so the
+        // server-rendered HTML can only pin the placeholder's
+        // classes and the module's fallback colors.
+        $user = User::factory()->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
+            'title' => 'No Cover Track',
+            'slug' => 'no-cover-track',
+            'is_public' => true,
+            'cover_image_path' => null,
+        ]);
+
+        $html = Livewire::test(TracksShow::class, ['persona' => PersonaTest::personaOf($user), 'track' => $track])
+            ->html();
+
+        // The cover cell renders the placeholder, not an image.
+        $this->assertStringContainsString('data-test="track-cover-placeholder"', $html);
+        $this->assertStringNotContainsString('data-test="track-cover"', $html);
+
+        // The placeholder carries the brand gradient. The gradient
+        // is dark in BOTH modes, so the icon stays white in both
+        // and no dark: variants are needed.
+        $this->assertStringContainsString('bg-gradient-to-br from-violet-900 via-violet-800 to-rose-900', $html, 'The no-cover placeholder must wear the brand gradient (violet into rose)');
+
+        // The hero tint falls back to the same palette in the
+        // module. The dark-mode stops are LIGHT (violet-400 /
+        // rose-400), the light-mode stops are DEEP (violet-900 /
+        // rose-900) -- the same pairing the cover-derived colors use.
+        $module = (string) file_get_contents(base_path('resources/js/player/card-waveform.js'));
+
+        $this->assertStringContainsString("'#a78bfa'", $module, 'The default hero tint needs a LIGHT violet stop for dark mode');
+        $this->assertStringContainsString("'#fb7185'", $module, 'The default hero tint needs a LIGHT rose stop for dark mode');
+        $this->assertStringContainsString("'#4c1d95'", $module, 'The default hero tint needs a DEEP violet stop for light mode');
+        $this->assertStringContainsString("'#881337'", $module, 'The default hero tint needs a DEEP rose stop for light mode');
+
+        // The fallback sits INSIDE `coverTintStyle` (not somewhere
+        // unrelated), right next to the cover-derived pick.
+        $start = (int) strpos($module, 'get coverTintStyle()');
+        $end = (int) strpos($module, 'get store()');
+        $this->assertGreaterThan(0, $start, 'The coverTintStyle getter must exist in the module');
+        $this->assertGreaterThan($start, $end, 'The coverTintStyle getter must be followed by the store getter');
+
+        $tintGetter = substr($module, $start, $end - $start);
+
+        foreach (["'#a78bfa'", "'#fb7185'", "'#4c1d95'", "'#881337'"] as $stop) {
+            $this->assertStringContainsString($stop, $tintGetter, 'The default gradient stops must live in the coverTintStyle getter');
+        }
+    }
+
+    public function test_a_track_without_a_cover_gets_brand_coloured_waveform_bars(): void
+    {
+        // The user reported: "no color for the waveform, it looks
+        // black in the dark mode" (a cover-less track). The track page
+        // sends an EMPTY ARRAY (`[]`) as the cover-color set -- the
+        // old loose guard (`Boolean(colors) && typeof colors ===
+        // 'object'`) treated it as a REAL set, read
+        // `color_one_light` off it (undefined) and handed that to
+        // WaveSurfer: an undefined `waveColor` paints the bars with
+        // the canvas's default fillStyle -- BLACK.
+        //
+        // The fix has two halves, both in the module:
+        //
+        //  1. `hasCoverColorSet()` rejects arrays (and sets without
+        //     the color keys), so the EMPTY ARRAY counts as "no
+        //     cover" everywhere;
+        //  2. `_applyExtractedColors()` then paints the bars with
+        //     the DEFAULT brand pair (violet wave, rose progress --
+        //     `DEFAULT_BARS`), the same palette as the fallback hero
+        //     gradient.
+        $module = (string) file_get_contents(base_path('resources/js/player/card-waveform.js'));
+
+        $this->assertStringContainsString('const DEFAULT_BARS = {', $module, 'The module must define the default brand bar pair for cover-less tracks');
+        $this->assertStringContainsString("wave: '#a78bfa'", $module, 'The default BARS need a light violet wave for dark mode');
+        $this->assertStringContainsString("progress: '#fb7185'", $module, 'The default BARS need a light rose progress for dark mode');
+        $this->assertStringContainsString("wave: '#4c1d95'", $module, 'The default BARS need a deep violet wave for light mode');
+        $this->assertStringContainsString("progress: '#881337'", $module, 'The default BARS need a deep rose progress for light mode');
+
+        // The fallback must live in `_applyExtractedColors` (the
+        // method that owns the bar colors), guarded by the same
+        // array-rejecting helper the gradient getter uses.
+        $start = (int) strpos($module, '_applyExtractedColors() {');
+        $this->assertGreaterThan(0, $start, 'The _applyExtractedColors method must exist in the module');
+
+        $method = substr($module, $start);
+        $this->assertStringContainsString('hasCoverColorSet(this.coverColors)', $method, 'The bar colors must be guarded by the array-rejecting helper');
+        $this->assertStringContainsString(': fallback.wave', $method, 'Without a cover-color set the WAVE color must fall back to the brand violet');
+        $this->assertStringContainsString('progressColor: hasColors ? barColor : fallback.progress', $method, 'Without a cover-color set the PROGRESS color must fall back to the brand rose (with a cover it stays the single uniform bar color)');
+
+        // The guard itself must reject arrays -- the exact trap that
+        // blackened the bars.
+        $guardStart = (int) strpos($module, 'function hasCoverColorSet(');
+        $this->assertGreaterThan(0, $guardStart, 'The hasCoverColorSet helper must exist in the module');
+
+        $guard = substr($module, $guardStart, (int) strpos(substr($module, $guardStart), '}') + 1);
+        $this->assertStringContainsString('! Array.isArray(colors)', $guard, 'hasCoverColorSet must reject arrays (the track page passes [] for a cover-less track)');
     }
 
     public function test_track_page_uses_fixed_max_width_like_other_pages(): void

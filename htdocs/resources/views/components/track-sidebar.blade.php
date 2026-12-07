@@ -55,6 +55,12 @@
     the SAME palette here on the sidebar so
     the whole page feels like one image.
 
+    A track with NO cover has no palette --
+    the factory then paints the DEFAULT
+    brand gradient (violet into rose, the
+    logo's palette) so the sidebar stays
+    tinted on every track page.
+
     The pattern mirrors the hero: the colors
     are bound via Alpine (`:style`) so the
     dark/light variants can switch in

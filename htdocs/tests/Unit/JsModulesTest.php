@@ -2858,9 +2858,9 @@ class JsModulesTest extends TestCase
             'setOptions() waveColor must use the local `barColor` variable (which holds the picked color_one_* variant) -- a single uniform color on the bars',
         );
         $this->assertStringContainsString(
-            'progressColor: barColor',
+            'progressColor: hasColors ? barColor : fallback.progress',
             $body,
-            'setOptions() progressColor MUST also use the SAME `barColor` variable -- the played and unplayed bars must be the same color, otherwise we get the "double wave on upload" the user reported',
+            'setOptions() progressColor MUST use the SAME `barColor` variable while a cover exists -- otherwise we get the "double wave on upload" the user reported. When there is NO cover-color set (the track page sends []), it falls back to the brand rose (`fallback.progress`) instead of an undefined value, which once painted the bars BLACK.',
         );
         $this->assertStringNotContainsString(
             'this.coverColors.color_two',
@@ -3158,6 +3158,36 @@ class JsModulesTest extends TestCase
         );
     }
 
+    public function test_the_waveform_height_is_measured_not_configured(): void
+    {
+        // The app sets the ROOT FONT SIZE to 14px
+        // (resources/css/app.css), so the wrapper's rem utilities
+        // resolve to unexpected pixel heights: `sm:h-32` is 112px,
+        // NOT the 128px a 16px root would give. WaveSurfer's
+        // `height` option is the CANVAS pixel height -- passing the
+        // configured 128 made the bars spill 16px below the
+        // waveform's box on the track page ("the waveform is no
+        // longer bounded by its box").
+        //
+        // The factory must therefore MEASURE the container
+        // (`clientHeight`) at setup time and use the configured
+        // `waveformHeight` only as the fallback.
+        $module = (string) file_get_contents(
+            base_path('resources/js/player/card-waveform.js'),
+        );
+
+        $this->assertStringContainsString(
+            'const measuredHeight = containerEl.clientHeight > 0',
+            $module,
+            'the WaveSurfer canvas height must be MEASURED from the container (the root font size is 14px, so rem-based wrapper heights never match a hard-coded pixel height)',
+        );
+        $this->assertStringContainsString(
+            'height: measuredHeight,',
+            $module,
+            'WaveSurfer must be created with the measured height, not the configured one',
+        );
+    }
+
     public function test_track_page_blade_binds_hero_gradient_to_cover_colors(): void
     {
         // The user asked: "tint the hero
@@ -3441,9 +3471,9 @@ class JsModulesTest extends TestCase
             'The hero :style binding must read the coverTintStyle getter of the factory',
         );
         $this->assertStringContainsString(
-            "typeof colors !== 'object'",
+            '! Array.isArray(colors)',
             $module,
-            'The cover tint getter must guard against a missing set of colors (a track without a cover has none)',
+            'The cover tint guard must reject the EMPTY ARRAY the track page passes for a cover-less track -- typeof [] is \'object\', so the old loose check read undefined colors off it (invalid gradient: no tint; undefined WaveSurfer colors: black bars)',
         );
     }
 

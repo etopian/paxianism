@@ -281,6 +281,51 @@ class TrackSidebarTest extends TestCase
         $this->assertStringContainsString('colorsJson: \'[]\'', $html);
     }
 
+    public function test_sidebar_without_cover_colors_gets_the_default_brand_gradient(): void
+    {
+        // The user asked: "also add default gradient to the sidebar".
+        // A track with no cover has no palette to derive a gradient
+        // from, so the factory used to return an EMPTY style and the
+        // sidebar rendered bare next to a hero that DID fall back to
+        // the brand gradient. Now the sidebar wears the same DEFAULT
+        // brand gradient (violet into rose) when there is no cover.
+        $owner = User::factory()->create(['username' => 'sami']);
+        $track = $this->makeTrack($owner, [
+            'is_public' => true,
+            'cover_colors' => null,
+        ]);
+
+        // The view still sends the empty array as the JSON string
+        // ("no cover"); the FACTORY turns it into the brand tint.
+        $html = Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
+            ->html();
+
+        $this->assertStringContainsString('colorsJson: \'[]\'', $html);
+
+        // The fallback lives in the module -- the same four stops as
+        // the hero's fallback gradient, in a DEFAULT_TINT constant
+        // picked inside `coverTintStyle`.
+        $module = (string) file_get_contents(base_path('resources/js/cover-tint.js'));
+
+        $this->assertStringContainsString('const DEFAULT_TINT = {', $module, 'The sidebar tint factory must define the default brand gradient stops');
+        $this->assertStringContainsString("primary: '#a78bfa'", $module, 'The default sidebar tint needs a LIGHT violet stop for dark mode');
+        $this->assertStringContainsString("secondary: '#fb7185'", $module, 'The default sidebar tint needs a LIGHT rose stop for dark mode');
+        $this->assertStringContainsString("primary: '#4c1d95'", $module, 'The default sidebar tint needs a DEEP violet stop for light mode');
+        $this->assertStringContainsString("secondary: '#881337'", $module, 'The default sidebar tint needs a DEEP rose stop for light mode');
+
+        // The fallback must be picked INSIDE `coverTintStyle` (not
+        // somewhere unrelated), with `hasCoverTint` still meaning
+        // "derived from a COVER" so the flag can tell the two apart.
+        $start = (int) strpos($module, 'get coverTintStyle()');
+        $this->assertGreaterThan(0, $start, 'The coverTintStyle getter must exist in the coverTint factory');
+
+        $getter = substr($module, $start);
+        $this->assertStringContainsString(': fallback.primary', $getter, 'Without a cover the sidebar gradient must fall back to the brand primary stop');
+        $this->assertStringContainsString(': fallback.secondary', $getter, 'Without a cover the sidebar gradient must fall back to the brand secondary stop');
+        $this->assertStringContainsString("'; border: 1px solid ' + primary + '59'", $getter, 'The cover-less fallback must keep the tinted border (the sidebar has withBorder: true)');
+    }
+
     public function test_sidebar_does_not_render_an_artist_header_card(): void
     {
         // The user said: "do not add

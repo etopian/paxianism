@@ -56,6 +56,15 @@
 // omitted (or null), the waveform uses the default zinc
 // / rose colors. See `_applyExtractedColors` for the
 // setOptions() race handling.
+//
+// The HERO gradient (`coverTintStyle`) has the opposite
+// fallback: when `coverColors` is omitted (a track with no
+// cover picture), it applies the DEFAULT brand gradient --
+// violet into rose, the logo's palette (light stops in dark
+// mode, deep stops in light mode) -- so a cover-less track
+// never shows a bare hero. The cover placeholder in the
+// view carries the same gradient as a static Tailwind
+// class.
 
 export function registerCardWaveform(Alpine) {
     Alpine.data('cardWaveform', (config) => ({
@@ -174,6 +183,15 @@ export function registerCardWaveform(Alpine) {
         // mini-waveform). The track-page hero
         // passes a larger value so the bars read
         // as a hero on a desktop browser.
+        //
+        // This is only the FALLBACK: `_setup()`
+        // MEASURES the container's real height and
+        // prefers it, because the wrapper's height
+        // comes from rem utilities and the app's
+        // root font size is 14px (so `sm:h-32` is
+        // 112px, not 128px). A hard-coded height
+        // made the bars spill out of the wrapper's
+        // box.
         waveformHeight: config.waveformHeight ?? 40,
         // The server-extracted cover colors,
         // exposed as reactive Alpine state so the
@@ -428,28 +446,46 @@ export function registerCardWaveform(Alpine) {
         // Flux exposes) INSIDE a getter, so the
         // style follows the appearance toggle
         // without a round trip.
+        //
+        // NOTE: this flag means "the tint is derived
+        // from a COVER". `coverTintStyle` below also
+        // produces the DEFAULT brand gradient when
+        // the track has no cover at all -- the flag
+        // stays false there, so tests and debugging
+        // can still tell the two apart.
         get hasCoverTint() {
-            const colors = this.coverColors;
-
-            return Boolean(colors) && typeof colors === 'object';
+            return hasCoverColorSet(this.coverColors);
         },
 
         get coverTintStyle() {
             const colors = this.coverColors;
-
-            if (! colors || typeof colors !== 'object') {
-                return '';
-            }
-
             const isDarkMode = Boolean(window.Flux && window.Flux.dark);
 
-            const primary = isDarkMode
-                ? colors.color_one_light
-                : colors.color_one_dark;
+            // WITH a cover: the server-extracted pair, picked for the
+            // current mode. WITHOUT a cover: the DEFAULT brand
+            // gradient -- violet into rose, the same palette as the
+            // logo and the front-page hero. A track that has no
+            // picture still gets a tinted hero instead of a bare
+            // background. The mode pick works exactly like the
+            // cover-derived pair: the LIGHT stops read on the dark
+            // page, the DEEP stops on the white one.
+            //
+            // The guard is `hasCoverColorSet`, NOT a bare truthiness
+            // + `typeof` check: the track page passes an EMPTY ARRAY
+            // (`[]`) when the track has no cover, and `typeof []` is
+            // `'object'` -- the loose check once treated that as a
+            // real set, read `color_one_light` off it (undefined),
+            // and produced an INVALID gradient string (no tint at
+            // all) plus `undefined` WaveSurfer colors (black bars).
+            const hasColors = hasCoverColorSet(colors);
 
-            const secondary = isDarkMode
-                ? colors.color_two_light
-                : colors.color_two_dark;
+            const primary = hasColors
+                ? (isDarkMode ? colors.color_one_light : colors.color_one_dark)
+                : (isDarkMode ? '#a78bfa' : '#4c1d95');
+
+            const secondary = hasColors
+                ? (isDarkMode ? colors.color_two_light : colors.color_two_dark)
+                : (isDarkMode ? '#fb7185' : '#881337');
 
             return 'background-image: linear-gradient(180deg, '
                 + primary + '7f 0%, '
@@ -1147,6 +1183,21 @@ export function registerCardWaveform(Alpine) {
                         return;
                     }
                     const containerEl = this.$refs.waveform;
+
+                    // The canvas pixel height must be the container's
+                    // ACTUAL height, not the configured one. The
+                    // wrapper's height comes from rem utilities
+                    // (`h-24 sm:h-32` on the track page, `h-10` on the
+                    // cards) and the app's root font size is 14px
+                    // (resources/css/app.css), so `sm:h-32` resolves
+                    // to 112px -- a hard-coded 128 spilled 16px of
+                    // bars below the waveform's box. Measure, and keep
+                    // `waveformHeight` only as the fallback for a
+                    // container that cannot be measured (hidden or
+                    // zero-height at this moment).
+                    const measuredHeight = containerEl.clientHeight > 0
+                        ? containerEl.clientHeight
+                        : this.waveformHeight;
                     this.wavesurfer = window.WaveSurfer.create({
                         container: containerEl,
                         // Wrap the peaks in an array
@@ -1182,12 +1233,31 @@ export function registerCardWaveform(Alpine) {
                         // option controls the
                         // canvas pixel height
                         // (the bars), not the
-                        // container. They need
-                        // to match so the bars
-                        // fill the wrapper
-                        // without vertical
-                        // letterboxing.
-                        height: this.waveformHeight,
+                        // container. They MUST
+                        // match or the bars
+                        // spill out of (or
+                        // letterbox inside) the
+                        // wrapper -- and they
+                        // CANNOT be read from
+                        // the config: rem
+                        // utilities resolve
+                        // against the root font
+                        // size, which this app
+                        // sets to 14px
+                        // (resources/css/app.css),
+                        // so `sm:h-32` is 112px
+                        // and NOT the 128px a
+                        // 16px root would give.
+                        // The MEASURED container
+                        // height wins; the
+                        // configured
+                        // `waveformHeight` is
+                        // only the fallback for
+                        // a container that has
+                        // no height yet (a
+                        // hidden or detached
+                        // element).
+                        height: measuredHeight,
                         waveColor: '#a1a1aa',
                         progressColor: '#f43f5e',
                         // The 1 px vertical
@@ -1474,13 +1544,32 @@ export function registerCardWaveform(Alpine) {
             // `:style` binding re-evaluates
             // on every `$flux.dark` change.
             const isDarkMode = document.documentElement.classList.contains('dark');
-            const barColor = isDarkMode
-                ? this.coverColors.color_one_light
-                : this.coverColors.color_one_dark;
+
+            // NO real cover-color set? The track page passes an EMPTY
+            // ARRAY for a track without a cover -- reading a color off
+            // it yields `undefined`, and an undefined `waveColor` once
+            // painted the bars BLACK (the canvas's own default
+            // fillStyle; the user saw a cover-less track's waveform go
+            // black on the dark page). Without a set the bars fall
+            // back to the DEFAULT brand pair -- violet with a rose
+            // progress, the same palette as the fallback hero
+            // gradient -- and the cover colors take over again the
+            // moment a cover is uploaded (the Livewire re-render
+            // re-runs this method).
+            const hasColors = hasCoverColorSet(this.coverColors);
+            const fallback = isDarkMode ? DEFAULT_BARS.dark : DEFAULT_BARS.light;
+            const barColor = hasColors
+                ? (isDarkMode ? this.coverColors.color_one_light : this.coverColors.color_one_dark)
+                : fallback.wave;
             try {
                 this.wavesurfer.setOptions({
+                    // WITH a cover: ONE uniform color on the bars
+                    // (the single-color contract above). WITHOUT one:
+                    // the brand pair -- violet wave, rose progress --
+                    // so the played / unplayed split survives on a
+                    // cover-less track too.
                     waveColor: barColor,
-                    progressColor: barColor,
+                    progressColor: hasColors ? barColor : fallback.progress,
                 });
             } catch {
                 // setOptions throws on a
@@ -1517,3 +1606,34 @@ function parseJson(value) {
         return null;
     }
 }
+
+/**
+ * The DEFAULT bar colors for the track-page hero when the track has
+ * NO cover (the view sends an empty `[]` cover-color set): violet
+ * bars with a rose progress -- the same brand palette as the
+ * fallback hero gradient in `coverTintStyle`.
+ */
+const DEFAULT_BARS = {
+    dark: { wave: '#a78bfa', progress: '#fb7185' },
+    light: { wave: '#4c1d95', progress: '#881337' },
+};
+
+/**
+ * Is this a REAL cover-color set (the four hex strings the server
+ * extracts from a cover image)?
+ *
+ * The track page passes an EMPTY JSON ARRAY (`[]`) when the track has
+ * no cover -- and `typeof []` is `'object'`, so a truthiness + typeof
+ * guard alone treats it as a set. That handed `undefined` to the hero
+ * gradient (invalid CSS: NO tint behind the waveform) and to
+ * WaveSurfer (the bars painted BLACK). An array -- or a set missing
+ * the color keys -- is not a set.
+ */
+function hasCoverColorSet(colors) {
+    return Boolean(colors)
+        && ! Array.isArray(colors)
+        && typeof colors === 'object'
+        && typeof colors.color_one_light === 'string'
+        && typeof colors.color_two_light === 'string';
+}
+
