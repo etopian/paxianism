@@ -8,11 +8,14 @@
 #
 # The container runs ONCE, before app / worker / scheduler: it looks at
 # the bind-mounted project and builds what is missing (vendor/,
-# public/build/) AND what changed since the last build -- it records a
-# manifest of its inputs (sha256sum listings under
-# storage/app/build/) and re-runs `composer install`, `npm install`
-# and `npm run build` when the composer files, the npm files or the
-# front-end sources differ from it. It then exits 0, so compose's
+# node_modules/, public/build/) AND what changed since the last build --
+# it records a manifest of its inputs (sha256sum listings in
+# .build-manifests/ in the app root) and re-runs `composer install`,
+# `npm install` and `npm run build` when the composer files, the npm
+# files or the front-end sources differ from it. A MISSING manifest
+# forces a from-scratch rebuild of its section (the output is deleted
+# first), so every manifest describes a state the container actually
+# built. It then exits 0, so compose's
 # `service_completed_successfully` lets the rest start.
 #
 #   docker build -f Dockerfile.build -t paxianism/build:latest .
@@ -23,6 +26,12 @@ ARG COMPOSER_VERSION=2
 FROM composer:${COMPOSER_VERSION} AS composer
 
 FROM ${BASE_IMAGE}
+
+# No PHP extensions are installed here: the base image paxianism/app
+# already carries every extension Composer's platform checks need
+# (pdo_mysql, pdo_sqlite, gd, intl, zip, exif, pcntl, bcmath, sockets,
+# opcache, redis) -- which is the point of building on the SAME image
+# the application is served by.
 
 # nodejs/npm build the assets (`npm run build` -> `vp build`, Vite Plus);
 # git + unzip are what Composer needs for a package that is installed

@@ -5,26 +5,41 @@
 # questions about the bind-mounted project:
 #
 #   1. Has the site been built at all? The project is bind-mounted, so
-#      `vendor/` and `public/build/` come from the HOST -- and on a
-#      fresh checkout (or a fresh clone on a server) they are simply
-#      not there, which makes every page 500 until somebody runs
-#      Composer and npm by hand.
+#      `vendor/`, `node_modules/` and `public/build/` come from the
+#      HOST -- and on a fresh checkout (or a fresh clone on a server)
+#      they are simply not there, which makes every page 500 or render
+#      unstyled until somebody runs Composer and npm by hand. Each of
+#      the three artifacts is checked INDEPENDENTLY and gets its own
+#      installer: a missing vendor/ runs only `composer install`, a
+#      missing node_modules/ only npm, a missing build output only
+#      `npm run build`.
 #
 #   2. Has anything it built CHANGED? After a build the container
 #      records a MANIFEST of its inputs -- sha256sum listings of the
 #      Composer files, the npm files and every front-end source file
-#      -- under storage/app/build/. On a later run the inputs are
-#      hashed again and compared with the recorded manifest: changed
-#      inputs mean `composer install` (with a `composer update`
-#      fallback when the lock is out of sync), `npm install` and a
-#      fresh `npm run build`, so a `git pull` + `docker compose up`
-#      deploys a new dependency or a new view without anybody running
-#      anything by hand.
+#      -- in a hidden .build-manifests/ directory in the APP ROOT. On
+#      a later run the inputs are hashed again and compared with the
+#      recorded manifest: changed inputs mean `composer install`
+#      (with a `composer update` fallback when the lock is out of
+#      sync), `npm install` and a fresh `npm run build`, so a
+#      `git pull` + `docker compose up` deploys a new dependency or a
+#      new view without anybody running anything by hand.
 #
-# So: install what is missing, rebuild what changed, then exit 0. An
-# up-to-date run hashes the sources (a second or two) and touches
-# nothing. A failed step exits non-zero BEFORE its manifest is
-# recorded, so the next start retries it.
+#      When a SECTION'S manifest does NOT exist (the first run of
+#      this entrypoint, or somebody deleted it), that section's state
+#      is unknown: the container DELETES that section's output
+#      (vendor/, node_modules/ or public/build/) and rebuilds it from
+#      scratch once, so each manifest describes a state the container
+#      actually built. The sections stay independent: a missing
+#      composer manifest forces only the Composer rebuild, a missing
+#      npm manifest only npm, a missing asset manifest only the
+#      bundle. A failed step exits non-zero BEFORE its manifest is
+#      recorded, so the next start retries that section's forced
+#      rebuild.
+#
+# So: install what is missing, rebuild what changed, force-rebuild a
+# section whose manifest is gone, then exit 0. An up-to-date run
+# hashes the sources (a second or two) and touches nothing.
 
 set -e
 
@@ -83,14 +98,14 @@ mkdir -p \
     bootstrap/cache 2>/dev/null || true
 
 # --- the build manifests -----------------------------------------------
-# One manifest per build step, stored OUTSIDE git (storage/ is
-# ignored) and OUTSIDE the caches `optimize:clear` wipes, so the
-# baseline survives a deploy. Each manifest is a sha256sum LISTING --
-# "<hash>  <path>", one line per input file -- of what the step
-# consumed. Content hashes only, never mtimes: a git checkout refreshes
-# the mtime of every file it touches, and a checkout must not look
-# like a change.
-STATE_DIR="$APP_DIR/storage/app/build"
+# One manifest per build step, in a hidden directory IN THE APP ROOT
+# (the host may want to inspect or delete them; the container only
+# ever rewrites them). The directory is gitignored. Each manifest is
+# a sha256sum LISTING -- "<hash>  <path>", one line per input file --
+# of what the step consumed. Content hashes only, never mtimes: a git
+# checkout refreshes the mtime of every file it touches, and a
+# checkout must not look like a change.
+STATE_DIR="$APP_DIR/.build-manifests"
 COMPOSER_MANIFEST="$STATE_DIR/composer.manifest"
 NPM_MANIFEST="$STATE_DIR/npm.manifest"
 ASSETS_MANIFEST="$STATE_DIR/assets.manifest"
@@ -105,10 +120,14 @@ else
 fi
 
 # The Composer inputs: changing either file re-runs `composer install`.
+# The dev-mode marker is part of the listing: flipping
+# COMPOSER_WITH_DEV changes the manifest, so the next start reinstalls
+# vendor/ with (or without) the dev packages.
 composer_inputs() {
     {
         sha256sum composer.json 2>/dev/null || true
         sha256sum composer.lock 2>/dev/null || true
+        echo "composer-dev-mode $COMPOSER_DEV_MODE"
     } | sort
 }
 
@@ -223,31 +242,49 @@ record_manifest() {
     CURRENT_TMP=""
 }
 
+# Is there at least one built file of this extension under public/build?
+# The manifest alone can lie: it is written at the END of a build, so a
+# manifest without the JS or CSS files it points at means somebody (or
+# a failed write) removed the output afterwards -- pages would render
+# with no styles and no behaviour.
+has_built_files() {
+    _ext=$1
+    [ -d public/build ] \
+        && [ -n "$(find public/build -name "*.$_ext" 2>/dev/null | head -n 1)" ]
+}
+
 did_something=0
 
 # --- the PHP dependencies ----------------------------------------------
-# Act when vendor/ is missing or incomplete (the fresh-checkout case)
-# OR when a recorded manifest exists and the current composer.json /
-# composer.lock hashes differ from it. The recorded-manifest guard
-# matters: without a baseline, DIFFERS is 1 simply because nothing has
-# been recorded yet -- and the first run of this entrypoint on an
-# already-built site must NOT rebuild, only record the baseline.
-detect_changes composer_inputs "$COMPOSER_MANIFEST" "composer"
+# COMPOSER_WITH_DEV=1 (or true / yes, case-insensitive) installs the
+# require-dev packages (PHPUnit, Pint, PHPStan) into vendor/ as well;
+# the default is the production vendor (--no-dev). The choice is part
+# of the composer manifest, so flipping it re-runs `composer install`
+# -- and nothing else.
+COMPOSER_DEV_MODE=off
+case "$(printf '%s' "${COMPOSER_WITH_DEV:-}" | tr 'A-Z' 'a-z')" in
+    1 | true | yes) COMPOSER_DEV_MODE=on ;;
+esac
+if [ "$COMPOSER_DEV_MODE" = "on" ]; then
+    COMPOSER_DEV_FLAG=""
+else
+    COMPOSER_DEV_FLAG="--no-dev"
+fi
 
-if [ ! -f vendor/autoload.php ] || [ ! -f vendor/composer/installed.json ]; then
-    echo "build: vendor/ is missing or incomplete -- running composer install ..."
-    composer install \
-        --no-interaction \
-        --prefer-dist \
-        --no-progress \
-        ${COMPOSER_FLAGS:-}
-    did_something=1
-elif [ "$DIFFERS" = "1" ] && [ -f "$COMPOSER_MANIFEST" ]; then
-    echo "build: composer sources changed -- running composer install ..."
+# Act when vendor/ is missing or incomplete (the fresh-checkout case)
+# OR when the current composer.json / composer.lock hashes differ from
+# the recorded manifest. A MISSING manifest is the FORCED case: the
+# container has never verified this vendor/ state, so it is deleted
+# and reinstalled from scratch and a fresh manifest is recorded -- a
+# manifest must describe a state the container actually built. A
+# failed step exits non-zero BEFORE the manifest is recorded, so the
+# next start retries the forced rebuild.
+run_composer() {
     if ! composer install \
         --no-interaction \
         --prefer-dist \
         --no-progress \
+        ${COMPOSER_DEV_FLAG} \
         ${COMPOSER_FLAGS:-}
     then
         echo "build: composer install failed -- composer.lock is probably out of sync with composer.json; running composer update ..." >&2
@@ -255,7 +292,25 @@ elif [ "$DIFFERS" = "1" ] && [ -f "$COMPOSER_MANIFEST" ]; then
             --no-interaction \
             --prefer-dist \
             --no-progress \
+            ${COMPOSER_DEV_FLAG} \
             ${COMPOSER_FLAGS:-}
+    fi
+}
+
+detect_changes composer_inputs "$COMPOSER_MANIFEST" "composer"
+
+if [ ! -f vendor/autoload.php ] || [ ! -f vendor/composer/installed.json ]; then
+    echo "build: vendor/ is missing or incomplete -- running composer install ..."
+    run_composer
+    did_something=1
+elif [ "$DIFFERS" = "1" ]; then
+    if [ -f "$COMPOSER_MANIFEST" ]; then
+        echo "build: composer sources changed -- running composer install ..."
+        run_composer
+    else
+        echo "build: no composer manifest recorded yet -- deleting vendor/ and rebuilding from scratch to record one ..."
+        rm -rf vendor
+        run_composer
     fi
     did_something=1
 else
@@ -265,26 +320,38 @@ fi
 record_manifest "$COMPOSER_MANIFEST"
 
 # --- the npm packages ----------------------------------------------------
-# Same shape as the composer section. A DEPENDENCY change re-runs
-# `npm install` (it updates node_modules in place, exactly what a
-# `git pull`-deploy wants); a missing node_modules/ gets the exact
-# `npm ci` when a lock file exists. `node_modules/.package-lock.json`
-# is what npm writes when an install FINISHED -- its absence catches a
-# half-finished install just like vendor/composer/installed.json does
-# for Composer.
-detect_changes npm_inputs "$NPM_MANIFEST" "npm"
-
-if [ ! -f node_modules/.package-lock.json ]; then
-    echo "build: node_modules/ is missing or incomplete -- installing the npm packages ..."
+# Same shape as the composer section: a missing node_modules/ or a
+# missing npm manifest wipes node_modules/ and installs from scratch
+# (`npm ci` with a lock file, `npm install` without); a recorded
+# manifest whose hashes changed only runs `npm install` in place --
+# exactly what a `git pull`-deploy wants. `node_modules/
+# .package-lock.json` is what npm writes when an install FINISHED --
+# its absence catches a half-finished install just like
+# vendor/composer/installed.json does for Composer.
+run_npm() {
     if [ -f package-lock.json ]; then
         npm ci ${NPM_FLAGS:-}
     else
         npm install ${NPM_FLAGS:-}
     fi
+}
+
+detect_changes npm_inputs "$NPM_MANIFEST" "npm"
+
+if [ ! -f node_modules/.package-lock.json ]; then
+    echo "build: node_modules/ is missing or incomplete -- installing the npm packages ..."
+    rm -rf node_modules
+    run_npm
     did_something=1
-elif [ "$DIFFERS" = "1" ] && [ -f "$NPM_MANIFEST" ]; then
-    echo "build: package.json / package-lock.json changed -- running npm install ..."
-    npm install ${NPM_FLAGS:-}
+elif [ "$DIFFERS" = "1" ]; then
+    if [ -f "$NPM_MANIFEST" ]; then
+        echo "build: package.json / package-lock.json changed -- running npm install ..."
+        npm install ${NPM_FLAGS:-}
+    else
+        echo "build: no npm manifest recorded yet -- deleting node_modules/ and reinstalling from scratch to record one ..."
+        rm -rf node_modules
+        run_npm
+    fi
     did_something=1
 else
     echo "build: node_modules/ is present and the npm manifest matches -- skipping npm install."
@@ -296,16 +363,33 @@ record_manifest "$NPM_MANIFEST"
 # `public/build/manifest.json` is what the Vite helper reads; without
 # it every page renders unstyled (no CSS, no JS). The manifest lists
 # the npm files too, so a dependency change rebuilds the bundle as
-# well -- the bundle embeds the packages it imported.
+# well -- the bundle embeds the packages it imported. A missing asset
+# manifest forces a CLEAN rebuild: public/build/ is deleted first, so
+# no stale hashed bundle survives next to the new one.
 detect_changes build_inputs "$ASSETS_MANIFEST" "asset"
 
+build_problem=""
 if [ ! -f public/build/manifest.json ]; then
-    echo "build: public/build/manifest.json is missing -- running npm run build ..."
+    build_problem="public/build/manifest.json is missing"
+elif ! has_built_files js; then
+    build_problem="the built JS output is missing from public/build"
+elif ! has_built_files css; then
+    build_problem="the built CSS output is missing from public/build"
+fi
+
+if [ -n "$build_problem" ]; then
+    echo "build: $build_problem -- running npm run build ..."
     npm run build
     did_something=1
-elif [ "$DIFFERS" = "1" ] && [ -f "$ASSETS_MANIFEST" ]; then
-    echo "build: front-end sources changed -- running npm run build ..."
-    npm run build
+elif [ "$DIFFERS" = "1" ]; then
+    if [ -f "$ASSETS_MANIFEST" ]; then
+        echo "build: front-end sources changed -- running npm run build ..."
+        npm run build
+    else
+        echo "build: no asset manifest recorded yet -- deleting public/build and rebuilding from scratch to record one ..."
+        rm -rf public/build
+        npm run build
+    fi
     did_something=1
 else
     echo "build: public/build is present and the asset manifest matches -- skipping npm run build."

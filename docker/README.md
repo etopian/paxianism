@@ -24,7 +24,7 @@ docker/                            the docker configuration (NOT mounted)
   resources/
     entrypoint.sh                waits for MySQL, optional migrations, execs supervisord
     build-entrypoint.sh          installs vendor/ + builds public/build when missing or stale
-                                 (a manifest of hashed inputs lives in storage/app/build/)
+                                 (a manifest of hashed inputs lives in .build-manifests/)
     nginx/nginx.conf             non-root nginx (pid + temp paths in /tmp)
     nginx/laravel.conf           the Laravel site, incl. the /storage alias
     php/php.ini                  upload limits (config/media.php caps at 50 MB)
@@ -107,34 +107,48 @@ docker compose logs build     # what it decided and what it installed
 ```
 
 It also records a MANIFEST of what it built: sha256sum listings of its
-inputs under `htdocs/storage/app/build/` (`composer.manifest`,
-`npm.manifest`, `assets.manifest`). Every start re-hashes the inputs
-and compares them with the recorded manifest, so a `git pull` +
-`docker compose up` rebuilds what moved without anybody running
-anything by hand:
+inputs in `htdocs/.build-manifests/` (`composer.manifest`,
+`npm.manifest`, `assets.manifest` -- gitignored). Every start re-hashes
+the inputs and compares them with the recorded manifest, and each of
+the three sections decides INDEPENDENTLY:
 
-* vendor/autoload.php (and vendor/composer/installed.json) missing
-  -> `composer install --no-interaction --prefer-dist`
+* vendor/autoload.php (or vendor/composer/installed.json) missing
+  -> `composer install --no-interaction --prefer-dist --no-dev`
 * composer.json / composer.lock changed since the recorded manifest
-  -> `composer install` (and a `composer update` fallback when the
-  lock is out of sync with composer.json)
+  -> `composer install --no-dev` (and a `composer update --no-dev`
+  fallback when the lock is out of sync with composer.json)
+* **composer.manifest missing** -> `rm -rf vendor` + a from-scratch
+  `composer install --no-dev`
 * node_modules incomplete -> `npm ci` (or `npm install` without a lock
   file)
 * package.json / package-lock.json changed -> `npm install`
-* public/build/manifest.json missing, OR the Vite config, the files
-  under resources/ or public/, or the npm files changed
-  -> `npm run build`
+* **npm.manifest missing** -> `rm -rf node_modules` + a from-scratch
+  `npm ci` / `npm install`
+* public/build/manifest.json missing, OR the built JS or CSS output
+  missing, OR the Vite config, the files under resources/ or public/,
+  or the npm files changed -> `npm run build`
+* **assets.manifest missing** -> `rm -rf public/build` + a from-scratch
+  `npm run build`
 * nothing missing and nothing changed -> it says so and exits in a
   second, touching nothing
 
 The manifests are content hashes in a fixed order -- never mtimes (a
 `git checkout` refreshes mtimes and must not look like a change), and
-never the build output itself. They live under `storage/` (gitignored)
-and outside the caches `optimize:clear` wipes, so the baseline survives
-a deploy. A failed step exits non-zero BEFORE its manifest is recorded,
-so the next start retries it. The very first run after upgrading to
-this entrypoint only RECORDS the baseline -- an already-built site is
-not rebuilt.
+never the build output itself. They live in a hidden directory in the
+app root (gitignored), outside the caches `optimize:clear` wipes, so
+the baseline survives a deploy. A failed step exits non-zero BEFORE
+its manifest is recorded, so the next start retries that section.
+
+**A missing manifest forces a clean rebuild of its section**: the
+container has never verified that state, so it deletes the output
+(`vendor/`, `node_modules/` or `public/build/`) and rebuilds from
+scratch -- a manifest must describe a state the container actually
+built. Because the project is bind-mounted, the first run after
+upgrading to this entrypoint therefore wipes the host's `vendor/` and
+reinstalls it `--no-dev`: PHPUnit, Pint and PHPStan are gone from
+`vendor/` afterwards. Run `composer install` on the host once if you
+test there. The forced rebuild happens once; the recorded manifests
+make every later start a no-op.
 
 `app`, `worker` and `scheduler` declare
 `depends_on: build: condition: service_completed_successfully`, so a
@@ -152,8 +166,19 @@ machine never needs a hand-built `paxianism/app:latest` first;
 
 It runs as `PUID:PGID` like the others, so `vendor/` and
 `public/build/` stay owned by you on the host. Extra flags go through
-`COMPOSER_FLAGS` / `NPM_FLAGS` in `docker/.env`
-(e.g. `COMPOSER_FLAGS=--no-dev`).
+`COMPOSER_FLAGS` / `NPM_FLAGS` in `docker/.env` (appended to the
+built-in ones: the container already runs Composer with
+`--no-interaction --prefer-dist --no-progress` and, by default,
+`--no-dev`).
+
+**The dev packages are a variable.** Set `COMPOSER_WITH_DEV=1` in
+`docker/.env` to install the require-dev packages (PHPUnit, Pint,
+PHPStan) into `vendor/` as well; leave it empty for the production
+vendor. The choice is recorded in the composer manifest, so flipping
+it re-runs `composer install` once on the next start -- the rest of
+the stack is untouched. The PHP extensions themselves (including
+`sockets`, composer's `ext-sockets`) come from the base image
+(`Dockerfile`), so both images always run the same PHP.
 
 ## MySQL and the migrations
 

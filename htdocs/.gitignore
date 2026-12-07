@@ -15,6 +15,10 @@
 # The marker the database seeder writes in the application root: it
 # refuses to run again while the file exists (delete it to re-seed).
 /.seeded
+# The build container records sha256sum listings of its build inputs
+# here (composer / npm / front-end sources) to detect changes between
+# `docker compose up` runs.
+/.build-manifests/
 /storage/pail
 /vendor
 .env

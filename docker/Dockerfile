@@ -42,12 +42,13 @@ RUN apk add --no-cache \
 #   zip, exif  - uploads / image metadata
 #   pcntl      - the queue worker (signals, --max-time, graceful stop)
 #   bcmath     - numeric helpers
+#   sockets    - raw TCP/UDP sockets (composer ext-sockets)
 #   opcache    - bytecode cache
 #   redis      - optional (REDIS_CLIENT=phpredis)
 ADD https://github.com/mlocati/docker-php-extension-installer/releases/latest/download/install-php-extensions /usr/local/sbin/
 RUN chmod +x /usr/local/sbin/install-php-extensions \
     && install-php-extensions \
-        pdo_mysql pdo_sqlite gd intl zip exif pcntl bcmath opcache redis \
+        pdo_mysql pdo_sqlite gd intl zip exif pcntl bcmath sockets opcache redis \
     && apk del .build-deps
 
 # ---------------------------------------------------------------------
