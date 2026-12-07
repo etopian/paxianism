@@ -12,6 +12,9 @@
 /public/hot
 /public/storage
 /storage/*.key
+# The marker the database seeder writes in the application root: it
+# refuses to run again while the file exists (delete it to re-seed).
+/.seeded
 /storage/pail
 /vendor
 .env

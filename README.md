@@ -239,6 +239,44 @@ stored as private and goes public on its own
 php artisan db:seed --class=GenreSeeder    # the genre catalogue
 ```
 
+#### The seeder guards itself
+
+`php artisan db:seed` (the `DatabaseSeeder`) carries two guards:
+
+- **It refuses to run twice.** A successful run writes a marker
+  file in the APPLICATION root -- `htdocs/.seeded`, not in the
+  document root -- and every later run aborts with
+  "The database has already been seeded ... Delete that file to
+  seed again." Delete the file by hand when you really want to
+  seed again. The file is written last, so a run that failed
+  half-way leaves no marker and can simply be repeated. The
+  per-class seeders (`--class=LaratrustSeeder`,
+  `--class=GenreSeeder`) are idempotent and are NOT guarded.
+- **It never seeds demo data into production.** With
+  `APP_ENV=production` the demo account (`test@example.com`) is
+  skipped; the roles, the permissions and the genre catalogue are
+  part of the application and are still seeded.
+
+#### The super admin account
+
+A fresh installation has nobody who may open the admin panel, so
+in production the seeder also creates `contact@etopian.com` with
+the **Super Admin** role (`SuperAdminSeeder`): the account, its
+personal team and its default persona, with a verified address
+and a RANDOM password -- use "Forgot password" on the sign-in
+page (or a passkey) to set one. `terms_accepted_at` stays NULL,
+because nobody ticked the checkbox.
+
+The seeder is idempotent and is NOT behind the `.seeded` marker,
+so it can be run by hand on a database that was seeded long ago:
+
+```bash
+php artisan db:seed --class=SuperAdminSeeder
+```
+
+An account that already exists keeps its name, its password and
+its suspended state; it only gains the Super Admin role.
+
 ### Replacing the audio of a track
 
 If a track's recording never reached the server (the track is

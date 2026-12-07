@@ -53,9 +53,13 @@ class CreateNewUser implements CreatesNewUsers
 
             $this->createTeam->handle($user, $user->name."'s Team", isPersonal: true);
 
-            // Every new account starts as a `listener`. The other
-            // roles (artist, admin, super admin) are handed out from
-            // the admin panel.
+            // Every new account starts as an `artist` AND a
+            // `listener`: anybody who signs up may publish (the
+            // `artist` role carries `manage-personas` and
+            // `reupload-tracks`) and is of course a listener. The
+            // administrative roles (admin, super admin) are handed
+            // out from the admin panel.
+            $this->assignRole->handle($user, UserRole::Artist);
             $this->assignRole->handle($user, UserRole::Listener);
 
             // Every account gets a DEFAULT PERSONA: the public
