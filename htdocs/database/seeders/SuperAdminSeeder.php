@@ -6,8 +6,9 @@ namespace Database\Seeders;
 
 use App\Actions\Personas\CreatePersona;
 use App\Actions\Roles\AssignRole;
-use App\Actions\Teams\CreateTeam;
+use App\Enums\TeamRole;
 use App\Enums\UserRole;
+use App\Models\Team;
 use App\Models\User;
 use App\Support\StorageQuota;
 use Illuminate\Database\Seeder;
@@ -79,7 +80,25 @@ class SuperAdminSeeder extends Seeder
 
             // An account is only usable with its personal team and its
             // default persona -- exactly what registration creates.
-            (new CreateTeam)->handle($user, $user->name."'s Team", isPersonal: true);
+            // The slug is generated HERE, with `Str::slug`, instead of
+            // being left to the model's `creating` hook: the seeder
+            // must not depend on a hook having run -- an insert without
+            // the slug fails on a database that enforces NOT NULL
+            // (MySQL / MariaDB strict mode, error 1364).
+            $teamName = $user->name."'s Team";
+
+            $team = Team::create([
+                'name' => $teamName,
+                'slug' => Str::slug($teamName),
+                'is_personal' => true,
+            ]);
+
+            $team->memberships()->create([
+                'user_id' => $user->id,
+                'role' => TeamRole::Owner,
+            ]);
+
+            $user->switchTeam($team);
 
             (new CreatePersona)->handle($user, ['name' => $user->name], makeDefault: true);
 
