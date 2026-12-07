@@ -6,6 +6,7 @@ namespace App\Livewire\Communities;
 
 use App\Models\Community;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -29,7 +30,9 @@ class Banned extends Component
 
     public function mount(Community $community): void
     {
-        if (! $community->userIsMod(auth()->user())) {
+        // The rule lives in the policy (`CommunityPolicy::viewBanned`):
+        // the community's admins may read the ban list.
+        if (! Gate::forUser(auth()->user())->allows('viewBanned', $community)) {
             abort(403);
         }
         $this->community = $community;

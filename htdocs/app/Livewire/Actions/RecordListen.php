@@ -6,9 +6,11 @@ namespace App\Livewire\Actions;
 
 use App\Models\Listen;
 use App\Models\Track;
+use App\Models\User;
 use App\Support\PlayOrigin;
 use App\Support\Throttle;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * Records a single playback event. The counter-cache is updated via
@@ -45,15 +47,26 @@ class RecordListen
      */
     public function record(Track $track, ?Request $request = null): bool
     {
-        $userId = auth()->id();
+        // The visitor is either a signed-in account or an anonymous
+        // listener. The account is read through `auth()->user()` --
+        // the id only means something together with the account it
+        // belongs to.
+        $user = auth()->user();
+        $userId = $user instanceof User ? $user->id : null;
         $sessionToken = $userId === null ? $this->tokenFor($request) : null;
+
+        // The rule lives in the policy (`TrackPolicy::listen`): only a
+        // track the visitor may hear can be counted.
+        if (! Gate::forUser($user)->allows('listen', $track)) {
+            return false;
+        }
 
         // Rate limit: 60 listens a minute. The dedupe token is a
         // hash of IP + User-Agent, which a client can rotate, so
         // the listen budget is what actually stops a play-count
         // inflation attack.
         Throttle::hit(
-            'listens:'.($userId !== null ? 'user:'.$userId : 'anon:'.substr($sessionToken ?? 'none', 0, 16)),
+            'listens:'.($userId !== null ? 'user:'.$userId : 'anon:'.substr($sessionToken, 0, 16)),
             60,
             60,
         );

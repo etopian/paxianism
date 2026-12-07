@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Livewire\Admin\Actions;
 
-use App\Enums\UserPermission;
 use App\Enums\UserRole;
 use App\Models\Role;
 use App\Models\User;
+use App\Policies\UserPolicy;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Collection;
 
@@ -42,12 +42,15 @@ class SetUserRoles
      */
     public function handle(User $actor, User $target, array $roleNames): void
     {
-        if (! $actor->hasUserPermission(UserPermission::AssignRoles)) {
-            throw new AuthorizationException(__('You are not allowed to assign roles.'));
-        }
+        // The rule lives in the policy (`UserPolicy::assignRoles`):
+        // the `assign-roles` permission, never your own account, and
+        // only a super admin may touch another super admin. The
+        // policy also carries the MESSAGE, so the reason for the
+        // refusal can never drift away from the rule.
+        $refusal = app(UserPolicy::class)->assignRolesRefusal($actor, $target);
 
-        if ($actor->id === $target->id) {
-            throw new AuthorizationException(__('You cannot change your own roles.'));
+        if ($refusal !== null) {
+            throw new AuthorizationException($refusal);
         }
 
         $requested = $this->resolveRoles($roleNames);
@@ -55,12 +58,12 @@ class SetUserRoles
         // Only a super admin may hand out (or take away) the root role.
         $mentionsSuperAdmin = $requested->contains(fn (Role $role): bool => $role->name === UserRole::SuperAdmin->value);
 
-        if ($mentionsSuperAdmin && ! $actor->hasUserRole(UserRole::SuperAdmin)) {
-            throw new AuthorizationException(__('Only a super admin can assign the super admin role.'));
-        }
+        if ($mentionsSuperAdmin) {
+            $refusal = app(UserPolicy::class)->grantSuperAdminRefusal($actor);
 
-        if ($this->targetIsSuperAdmin($target) && ! $actor->hasUserRole(UserRole::SuperAdmin)) {
-            throw new AuthorizationException(__('Only a super admin can change the roles of a super admin.'));
+            if ($refusal !== null) {
+                throw new AuthorizationException($refusal);
+            }
         }
 
         $target->syncRoles($requested->pluck('name')->all());
@@ -92,15 +95,5 @@ class SetUserRoles
         return Role::query()
             ->whereIn('name', $names->all())
             ->get();
-    }
-
-    /**
-     * Whether the target user currently holds the root role.
-     */
-    private function targetIsSuperAdmin(User $target): bool
-    {
-        return $target->roles()
-            ->where('name', UserRole::SuperAdmin->value)
-            ->exists();
     }
 }

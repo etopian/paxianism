@@ -16,6 +16,7 @@ use Database\Seeders\LaratrustSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Tests\Support\AdminTest;
 use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
@@ -159,9 +160,10 @@ class AssignPersonaTest extends TestCase
 
     public function test_a_hand_crafted_call_cannot_open_the_modal_without_the_permission(): void
     {
-        $listener = User::factory()->create();
-        $listener->addRole(UserRole::Listener->value);
-        $listener = $listener->refresh();
+        // An account that may OPEN the panel (the component asks for
+        // the `view-admin` gate in its mount) but may not assign
+        // anybody to a persona.
+        $listener = AdminTest::panelViewer();
 
         $persona = PersonaTest::personaOf(User::factory()->create());
 

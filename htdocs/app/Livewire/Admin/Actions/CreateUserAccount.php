@@ -7,10 +7,10 @@ namespace App\Livewire\Admin\Actions;
 use App\Actions\Personas\CreatePersona;
 use App\Actions\Roles\AssignRole;
 use App\Actions\Teams\CreateTeam;
-use App\Enums\UserPermission;
 use App\Enums\UserRole;
 use App\Models\Role;
 use App\Models\User;
+use App\Policies\UserPolicy;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -135,8 +135,12 @@ class CreateUserAccount
      */
     public function handle(User $actor, array $data): User
     {
-        if (! $actor->hasUserPermission(UserPermission::ManageUsers)) {
-            throw new AuthorizationException(__('You are not allowed to create accounts.'));
+        // The rule lives in the policy (`UserPolicy::create`): the
+        // `manage-users` permission.
+        $refusal = app(UserPolicy::class)->createRefusal($actor);
+
+        if ($refusal !== null) {
+            throw new AuthorizationException($refusal);
         }
 
         $roles = array_values(array_filter(
@@ -144,12 +148,22 @@ class CreateUserAccount
             fn (string $role): bool => $role !== '',
         ));
 
-        if ($roles !== [] && ! $actor->hasUserPermission(UserPermission::AssignRoles)) {
-            throw new AuthorizationException(__('You are not allowed to assign roles.'));
+        if ($roles !== []) {
+            $refusal = app(UserPolicy::class)->assignRolesCapabilityRefusal($actor);
+
+            if ($refusal !== null) {
+                throw new AuthorizationException($refusal);
+            }
         }
 
-        if (in_array(UserRole::SuperAdmin->value, $roles, true) && ! $actor->hasUserRole(UserRole::SuperAdmin)) {
-            throw new AuthorizationException(__('Only a super admin can create a super admin.'));
+        // Only a super admin may hand out the root role
+        // (`UserPolicy::grantSuperAdmin`).
+        if (in_array(UserRole::SuperAdmin->value, $roles, true)) {
+            $refusal = app(UserPolicy::class)->grantSuperAdminRefusal($actor);
+
+            if ($refusal !== null) {
+                throw new AuthorizationException(__('Only a super admin can create a super admin.'));
+            }
         }
 
         $validated = validator([

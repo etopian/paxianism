@@ -10,6 +10,7 @@ use App\Support\ActingPersona;
 use App\Support\Throttle;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * Toggle the ACTIVE PERSONA's follow on another persona.
@@ -58,7 +59,9 @@ class ToggleFollow
         // even reachable for a stranger -- this guard is for the
         // hand-crafted call. UN-following stays possible (an old
         // follower can always leave).
-        if ($persona->isBlocked()) {
+        //
+        // The rule lives in the policy (`PersonaPolicy::follow`).
+        if (! Gate::forUser(Auth::user())->allows('follow', $persona)) {
             return null;
         }
 

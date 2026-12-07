@@ -10,6 +10,7 @@ use App\Models\Track;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Validate;
 use Livewire\Component;
@@ -61,6 +62,7 @@ class PostTrackToCommunityModal extends Component
 {
     public bool $open = false;
 
+    #[Locked]
     public ?int $trackId = null;
 
     public ?string $trackTitle = null;

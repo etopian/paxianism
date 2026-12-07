@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
-use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Lab404\Impersonate\Services\ImpersonateManager;
 
 /**
@@ -90,6 +90,7 @@ class ImpersonateController extends Controller
      */
     public static function impersonatable(User $actor): bool
     {
-        return $actor->hasUserRole(UserRole::SuperAdmin);
+        // The rule lives in the policy (`UserPolicy::impersonate`).
+        return Gate::forUser($actor)->allows('impersonate', User::class);
     }
 }

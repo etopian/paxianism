@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Livewire\Admin;
 
+use App\Concerns\RequiresAdminAccess;
 use App\Models\Track;
 use Illuminate\Contracts\View\View;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -48,6 +49,19 @@ use Livewire\WithPagination;
 #[Title('Processing tracks')]
 class ProcessingTracks extends Component
 {
+    use RequiresAdminAccess;
+
+    /**
+     * The panel is gated by the route (`EnsureUserCanAccessAdmin`),
+     * but a Livewire component does not re-run the route's
+     * middleware on every update -- so the component asks for the
+     * `view-admin` gate itself.
+     */
+    public function mount(): void
+    {
+        $this->guardAdminAccess();
+    }
+
     use WithPagination;
 
     private const PER_PAGE = 25;

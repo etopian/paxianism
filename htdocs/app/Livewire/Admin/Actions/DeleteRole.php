@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 namespace App\Livewire\Admin\Actions;
 
-use App\Enums\UserPermission;
-use App\Enums\UserRole;
 use App\Models\Role;
 use App\Models\User;
+use App\Policies\RolePolicy;
 use Illuminate\Auth\Access\AuthorizationException;
 
 /**
@@ -34,15 +33,14 @@ class DeleteRole
      */
     public function handle(User $actor, Role $role): void
     {
-        if (! $actor->hasUserPermission(UserPermission::ManageRoles)) {
-            throw new AuthorizationException(__('You are not allowed to manage the roles.'));
-        }
+        // The rule lives in the policy (`RolePolicy::delete`): the
+        // `manage-roles` permission, and never a built-in role. The
+        // policy also carries the MESSAGE, so the reason for the
+        // refusal can never drift away from the rule.
+        $refusal = app(RolePolicy::class)->deleteRefusal($actor, $role);
 
-        $builtin = collect(UserRole::cases())
-            ->contains(fn (UserRole $case): bool => $case->value === $role->name);
-
-        if ($builtin) {
-            throw new AuthorizationException(__('The built-in roles cannot be deleted.'));
+        if ($refusal !== null) {
+            throw new AuthorizationException($refusal);
         }
 
         if ($role->users()->exists()) {

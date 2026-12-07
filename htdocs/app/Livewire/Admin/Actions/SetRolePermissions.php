@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace App\Livewire\Admin\Actions;
 
-use App\Enums\UserPermission;
-use App\Enums\UserRole;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use App\Policies\RolePolicy;
 use Illuminate\Auth\Access\AuthorizationException;
 
 /**
@@ -32,12 +31,15 @@ class SetRolePermissions
      */
     public function handle(User $actor, Role $role, array $permissionNames): void
     {
-        if (! $actor->hasUserPermission(UserPermission::ManageRoles)) {
-            throw new AuthorizationException(__('You are not allowed to manage the roles.'));
-        }
+        // The rule lives in the policy
+        // (`RolePolicy::assignPermissions`): the `manage-roles`
+        // permission, and never the root role. The policy also
+        // carries the MESSAGE, so the reason for the refusal can
+        // never drift away from the rule.
+        $refusal = app(RolePolicy::class)->assignPermissionsRefusal($actor, $role);
 
-        if ($role->name === UserRole::SuperAdmin->value) {
-            throw new AuthorizationException(__('The permissions of the super admin role cannot be changed.'));
+        if ($refusal !== null) {
+            throw new AuthorizationException($refusal);
         }
 
         $names = collect($permissionNames)

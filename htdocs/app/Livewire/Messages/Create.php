@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Livewire\Messages;
 
 use App\Messaging\Conversation;
+use App\Models\MessengerThread;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -48,7 +50,8 @@ class Create extends Component
 
     public function mount(): void
     {
-        abort_if(Auth::id() === null, 403);
+        // The rule lives in the policy (`MessengerThreadPolicy::viewAny`).
+        abort_unless(Gate::forUser(Auth::user())->allows('viewAny', MessengerThread::class), 403);
 
         // The recipient comes in on the QUERY STRING (`?to=ada`),
         // not as a route parameter -- and Livewire only hands
@@ -140,7 +143,10 @@ class Create extends Component
         $recipient = User::query()->find($userId);
 
         abort_if($recipient === null, 404);
-        abort_if($recipient->id === $user->id, 403);
+
+        // The rule lives in the policy (`UserPolicy::message`):
+        // nobody writes to themselves.
+        abort_unless(Gate::forUser($user)->allows('message', $recipient), 403);
 
         $thread = app(Conversation::class)->between($user, $recipient);
 

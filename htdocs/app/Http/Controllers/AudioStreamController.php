@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
-use App\Enums\UserPermission;
+use App\Models\Persona;
 use App\Models\Track;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -256,8 +257,9 @@ class AudioStreamController
     {
         $viewer = Auth::user();
         $isManager = $viewer !== null && $track->persona->isManagedBy($viewer);
+        // The rule lives in the policy (`PersonaPolicy::moderate`).
         $isModerator = $viewer !== null
-            && $viewer->hasUserPermission(UserPermission::ModerateContent);
+            && Gate::forUser($viewer)->allows('moderate', Persona::class);
 
         // A track whose waveform is not ready yet is hidden from
         // everybody (the `processed` global scope keeps it out of

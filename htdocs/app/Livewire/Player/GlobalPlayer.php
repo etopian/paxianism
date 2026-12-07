@@ -20,6 +20,7 @@ use App\Support\Throttle;
 use Flux\Flux;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Component;
 
 /**
@@ -186,6 +187,12 @@ class GlobalPlayer extends Component
             return ['liked' => false, 'count' => 0];
         }
 
+        $user = Auth::user();
+
+        if ($user === null || ! Gate::forUser($user)->allows('like', $track)) {
+            return $this->likeState($trackId);
+        }
+
         (new ToggleTrackLike)->toggle($track);
 
         return $this->likeState($trackId);
@@ -346,6 +353,15 @@ class GlobalPlayer extends Component
             return $this->artistState($trackId);
         }
 
+        $user = Auth::user();
+
+        // A blocked persona cannot gain new followers, and nobody
+        // follows themselves -- both rules live in the policy
+        // (`PersonaPolicy::follow`).
+        if ($user === null || ! Gate::forUser($user)->allows('follow', $track->persona)) {
+            return $this->artistState($trackId);
+        }
+
         // The action is a no-op for a guest and for oneself.
         (new ToggleFollow)->toggle($track->persona);
 
@@ -367,6 +383,13 @@ class GlobalPlayer extends Component
         $track = Track::withoutGlobalScope('processed')->withoutGlobalScope('persona_not_blocked')->find($trackId);
 
         if ($track === null) {
+            return 0;
+        }
+
+        // The counter only moves for a track that can be heard
+        // (`TrackPolicy::listen`) -- otherwise a hand-crafted call
+        // would inflate the number of a private track.
+        if (! Gate::allows('listen', $track)) {
             return 0;
         }
 
@@ -801,7 +824,11 @@ class GlobalPlayer extends Component
 
         $viewer = Auth::user();
 
-        if (! $track->isVisibleTo($viewer)) {
+        // The visibility rule lives in the policy
+        // (`TrackPolicy::view`) -- the same rule the track page, the
+        // audio stream and the embed apply (private tracks 404 for
+        // non-owners).
+        if (! Gate::forUser($viewer)->allows('view', $track)) {
             return null;
         }
 
@@ -832,12 +859,12 @@ class GlobalPlayer extends Component
 
         // The scopes are dropped for the same reason as in the queue
         // rows: a track that was queued while it was visible stays
-        // in the queue. The per-row predicate is `isVisibleTo()`:
-        // public + unblocked persona, OR the viewer manages the
-        // persona (a blocked persona behaves like a private one
-        // towards its owners).
+        // in the queue. The per-row predicate is the policy's
+        // (`TrackPolicy::view`): public + unblocked persona, OR the
+        // viewer manages the persona (a blocked persona behaves like
+        // a private one towards its owners).
         foreach (Track::withoutGlobalScope('processed')->withoutGlobalScope('persona_not_blocked')->with('persona:id,slug,blocked_at')->whereIn('id', $ids)->get() as $track) {
-            if ($track->isVisibleTo($viewer)) {
+            if (Gate::forUser($viewer)->allows('view', $track)) {
                 $visible[(int) $track->id] = $track;
             }
         }

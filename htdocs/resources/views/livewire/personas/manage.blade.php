@@ -337,7 +337,7 @@
     {{-- ---------------------------------------------------------
          Ownership transfer + audit trail (owner only)
          --------------------------------------------------------- --}}
-    @if ($this->isOwner())
+    @can('transferOwnership', $persona)
         <div class="mt-8 rounded-lg border border-zinc-200 bg-white p-6 dark:border-zinc-700 dark:bg-zinc-900" data-test="personas-manage-ownership">
             <x-section-heading icon="key">
                 {{ __('Ownership') }}
@@ -383,6 +383,9 @@
             @endif
         </div>
 
+    @endcan
+
+    @can('delete', $persona)
         <div class="mt-8 rounded-lg border border-red-300 bg-red-50 p-6 dark:border-red-800 dark:bg-red-900/20" data-test="personas-manage-danger">
             <x-section-heading icon="exclamation-triangle" tone="red">
                 {{ __('Danger zone') }}
@@ -402,5 +405,5 @@
                 {{ __('Delete persona') }}
             </flux:button>
         </div>
-    @endif
+    @endcan
 </section>

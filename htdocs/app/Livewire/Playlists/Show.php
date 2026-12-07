@@ -19,6 +19,7 @@ use Flux\Flux;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -103,14 +104,13 @@ class Show extends Component
 
         $viewer = Auth::user();
 
-        if (! $playlist->is_public && ($viewer === null || ! $playlist->persona->isManagedBy($viewer))) {
-            abort(404);
-        }
-
-        // A BLOCKED persona's playlists are hidden with the rest of
-        // its public content -- same rule as the profile page (the
-        // managers and a `moderate-content` holder keep access).
-        if (! $playlist->persona->visibleTo($viewer)) {
+        // The visibility rule lives in the policy
+        // (`PlaylistPolicy::view`): a private playlist is a 404 for
+        // anybody who does not manage the publishing persona, and a
+        // BLOCKED persona's playlists are hidden with the rest of
+        // its public content (the managers and a `moderate-content`
+        // holder keep access).
+        if (! Gate::forUser($viewer)->allows('view', $playlist)) {
             abort(404);
         }
 
@@ -154,9 +154,10 @@ class Show extends Component
             return false;
         }
 
-        $role = $this->playlist->persona->roleFor($viewer);
-
-        return $role !== null && $role->canManageContent();
+        // The rule lives in the policy (`PlaylistPolicy::update`):
+        // the account's role on the publishing persona has to allow
+        // content management.
+        return Gate::forUser($viewer)->allows('update', $this->playlist);
     }
 
     public function pageUrl(): string

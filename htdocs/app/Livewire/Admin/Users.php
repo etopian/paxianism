@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Livewire\Admin;
 
-use App\Enums\UserPermission;
+use App\Concerns\RequiresAdminAccess;
 use App\Enums\UserRole;
 use App\Livewire\Admin\Actions\CreateUserAccount;
 use App\Livewire\Admin\Actions\SetUserDisabled;
@@ -19,6 +19,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
@@ -58,6 +59,19 @@ use Livewire\WithPagination;
 #[Title('Users')]
 class Users extends Component
 {
+    use RequiresAdminAccess;
+
+    /**
+     * The panel is gated by the route (`EnsureUserCanAccessAdmin`),
+     * but a Livewire component does not re-run the route's
+     * middleware on every update -- so the component asks for the
+     * `view-admin` gate itself.
+     */
+    public function mount(): void
+    {
+        $this->guardAdminAccess();
+    }
+
     use WithPagination;
 
     /**
@@ -223,7 +237,7 @@ class Users extends Component
     {
         $actor = Auth::user();
 
-        if ($actor === null || ! $actor->hasUserPermission(UserPermission::ManageUsers)) {
+        if ($actor === null || ! Gate::forUser($actor)->allows('update', User::class)) {
             return;
         }
 
@@ -268,7 +282,8 @@ class Users extends Component
     {
         $actor = Auth::user();
 
-        if ($actor === null || ! $actor->hasUserPermission(UserPermission::ManageUsers)) {
+        // The rule lives in the policy (`UserPolicy::create`).
+        if ($actor === null || ! Gate::forUser($actor)->allows('create', User::class)) {
             $this->closeCreateModal();
 
             return;
@@ -401,7 +416,10 @@ class Users extends Component
     {
         $names = collect(UserRole::assignable())->pluck('value');
 
-        if (Auth::user()?->hasUserRole(UserRole::SuperAdmin) === true) {
+        // The rule lives in the policy (`UserPolicy::grantSuperAdmin`).
+        $actor = Auth::user();
+
+        if ($actor !== null && Gate::forUser($actor)->allows('grantSuperAdmin', User::class)) {
             $names = $names->push(UserRole::SuperAdmin->value);
         }
 
@@ -446,7 +464,7 @@ class Users extends Component
     {
         $actor = Auth::user();
 
-        if ($actor === null || ! $actor->hasUserPermission(UserPermission::AssignRoles)) {
+        if ($actor === null || ! Gate::forUser($actor)->allows('assignRoles', User::class)) {
             return;
         }
 
@@ -538,7 +556,8 @@ class Users extends Component
     {
         $actor = Auth::user();
 
-        return $actor !== null && $actor->hasUserPermission(UserPermission::AssignRoles);
+        // The rule lives in the policy (`UserPolicy::assignRoles`).
+        return $actor !== null && Gate::forUser($actor)->allows('assignRoles', User::class);
     }
 
     /**
@@ -549,7 +568,8 @@ class Users extends Component
     {
         $actor = Auth::user();
 
-        return $actor !== null && $actor->hasUserPermission(UserPermission::DisableUsers);
+        // The rule lives in the policy (`UserPolicy::disable`).
+        return $actor !== null && Gate::forUser($actor)->allows('disable', User::class);
     }
 
     /**
@@ -563,7 +583,8 @@ class Users extends Component
     {
         $actor = Auth::user();
 
-        return $actor !== null && $actor->canImpersonate();
+        // The rule lives in the policy (`UserPolicy::impersonate`).
+        return $actor !== null && Gate::forUser($actor)->allows('impersonate', User::class);
     }
 
     /**
@@ -575,7 +596,8 @@ class Users extends Component
     {
         $actor = Auth::user();
 
-        return $actor !== null && $actor->hasUserPermission(UserPermission::ManageUsers);
+        // The rule lives in the policy (`UserPolicy::update`).
+        return $actor !== null && Gate::forUser($actor)->allows('update', User::class);
     }
 
     /**
@@ -585,7 +607,7 @@ class Users extends Component
     {
         $actor = Auth::user();
 
-        if ($actor === null || ! $actor->hasUserPermission(UserPermission::ManageUsers)) {
+        if ($actor === null || ! Gate::forUser($actor)->allows('update', User::class)) {
             return;
         }
 

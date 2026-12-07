@@ -10,6 +10,7 @@ use App\Support\Audience;
 use App\Support\AudienceMap;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -68,7 +69,12 @@ class Stats extends Component
 
         // The audience of a track is the artist's own: a manager of
         // the persona (or the account that owns it) and nobody else.
-        abort_unless($viewer !== null && $persona->isManagedBy($viewer), 404);
+        // 404 and not 403: the report must not even confirm that the
+        // track exists.
+        abort_unless(
+            $viewer !== null && Gate::forUser($viewer)->allows('viewStats', $track),
+            404,
+        );
 
         $this->track = $track;
         $this->persona = $persona;

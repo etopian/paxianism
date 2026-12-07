@@ -32,6 +32,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
@@ -142,7 +143,10 @@ class Show extends Component
         // confirm the persona's existence to a stranger). The
         // owners keep the page so they can see why their content
         // vanished from the feeds.
-        abort_unless($persona->visibleTo(Auth::user()), 404);
+        // The rule lives in the policy (`PersonaPolicy::view`); the
+        // component answers with a 404 (not a 403), so the block does
+        // not even confirm the persona's existence to a stranger.
+        abort_unless(Gate::forUser(Auth::user())->allows('view', $persona), 404);
 
         $this->persona = $persona;
         $this->tab = $this->normaliseTab($tab);
@@ -1167,6 +1171,7 @@ class Show extends Component
      * The event the modal is editing, or NULL when it creates
      * a new one.
      */
+    #[Locked]
     public ?int $editingEventId = null;
 
     public string $eventTitle = '';
@@ -1429,16 +1434,29 @@ class Show extends Component
 
     /**
      * Does the signed-in user manage this persona (any role)?
+     *
+     * The rule lives in the policy (`PersonaPolicy::activate` -- the
+     * same "may this account act for this persona" question).
      */
     private function isManager(): bool
     {
         $user = Auth::user();
 
-        return $user !== null && $this->persona->isManagedBy($user);
+        if ($user === null) {
+            return false;
+        }
+
+        return Gate::forUser($user)->allows('activate', $this->persona);
     }
 
     /**
-     * May the signed-in user edit this persona's PUBLIC profile?
+     * May the signed-in user edit this persona's PUBLIC profile from
+     * the inline editor on this page?
+     *
+     * The rule lives in the policy (`PersonaPolicy::editProfile`):
+     * the role on the persona. The MANAGE page (the full identity
+     * editor) asks for the `manage-personas` permission as well --
+     * see `PersonaPolicy::update`.
      */
     private function canEditProfile(): bool
     {
@@ -1448,13 +1466,14 @@ class Show extends Component
             return false;
         }
 
-        $role = $this->persona->roleFor($user);
-
-        return $role !== null && $role->canManageProfile();
+        return Gate::forUser($user)->allows('editProfile', $this->persona);
     }
 
     /**
      * May the signed-in user publish content for this persona?
+     *
+     * The rule lives in the policy (`PersonaPolicy::publish`): the
+     * account's role on the persona has to allow content management.
      */
     private function canManageContent(): bool
     {
@@ -1464,9 +1483,7 @@ class Show extends Component
             return false;
         }
 
-        $role = $this->persona->roleFor($user);
-
-        return $role !== null && $role->canManageContent();
+        return Gate::forUser($user)->allows('publish', $this->persona);
     }
 
     /**

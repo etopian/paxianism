@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace App\Livewire\Admin\Actions;
 
-use App\Enums\UserPermission;
-use App\Enums\UserRole;
 use App\Models\User;
+use App\Policies\UserPolicy;
 use App\Support\StorageQuota;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\Rule;
@@ -154,14 +153,25 @@ class UpdateUserAccount
      */
     public function handle(User $actor, User $target, array $data): User
     {
-        if (! $actor->hasUserPermission(UserPermission::ManageUsers)) {
-            throw new AuthorizationException(__('You are not allowed to edit the accounts.'));
+        // The rule lives in the policy (`UserPolicy::update`): the
+        // `manage-users` permission.
+        $refusal = app(UserPolicy::class)->updateRefusal($actor);
+
+        if ($refusal !== null) {
+            throw new AuthorizationException($refusal);
         }
 
         $email = trim((string) ($data['email'] ?? $target->email));
 
-        if ($email !== $target->email && $this->isSuperAdmin($target) && ! $actor->hasUserRole(UserRole::SuperAdmin)) {
-            throw new AuthorizationException(__('Only a super admin can change the email address of a super admin.'));
+        // The email address is a takeover risk: only a super admin
+        // may change another super admin's address
+        // (`UserPolicy::changeEmail`).
+        if ($email !== $target->email) {
+            $refusal = app(UserPolicy::class)->changeEmailRefusal($actor, $target);
+
+            if ($refusal !== null) {
+                throw new AuthorizationException($refusal);
+            }
         }
 
         $validated = validator(
@@ -191,15 +201,5 @@ class UpdateUserAccount
         $target->save();
 
         return $target->refresh();
-    }
-
-    /**
-     * Whether the account holds the root role.
-     */
-    private function isSuperAdmin(User $target): bool
-    {
-        return $target->roles()
-            ->where('name', UserRole::SuperAdmin->value)
-            ->exists();
     }
 }

@@ -8,6 +8,7 @@ use App\Enums\CommunityRole;
 use App\Models\Community;
 use App\Models\CommunityMember;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * Toggle the authenticated user's subscription to
@@ -51,8 +52,9 @@ class ToggleSubscription
             return null;
         }
 
-        // Banned users cannot subscribe.
-        if ($community->userIsBanned(Auth::user())) {
+        // The rule lives in the policy (`CommunityPolicy::subscribe`):
+        // a banned user cannot subscribe.
+        if (! Gate::forUser(Auth::user())->allows('subscribe', $community)) {
             return null;
         }
 

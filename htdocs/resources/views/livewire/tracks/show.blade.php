@@ -1642,7 +1642,7 @@
                                                             {{ __('Reply') }}
                                                         </button>
                                                     @endauth
-                                                    @if (auth()->user() !== null && (auth()->user()->can('update', $track) || $reply->persona->isManagedBy(auth()->user())))
+                                                    @can('delete', $reply)
                                                         <button
                                                             type="button"
                                                             wire:click="deleteComment({{ $reply->id }})"
@@ -1662,7 +1662,7 @@
                                 </ul>
                             @endif
                         </div>
-                        @if (auth()->user() !== null && (auth()->user()->can('update', $track) || $comment->persona->isManagedBy(auth()->user())))
+                        @can('delete', $comment)
                             {{-- Comment-level delete.
 
                                  Renders only for the comment author

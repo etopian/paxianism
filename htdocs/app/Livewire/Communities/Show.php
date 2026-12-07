@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -291,7 +292,8 @@ class Show extends Component
     #[Computed]
     public function viewerIsMod(): bool
     {
-        return $this->community->userIsMod(Auth::user());
+        // The rule lives in the policy (`CommunityPolicy::moderate`).
+        return Gate::forUser(Auth::user())->allows('moderate', $this->community);
     }
 
     /**
@@ -386,7 +388,7 @@ class Show extends Component
      */
     public function openEditCommunityModal(): void
     {
-        if (! $this->community->userIsMod(Auth::user())) {
+        if (! Gate::forUser(Auth::user())->allows('moderate', $this->community)) {
             return;
         }
 
@@ -444,7 +446,7 @@ class Show extends Component
      */
     public function saveCommunityEdit(): void
     {
-        if (! $this->community->userIsMod(Auth::user())) {
+        if (! Gate::forUser(Auth::user())->allows('moderate', $this->community)) {
             return;
         }
 
@@ -483,7 +485,7 @@ class Show extends Component
             // community's avatar + banner. The
             // admin-only checks (promote / demote
             // mods, ban users) are elsewhere.
-            'isAdmin' => $this->community->userIsMod(Auth::user()),
+            'isAdmin' => Gate::forUser(Auth::user())->allows('moderate', $this->community),
         ]);
     }
 }

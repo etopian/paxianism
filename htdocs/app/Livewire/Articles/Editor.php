@@ -12,6 +12,7 @@ use App\Support\StorageUrl;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
@@ -203,8 +204,9 @@ class Editor extends Component
             // makes the Livewire
             // component testable in
             // isolation.
+            // The rule lives in the policy (`ArticlePolicy::update`).
             $user = Auth::user();
-            if ($user === null || ! $article->persona->isManagedBy($user)) {
+            if ($user === null || ! Gate::forUser($user)->allows('update', $article)) {
                 abort(403, 'You can only edit your own articles.');
             }
 
@@ -236,7 +238,7 @@ class Editor extends Component
             $track = Track::query()
                 ->where('id', (int) $trackId)
                 ->first();
-            if ($track !== null && $user !== null && $track->persona->isManagedBy($user)) {
+            if ($track !== null && $user !== null && Gate::forUser($user)->allows('update', $track)) {
                 $this->trackId = $track->id;
             }
         }

@@ -12,6 +12,7 @@ use App\Support\Seo;
 use App\Support\SeoContext;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -75,23 +76,21 @@ class Show extends Component
 
         // Visibility: private articles
         // 404 for anybody who does not
-        // manage the publishing persona.
-        // We do this here (not in the
-        // route) so public/anonymous
-        // viewers get the same 404 for a
-        // non-existent slug, a private
-        // slug, and a URL-smuggled slug.
-        if (! $article->is_public) {
-            $viewer = Auth::user();
-            if ($viewer === null || ! $article->persona->isManagedBy($viewer)) {
-                abort(404);
-            }
-        }
-
-        // Visibility: a BLOCKED persona's articles are hidden with
-        // the rest of its public content (the managers and a
-        // `moderate-content` holder keep access).
-        if (! $persona->visibleTo(Auth::user())) {
+        // manage the publishing persona,
+        // and a BLOCKED persona's articles
+        // are hidden with the rest of its
+        // public content (the managers and
+        // a `moderate-content` holder keep
+        // access).
+        //
+        // The rule lives in the policy
+        // (`ArticlePolicy::view`). We do it
+        // here (not in the route) so
+        // public/anonymous viewers get the
+        // same 404 for a non-existent slug,
+        // a private slug, and a
+        // URL-smuggled slug.
+        if (! Gate::forUser(Auth::user())->allows('view', $article)) {
             abort(404);
         }
 
@@ -135,7 +134,8 @@ class Show extends Component
     {
         $viewer = Auth::user();
 
-        return $viewer !== null && $this->article->persona->isManagedBy($viewer);
+        // The rule lives in the policy (`ArticlePolicy::update`).
+        return $viewer !== null && Gate::forUser($viewer)->allows('update', $this->article);
     }
 
     /**

@@ -9,6 +9,7 @@ use App\Models\Track;
 use App\Support\ActingPersona;
 use App\Support\Throttle;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -60,7 +61,11 @@ class PostComment
         // upload form). The check lives in the ACTION, not in the
         // view: hiding the composer is not an authorization
         // check -- a crafted request could still call the action.
-        if (! $track->commentable) {
+        //
+        // The rule lives in the policy (`TrackPolicy::comment`): the
+        // track has to be visible to the visitor AND the comments
+        // have to be open.
+        if (! Gate::forUser(Auth::user())->allows('comment', $track)) {
             throw ValidationException::withMessages([
                 'body' => [__('Comments are closed on this track.')],
             ]);

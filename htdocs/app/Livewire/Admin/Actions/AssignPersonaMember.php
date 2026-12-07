@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace App\Livewire\Admin\Actions;
 
 use App\Enums\PersonaRole;
-use App\Enums\UserPermission;
 use App\Models\Persona;
 use App\Models\PersonaMember;
 use App\Models\PersonaOwnershipHistory;
 use App\Models\User;
+use App\Policies\PersonaPolicy;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 
@@ -45,8 +45,12 @@ class AssignPersonaMember
      */
     public function handle(User $actor, Persona $persona, User $member, PersonaRole $role): void
     {
-        if (! $actor->hasUserPermission(UserPermission::ManageUsers)) {
-            throw new AuthorizationException(__('You are not allowed to assign personas to accounts.'));
+        // The rule lives in the policy (`PersonaPolicy::assignMember`):
+        // the `manage-users` permission.
+        $refusal = app(PersonaPolicy::class)->assignMemberRefusal($actor);
+
+        if ($refusal !== null) {
+            throw new AuthorizationException($refusal);
         }
 
         DB::transaction(function () use ($persona, $member, $role): void {

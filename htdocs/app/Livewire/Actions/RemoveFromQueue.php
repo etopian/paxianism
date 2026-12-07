@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Livewire\Actions;
 
 use App\Models\PlayQueueItem;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * Remove a track from the user's queue by its queue-item id.
@@ -31,6 +33,14 @@ class RemoveFromQueue
                 ->first();
 
             if ($item === null) {
+                return;
+            }
+
+            // The rule lives in the policy (`PlayQueueItemPolicy::delete`):
+            // a queue row belongs to ONE account.
+            $actor = User::query()->find($userId);
+
+            if ($actor === null || ! Gate::forUser($actor)->allows('delete', $item)) {
                 return;
             }
 

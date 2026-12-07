@@ -10,6 +10,7 @@ use App\Support\ActingPersona;
 use App\Support\Throttle;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * Toggle the ACTIVE PERSONA's like on a track. Idempotent: calling
@@ -34,6 +35,12 @@ class ToggleTrackLike
         $persona = ActingPersona::current();
 
         if ($persona === null) {
+            return null;
+        }
+
+        // The rule lives in the policy (`TrackPolicy::like`): the
+        // track has to be visible to the visitor.
+        if (! Gate::forUser(Auth::user())->allows('like', $track)) {
             return null;
         }
 

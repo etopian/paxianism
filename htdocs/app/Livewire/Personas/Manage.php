@@ -12,7 +12,6 @@ use App\Actions\Personas\SetPersonaMemberRole;
 use App\Actions\Personas\TransferPersonaOwnership;
 use App\Enums\PersonaRole;
 use App\Enums\PersonaType;
-use App\Enums\UserPermission;
 use App\Livewire\Actions\UpdatePersona;
 use App\Models\Persona;
 use App\Models\PersonaInvitation;
@@ -25,6 +24,7 @@ use Flux\Flux;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -104,8 +104,10 @@ class Manage extends Component
 
         // Not a manager? The page does not exist for you -- 404
         // instead of 403, so even the EXISTENCE of the management
-        // surface stays hidden.
-        if ($user === null || ! $persona->isManagedBy($user)) {
+        // surface stays hidden. The rule lives in the policy
+        // (`PersonaPolicy::activate` -- the same "may this account
+        // act for this persona" question).
+        if ($user === null || ! Gate::forUser($user)->allows('activate', $persona)) {
             abort(404);
         }
 
@@ -130,13 +132,6 @@ class Manage extends Component
     // Permission helpers
     // -----------------------------------------------------------------
 
-    private function myRole(): ?PersonaRole
-    {
-        $user = Auth::user();
-
-        return $user === null ? null : $this->persona->roleFor($user);
-    }
-
     /**
      * Whether the signed-in account may EDIT the persona's public
      * profile.
@@ -149,27 +144,29 @@ class Manage extends Component
      */
     public function canEditProfile(): bool
     {
-        $role = $this->myRole();
-
-        if ($role === null || ! $role->canManageProfile()) {
-            return false;
-        }
-
         $user = Auth::user();
 
-        return $user !== null && $user->hasUserPermission(UserPermission::ManagePersonas);
+        // The rule lives in the policy (`PersonaPolicy::update`):
+        // the role on the persona (owner / admin / editor) AND the
+        // `manage-personas` permission.
+        return $user !== null && Gate::forUser($user)->allows('update', $this->persona);
     }
 
     public function canManageTeam(): bool
     {
-        $role = $this->myRole();
+        $user = Auth::user();
 
-        return $role !== null && $role->canManageTeam();
+        // `PersonaPolicy::manageTeam` -- the owner / admin roles.
+        return $user !== null && Gate::forUser($user)->allows('manageTeam', $this->persona);
     }
 
     public function isOwner(): bool
     {
-        return $this->myRole() === PersonaRole::Owner;
+        $user = Auth::user();
+
+        // `PersonaPolicy::delete` -- only the owner may delete the
+        // persona, so it is the same question.
+        return $user !== null && Gate::forUser($user)->allows('delete', $this->persona);
     }
 
     // -----------------------------------------------------------------

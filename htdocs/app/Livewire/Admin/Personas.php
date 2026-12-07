@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Livewire\Admin;
 
+use App\Concerns\RequiresAdminAccess;
 use App\Enums\PersonaRole;
 use App\Enums\PersonaType;
-use App\Enums\UserPermission;
 use App\Livewire\Admin\Actions\AssignPersonaMember;
 use App\Livewire\Admin\Actions\SetPersonaBlocked;
 use App\Models\Persona;
@@ -17,6 +17,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -56,6 +57,19 @@ use Livewire\WithPagination;
 #[Title('Personas')]
 class Personas extends Component
 {
+    use RequiresAdminAccess;
+
+    /**
+     * The panel is gated by the route (`EnsureUserCanAccessAdmin`),
+     * but a Livewire component does not re-run the route's
+     * middleware on every update -- so the component asks for the
+     * `view-admin` gate itself.
+     */
+    public function mount(): void
+    {
+        $this->guardAdminAccess();
+    }
+
     use WithPagination;
 
     /**
@@ -299,7 +313,8 @@ class Personas extends Component
     {
         $actor = Auth::user();
 
-        if ($actor === null || ! $actor->hasUserPermission(UserPermission::ManageUsers)) {
+        // The rule lives in the policy (`PersonaPolicy::assignMember`).
+        if ($actor === null || ! Gate::forUser($actor)->allows('assignMember', Persona::class)) {
             return;
         }
 
@@ -428,7 +443,8 @@ class Personas extends Component
     {
         $actor = Auth::user();
 
-        return $actor !== null && $actor->hasUserPermission(UserPermission::ManageUsers);
+        // The rule lives in the policy (`PersonaPolicy::assignMember`).
+        return $actor !== null && Gate::forUser($actor)->allows('assignMember', Persona::class);
     }
 
     /**
@@ -439,7 +455,8 @@ class Personas extends Component
     {
         $actor = Auth::user();
 
-        return $actor !== null && $actor->hasUserPermission(UserPermission::ModerateContent);
+        // The rule lives in the policy (`PersonaPolicy::block`).
+        return $actor !== null && Gate::forUser($actor)->allows('block', Persona::class);
     }
 
     /**

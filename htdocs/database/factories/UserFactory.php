@@ -29,7 +29,13 @@ class UserFactory extends Factory
     public function definition(): array
     {
         return [
-            'name' => fake()->name(),
+            // UNIQUE: the name is the seed of the account's username
+            // and of its default persona's name. Two accounts with the
+            // same name produced the same username and the same
+            // persona name, which broke the prefix searches (the
+            // "search users" and the "search personas" assertions
+            // found the wrong row).
+            'name' => fake()->unique()->name(),
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),

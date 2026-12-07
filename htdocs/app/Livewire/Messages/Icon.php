@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Livewire\Messages;
 
 use App\Messaging\Conversation;
+use App\Models\MessengerThread;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
@@ -53,7 +55,8 @@ class Icon extends Component
 
     public function mount(): void
     {
-        abort_if(Auth::id() === null, 403);
+        // The rule lives in the policy (`MessengerThreadPolicy::viewAny`).
+        abort_unless(Gate::forUser(Auth::user())->allows('viewAny', MessengerThread::class), 403);
 
         /** @var User $user */
         $user = Auth::user();

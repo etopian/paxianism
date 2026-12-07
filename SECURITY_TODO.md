@@ -101,42 +101,55 @@ then drop `'unsafe-inline'` from `script-src` and `style-src`. This
 turns the policy from "limits what an injection can do" into
 "blocks an injection outright".
 
-### 7. Give the community domain real policies
+### 7. Give the community domain real policies — **DONE**
 
-Authorization for communities lives in
+Authorization for communities lived in
 `Community::userCan()` + the `CommunityPermission` enum instead of
-in Laravel policies. It works and it is checked everywhere, but it
-is a second mechanism to keep in sync with the policy layer.
+in Laravel policies. It worked and it was checked everywhere, but it
+was a second mechanism to keep in sync with the policy layer.
 
-**Suggested fix (optional):** add `CommunityPolicy` /
-`CommunityPostPolicy` / `CommunityCommentPolicy` and let
-`Gate::authorize()` do the work, so the whole app has one
-authorization mechanism.
+**Fixed:** `CommunityPolicy` / `CommunityPostPolicy` /
+`CommunityCommentPolicy` now exist, and the whole application has
+ONE authorization mechanism — the policies in `app/Policies/`. The
+community's role ladder and its `CommunityPermission` enum are
+untouched; the policy is simply their only consumer now, so the rule
+of a surface exists in exactly one place.
+
+The layer is documented in `AGENTS.md` (see "The policies (the
+authorization layer)") and in `SECURITY_AUDIT.md` §0.1.
 
 ---
 
 ## 🟡 Test net
 
-### 8. Extend the cross-user security suite
+### 8. Extend the cross-user security suite — **PARTLY DONE**
 
 `tests/Feature/Security/` currently covers the private-track
 visibility rules, the markdown sanitiser, the rate limiter, the
 response headers and the private audio storage.
 
+The policy layer now carries its own suite in
+`tests/Feature/Policies/`: one file per domain, each with the four
+scenarios (the authorized owner, the authorized non-owner, the
+account without the permission, the super admin where a bypass would
+apply), plus `UnauthorizedActionTest` — the "wrong user changes
+nothing" tests that call a Livewire action the way a hostile
+browser would.
+
 Still missing (each one is a test that would have caught a real
 bug):
 
-| Area | Scenario to pin |
-| ---- | -------------- |
-| Playlists | User A cannot add / remove / reorder tracks in User B's playlist; cannot edit it; cannot delete it |
-| Playlists | A private playlist 404s for a non-owner (the route exists, the mount check does the work) |
-| Communities | A non-mod cannot pin / lock / remove a post; a banned user cannot comment; a locked thread rejects replies |
-| Community settings | A plain member cannot change the community settings |
-| Messaging | User A cannot read or reply to a thread they are not a participant in |
-| Articles | User A cannot edit or delete User B's article |
-| Track edit | User A cannot replace User B's cover or change the metadata |
-| Notifications | User A cannot mark User B's notification as read |
-| Queue | User A's queue is not visible to (or mutable by) User B |
+| Area | Scenario to pin | State |
+| ---- | -------------- | ----- |
+| Playlists | User A cannot add / remove / reorder tracks in User B's playlist; cannot edit it; cannot delete it | ✅ `PublishedContentPolicyTest` + `UnauthorizedActionTest` |
+| Playlists | A private playlist 404s for a non-owner (the route exists, the mount check does the work) | ✅ `PublishedContentPolicyTest` |
+| Communities | A non-mod cannot pin / lock / remove a post; a banned user cannot comment; a locked thread rejects replies | ✅ `CommunityPolicyTest` |
+| Community settings | A plain member cannot change the community settings | ⬜ |
+| Messaging | User A cannot read or reply to a thread they are not a participant in | ✅ `PrivateSurfacePolicyTest` |
+| Articles | User A cannot edit or delete User B's article | ✅ `PublishedContentPolicyTest` |
+| Track edit | User A cannot replace User B's cover or change the metadata | ⬜ |
+| Notifications | User A cannot mark User B's notification as read | ✅ `PrivateSurfacePolicyTest` |
+| Queue | User A's queue is not visible to (or mutable by) User B | ⬜ |
 
 ### 9. Add a "no new file-deletion path" guard for the new disks
 

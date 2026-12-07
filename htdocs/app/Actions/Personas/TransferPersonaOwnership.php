@@ -10,6 +10,7 @@ use App\Models\PersonaMember;
 use App\Models\PersonaOwnershipHistory;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -24,9 +25,10 @@ class TransferPersonaOwnership
 {
     public function handle(Persona $persona, User $actor, User $nextOwner): void
     {
-        $current = $persona->roleFor($actor);
-
-        if ($current !== PersonaRole::Owner) {
+        // The rule lives in the policy
+        // (`PersonaPolicy::transferOwnership`): only the current
+        // owner may hand the persona over.
+        if (! Gate::forUser($actor)->allows('transferOwnership', $persona)) {
             throw ValidationException::withMessages([
                 'email' => __('Only the current owner can transfer the ownership.'),
             ]);

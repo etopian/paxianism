@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace App\Livewire\Communities;
 
 use App\Enums\CommunityPostKind;
+use App\Models\Article;
 use App\Models\Community;
 use App\Models\CommunityPost;
+use App\Models\Track;
 use App\Support\ActingPersona;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -116,8 +119,10 @@ class Submit extends Component
     #[Validate('nullable|string|max:64')]
     public string $flair = '';
 
+    #[Validate('nullable|integer|exists:tracks,id')]
     public ?int $pinnedTrackId = null;
 
+    #[Validate('nullable|integer|exists:articles,id')]
     public ?int $pinnedArticleId = null;
 
     /**
@@ -211,6 +216,32 @@ class Submit extends Component
         }
 
         $this->validate();
+
+        // The pinned records have to be visible to the poster: the
+        // post card renders their title and cover, so a private
+        // track could not be pinned.
+        //
+        // The rules live in the policies (`TrackPolicy::view` and
+        // `ArticlePolicy::view`).
+        if ($this->pinnedTrackId !== null) {
+            $track = Track::find($this->pinnedTrackId);
+
+            if ($track === null || ! Gate::forUser(Auth::user())->allows('view', $track)) {
+                $this->addError('pinnedTrackId', __('That track is not available.'));
+
+                return;
+            }
+        }
+
+        if ($this->pinnedArticleId !== null) {
+            $article = Article::find($this->pinnedArticleId);
+
+            if ($article === null || ! Gate::forUser(Auth::user())->allows('view', $article)) {
+                $this->addError('pinnedArticleId', __('That article is not available.'));
+
+                return;
+            }
+        }
 
         $post = CommunityPost::create([
             'community_id' => $this->community->id,

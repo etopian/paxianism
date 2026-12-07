@@ -43,6 +43,14 @@ class CreatePersona
      */
     public function handle(User $owner, array $attributes, bool $makeDefault = false): Persona
     {
+        // NOTE: the `manage-personas` permission is NOT checked
+        // here. This action also creates the DEFAULT persona of a
+        // new account (see `App\Actions\Fortify\CreateNewUser`),
+        // and that account holds no permission yet. The permission
+        // gates the "New persona" button of the personas index
+        // (`App\Livewire\Personas\Index::save()`), which asks the
+        // policy (`PersonaPolicy::create`).
+
         return DB::transaction(function () use ($owner, $attributes, $makeDefault): Persona {
             // The account's persona allowance. It is checked HERE
             // (and not only in the form) because this action is the

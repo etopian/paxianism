@@ -8,6 +8,8 @@ use App\Enums\PersonaType;
 use App\Models\Persona;
 use App\Support\ImageProcessor;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -20,11 +22,11 @@ use Illuminate\Validation\ValidationException;
  * and the banner. The accounts that manage it are never part of
  * that surface.
  *
- * Authorization is the caller's responsibility (the persona
- * management page and the profile's edit modal both check
- * `PersonaRole::canManageProfile()`), but the action re-checks the
- * slug's uniqueness itself so a hand-crafted call cannot create a
- * duplicate URL.
+ * Authorization lives in the policy (`PersonaPolicy::editProfile`),
+ * and the action asks it itself -- the caller checks it too, but a
+ * hand-crafted call must not be able to write to somebody else's
+ * persona. The action re-checks the slug's uniqueness as well, so a
+ * hand-crafted call cannot create a duplicate URL either.
  *
  * The avatar + banner are stored at deterministic paths
  * (`avatars/{persona_id}.{ext}` and `banners/{persona_id}.{ext}`),
@@ -48,6 +50,11 @@ class UpdatePersona
      */
     public function update(Persona $persona, array $data): Persona
     {
+        // The rule lives in the policy
+        // (`PersonaPolicy::editProfile`): the account's role on the
+        // persona has to allow the edit.
+        Gate::forUser(Auth::user())->authorize('editProfile', $persona);
+
         $touched = [];
 
         if (array_key_exists('name', $data) && $data['name'] !== $persona->name) {

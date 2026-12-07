@@ -11,6 +11,7 @@ use App\Support\ActingPersona;
 use App\Support\Throttle;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -45,9 +46,19 @@ class CreatePlaylist
         // The playlist belongs to the persona the caller names (the
         // profile's "New playlist" button passes the profile's own
         // persona), or to the ACTIVE persona when it names none.
-        $persona = $for !== null && $for->isManagedBy($user)
+        //
+        // The rule lives in the policy (`PersonaPolicy::publish`):
+        // the account's role on the persona has to allow content
+        // management. An analyst or a moderator manages no content.
+        $persona = $for !== null && Gate::forUser($user)->allows('publish', $for)
             ? $for
             : ActingPersona::require('title', __('You need a persona to create a playlist.'));
+
+        if (! Gate::forUser($user)->allows('publish', $persona)) {
+            throw ValidationException::withMessages([
+                'title' => __('You may not publish on this persona.'),
+            ]);
+        }
 
         $playlist = Playlist::create([
             'persona_id' => $persona->id,

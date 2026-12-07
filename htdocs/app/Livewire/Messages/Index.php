@@ -11,6 +11,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -41,7 +42,8 @@ class Index extends Component
 
     public function mount(): void
     {
-        abort_if(Auth::id() === null, 403);
+        // The rule lives in the policy (`MessengerThreadPolicy::viewAny`).
+        abort_unless(Gate::forUser(Auth::user())->allows('viewAny', MessengerThread::class), 403);
     }
 
     /**

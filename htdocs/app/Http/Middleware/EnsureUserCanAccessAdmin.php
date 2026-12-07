@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
-use App\Enums\UserPermission;
+use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -39,7 +40,8 @@ class EnsureUserCanAccessAdmin
             abort(Response::HTTP_FORBIDDEN);
         }
 
-        if (! $user->hasUserPermission(UserPermission::ViewAdmin)) {
+        // The rule lives in the policy (`UserPolicy::viewAdmin`).
+        if (! Gate::forUser($user)->allows('viewAdmin', User::class)) {
             abort(Response::HTTP_FORBIDDEN);
         }
 

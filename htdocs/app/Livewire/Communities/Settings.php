@@ -8,6 +8,7 @@ use App\Livewire\Communities\Actions\ModAction;
 use App\Models\Community;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Validate;
@@ -72,7 +73,9 @@ class Settings extends Component
 
     public function mount(Community $community): void
     {
-        if (! $community->userIsAdmin(Auth::user())) {
+        // The rule lives in the policy (`CommunityPolicy::update`):
+        // the community's admins may edit its settings.
+        if (! Gate::forUser(Auth::user())->allows('update', $community)) {
             abort(403);
         }
 

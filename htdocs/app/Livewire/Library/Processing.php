@@ -8,6 +8,7 @@ use App\Models\Track;
 use Illuminate\Contracts\View\View;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -45,9 +46,10 @@ class Processing extends Component
 
     public function mount(): void
     {
-        if (Auth::id() === null) {
-            abort(403);
-        }
+        // The rule lives in the policy (`TrackPolicy::viewAny`):
+        // the library shows the account's OWN content, so every
+        // signed-in account may open it -- and nobody else.
+        abort_unless(Gate::forUser(Auth::user())->allows('viewAny', Track::class), 403);
     }
 
     /**

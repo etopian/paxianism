@@ -525,6 +525,10 @@ class CommunityHeaderTest extends TestCase
         Storage::fake('public');
         $community = Community::factory()->create();
 
+        // The action asks the policy (`CommunityPolicy::update`):
+        // only the community's admins may edit its profile.
+        $this->actingAs($community->owner);
+
         $file = UploadedFile::fake()->image('avatar.jpg', 600, 600);
         (new UpdateCommunityProfile)->update($community, ['avatar' => $file]);
 
@@ -538,6 +542,10 @@ class CommunityHeaderTest extends TestCase
     {
         Storage::fake('public');
         $community = Community::factory()->create();
+
+        // The action asks the policy (`CommunityPolicy::update`):
+        // only the community's admins may edit its profile.
+        $this->actingAs($community->owner);
 
         $file = UploadedFile::fake()->image('banner.jpg', 2400, 400);
         (new UpdateCommunityProfile)->update($community, ['banner' => $file]);
@@ -554,6 +562,10 @@ class CommunityHeaderTest extends TestCase
         Storage::disk('public')->put('community-banners/1.jpg', 'fake');
         $community = Community::factory()->create(['banner_path' => 'community-banners/1.jpg']);
 
+        // The action asks the policy (`CommunityPolicy::update`):
+        // only the community's admins may edit its profile.
+        $this->actingAs($community->owner);
+
         (new UpdateCommunityProfile)->update($community, ['removeBanner' => true]);
 
         $community->refresh();
@@ -569,6 +581,10 @@ class CommunityHeaderTest extends TestCase
         // updated_at column should not move.
         $community = Community::factory()->create();
         $updatedAt = $community->updated_at;
+
+        // The action asks the policy (`CommunityPolicy::update`):
+        // only the community's admins may edit its profile.
+        $this->actingAs($community->owner);
 
         (new UpdateCommunityProfile)->update($community, []);
 

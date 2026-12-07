@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Livewire\Admin;
 
-use App\Enums\UserPermission;
+use App\Concerns\RequiresAdminAccess;
 use App\Enums\UserRole;
 use App\Livewire\Admin\Actions\CreateRole;
 use App\Livewire\Admin\Actions\DeleteRole;
@@ -16,6 +16,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
@@ -46,6 +47,19 @@ use Livewire\Component;
 #[Title('Roles')]
 class Roles extends Component
 {
+    use RequiresAdminAccess;
+
+    /**
+     * The panel is gated by the route (`EnsureUserCanAccessAdmin`),
+     * but a Livewire component does not re-run the route's
+     * middleware on every update -- so the component asks for the
+     * `view-admin` gate itself.
+     */
+    public function mount(): void
+    {
+        $this->guardAdminAccess();
+    }
+
     /**
      * Whether the "edit permissions" modal is open.
      */
@@ -134,7 +148,8 @@ class Roles extends Component
     {
         $actor = Auth::user();
 
-        return $actor !== null && $actor->hasUserPermission(UserPermission::ManageRoles);
+        // The rule lives in the policy (`RolePolicy::create`).
+        return $actor !== null && Gate::forUser($actor)->allows('create', Role::class);
     }
 
     /**

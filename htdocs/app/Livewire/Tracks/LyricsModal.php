@@ -6,7 +6,8 @@ namespace App\Livewire\Tracks;
 
 use App\Models\Track;
 use Illuminate\Contracts\View\View;
-use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 /**
@@ -50,6 +51,7 @@ class LyricsModal extends Component
 {
     public bool $open = false;
 
+    #[Locked]
     public ?int $trackId = null;
 
     public ?string $trackTitle = null;
@@ -88,9 +90,9 @@ class LyricsModal extends Component
         // A private track's lyrics (and title / artist) must not
         // leak to somebody who is not the owner -- same rule as
         // the track page, the audio stream and the share modal
-        // (see `ShareModal::openShare()`).
-        $user = Auth::user();
-        if ($track === null || (! $track->is_public && ($user === null || ! $track->persona->isManagedBy($user)))) {
+        // (see `ShareModal::openShare()`). The rule itself lives in
+        // the policy (`TrackPolicy::view`).
+        if ($track === null || ! Gate::allows('view', $track)) {
             $this->close();
 
             return;

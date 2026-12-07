@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Actions\Personas;
 
-use App\Enums\PersonaRole;
 use App\Models\Persona;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -31,7 +31,9 @@ class DeletePersona
             abort(401);
         }
 
-        if ($persona->roleFor($actor) !== PersonaRole::Owner) {
+        // The rule lives in the policy (`PersonaPolicy::delete`):
+        // only the owner may delete the persona.
+        if (! Gate::forUser($actor)->allows('delete', $persona)) {
             throw ValidationException::withMessages([
                 'persona' => __('Only the owner can delete a persona.'),
             ]);

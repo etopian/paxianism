@@ -39,6 +39,7 @@ in [`AGENTS.md`](./AGENTS.md#livewire-4-security-checklist).
 | L-4 | Low | Anonymous listen counts are spoofable | **Partly fixed** — a 60/minute listen budget now caps the damage; the token itself is still IP+UA derived (see the todo) |
 | L-5 | Low | `#[Locked]` was used in exactly one place | **Fixed** — every model-typed public property is locked |
 | L-6 | Low | The public disk is not hardened against script execution | **Open** — web-server configuration, see the todo |
+| M-7 | Medium | The authorization was spread over inline checks (58 `Auth::id()` ownership tests, a second mechanism for the communities, no policy for most of the domains) | **Fixed** — the whole authorization now lives in the policies (`app/Policies/`, 21 of them). Only a policy may read a role or a permission; the components, the actions and the views ask the gate. See the section below |
 
 ### Extra finding from the remediation
 
@@ -50,6 +51,54 @@ clickjacking hole. `SecurityHeaders` now sets
 `frame-ancestors 'self'` in the policy; only the embed route (whose
 `AllowEmbedding` middleware rewrites the directive) may be framed by
 a third party.
+
+---
+
+## 0.1 The authorization layer (the follow-up audit)
+
+The first audit found the authorization rules spread over the code:
+58 inline ownership checks (`Auth::id() === $record->user_id`),
+a second mechanism for the communities
+(`Community::userCan()` + `CommunityPermission`), a `TrackPolicy`
+for one domain only, and the roles read from a dozen places at
+once. Every one of those checks was *correct*, but the rule of a
+given surface existed in several files, so a change to one of them
+could leave the others behind.
+
+The rules now live in **one layer**: the policies.
+
+- **Every policy extends `App\Policies\Policy`** (`HandlesAuthorization`
+  plus the two shared helpers `managesPersonaContent()` and
+  `managesPersonaProfile()`). There is **no `before()` hook**: a
+  blanket super-admin bypass would cancel the counter-rules the
+  application relies on (owner-only track deletion, the super-admin
+  email protection, "nobody may change their own roles").
+- **Only a policy may read a role or a permission.** The sanctioned
+  API is `App\Models\User::hasUserPermission()` /
+  `hasUserRole()`; `tests/Feature/Policies/PolicyLayerTest.php`
+  fails the build when a component, an action, a controller or a
+  Blade view reads one itself.
+- **The policy decides, the component reacts.** The policy answers
+  the question; the component chooses the reaction — a `404` for a
+  visibility failure (the existence of a private resource must not
+  leak), a `403` or the historical silent no-op for a mutation.
+- **The refusal reason lives in the policy** (`*Refusal()`
+  methods), so the message and the rule cannot drift apart.
+- **Blade asks the gate** (`@can`), never `@permission` — a
+  permission cannot express ownership or tenancy. The layer test
+  fails the build on a `@permission` directive.
+- **`laratrust.permissions_as_gates` stays off**: its `Gate::before`
+  hook would bypass the application's own policies.
+- **The teams keep their own ladder** (`App\Enums\TeamRole`); the
+  policy is the only reader of it, and the route group's
+  `EnsureTeamMembership` middleware remains the coarse gate.
+
+The layer is covered by `tests/Feature/Policies/` — one file per
+domain, each with the four scenarios (the authorized owner, the
+authorized non-owner, the account without the permission, and the
+super admin where a bypass would apply), plus the "wrong user
+changes nothing" tests, which call a Livewire action the way a
+hostile browser would.
 
 ---
 
@@ -456,7 +505,7 @@ in the web-server config.
 | 1 | ✅ | All private pages live in the `auth` + `verified` group (`routes/web.php`) |
 | 2 | ✅ | The dashboard is inside `{current_team}` with `auth` + `verified` + `EnsureTeamMembership` |
 | 3 | ✅ | No private component is mounted in a public layout; the public layout carries only the player, the notification bell and the share/lyrics modals |
-| 4 | ⚠️ | `TrackPolicy` + `TeamPolicy` exist, but the community domain uses `Community::userCan()` + `CommunityPermission` instead of policies — consistent, but a second mechanism to keep in sync |
+| 4 | ✅ | Every domain has a policy (`app/Policies/`, 21 of them) — the communities included (`CommunityPolicy` + `CommunityPostPolicy` + `CommunityCommentPolicy`). The policy is the only consumer of `Community::userCan()` / `CommunityPermission` |
 | 5–8 | ✅ | Every create / update / delete re-checks ownership (see §7) |
 | 9 | ✅ | `ModAction` gates every moderation action behind `CommunityPermission`; `Communities\Settings::mount()` 403s for non-admins |
 | 10 | ✅ | Role changes (`promoteModerator` / `demoteModerator`) are owner-only and re-checked per call |
@@ -465,7 +514,10 @@ in the web-server config.
 
 No password, token or secret is exposed in any public property
 (`grep` over `app/Livewire` is clean). Model-typed properties are
-tamper-proof (HMAC checksum, §7). `#[Locked]` is used once (L-5).
+tamper-proof (HMAC checksum, §7). Every model-typed public property
+is `#[Locked]` (L-5), and the identifier properties that the browser
+sends are locked too — where Livewire allows it (a `wire:model`
+input cannot be locked; those are validated on the server instead).
 
 ### 3. Validation & database — **mostly met**
 
@@ -618,8 +670,10 @@ These were checked explicitly and are worth keeping:
   reflection and reviewed.
 - **Actions:** `app/Livewire/Actions/*` (16) and
   `app/Livewire/Communities/Actions/*` (7).
-- **Models / policies / gates:** all models, `TrackPolicy`,
-  `TeamPolicy`, `Community::userCan()` + `CommunityPermission`.
+- **Models / policies / gates:** all models, the whole policy layer
+  (`app/Policies/` — 21 policies), the gate definitions in
+  `AppServiceProvider`, `Community::userCan()` +
+  `CommunityPermission`.
 - **Controllers / routes / middleware:** `AudioStreamController`,
   `EmbedController`, `AllowEmbedding`, `SetTeamUrlDefaults`,
   `EnsureTeamMembership`, `routes/web.php`, `routes/settings.php`.

@@ -14,6 +14,7 @@ use App\Notifications\CommunityPostVoted;
 use App\Support\ActingPersona;
 use App\Support\Throttle;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * Up / down votes on community posts and comments.
@@ -36,7 +37,9 @@ class Vote
 
         $community = $post->community;
 
-        if ($community->userIsBanned(Auth::user())) {
+        // The rule lives in the policy (`CommunityPostPolicy::vote`):
+        // a banned member may not vote.
+        if (! Gate::forUser(Auth::user())->allows('vote', $post)) {
             return null;
         }
 
@@ -117,7 +120,8 @@ class Vote
 
         $community = $comment->post->community;
 
-        if ($community->userIsBanned(Auth::user())) {
+        // The rule lives in the policy (`CommunityCommentPolicy::vote`).
+        if (! Gate::forUser(Auth::user())->allows('vote', $comment)) {
             return null;
         }
 

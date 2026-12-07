@@ -3,8 +3,10 @@
 namespace App\Providers;
 
 use App\Actions\Teams\EnsureCurrentTeam;
-use App\Enums\UserPermission;
+use App\Http\Middleware\EnsureUserIsEnabled;
+use App\Models\Role;
 use App\Models\User;
+use App\Policies\NotificationPolicy;
 use App\Support\GeoIp;
 use App\Support\PlayOrigin;
 use App\Support\SeoContext;
@@ -13,11 +15,13 @@ use Carbon\CarbonImmutable;
 use Illuminate\Auth\Middleware\RedirectIfAuthenticated;
 use Illuminate\Foundation\Vite as BaseVite;
 use Illuminate\Http\Request;
+use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use Livewire\Livewire;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -69,6 +73,8 @@ class AppServiceProvider extends ServiceProvider
         $this->configureDefaults();
         $this->configureAuthenticatedRedirects();
         $this->configureAuthorizationGates();
+        $this->configurePolicies();
+        $this->configureLivewireMiddleware();
     }
 
     /**
@@ -90,13 +96,67 @@ class AppServiceProvider extends ServiceProvider
      */
     protected function configureAuthorizationGates(): void
     {
+        // Both gates delegate to a policy -- the permission is read
+        // THERE and nowhere else (`UserPolicy::viewAdmin` and
+        // `RolePolicy::create`).
         Gate::define('view-admin', function (?User $user): bool {
-            return $user !== null && $user->hasUserPermission(UserPermission::ViewAdmin);
+            return $user !== null && Gate::forUser($user)->allows('viewAdmin', User::class);
         });
 
         Gate::define('viewLaratrust', function (?User $user): bool {
-            return $user !== null && $user->hasUserPermission(UserPermission::ManageRoles);
+            return $user !== null && Gate::forUser($user)->allows('create', Role::class);
         });
+    }
+
+    /**
+     * Register the policies whose model does not follow the
+     * `App\Models\X` -> `App\Policies\XPolicy` convention.
+     *
+     * Everything else is found by Laravel's auto-discovery (the
+     * policy name is the model's short class name plus "Policy"), so
+     * `TrackPolicy`, `PersonaPolicy`, `CommunityPolicy` and the
+     * rest need no registration.
+     */
+    protected function configurePolicies(): void
+    {
+        // The notifications live in Laravel's own table, so the
+        // stored model is `DatabaseNotification` and the policy name
+        // would not match.
+        Gate::policy(DatabaseNotification::class, NotificationPolicy::class);
+    }
+
+    /**
+     * Re-apply the application's own middleware to the Livewire
+     * update requests.
+     *
+     * Livewire persists its DEFAULT middleware (the authentication,
+     * the authorization and the bindings), so a route's `can:` gate
+     * and its middleware keep working on every update. The
+     * application's OWN middleware is not in that list, which left a
+     * hole:
+     *
+     *  - a SUSPENDED account kept posting from an already-open page
+     *    (`EnsureUserIsEnabled` runs in the `web` group, and the
+     *    update request does not go through it).
+     *
+     * Only `EnsureUserIsEnabled` is persisted. The other two cannot
+     * be: `EnsureUserCanAccessAdmin` aborts with a 403 for every
+     * account without the `view-admin` permission, and
+     * `EnsureTeamMembership` aborts when the request carries no team
+     * -- a persisted middleware runs on EVERY update, including the
+     * ones of the components that have nothing to do with the admin
+     * panel or with a team.
+     *
+     * The admin panel guards itself instead: every admin component
+     * asks for the `view-admin` gate in its `mount()` (see
+     * `App\Concerns\RequiresAdminAccess`), and every admin action
+     * re-checks its own permission.
+     */
+    protected function configureLivewireMiddleware(): void
+    {
+        Livewire::addPersistentMiddleware([
+            EnsureUserIsEnabled::class,
+        ]);
     }
 
     /**

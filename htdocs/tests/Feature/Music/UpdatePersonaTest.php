@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Music;
 
 use App\Livewire\Actions\UpdatePersona;
+use App\Models\Persona;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -26,7 +27,7 @@ class UpdatePersonaTest extends TestCase
 
     public function test_updates_bio(): void
     {
-        $persona = PersonaTest::personaOf(User::factory()->create());
+        $persona = $this->actingAsOwner();
         $persona->forceFill(['bio' => null])->save();
 
         (new UpdatePersona)->update($persona, ['bio' => 'Hello world']);
@@ -36,7 +37,7 @@ class UpdatePersonaTest extends TestCase
 
     public function test_bio_is_trimmed(): void
     {
-        $persona = PersonaTest::personaOf(User::factory()->create());
+        $persona = $this->actingAsOwner();
 
         (new UpdatePersona)->update($persona, ['bio' => '  trimmed  ']);
 
@@ -45,7 +46,7 @@ class UpdatePersonaTest extends TestCase
 
     public function test_empty_bio_is_stored_as_null(): void
     {
-        $persona = PersonaTest::personaOf(User::factory()->create());
+        $persona = $this->actingAsOwner();
         $persona->forceFill(['bio' => 'existing'])->save();
 
         (new UpdatePersona)->update($persona, ['bio' => '   ']);
@@ -55,7 +56,7 @@ class UpdatePersonaTest extends TestCase
 
     public function test_updates_location(): void
     {
-        $persona = PersonaTest::personaOf(User::factory()->create());
+        $persona = $this->actingAsOwner();
 
         (new UpdatePersona)->update($persona, ['location' => 'Brooklyn, NY']);
 
@@ -64,7 +65,7 @@ class UpdatePersonaTest extends TestCase
 
     public function test_clears_location_when_empty_string_is_passed(): void
     {
-        $persona = PersonaTest::personaOf(User::factory()->create());
+        $persona = $this->actingAsOwner();
         $persona->forceFill(['location' => 'Old City'])->save();
 
         (new UpdatePersona)->update($persona, ['location' => '']);
@@ -74,7 +75,7 @@ class UpdatePersonaTest extends TestCase
 
     public function test_clears_location_when_whitespace_is_passed(): void
     {
-        $persona = PersonaTest::personaOf(User::factory()->create());
+        $persona = $this->actingAsOwner();
         $persona->forceFill(['location' => 'Old City'])->save();
 
         (new UpdatePersona)->update($persona, ['location' => '   ']);
@@ -86,7 +87,7 @@ class UpdatePersonaTest extends TestCase
     {
         Storage::fake('public');
 
-        $persona = PersonaTest::personaOf(User::factory()->create());
+        $persona = $this->actingAsOwner();
         $persona->forceFill(['avatar_path' => 'avatars/old.png'])->save();
         Storage::disk('public')->put('avatars/old.png', 'old');
 
@@ -110,6 +111,9 @@ class UpdatePersonaTest extends TestCase
 
         $user = User::factory()->create(['email_verified_at' => now()]);
         $persona = PersonaTest::personaOf($user);
+
+        $this->actingAs($user);
+
         $file = UploadedFile::fake()->image('avatar.jpg');
 
         (new UpdatePersona)->update($persona, ['avatar' => $file]);
@@ -121,7 +125,7 @@ class UpdatePersonaTest extends TestCase
     {
         Storage::fake('public');
 
-        $persona = PersonaTest::personaOf(User::factory()->create());
+        $persona = $this->actingAsOwner();
         Storage::disk('public')->put('avatars/5.jpg', 'avatar-bytes');
 
         // The fake disk's `lastModified` is whatever the test
@@ -137,7 +141,7 @@ class UpdatePersonaTest extends TestCase
 
     public function test_avatar_version_is_null_when_no_avatar_is_set(): void
     {
-        $persona = PersonaTest::personaOf(User::factory()->create());
+        $persona = $this->actingAsOwner();
         $persona->forceFill(['avatar_path' => null])->save();
 
         $this->assertNull($persona->avatarVersion());
@@ -152,7 +156,7 @@ class UpdatePersonaTest extends TestCase
         // model's updated_at so the browser still gets a
         // query string to bust the cache.
         Storage::fake('public');
-        $persona = PersonaTest::personaOf(User::factory()->create());
+        $persona = $this->actingAsOwner();
         $persona->forceFill([
             'avatar_path' => 'avatars/5.jpg',
             'updated_at' => now(),
@@ -170,7 +174,7 @@ class UpdatePersonaTest extends TestCase
     {
         Storage::fake('public');
 
-        $persona = PersonaTest::personaOf(User::factory()->create());
+        $persona = $this->actingAsOwner();
         Storage::disk('public')->put('banners/5.jpg', 'banner-bytes');
 
         $expected = Storage::disk('public')->lastModified('banners/5.jpg');
@@ -181,7 +185,7 @@ class UpdatePersonaTest extends TestCase
 
     public function test_banner_version_is_null_when_no_banner_is_set(): void
     {
-        $persona = PersonaTest::personaOf(User::factory()->create());
+        $persona = $this->actingAsOwner();
         $persona->forceFill(['banner_path' => null])->save();
 
         $this->assertNull($persona->bannerVersion());
@@ -190,7 +194,7 @@ class UpdatePersonaTest extends TestCase
     public function test_replaces_banner_when_new_upload_is_provided(): void
     {
         Storage::fake('public');
-        $persona = PersonaTest::personaOf(User::factory()->create());
+        $persona = $this->actingAsOwner();
         $oldBanner = sprintf('banners/%d.jpg', $persona->id);
         Storage::disk('public')->put($oldBanner, 'old-banner-bytes');
         $persona->banner_path = $oldBanner;
@@ -226,7 +230,7 @@ class UpdatePersonaTest extends TestCase
     public function test_removes_banner_when_remove_banner_flag_is_set(): void
     {
         Storage::fake('public');
-        $persona = PersonaTest::personaOf(User::factory()->create());
+        $persona = $this->actingAsOwner();
         $oldBanner = sprintf('banners/%d.jpg', $persona->id);
         Storage::disk('public')->put($oldBanner, 'old-banner-bytes');
         $persona->banner_path = $oldBanner;
@@ -242,7 +246,7 @@ class UpdatePersonaTest extends TestCase
     public function test_no_op_does_not_bump_updated_at_for_banner_clear_without_flag(): void
     {
         Storage::fake('public');
-        $persona = PersonaTest::personaOf(User::factory()->create());
+        $persona = $this->actingAsOwner();
         $persona->forceFill(['banner_path' => null])->save();
         $updatedAt = $persona->updated_at;
 
@@ -256,5 +260,20 @@ class UpdatePersonaTest extends TestCase
             $updatedAt->toDateTimeString(),
             $persona->fresh()->updated_at->toDateTimeString(),
         );
+    }
+
+    /**
+     * The account that owns the persona under test, signed in.
+     *
+     * The action asks the policy (`PersonaPolicy::editProfile`): only
+     * an account with the right ROLE on the persona may write to it.
+     */
+    private function actingAsOwner(): Persona
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user);
+
+        return PersonaTest::personaOf($user);
     }
 }

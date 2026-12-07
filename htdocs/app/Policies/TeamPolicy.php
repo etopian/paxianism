@@ -1,12 +1,27 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Policies;
 
 use App\Enums\TeamPermission;
 use App\Models\Team;
 use App\Models\User;
 
-class TeamPolicy
+/**
+ * Authorization for the teams.
+ *
+ * The teams are the multi-tenant layer of the starter kit. Their
+ * pages (`resources/views/pages/teams/`) authorize every mutation
+ * through this policy -- `Gate::authorize('update', $team)` and
+ * friends -- and the route group's `EnsureTeamMembership`
+ * middleware is the coarse gate in front of them.
+ *
+ * The role ladder of a team (`App\Enums\TeamRole`) is read HERE
+ * and in `App\Concerns\HasTeams` (which builds the capability DTO
+ * the policy asks) -- nowhere else.
+ */
+class TeamPolicy extends Policy
 {
     /**
      * Determine whether the user can view any models.

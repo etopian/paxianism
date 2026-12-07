@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Livewire\Actions;
 
-use App\Enums\UserPermission;
 use App\Models\Track;
 use App\Models\User;
+use App\Policies\TrackPolicy;
 use Illuminate\Auth\Access\AuthorizationException;
 
 /**
@@ -40,12 +40,14 @@ class ToggleTrackPromotion
      */
     public function toggle(User $actor, Track $track): bool
     {
-        if (! $actor->hasUserPermission(UserPermission::PromoteTracks)) {
-            throw new AuthorizationException(__('You are not allowed to promote tracks.'));
-        }
+        // The rule lives in the policy (`TrackPolicy::promote`): the
+        // `promote-tracks` permission AND a public track (a private
+        // track on the front page would leak what its owner kept
+        // private).
+        $refusal = app(TrackPolicy::class)->promoteRefusal($actor, $track);
 
-        if (! $track->is_public) {
-            throw new AuthorizationException(__('Only a public track can be promoted.'));
+        if ($refusal !== null) {
+            throw new AuthorizationException($refusal);
         }
 
         $track->forceFill(['is_promoted' => ! $track->is_promoted])->save();

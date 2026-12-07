@@ -171,7 +171,7 @@
                 @endif
 
                 @auth
-                    @if ($post->persona->isManagedBy(auth()->user()) || $community->userIsMod(auth()->user()))
+                    @can('delete', $post)
                         <div class="mt-4 flex justify-end">
                             <button
                                 type="button"

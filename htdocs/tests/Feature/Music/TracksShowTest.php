@@ -17,6 +17,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 use Tests\Support\AudioFixture;
 use Tests\Support\PersonaTest;
@@ -645,17 +646,16 @@ class TracksShowTest extends TestCase
 
         $this->actingAs($user);
 
+        // The reply target is LOCKED: the client may not point the
+        // composer at a comment of another track (the property is
+        // only ever set by `startReply()`, which looks the comment
+        // up inside THIS track).
+        $this->expectException(CannotUpdateLockedPropertyException::class);
+
         Livewire::test(Show::class, ['persona' => PersonaTest::personaOf($user), 'track' => $trackA])
-            // Force the replyToCommentId to a foreign track's
-            // comment by calling startReply with a non-existent
-            // id first, then setting the public property
-            // directly. (startReply itself no-ops for unknown
-            // ids, which is the second line of defence at the
-            // Livewire layer.)
             ->set('replyToCommentId', $otherParent->id)
             ->set('newCommentBody', 'should fail')
-            ->call('postComment')
-            ->assertHasErrors();
+            ->call('postComment');
 
         // The comment must not have been created.
         $this->assertSame(0, Comment::where('body', 'should fail')->count());

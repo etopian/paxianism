@@ -7,6 +7,8 @@ namespace App\Livewire\Actions;
 use App\Models\Article;
 use App\Models\ArticleRepost;
 use App\Models\Persona;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * Repost / un-repost an article.
@@ -31,6 +33,12 @@ class ToggleArticleRepost
     public function toggle(Article $article, Persona|int $persona): void
     {
         $personaId = (int) ($persona instanceof Persona ? $persona->id : $persona);
+
+        // The rule lives in the policy (`ArticlePolicy::repost`): the
+        // article has to be visible to the visitor.
+        if (! Gate::forUser(Auth::user())->allows('repost', $article)) {
+            return;
+        }
 
         $existing = ArticleRepost::query()
             ->where('persona_id', $personaId)

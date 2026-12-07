@@ -11,6 +11,7 @@ use App\Notifications\CommunityPostCommented;
 use App\Support\ActingPersona;
 use App\Support\Throttle;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -68,15 +69,18 @@ class PostComment
 
         $community = $post->community;
 
-        if ($community->userIsBanned(Auth::user())) {
-            throw ValidationException::withMessages(['body' => 'You are banned from this community.']);
-        }
-
         if (! $community->allowComments()) {
             throw ValidationException::withMessages(['body' => 'Comments are disabled in this community.']);
         }
 
-        if ($post->is_locked) {
+        // The rule lives in the policy (`CommunityPostPolicy::comment`):
+        // a banned member may not comment, and a locked thread takes
+        // no more comments.
+        if (! Gate::forUser(Auth::user())->allows('comment', $post)) {
+            if ($community->userIsBanned(Auth::user())) {
+                throw ValidationException::withMessages(['body' => 'You are banned from this community.']);
+            }
+
             throw ValidationException::withMessages(['body' => 'Comments are locked on this post.']);
         }
 

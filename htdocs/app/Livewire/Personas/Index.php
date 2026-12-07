@@ -7,7 +7,6 @@ namespace App\Livewire\Personas;
 use App\Actions\Personas\CreatePersona;
 use App\Enums\PersonaRole;
 use App\Enums\PersonaType;
-use App\Enums\UserPermission;
 use App\Livewire\Actions\UpdatePersona;
 use App\Models\Persona;
 use App\Models\PersonaMember;
@@ -18,6 +17,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
@@ -100,7 +100,9 @@ class Index extends Component
     {
         $user = Auth::user();
 
-        return $user !== null && $user->hasUserPermission(UserPermission::ManagePersonas);
+        // The rule lives in the policy (`PersonaPolicy::create`):
+        // the `manage-personas` permission.
+        return $user !== null && Gate::forUser($user)->allows('create', Persona::class);
     }
 
     /**
@@ -294,6 +296,13 @@ class Index extends Component
         $persona = Persona::query()->find($personaId);
 
         if ($persona === null) {
+            return;
+        }
+
+        // The account may only act as a persona it manages -- the
+        // id arrives from the browser, so this is the check that
+        // matters (`PersonaPolicy::activate`).
+        if (! Gate::forUser($user)->allows('activate', $persona)) {
             return;
         }
 

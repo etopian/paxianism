@@ -7,7 +7,6 @@ namespace App\Models;
 use App\Concerns\BuildsSearchPayload;
 use App\Enums\PersonaRole;
 use App\Enums\PersonaType;
-use App\Enums\UserPermission;
 use App\Support\ProfileSections;
 use Database\Factories\PersonaFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -21,6 +20,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Scout\Searchable;
@@ -306,8 +306,10 @@ class Persona extends Model
             return false;
         }
 
+        // The `moderate-content` permission is read by the policy
+        // (`PersonaPolicy::moderate`) and nowhere else.
         return $this->isManagedBy($viewer)
-            || $viewer->hasUserPermission(UserPermission::ModerateContent);
+            || Gate::forUser($viewer)->allows('moderate', self::class);
     }
 
     /*

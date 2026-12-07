@@ -8,6 +8,7 @@ use App\Enums\CommunityModAction;
 use App\Models\CommunityModLog;
 use App\Models\CommunityPost;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -48,10 +49,15 @@ class DeletePost
             return false;
         }
 
-        // The author check is about the PERSONA that wrote the post:
-        // anybody who manages it may delete it.
-        $isAuthor = $post->persona->isManagedBy($user);
+        // The rule lives in the policy (`CommunityPostPolicy::delete`):
+        // the community's moderators may delete any post, the
+        // managers of the persona that wrote it may delete their own
+        // (within the post's edit window).
         $isMod = $post->community->userIsMod($user);
+
+        if (! Gate::forUser($user)->allows('delete', $post)) {
+            return false;
+        }
 
         if ($isMod) {
             // Soft delete: set removed_at,
@@ -83,7 +89,7 @@ class DeletePost
             return true;
         }
 
-        if ($isAuthor && $post->isEditableByAuthor()) {
+        if ($post->persona->isManagedBy($user) && $post->isEditableByAuthor()) {
             // Author hard delete: the row
             // is gone. The cascade FKs
             // remove votes and comments.

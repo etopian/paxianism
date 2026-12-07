@@ -7,6 +7,8 @@ namespace App\Livewire\Tracks;
 use App\Models\Track;
 use App\Support\StorageUrl;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Gate;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 /**
@@ -44,6 +46,7 @@ class ShareModal extends Component
 {
     public bool $open = false;
 
+    #[Locked]
     public ?int $trackId = null;
 
     public ?string $trackTitle = null;
@@ -69,6 +72,17 @@ class ShareModal extends Component
         $track = Track::with('persona:id,name,slug')->find($trackId);
 
         if ($track === null || ! $track->is_public) {
+            $this->close();
+
+            return;
+        }
+
+        // The share modal is mounted in the PUBLIC layout, so an
+        // anonymous visitor can call this method with any id. The
+        // policy owns the visibility rule (`TrackPolicy::view`) --
+        // a blocked persona's track is a 404 for the public, so its
+        // share link would be a dead end.
+        if (! Gate::allows('view', $track)) {
             $this->close();
 
             return;

@@ -5,7 +5,6 @@ namespace App\Models;
 use App\Concerns\BuildsSearchPayload;
 use App\Concerns\GeneratesUniqueTrackSlugs;
 use App\Enums\TrackLicense;
-use App\Enums\UserPermission;
 use App\Support\CoverColorExtractor;
 use Database\Factories\TrackFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -17,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Gate;
 use Laravel\Scout\Searchable;
 
 /**
@@ -511,9 +511,11 @@ class Track extends Model
     public function isVisibleTo(?User $viewer = null): bool
     {
         if ($this->persona->isBlocked()) {
+            // The `moderate-content` permission is read by the
+            // policy (`PersonaPolicy::moderate`) and nowhere else.
             return $viewer !== null
                 && ($this->persona->isManagedBy($viewer)
-                    || $viewer->hasUserPermission(UserPermission::ModerateContent));
+                    || Gate::forUser($viewer)->allows('moderate', Persona::class));
         }
 
         return $this->is_public

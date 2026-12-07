@@ -13,6 +13,7 @@ use App\Support\Throttle;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
@@ -55,14 +56,16 @@ class Show extends Component
 
     public function mount(MessengerThread $thread): void
     {
-        abort_if(Auth::id() === null, 403);
+        // The rule lives in the policy (`MessengerThreadPolicy::viewAny`).
+        abort_unless(Gate::forUser(Auth::user())->allows('viewAny', MessengerThread::class), 403);
 
         /** @var User $user */
         $user = Auth::user();
 
         // A non-participant gets a 404 -- the conversation is not
-        // theirs to know about.
-        abort_unless($thread->hasParticipant($user->id), 404);
+        // theirs to know about. The rule lives in the policy
+        // (`MessengerThreadPolicy::view`).
+        abort_unless(Gate::forUser($user)->allows('view', $thread), 404);
 
         $this->thread = $thread;
 
@@ -125,11 +128,12 @@ class Show extends Component
             return [];
         }
 
-        $conversation = app(Conversation::class);
         $ids = [];
 
         foreach ($this->messages as $message) {
-            if ($conversation->canBeDeleted($message, $this->thread, $user)) {
+            // The rule lives in the policy
+            // (`MessengerMessagePolicy::delete`).
+            if (Gate::forUser($user)->allows('delete', $message)) {
                 $ids[] = (int) $message->id;
             }
         }
@@ -162,6 +166,10 @@ class Show extends Component
 
         /** @var User $user */
         $user = Auth::user();
+
+        // The rule lives in the policy (`MessengerThreadPolicy::reply`):
+        // only a participant may write in the conversation.
+        abort_unless(Gate::forUser($user)->allows('reply', $this->thread), 403);
 
         // Rate limit: 20 messages a minute per user.
         Throttle::hit('messages:'.$user->id, 20, 60);
@@ -241,8 +249,9 @@ class Show extends Component
         }
 
         // Seen by a recipient AND older than the window: the
-        // message is locked now.
-        if (! app(Conversation::class)->canBeDeleted($message, $this->thread, $user)) {
+        // message is locked now. The rule lives in the policy
+        // (`MessengerMessagePolicy::delete`).
+        if (! Gate::forUser($user)->allows('delete', $message)) {
             return;
         }
 

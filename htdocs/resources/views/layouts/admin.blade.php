@@ -115,7 +115,7 @@
                     {{ __('Back to the app') }}
                 </flux:sidebar.item>
 
-                @if (auth()->user()?->hasUserPermission(\App\Enums\UserPermission::ManageRoles))
+                @can('create', \App\Models\Role::class)
                     {{-- The panel that ships with the Laratrust
                          package. It manages the same roles and
                          permissions, but with the package's own

@@ -68,6 +68,7 @@ class Show extends Component
      * rendered inline below the parent
      * comment when this is set.
      */
+    #[Locked]
     public ?int $replyToCommentId = null;
 
     public string $replyBody = '';

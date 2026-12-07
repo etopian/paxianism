@@ -7,6 +7,8 @@ namespace App\Livewire\Communities\Actions;
 use App\Models\Community;
 use App\Support\ImageProcessor;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -50,6 +52,10 @@ class UpdateCommunityProfile
      */
     public function update(Community $community, array $data): Community
     {
+        // The rule lives in the policy (`CommunityPolicy::update`):
+        // the community's admins may edit its profile.
+        Gate::forUser(Auth::user())->authorize('update', $community);
+
         $avatarUploaded = ($data['avatar'] ?? null) instanceof UploadedFile;
         $bannerUploaded = ($data['banner'] ?? null) instanceof UploadedFile;
         $removeBanner = (bool) ($data['removeBanner'] ?? false);

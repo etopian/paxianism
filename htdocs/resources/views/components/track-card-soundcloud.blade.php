@@ -587,7 +587,7 @@
                      waveform is inside a `wire:ignore`
                      subtree, so the WaveSurfer instance
                      survives the roundtrip. --}}
-                @if (auth()->user()?->hasUserPermission(\App\Enums\UserPermission::PromoteTracks))
+                @can('promote', $track)
                     <button
                         type="button"
                         wire:click="togglePromote({{ (int) $track->id }})"

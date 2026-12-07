@@ -6,7 +6,9 @@ namespace App\Livewire\Actions;
 
 use App\Models\PlayQueueItem;
 use App\Models\Track;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * Append a track to the user's "now playing" / "up next" queue.
@@ -25,6 +27,15 @@ class AddToQueue
 {
     public function execute(int $userId, Track $track): void
     {
+        // The rule lives in the policy (`TrackPolicy::queue`): only a
+        // track the account may hear goes into the queue (the panel
+        // renders its title and cover).
+        $actor = User::query()->find($userId);
+
+        if ($actor === null || ! Gate::forUser($actor)->allows('queue', $track)) {
+            return;
+        }
+
         DB::transaction(function () use ($userId, $track): void {
             // Skip if the track is already queued.
             $exists = PlayQueueItem::query()

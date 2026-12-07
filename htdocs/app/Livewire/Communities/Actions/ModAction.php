@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Livewire\Communities\Actions;
 
 use App\Enums\CommunityModAction;
-use App\Enums\CommunityPermission;
 use App\Enums\CommunityRole;
 use App\Models\Community;
 use App\Models\CommunityBan;
@@ -17,6 +16,7 @@ use App\Models\User;
 use App\Notifications\CommunityBanned;
 use App\Notifications\CommunityPostRemoved;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * Single Livewire action for every state-
@@ -59,7 +59,7 @@ class ModAction
      */
     public function pinPost(CommunityPost $post, ?string $reason = null): bool
     {
-        if (! $this->can($post->community, CommunityPermission::PinPost)) {
+        if (! $this->can('pinPost', $post->community)) {
             return false;
         }
 
@@ -82,7 +82,7 @@ class ModAction
 
     public function unpinPost(CommunityPost $post, ?string $reason = null): bool
     {
-        if (! $this->can($post->community, CommunityPermission::PinPost)) {
+        if (! $this->can('pinPost', $post->community)) {
             return false;
         }
 
@@ -109,7 +109,7 @@ class ModAction
      */
     public function lockComments(CommunityPost $post, ?string $reason = null): bool
     {
-        if (! $this->can($post->community, CommunityPermission::LockComments)) {
+        if (! $this->can('lockComments', $post->community)) {
             return false;
         }
 
@@ -132,7 +132,7 @@ class ModAction
 
     public function unlockComments(CommunityPost $post, ?string $reason = null): bool
     {
-        if (! $this->can($post->community, CommunityPermission::LockComments)) {
+        if (! $this->can('lockComments', $post->community)) {
             return false;
         }
 
@@ -160,7 +160,7 @@ class ModAction
      */
     public function removePost(CommunityPost $post, ?string $reason = null): bool
     {
-        if (! $this->can($post->community, CommunityPermission::RemoveContent)) {
+        if (! $this->can('removeContent', $post->community)) {
             return false;
         }
 
@@ -201,7 +201,7 @@ class ModAction
 
     public function restorePost(CommunityPost $post, ?string $reason = null): bool
     {
-        if (! $this->can($post->community, CommunityPermission::RemoveContent)) {
+        if (! $this->can('removeContent', $post->community)) {
             return false;
         }
 
@@ -227,7 +227,7 @@ class ModAction
 
     public function removeComment(CommunityComment $comment, ?string $reason = null): bool
     {
-        if (! $this->can($comment->post->community, CommunityPermission::RemoveContent)) {
+        if (! $this->can('removeContent', $comment->post->community)) {
             return false;
         }
 
@@ -253,7 +253,7 @@ class ModAction
 
     public function restoreComment(CommunityComment $comment, ?string $reason = null): bool
     {
-        if (! $this->can($comment->post->community, CommunityPermission::RemoveContent)) {
+        if (! $this->can('removeContent', $comment->post->community)) {
             return false;
         }
 
@@ -285,7 +285,7 @@ class ModAction
      */
     public function banUser(Community $community, User $user, ?string $reason = null, ?\DateTimeInterface $expiresAt = null): bool
     {
-        if (! $this->can($community, CommunityPermission::BanUsers)) {
+        if (! $this->can('banUsers', $community)) {
             return false;
         }
 
@@ -341,7 +341,7 @@ class ModAction
      */
     public function unbanUser(Community $community, User $user, ?string $reason = null): bool
     {
-        if (! $this->can($community, CommunityPermission::BanUsers)) {
+        if (! $this->can('banUsers', $community)) {
             return false;
         }
 
@@ -377,7 +377,7 @@ class ModAction
      */
     public function promoteModerator(Community $community, User $user, ?string $reason = null): bool
     {
-        if (! $this->can($community, CommunityPermission::ManageMods)) {
+        if (! $this->can('manageMods', $community)) {
             return false;
         }
 
@@ -421,7 +421,7 @@ class ModAction
      */
     public function demoteModerator(Community $community, User $user, ?string $reason = null): bool
     {
-        if (! $this->can($community, CommunityPermission::ManageMods)) {
+        if (! $this->can('manageMods', $community)) {
             return false;
         }
 
@@ -463,7 +463,7 @@ class ModAction
      */
     public function updateSettings(Community $community, array $settings, ?string $reason = null): bool
     {
-        if (! $this->can($community, CommunityPermission::UpdateCommunity)) {
+        if (! $this->can('update', $community)) {
             return false;
         }
 
@@ -501,17 +501,21 @@ class ModAction
      * Permission check helper.
      * Returns true if the current
      * user is allowed to perform
-     * the given permission in the
+     * the given ability in the
      * community.
+     *
+     * The rule lives in the policy
+     * (`CommunityPolicy`); this action
+     * never reads a role itself.
      */
-    private function can(Community $community, CommunityPermission $permission): bool
+    private function can(string $ability, Community $community): bool
     {
         $user = Auth::user();
         if ($user === null) {
             return false;
         }
 
-        return $community->userCan($user, $permission);
+        return Gate::forUser($user)->allows($ability, $community);
     }
 
     /**

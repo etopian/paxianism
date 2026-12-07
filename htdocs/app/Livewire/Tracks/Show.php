@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Livewire\Tracks;
 
 use App\Enums\TrackLicense;
-use App\Enums\UserPermission;
 use App\Jobs\ProcessTrackAudio;
 use App\Livewire\Actions\DeleteTrack;
 use App\Livewire\Actions\PostComment;
@@ -28,6 +27,7 @@ use Flux\Flux;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -78,6 +78,7 @@ class Show extends Component
      * comment defaults back to top-level without the user having
      * to click "Cancel" first).
      */
+    #[Locked]
     public ?int $replyToCommentId = null;
 
     // --- Edit form state ---
@@ -171,19 +172,12 @@ class Show extends Component
         $viewer = Auth::user();
         $isManager = $viewer !== null && $track->persona->isManagedBy($viewer);
 
-        // Visibility: private tracks are 404 for anybody who does
-        // not manage the publishing persona.
-        if (! $track->is_public && ! $isManager) {
-            abort(404);
-        }
-
-        // Visibility: a BLOCKED persona's public tracks are 404 for
-        // everybody except the persona's managers and a
-        // `moderate-content` holder reviewing the block (the same
-        // rule the profile page applies).
-        if ($track->persona->isBlocked()
-            && ! $isManager
-            && ($viewer === null || ! $viewer->hasUserPermission(UserPermission::ModerateContent))) {
+        // Visibility: the policy owns the rule (a private track, a
+        // blocked persona and the `moderate-content` reviewer are
+        // all covered by `TrackPolicy::view`). It is a 404 and NOT a
+        // 403: the existence of a track under another persona's slug
+        // must not leak.
+        if (! Gate::allows('view', $track)) {
             abort(404);
         }
 
@@ -542,7 +536,9 @@ class Show extends Component
 
     public function toggleLike(): void
     {
-        if (Auth::id() === null) {
+        $user = Auth::user();
+
+        if ($user === null || ! Gate::forUser($user)->allows('like', $this->track)) {
             return;
         }
 
@@ -562,7 +558,9 @@ class Show extends Component
 
     public function toggleRepost(): void
     {
-        if (Auth::id() === null) {
+        $user = Auth::user();
+
+        if ($user === null || ! Gate::forUser($user)->allows('repost', $this->track)) {
             return;
         }
 
@@ -572,7 +570,9 @@ class Show extends Component
 
     public function toggleFollow(): void
     {
-        if (Auth::id() === null) {
+        $user = Auth::user();
+
+        if ($user === null || ! Gate::forUser($user)->allows('follow', $this->track->persona)) {
             return;
         }
 
@@ -587,7 +587,9 @@ class Show extends Component
 
     public function postComment(?int $timestampMs = null): void
     {
-        if (Auth::id() === null) {
+        $user = Auth::user();
+
+        if ($user === null || ! Gate::forUser($user)->allows('comment', $this->track)) {
             return;
         }
 
@@ -699,16 +701,14 @@ class Show extends Component
 
         // A manager of the track's persona can delete any comment
         // on the track; a comment's author persona may be deleted
-        // by any account that manages it.
+        // by any account that manages it. The rule lives in
+        // `CommentPolicy::delete()`.
         $user = Auth::user();
         if ($user === null) {
             return;
         }
 
-        $authorManagedByViewer = $comment->persona->isManagedBy($user);
-        $viewerManagesTrack = $this->track->persona->isManagedBy($user);
-
-        if (! $authorManagedByViewer && ! $viewerManagesTrack) {
+        if (! Gate::forUser($user)->allows('delete', $comment)) {
             return;
         }
 
@@ -744,13 +744,9 @@ class Show extends Component
      */
     public function retryProcessing(): void
     {
-        if (Auth::id() === null) {
-            return;
-        }
-
         $user = Auth::user();
 
-        if ($user === null || ! $user->can('update', $this->track)) {
+        if ($user === null || ! Gate::forUser($user)->allows('retryProcessing', $this->track)) {
             return;
         }
 

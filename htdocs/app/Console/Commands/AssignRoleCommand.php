@@ -33,14 +33,11 @@ class AssignRoleCommand extends Command
 
     public function handle(AssignRole $assignRole): int
     {
+        // Both arguments are REQUIRED in the signature, so Symfony
+        // refuses to run the command without them -- they are always
+        // there, and they are always text.
         $email = $this->argument('email');
         $name = $this->argument('role');
-
-        if (! is_string($email) || ! is_string($name)) {
-            $this->error('The email address and the role must both be given as text.');
-
-            return self::FAILURE;
-        }
 
         $role = UserRole::tryFrom($name);
 

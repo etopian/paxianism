@@ -11,6 +11,7 @@ use App\Models\CommunityPost;
 use App\Models\Track;
 use App\Support\ActingPersona;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -104,7 +105,9 @@ class PostTrackToCommunity
             throw ValidationException::withMessages(['community' => 'You are not a member of this community.']);
         }
 
-        if ($community->userIsBanned(Auth::user())) {
+        // The rule lives in the policy (`CommunityPolicy::post`): a
+        // banned member may not post.
+        if (! Gate::forUser(Auth::user())->allows('post', $community)) {
             throw ValidationException::withMessages(['community' => 'You are banned from this community.']);
         }
 

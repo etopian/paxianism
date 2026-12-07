@@ -27,7 +27,7 @@
             @auth
                 {{-- A manager of the persona whose role may
                      publish content. --}}
-                @if (auth()->user() !== null && $persona->isManagedBy(auth()->user()))
+                @can('publish', $persona)
                     <a
                         href="{{ route('articles.create') }}"
                         wire:navigate

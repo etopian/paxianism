@@ -95,10 +95,17 @@ class DefaultPersonaBannerTest extends TestCase
         Storage::fake('public');
         Storage::disk('public')->put('banners/default.jpg', 'default-banner-bytes');
 
+        $owner = User::factory()->create();
+
         $persona = (new CreatePersona)->handle(
-            User::factory()->create(),
+            $owner,
             ['name' => 'Uploader'],
         );
+
+        // The action asks the policy (`PersonaPolicy::editProfile`):
+        // only an account with the right role on the persona may
+        // write to it.
+        $this->actingAs($owner);
 
         (new UpdatePersona)->update($persona, [
             'banner' => UploadedFile::fake()->image('my-banner.png', 1240, 200),
@@ -124,10 +131,17 @@ class DefaultPersonaBannerTest extends TestCase
         Storage::fake('public');
         Storage::disk('public')->put('banners/default.jpg', 'default-banner-bytes');
 
+        $owner = User::factory()->create();
+
         $persona = (new CreatePersona)->handle(
-            User::factory()->create(),
+            $owner,
             ['name' => 'Remover'],
         );
+
+        // The action asks the policy (`PersonaPolicy::editProfile`):
+        // only an account with the right role on the persona may
+        // write to it.
+        $this->actingAs($owner);
 
         (new UpdatePersona)->update($persona, ['removeBanner' => true]);
 
@@ -146,10 +160,17 @@ class DefaultPersonaBannerTest extends TestCase
         Storage::fake('public');
         Storage::disk('public')->put('banners/default.jpg', 'default-banner-bytes');
 
+        $owner = User::factory()->create();
+
         $persona = (new CreatePersona)->handle(
-            User::factory()->create(),
+            $owner,
             ['name' => 'Replacer'],
         );
+
+        // The action asks the policy (`PersonaPolicy::editProfile`):
+        // only an account with the right role on the persona may
+        // write to it.
+        $this->actingAs($owner);
 
         // A banner at a NON-default path (the persona's own file,
         // here under an older scheme) -- replacing it must still

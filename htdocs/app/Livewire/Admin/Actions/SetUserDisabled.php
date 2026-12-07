@@ -4,9 +4,8 @@ declare(strict_types=1);
 
 namespace App\Livewire\Admin\Actions;
 
-use App\Enums\UserPermission;
-use App\Enums\UserRole;
 use App\Models\User;
+use App\Policies\UserPolicy;
 use Illuminate\Auth\Access\AuthorizationException;
 
 /**
@@ -34,20 +33,15 @@ class SetUserDisabled
      */
     public function handle(User $actor, User $target, bool $disabled): void
     {
-        if (! $actor->hasUserPermission(UserPermission::DisableUsers)) {
-            throw new AuthorizationException(__('You are not allowed to disable accounts.'));
-        }
+        // The rule lives in the policy (`UserPolicy::disable`):
+        // the `disable-users` permission, never your own account, and
+        // only a super admin may suspend a super admin. The policy
+        // also carries the MESSAGE, so the reason for the refusal
+        // can never drift away from the rule.
+        $refusal = app(UserPolicy::class)->disableRefusal($actor, $target);
 
-        if ($actor->id === $target->id) {
-            throw new AuthorizationException(__('You cannot disable your own account.'));
-        }
-
-        $targetIsSuperAdmin = $target->roles()
-            ->where('name', UserRole::SuperAdmin->value)
-            ->exists();
-
-        if ($targetIsSuperAdmin && ! $actor->hasUserRole(UserRole::SuperAdmin)) {
-            throw new AuthorizationException(__('Only a super admin can disable a super admin.'));
+        if ($refusal !== null) {
+            throw new AuthorizationException($refusal);
         }
 
         if ($disabled) {

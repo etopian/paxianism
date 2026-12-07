@@ -1,12 +1,12 @@
 <?php
 
-use App\Enums\UserPermission;
 use App\Livewire\Actions\UpdateProfile;
 use App\Concerns\ProfileValidationRules;
 use App\Support\ProfileSections;
 use Flux\Flux;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Session;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
@@ -62,8 +62,15 @@ new #[Title('Profile settings')] class extends Component {
     public function canManageSections(): bool
     {
         $user = Auth::user();
+        $persona = $this->defaultPersona();
 
-        return $user !== null && $user->hasUserPermission(UserPermission::ManagePersonas);
+        if ($user === null || $persona === null) {
+            return false;
+        }
+
+        // The rule lives in the policy (`PersonaPolicy::update`):
+        // the persona's role AND the `manage-personas` permission.
+        return Gate::forUser($user)->allows('update', $persona);
     }
 
     /**

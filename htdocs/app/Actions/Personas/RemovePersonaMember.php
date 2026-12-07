@@ -8,6 +8,7 @@ use App\Enums\PersonaRole;
 use App\Models\Persona;
 use App\Models\PersonaMember;
 use App\Models\User;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -21,6 +22,14 @@ class RemovePersonaMember
 {
     public function handle(Persona $persona, User $actor, int $memberId): void
     {
+        // The rule lives in the policy (`PersonaPolicy::manageTeam`):
+        // only the owner / admin may change the team.
+        if (! Gate::forUser($actor)->allows('manageTeam', $persona)) {
+            throw ValidationException::withMessages([
+                'member' => __('You may not manage the team of this persona.'),
+            ]);
+        }
+
         $member = PersonaMember::query()
             ->where('persona_id', $persona->id)
             ->find($memberId);

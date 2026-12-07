@@ -474,15 +474,17 @@
                 </div>
 
                 @auth
-                    @if ($community->userCan(auth()->user(), \App\Enums\CommunityPermission::Post) && ! $viewerIsBanned)
-                        <a
-                            href="{{ route('communities.submit', ['community' => $community->slug]) }}"
-                            class="rounded-md bg-rose-500 px-3 py-1 text-sm font-semibold text-white hover:bg-rose-600"
-                            data-test="community-submit-link"
-                        >
-                            + Create post
-                        </a>
-                    @endif
+                    @can('post', $community)
+                        @if (! $viewerIsBanned)
+                            <a
+                                href="{{ route('communities.submit', ['community' => $community->slug]) }}"
+                                class="rounded-md bg-rose-500 px-3 py-1 text-sm font-semibold text-white hover:bg-rose-600"
+                                data-test="community-submit-link"
+                            >
+                                + Create post
+                            </a>
+                        @endif
+                    @endcan
                 @endauth
             </div>
 
@@ -508,7 +510,7 @@
                         <p class="text-zinc-600 dark:text-zinc-400">
                             {{ __('No tracks have been shared in this community yet.') }}
                             @auth
-                                @if ($community->userCan(auth()->user(), \App\Enums\CommunityPermission::Post))
+                                @can('post', $community)
                                     <a href="{{ route('communities.submit', ['community' => $community->slug]) }}" class="text-rose-500 hover:text-rose-600">
                                         {{ __('Share the first one.') }}
                                     </a>
@@ -644,7 +646,7 @@
                                 <span class="font-medium">Banned users</span>
                             </a>
                         </li>
-                        @if ($community->userIsAdmin(auth()->user()))
+                        @can('update', $community)
                             <li>
                                 <a
                                     href="{{ route('communities.settings', ['community' => $community->slug]) }}"

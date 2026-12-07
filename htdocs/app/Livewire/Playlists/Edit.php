@@ -10,6 +10,7 @@ use App\Models\Persona;
 use App\Models\Playlist;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
@@ -65,9 +66,11 @@ class Edit extends Component
 
         if ($playlist !== null) {
             $viewer = Auth::user();
-            $viewerRole = $viewer !== null ? $playlist->persona->roleFor($viewer) : null;
 
-            if ($viewerRole === null || ! $viewerRole->canManageContent()) {
+            // The rule lives in the policy (`PlaylistPolicy::update`):
+            // the account's role on the publishing persona has to
+            // allow content management.
+            if (! Gate::forUser($viewer)->allows('update', $playlist)) {
                 abort(403);
             }
 
@@ -90,7 +93,15 @@ class Edit extends Component
             $this->description = (string) $playlist->description;
             $this->isPublic = $playlist->is_public;
             $this->releaseDate = $playlist->release_date?->format('Y-m-d') ?? '';
+
+            return;
         }
+
+        // A NEW playlist: it belongs to the acting persona (or to
+        // the persona the URL names). The rule lives in the policy
+        // (`PersonaPolicy::publish`). The page itself is not
+        // refused -- an account without a persona gets a readable
+        // message when it saves (see `CreatePlaylist`).
     }
 
     public function save(): void

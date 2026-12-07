@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Livewire\Admin\Actions;
 
-use App\Enums\UserPermission;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
+use App\Policies\RolePolicy;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -37,8 +37,12 @@ class CreateRole
      */
     public function handle(User $actor, string $name, string $displayName, ?string $description, array $permissionNames = []): Role
     {
-        if (! $actor->hasUserPermission(UserPermission::ManageRoles)) {
-            throw new AuthorizationException(__('You are not allowed to manage the roles.'));
+        // The rule lives in the policy (`RolePolicy::create`): the
+        // `manage-roles` permission.
+        $refusal = app(RolePolicy::class)->createRefusal($actor);
+
+        if ($refusal !== null) {
+            throw new AuthorizationException($refusal);
         }
 
         $name = Str::slug($name);

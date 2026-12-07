@@ -9,6 +9,7 @@ use App\Models\Track;
 use App\Support\ActingPersona;
 use App\Support\Throttle;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * Toggle a repost for the ACTIVE PERSONA. Idempotent: calling
@@ -33,6 +34,12 @@ class ToggleRepost
 
         // A persona cannot repost its own track.
         if ((int) $persona->id === (int) $track->persona_id) {
+            return null;
+        }
+
+        // The rule lives in the policy (`TrackPolicy::repost`): the
+        // track has to be visible to the visitor.
+        if (! Gate::forUser(Auth::user())->allows('repost', $track)) {
             return null;
         }
 

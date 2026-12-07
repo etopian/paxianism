@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
-use App\Enums\UserPermission;
 use App\Models\Persona;
 use App\Models\Track;
+use App\Models\User;
 use App\Support\StorageUrl;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * Renders the standalone, embeddable player for a track.
@@ -62,7 +63,7 @@ class EmbedController extends Controller
         // holder can review the embed too.
         if ($track->persona->isBlocked()
             && ! $isManager
-            && ($viewer === null || ! $viewer->hasUserPermission(UserPermission::ModerateContent))) {
+            && ! $this->isModerator($viewer)) {
             abort(404);
         }
 
@@ -86,5 +87,16 @@ class EmbedController extends Controller
                 'track' => $track->slug,
             ]),
         ]);
+    }
+
+    /**
+     * Whether the viewer may review a blocked persona's content.
+     *
+     * The rule lives in the policy (`PersonaPolicy::moderate`).
+     */
+    private function isModerator(?User $viewer): bool
+    {
+        return $viewer !== null
+            && Gate::forUser($viewer)->allows('moderate', Persona::class);
     }
 }

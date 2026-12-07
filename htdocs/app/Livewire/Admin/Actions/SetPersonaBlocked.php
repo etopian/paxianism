@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Livewire\Admin\Actions;
 
-use App\Enums\UserPermission;
 use App\Models\Persona;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Gate;
 use Throwable;
 
 /**
@@ -39,7 +39,9 @@ class SetPersonaBlocked
     {
         $actor = auth()->user();
 
-        if ($actor === null || ! $actor->hasUserPermission(UserPermission::ModerateContent)) {
+        // The rule lives in the policy (`PersonaPolicy::block`):
+        // the `moderate-content` permission.
+        if ($actor === null || ! Gate::forUser($actor)->allows('block', $persona)) {
             throw new AuthorizationException(__('You are not allowed to moderate content.'));
         }
 

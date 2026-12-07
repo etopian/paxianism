@@ -20,9 +20,33 @@ use App\Models\User;
  *  - a contributor only manages the tracks THEY uploaded
  *    (`tracks.uploaded_by` -- internal provenance, never shown);
  *  - an analyst and a moderator manage no content at all.
+ *
+ * There is deliberately NO blanket super-admin bypass here: a
+ * platform administrator is not a member of the persona, and the
+ * persona's content is not the platform's.
  */
-class TrackPolicy
+class TrackPolicy extends Policy
 {
+    /**
+     * Whether the account may open the library surfaces (its own
+     * tracks, its likes and the tracks it is still processing).
+     *
+     * The library shows the account's OWN content, so every
+     * signed-in account may open it.
+     */
+    public function viewAny(User $actor): bool
+    {
+        return true;
+    }
+
+    /**
+     * Whether the viewer may SEE (and play) the track.
+     */
+    public function view(?User $user, Track $track): bool
+    {
+        return $track->isVisibleTo($user);
+    }
+
     /**
      * Only a manager of the publishing persona can delete a track.
      */
@@ -46,13 +70,106 @@ class TrackPolicy
      * `reupload-tracks` permission (the `artist` role holds it).
      *
      * The permission is checked EXPLICITLY -- `laratrust
-     * .permissions_as_gates` is off on purpose, so the gates never
+     .permissions_as_gates` is off on purpose, so the gates never
      * bypass a policy.
      */
     public function replaceAudio(User $user, Track $track): bool
     {
         return $this->mayManageTrack($user, $track)
             && $user->hasUserPermission(UserPermission::ReuploadTracks);
+    }
+
+    /**
+     * Whether the account may put the track on the front page the
+     * visitors see before they sign in.
+     */
+    public function promote(User $user, Track $track): bool
+    {
+        return $this->promoteRefusal($user, $track) === null;
+    }
+
+    /**
+     * Why the actor may not put the track on the front page (null
+     * when they may).
+     */
+    public function promoteRefusal(User $user, Track $track): ?string
+    {
+        if (! $this->permits($user, UserPermission::PromoteTracks)) {
+            return __('You are not allowed to promote tracks.');
+        }
+
+        // Only a PUBLIC track can be promoted: the front page
+        // renders the card (title, cover, uploader), so a private
+        // track there would leak exactly what its owner asked to
+        // keep private.
+        if (! $track->is_public) {
+            return __('Only a public track can be promoted.');
+        }
+
+        return null;
+    }
+
+    /**
+     * Whether the account may read the audience analytics of the
+     * track (who listened, from where).
+     */
+    public function viewStats(User $user, Track $track): bool
+    {
+        return $this->mayManageTrack($user, $track);
+    }
+
+    /**
+     * Whether the account may comment on the track.
+     */
+    public function comment(?User $user, Track $track): bool
+    {
+        return $track->isVisibleTo($user) && $track->commentable;
+    }
+
+    /**
+     * Whether the account may re-run the audio processing (the
+     * waveform was not built).
+     */
+    public function retryProcessing(User $user, Track $track): bool
+    {
+        return $this->mayManageTrack($user, $track);
+    }
+
+    /**
+     * Whether the ACTIVE PERSONA may like the track.
+     *
+     * The like belongs to the persona, not to the account, but the
+     * ability is asked about the TRACK -- that is the record the
+     * visitor can see, and the gate resolves the policy by the
+     * model it is given.
+     */
+    public function like(?User $user, Track $track): bool
+    {
+        return $track->isVisibleTo($user);
+    }
+
+    /**
+     * Whether the ACTIVE PERSONA may repost the track.
+     */
+    public function repost(?User $user, Track $track): bool
+    {
+        return $track->isVisibleTo($user);
+    }
+
+    /**
+     * Whether the account may queue the track.
+     */
+    public function queue(?User $user, Track $track): bool
+    {
+        return $track->isVisibleTo($user);
+    }
+
+    /**
+     * Whether the visit may be counted as a listen of the track.
+     */
+    public function listen(?User $user, Track $track): bool
+    {
+        return $track->isVisibleTo($user);
     }
 
     /**

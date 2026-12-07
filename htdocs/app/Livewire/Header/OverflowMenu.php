@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Livewire\Header;
 
+use App\Models\User;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\On;
 use Livewire\Component;
 
@@ -30,7 +32,8 @@ class OverflowMenu extends Component
     {
         // The header only renders it for a signed-in account; a
         // hand-crafted Livewire request must not get it either.
-        abort_if(Auth::id() === null, 403);
+        // The rule lives in the policy (`UserPolicy::viewAny`).
+        abort_unless(Gate::forUser(Auth::user())->allows('viewAny', User::class), 403);
     }
 
     /**
