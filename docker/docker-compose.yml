@@ -113,8 +113,9 @@ services:
       retries: 3
       start_period: 30s
     # Handy while debugging the proxy; remove it in production.
-    ports:
-      - "${APP_PORT:-8080}:8080"
+    # AGENT SHOULD ALWAYS COMMENT THE LINES BELOW OUT AFTER TESTING.
+    #ports:
+    #  - "${APP_PORT:-8080}:8080"
 
   # ------------------------------------------------------------------
   # The queue worker: ProcessTrackAudio (ffmpeg), Scout indexing, mail.
