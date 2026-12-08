@@ -110,7 +110,7 @@
                     <flux:field>
                         <flux:label>{{ __('Track title') }} <span class="text-rose-500">*</span></flux:label>
                         <flux:input
-                            wire:model="title"
+                            wire:model.live.debounce.300ms="title"
                             required
                             maxlength="255"
                             placeholder="{{ __('What is the name of your track?') }}"
@@ -122,7 +122,7 @@
                     <flux:field>
                         <flux:label>{{ __('Track link') }}</flux:label>
                         <flux:input
-                            wire:model="slug"
+                            wire:model.live.debounce.300ms="slug"
                             maxlength="120"
                             placeholder="{{ __('your-track') }}"
                             data-test="upload-slug"

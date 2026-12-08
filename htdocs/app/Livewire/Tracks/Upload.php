@@ -27,6 +27,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\WithFileUploads;
 use RuntimeException;
 
@@ -308,6 +309,39 @@ class Upload extends Component
      */
     public function updatedTitle(): void
     {
+        $this->syncSlugFromTitle();
+    }
+
+    /**
+     * The filename pre-fills the title -- and the permalink follows.
+     *
+     * SoundCloud convention: picking "Midnight_Drive (master).mp3"
+     * fills the title with "Midnight Drive (master)" (underscores
+     * become spaces, the extension is dropped) so the artist does not
+     * retype the name, and the track link follows the new title. The
+     * title is only filled while it is EMPTY -- a title the artist has
+     * already typed is theirs, and replacing or removing the file
+     * never clobbers it.
+     */
+    public function updatedAudio(): void
+    {
+        if (! $this->audio instanceof TemporaryUploadedFile || $this->title !== '') {
+            return;
+        }
+
+        $this->title = $this->titleFromFilename($this->audio->getClientOriginalName());
+
+        $this->syncSlugFromTitle();
+    }
+
+    /**
+     * The slug is regenerated only while it still matches the slug
+     * of the PREVIOUS title -- once the artist has typed a slug of
+     * their own it no longer matches, and the field belongs to
+     * them. Shared by the title updates and the filename pre-fill.
+     */
+    private function syncSlugFromTitle(): void
+    {
         $previousSlug = Str::slug((string) $this->previousTitle);
 
         if ($this->slug === '' || $this->slug === $previousSlug) {
@@ -315,6 +349,20 @@ class Upload extends Component
         }
 
         $this->previousTitle = $this->title;
+    }
+
+    /**
+     * The file name as a track title: the extension is dropped,
+     * underscores read as word separators, runs of whitespace
+     * collapse to one space, and the result is capped at the
+     * column's length so the save-time validation cannot fail on it.
+     */
+    private function titleFromFilename(string $filename): string
+    {
+        $title = str_replace('_', ' ', pathinfo($filename, PATHINFO_FILENAME));
+        $title = trim((string) preg_replace('/\s+/u', ' ', $title));
+
+        return mb_substr($title, 0, 255);
     }
 
     public function mount(): void
@@ -472,10 +520,20 @@ class Upload extends Component
 
         ProcessTrackAudio::dispatch($track->id);
 
-        return redirect()->route('tracks.show', [
+        // NAVIGATE the soft way: a plain `redirect()->route()` from a
+        // Livewire action sends the browser through a FULL page load,
+        // and a full load destroys the page -- the global player
+        // (persisted across navigations with @persist('player')) stops
+        // playing mid-track. `$this->redirectRoute(..., navigate: true)`
+        // takes the wire:navigate path instead, which carries the
+        // player's DOM over to the track page and keeps the audio
+        // running while the artist lands next to their new upload.
+        $this->redirectRoute('tracks.show', [
             'persona' => $track->persona->slug,
             'track' => $track->slug,
-        ]);
+        ], navigate: true);
+
+        return null;
     }
 
     /**

@@ -140,7 +140,7 @@ class TrackUploadFormTest extends TestCase
         $user = User::factory()->create();
         $genre = Genre::factory()->create(['name' => 'Jazz', 'slug' => 'jazz']);
 
-        Livewire::actingAs($user)
+        $component = Livewire::actingAs($user)
             ->test(TrackUpload::class)
             ->set('audio', $this->fakeAudio())
             ->set('cover', $this->fakeCover())
@@ -204,6 +204,20 @@ class TrackUploadFormTest extends TestCase
         $this->assertFalse($track->reveal_stats);
         $this->assertSame(30_000, $track->clip_start_ms);
         $this->assertSame(50_000, $track->clip_end_ms);
+
+        // The redirect to the track page must take the SOFT
+        // (wire:navigate) path: a plain redirect() from a Livewire
+        // action forces a full page load, which destroys the page and
+        // stops the @persist'ed global player mid-track. The artist
+        // is usually LISTENING to something while they upload.
+        $component->assertRedirect(route('tracks.show', [
+            'persona' => $track->persona->slug,
+            'track' => $track->slug,
+        ]));
+        $this->assertTrue(
+            (bool) ($component->effects['redirectUsingNavigate'] ?? false),
+            'the upload redirect must use navigate: true so the global player keeps playing across it',
+        );
     }
 
     public function test_the_permalink_follows_the_title_until_the_artist_edits_it(): void
@@ -220,6 +234,64 @@ class TrackUploadFormTest extends TestCase
         $component->set('title', 'Sunset Drive (Remastered)');
 
         $this->assertSame('my-own-link', $component->get('slug'));
+    }
+
+    public function test_the_audio_filename_pre_fills_the_title_and_the_track_link(): void
+    {
+        $user = User::factory()->create();
+
+        $component = Livewire::actingAs($user)->test(TrackUpload::class);
+
+        // Picking a file fills the title from the file name (no
+        // extension, underscores read as spaces) and the track link
+        // follows, exactly as if the artist had typed the title.
+        $component->set('audio', $this->fakeAudio('Midnight_Drive  (master).mp3'));
+
+        $this->assertSame('Midnight Drive (master)', $component->get('title'));
+        $this->assertSame('midnight-drive-master', $component->get('slug'));
+
+        // The file name must be capped at the column length so the
+        // save-time validation cannot fail on it.
+        $component->set('title', '');
+        $component->set('audio', $this->fakeAudio(str_repeat('long-name-', 30).'.wav'));
+
+        $this->assertLessThanOrEqual(255, mb_strlen((string) $component->get('title')));
+        $this->assertNotSame('', $component->get('title'));
+    }
+
+    public function test_the_audio_filename_never_clobbers_a_typed_title(): void
+    {
+        $user = User::factory()->create();
+
+        $component = Livewire::actingAs($user)->test(TrackUpload::class);
+
+        // The artist typed the title first -- the file is only a
+        // title while the field is empty.
+        $component->set('title', 'My Own Title');
+        $component->set('slug', 'my-own-link');
+        $component->set('audio', $this->fakeAudio('beat.wav'));
+
+        $this->assertSame('My Own Title', $component->get('title'));
+        $this->assertSame('my-own-link', $component->get('slug'));
+    }
+
+    public function test_the_title_and_the_track_link_sync_live_while_typing(): void
+    {
+        $user = User::factory()->create();
+
+        // Both fields are wire:model.live with a debounce, so the
+        // permalink follows the title WHILE the artist types (the
+        // deferred wire:model only synced at save -- the link never
+        // moved until the track was created), and a custom slug
+        // reaches the server before a later title edit can overwrite
+        // it (updatedTitle() reads the CURRENT slug).
+        $html = Livewire::actingAs($user)
+            ->test(TrackUpload::class)
+            ->assertOk()
+            ->html();
+
+        $this->assertStringContainsString('wire:model.live.debounce.300ms="title"', $html);
+        $this->assertStringContainsString('wire:model.live.debounce.300ms="slug"', $html);
     }
 
     public function test_a_private_track_is_stored_as_private(): void
