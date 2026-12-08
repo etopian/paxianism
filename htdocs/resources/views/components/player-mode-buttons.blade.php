@@ -27,18 +27,21 @@
     $shuffleTest = $isPanel ? 'queue-panel-shuffle' : 'global-player-shuffle';
     $repeatTest = $isPanel ? 'queue-panel-repeat' : 'global-player-repeat';
 
-    // The BAR sits on the inverted slab (dark in light mode,
-    // light in dark mode), so its buttons wear the play
-    // button's filled palette; the text colour travels in the
-    // Alpine ternary so the active rose state wins cleanly.
-    // The PANEL floats over the page (not over the slab) and
-    // keeps its ghost styling.
-    $buttonFill = $isPanel
-        ? 'hover:bg-zinc-100 dark:hover:bg-zinc-800'
-        : 'bg-white hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-700';
-    $idleText = $isPanel
-        ? "'text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white'"
-        : "'text-zinc-900 dark:text-white'";
+    // The BAR sits on the ROSE slab: its buttons are white
+    // pills with rose glyphs, and an ACTIVE preference flips
+    // the whole button to a deep-rose fill with a white glyph
+    // so the state is unmistakable (the colours travel in the
+    // ternary -- the static class carries none). The PANEL
+    // floats over the page (not over the slab) and keeps its
+    // ghost styling: text-colour states only. The focus ring
+    // is white on the slab, rose on the page.
+    //
+    // The two ternaries below are written OUT twice (once per
+    // context) instead of echoing the colours from a variable:
+    // the CSP-safe guard parses the RAW Blade, and a ternary
+    // whose branch is a Blade echo has no literal `:` for it to
+    // read. Each branch must be a complete, literal expression.
+    $focusRing = $isPanel ? 'focus-visible:ring-rose-500' : 'focus-visible:ring-white';
 @endphp
 
 <div {{ $attributes->merge(['class' => 'flex shrink-0 items-center gap-0.5']) }}>
@@ -47,11 +50,15 @@
     <button
         type="button"
         x-on:click="toggleShuffle()"
-        :class="shuffle ? 'text-rose-500' : {{ $idleText }}"
+        @if ($isPanel)
+            :class="shuffle ? 'text-rose-500' : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800'"
+        @else
+            :class="shuffle ? 'bg-rose-900 text-white hover:bg-rose-800' : 'bg-white text-rose-600 hover:bg-rose-100'"
+        @endif
         :aria-pressed="shuffle ? 'true' : 'false'"
         :aria-label="shuffle ? 'Shuffle on' : 'Shuffle off'"
         title="{{ __('Shuffle') }}"
-        class="flex {{ $buttonSize }} items-center justify-center rounded-full transition {{ $buttonFill }} focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+        class="flex {{ $buttonSize }} items-center justify-center rounded-full transition focus:outline-none focus-visible:ring-2 {{ $focusRing }}"
         data-test="{{ $shuffleTest }}"
     >
         <svg class="{{ $iconSize }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -69,11 +76,15 @@
     <button
         type="button"
         x-on:click="cycleRepeat()"
-        :class="repeat !== 'off' ? 'text-rose-500' : {{ $idleText }}"
+        @if ($isPanel)
+            :class="repeat !== 'off' ? 'text-rose-500' : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800'"
+        @else
+            :class="repeat !== 'off' ? 'bg-rose-900 text-white hover:bg-rose-800' : 'bg-white text-rose-600 hover:bg-rose-100'"
+        @endif
         :aria-pressed="repeat !== 'off' ? 'true' : 'false'"
         :aria-label="repeat === 'one' ? 'Repeat one' : (repeat === 'all' ? 'Repeat all' : 'Repeat off')"
         title="{{ __('Repeat') }}"
-        class="flex {{ $buttonSize }} items-center justify-center rounded-full transition {{ $buttonFill }} focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+        class="flex {{ $buttonSize }} items-center justify-center rounded-full transition focus:outline-none focus-visible:ring-2 {{ $focusRing }}"
         data-test="{{ $repeatTest }}"
     >
         <template x-if="repeat !== 'one'">

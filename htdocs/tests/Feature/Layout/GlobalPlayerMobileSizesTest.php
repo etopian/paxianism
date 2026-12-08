@@ -57,27 +57,35 @@ class GlobalPlayerMobileSizesTest extends TestCase
         $this->assertSame(1, substr_count($html, 'order-2 flex shrink-0 items-center gap-2 lg:order-none lg:contents'));
         $this->assertSame(1, substr_count($html, 'order-3 flex flex-1 items-center justify-end gap-2 lg:order-none lg:contents'));
 
-        // Every bar button wears the play button's filled
-        // palette: white fill / dark glyph in light mode,
-        // zinc-900 fill / white glyph in dark mode. The trio
+        // Every bar button is a white pill with a rose glyph on
+        // the rose slab -- the same in both modes. The trio
         // (toggle, prev, next) shares the exact class prefix;
-        // like, queue and the follow ternary carry the same
-        // dark-mode triple; the bar-context shuffle and repeat
-        // get the fill from the shared component (the queue
-        // panel's ghost styling is untouched).
-        $this->assertSame(3, substr_count($html, 'rounded-full bg-white text-zinc-900'));
-        $this->assertSame(3, substr_count($html, 'bg-white text-zinc-900 transition'));
-        $this->assertSame(6, substr_count($html, 'dark:bg-zinc-900 dark:text-white dark:hover:bg-zinc-700'));
-        $this->assertSame(2, substr_count($html, 'bg-white hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-700'));
+        // like and queue carry the same palette with their own
+        // padding between the classes; the bar-context shuffle
+        // and repeat get theirs from the shared component's
+        // ternary (the queue panel's ghost styling is untouched).
+        $this->assertSame(3, substr_count($html, 'rounded-full bg-white text-rose-600'));
+        $this->assertSame(3, substr_count($html, 'bg-white text-rose-600 transition'));
+        $this->assertSame(3, substr_count($html, 'bg-white text-rose-600 hover:bg-rose-100'));
+        $this->assertSame(8, substr_count($html, 'hover:bg-rose-100'));
 
-        // The queue count pill inverts the button's own palette
-        // (it sits INSIDE the filled button).
-        $this->assertSame(1, substr_count($html, 'rounded-full bg-zinc-900 px-1.5'));
+        // An ACTIVE preference flips the whole button to a
+        // deep-rose fill with a white glyph: shuffle on, repeat
+        // on/one, and following alike. rose-900 stays visible
+        // on BOTH slabs (rose-600 light / rose-700 dark).
+        $this->assertSame(3, substr_count($html, 'bg-rose-900 text-white hover:bg-rose-800'));
 
-        // The bar's surface is inverted: dark in light mode,
-        // light in dark mode, with the controls' variants
-        // swapped to match.
-        $this->assertSame(1, substr_count($html, 'border-t border-zinc-700 bg-zinc-900'));
+        // The focus ring is white -- rose-on-rose would vanish.
+        $this->assertSame(8, substr_count($html, 'focus-visible:ring-white'));
+
+        // The queue count pill carries the slab's rose inside
+        // the white button.
+        $this->assertSame(1, substr_count($html, 'rounded-full bg-rose-600 px-1.5'));
+
+        // The bar's surface is the site's rose slab, kept dark:
+        // rose-600 in light mode, rose-700 in the dark.
+        $this->assertSame(1, substr_count($html, 'w-full bg-rose-600 shadow'));
+        $this->assertSame(1, substr_count($html, 'dark:bg-rose-700'));
 
         // The play/pause toggle: h-7 (24.5 px) -> 2.275 rem (31.85 px).
         $this->assertSame(1, substr_count($html, 'h-[2.275rem] w-[2.275rem] lg:h-7 lg:w-7'));

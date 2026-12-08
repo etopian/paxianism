@@ -3881,7 +3881,8 @@ class JsModulesTest extends TestCase
         $bar = $this->extractProgressBar($blade);
 
         $this->assertStringContainsString('h-[0.325rem] lg:h-1', $bar, 'track must be visible: 4.6 px on mobile, h-1 (3.5 px) on desktop -- a real bar, not a hairline');
-        $this->assertStringContainsString('bg-zinc-600 dark:bg-zinc-300', $bar, 'track needs contrast against the INVERTED bar in both modes: the bar is dark in light mode (needs a light track) and light in dark mode');
+        $this->assertStringContainsString('bg-white/30', $bar, 'track must be a translucent white line on the rose slab: visible but not competing with the white fill');
+        $this->assertStringContainsString('rounded-full bg-white', $bar, 'the fill must be white so it reads against both the rose slab and the translucent track');
 
         $handle = $this->extractProgressHandle($blade);
         $this->assertStringNotContainsString(

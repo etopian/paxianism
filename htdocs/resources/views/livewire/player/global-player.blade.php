@@ -9,13 +9,15 @@
     class="fixed inset-x-0 bottom-0 z-40"
 >
     <template x-if="currentTrack">
-        {{-- The bar's surface is INVERTED: dark in light mode,
-             light in dark mode -- the player is the one strip of
-             the app that is always visible, so it reads as a slab
-             of the opposite scheme. Every control below swaps its
-             light/dark variants to match. --}}
+        {{-- The bar is the site's ROSE, kept dark so it reads
+             as a slab: rose-600 in light mode, rose-700 in the
+             dark. Every button on it is a white pill with a
+             rose glyph -- an active preference flips the whole
+             button to a rose-900 fill with a white glyph, deep
+             enough to stay visible on either slab. The focus
+             rings are white (rose-on-rose would vanish). --}}
         <div
-            class="pointer-events-auto w-full border-t border-zinc-700 bg-zinc-900 shadow-[0_-4px_12px_-4px_rgba(0,0,0,0.08)] dark:border-zinc-200 dark:bg-white"
+            class="pointer-events-auto w-full bg-rose-600 shadow-[0_-4px_12px_-4px_rgba(0,0,0,0.08)] dark:bg-rose-700"
             data-test="global-player"
             role="region"
             aria-label="Audio player"
@@ -42,7 +44,7 @@
                         type="button"
                         x-on:click="previous()"
                         :disabled="! currentTrack"
-                        class="flex h-[1.95rem] w-[1.95rem] lg:h-6 lg:w-6 shrink-0 items-center justify-center rounded-full bg-white text-zinc-900 transition hover:bg-zinc-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-30 disabled:hover:bg-white dark:bg-zinc-900 dark:text-white dark:hover:bg-zinc-700 dark:disabled:hover:bg-zinc-900"
+                        class="flex h-[1.95rem] w-[1.95rem] lg:h-6 lg:w-6 shrink-0 items-center justify-center rounded-full bg-white text-rose-600 transition hover:bg-rose-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-30 disabled:hover:bg-white"
                         aria-label="Previous track"
                         title="{{ __('Previous track') }}"
                         data-test="global-player-previous"
@@ -57,7 +59,7 @@
                     <button
                         type="button"
                         x-on:click="togglePlay"
-                        class="flex h-[2.275rem] w-[2.275rem] lg:h-7 lg:w-7 shrink-0 items-center justify-center rounded-full bg-white text-zinc-900 transition hover:bg-zinc-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:bg-zinc-900 dark:text-white dark:hover:bg-zinc-700"
+                        class="flex h-[2.275rem] w-[2.275rem] lg:h-7 lg:w-7 shrink-0 items-center justify-center rounded-full bg-white text-rose-600 transition hover:bg-rose-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
                         :aria-label="isPlaying ? 'Pause' : 'Play'"
                         :aria-pressed="isPlaying ? 'true' : 'false'"
                         :title="isPlaying ? @js(__('Pause')) : @js(__('Play'))"
@@ -91,7 +93,7 @@
                         type="button"
                         x-on:click="next()"
                         :disabled="currentIndex < 0 || currentIndex >= queue.length - 1"
-                        class="flex h-[1.95rem] w-[1.95rem] lg:h-6 lg:w-6 shrink-0 items-center justify-center rounded-full bg-white text-zinc-900 transition hover:bg-zinc-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-30 disabled:hover:bg-white dark:bg-zinc-900 dark:text-white dark:hover:bg-zinc-700 dark:disabled:hover:bg-zinc-900"
+                        class="flex h-[1.95rem] w-[1.95rem] lg:h-6 lg:w-6 shrink-0 items-center justify-center rounded-full bg-white text-rose-600 transition hover:bg-rose-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-30 disabled:hover:bg-white"
                         aria-label="Next track"
                         title="{{ __('Next track') }}"
                         data-test="global-player-next"
@@ -110,8 +112,8 @@
                      the bar can hug them. Desktop keeps everything. --}}
                 <div class="min-w-0 hidden lg:block flex-1">
                     <div class="flex items-baseline gap-2 truncate">
-                        <span class="truncate text-[1.1375rem] leading-5 lg:text-sm font-medium text-zinc-50 dark:text-zinc-900" x-text="currentTrack.title"></span>
-                        <span class="truncate text-[0.975rem] leading-4 lg:text-xs text-zinc-400 dark:text-zinc-500" x-text="currentTrack.artist"></span>
+                        <span class="truncate text-[1.1375rem] leading-5 lg:text-sm font-medium text-white" x-text="currentTrack.title"></span>
+                        <span class="truncate text-[0.975rem] leading-4 lg:text-xs text-rose-100" x-text="currentTrack.artist"></span>
 
                         {{-- Follow the artist of the track that is
                              playing. The state comes from the
@@ -136,10 +138,10 @@
                             :aria-pressed="followingArtist ? 'true' : 'false'"
                             :aria-label="followLabel"
                             :title="followingArtist ? 'Unfollow' : 'Follow'"
-                            class="shrink-0 rounded px-1.5 py-0.5 text-[14.3px] leading-4 lg:text-[11px] font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:cursor-not-allowed disabled:opacity-50"
+                            class="shrink-0 rounded px-1.5 py-0.5 text-[14.3px] leading-4 lg:text-[11px] font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:cursor-not-allowed disabled:opacity-50"
                             :class="followingArtist
-                                ? 'bg-rose-500 text-white'
-                                : 'bg-white text-zinc-900 hover:bg-zinc-200 dark:bg-zinc-900 dark:text-white dark:hover:bg-zinc-700'"
+                                ? 'bg-rose-900 text-white hover:bg-rose-800'
+                                : 'bg-white text-rose-600 hover:bg-rose-100'"
                             data-test="global-player-follow"
                         >
                             <span class="inline-flex items-center gap-1">
@@ -168,10 +170,10 @@
                     ></div>
 
                     <div class="mt-0.5 flex items-center gap-2" data-test="global-player-progress">
-                        <span class="shrink-0 text-[0.975rem] leading-4 lg:text-xs tabular-nums text-zinc-400 dark:text-zinc-500" x-text="formatTime(position)" data-test="global-player-progress-position"></span>
+                        <span class="shrink-0 text-[0.975rem] leading-4 lg:text-xs tabular-nums text-rose-100" x-text="formatTime(position)" data-test="global-player-progress-position"></span>
 
                         <div
-                            class="group relative h-[0.325rem] lg:h-1 flex-1 cursor-pointer overflow-visible rounded-full bg-zinc-600 dark:bg-zinc-300"
+                            class="group relative h-[0.325rem] lg:h-1 flex-1 cursor-pointer overflow-visible rounded-full bg-white/30"
                             role="slider"
                             :aria-valuemin="0"
                             :aria-valuemax="duration || 0"
@@ -182,18 +184,18 @@
                             data-test="global-player-progress-bar"
                         >
                             <div
-                                class="absolute inset-y-0 left-0 rounded-full bg-rose-500"
+                                class="absolute inset-y-0 left-0 rounded-full bg-white"
                                 :style="progressFillStyle"
                                 data-test="global-player-progress-fill"
                             ></div>
                             <div
-                                class="pointer-events-none absolute top-1/2 h-[0.975rem] w-[0.975rem] lg:h-3 lg:w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-rose-500 bg-zinc-900 shadow-sm transition-transform group-hover:scale-110 dark:bg-white"
+                                class="pointer-events-none absolute top-1/2 h-[0.975rem] w-[0.975rem] lg:h-3 lg:w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-rose-600 bg-white shadow-sm transition-transform group-hover:scale-110"
                                 :style="progressHandleStyle"
                                 data-test="global-player-progress-handle"
                             ></div>
                         </div>
 
-                        <span class="shrink-0 text-[0.975rem] leading-4 lg:text-xs tabular-nums text-zinc-400 dark:text-zinc-500" x-text="formatTime(duration)" data-test="global-player-progress-duration"></span>
+                        <span class="shrink-0 text-[0.975rem] leading-4 lg:text-xs tabular-nums text-rose-100" x-text="formatTime(duration)" data-test="global-player-progress-duration"></span>
                     </div>
                 </div>
 
@@ -227,7 +229,7 @@
                         @else
                             x-on:click="toggleLike()"
                         @endif
-                        class="inline-flex h-[1.95rem] lg:h-6 shrink-0 items-center gap-1 rounded-md bg-white px-1.5 text-[0.975rem] leading-4 lg:text-xs font-medium text-zinc-900 transition hover:bg-zinc-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:hover:bg-white dark:bg-zinc-900 dark:text-white dark:hover:bg-zinc-700 dark:disabled:hover:bg-zinc-900"
+                        class="inline-flex h-[1.95rem] lg:h-6 shrink-0 items-center gap-1 rounded-md bg-white px-1.5 text-[0.975rem] leading-4 lg:text-xs font-medium text-rose-600 transition hover:bg-rose-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:hover:bg-white"
                         :class="liked ? 'text-rose-500' : ''"
                         :aria-label="likeLabel"
                         :aria-pressed="liked ? 'true' : 'false'"
@@ -261,7 +263,7 @@
                     <button
                         type="button"
                         x-on:click="openQueue()"
-                        class="relative flex h-[1.95rem] lg:h-6 shrink-0 items-center gap-1 rounded-md bg-white px-2 text-[0.975rem] leading-4 lg:text-xs font-medium text-zinc-900 transition hover:bg-zinc-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:bg-zinc-900 dark:text-white dark:hover:bg-zinc-700"
+                        class="relative flex h-[1.95rem] lg:h-6 shrink-0 items-center gap-1 rounded-md bg-white px-2 text-[0.975rem] leading-4 lg:text-xs font-medium text-rose-600 transition hover:bg-rose-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
                         aria-label="Open queue"
                         title="{{ __('Queue') }}"
                         data-test="global-player-queue-button"
@@ -270,13 +272,13 @@
                             <path d="M3 10h11v2H3zm0-4h11v2H3zm0 8h7v2H3zm14-1.5l5 3-5 3z"/>
                         </svg>
                         <span class="hidden sm:inline">Queue</span>
-                        {{-- The count pill sits INSIDE the filled
-                             button, so it inverts the button's own
-                             palette to stay readable. --}}
+                        {{-- The count pill sits INSIDE the white
+                             button, so it carries the slab's rose
+                             with a white number. --}}
                         <span
                             x-show="queue.length > 0"
                             x-cloak
-                            class="rounded-full bg-zinc-900 px-1.5 text-[13px] lg:text-[10px] font-semibold tabular-nums text-white dark:bg-white dark:text-zinc-900"
+                            class="rounded-full bg-rose-600 px-1.5 text-[13px] lg:text-[10px] font-semibold tabular-nums text-white"
                             x-text="queue.length"
                             data-test="global-player-queue-count"
                         ></span>
