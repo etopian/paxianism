@@ -17,7 +17,7 @@
              enough to stay visible on either slab. The focus
              rings are white (rose-on-rose would vanish). --}}
         <div
-            class="pointer-events-auto w-full bg-rose-600 shadow-[0_-4px_12px_-4px_rgba(0,0,0,0.08)] dark:bg-rose-700"
+            class="pointer-events-auto relative w-full bg-rose-600 shadow-[0_-4px_12px_-4px_rgba(0,0,0,0.08)] dark:bg-rose-700"
             data-test="global-player"
             role="region"
             aria-label="Audio player"
@@ -27,6 +27,20 @@
             x-on:keydown.arrow-left.prevent="seekBy(-5)"
             x-on:keydown.arrow-right.prevent="seekBy(5)"
         >
+            {{-- The track's progress as a 3px line along the TOP
+                 edge of the slab: the always-visible indicator,
+                 on mobile too (the seek bar in the middle column
+                 is desktop-only). It is decorative and
+                 click-transparent -- the seek bar owns the
+                 interaction. Purple, the one colour neither the
+                 rose slab nor the zinc page uses. --}}
+            <div
+                class="pointer-events-none absolute inset-x-0 top-0 h-[3px]"
+                aria-hidden="true"
+                data-test="global-player-top-progress"
+            >
+                <div class="h-full bg-purple-500" :style="progressFillStyle"></div>
+            </div>
             <div class="mx-auto flex h-[2.75rem] lg:h-12 max-w-7xl items-center gap-2 px-3">
 
                 {{-- The transport controls (previous, play/pause,

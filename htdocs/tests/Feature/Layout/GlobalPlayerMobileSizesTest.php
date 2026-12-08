@@ -112,6 +112,16 @@ class GlobalPlayerMobileSizesTest extends TestCase
         // The seek bar: h-1 (3.5 px) -> 0.325 rem (4.55 px).
         $this->assertSame(1, substr_count($html, 'h-[0.325rem] lg:h-1'));
 
+        // The track's progress also draws as a 3px line along
+        // the TOP edge of the slab, in purple -- the one colour
+        // neither the rose slab nor the zinc page uses. It is
+        // decorative and click-transparent; the seek bar owns
+        // the interaction. The fill reuses the same Alpine
+        // binding as the seek bar (`progressFillStyle`).
+        $this->assertSame(1, substr_count($html, 'pointer-events-none absolute inset-x-0 top-0 h-[3px]'));
+        $this->assertSame(2, substr_count($html, ':style="progressFillStyle"'));
+        $this->assertSame(1, substr_count($html, 'bg-purple-500'));
+
         // The queue panel keeps its own, bigger pair.
         $this->assertSame(2, substr_count($html, 'h-7 w-7 items-center justify-center rounded-full'));
         $this->assertStringContainsString('data-test="queue-panel-shuffle"', $html);
