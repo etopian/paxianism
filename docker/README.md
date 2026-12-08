@@ -137,6 +137,17 @@ The `htdocs/` directory is bind-mounted, so `vendor/` and
 not there, which makes every page 500 until somebody runs Composer and
 npm by hand.
 
+**The directory has to be writable by the container user.** The build
+(and the app containers) run as `${PUID}:${PGID}` from `.env` -- by
+default `1000:1000`, which is the `build` user the image carries. When
+`htdocs/` on the host belongs to a DIFFERENT uid, the first
+`mkdir node_modules` fails with npm's cryptic `EACCES` dump. The build
+container now refuses up front with the exact mismatch and the two
+fixes: match `PUID`/`PGID` in `docker/.env` to the directory's owner,
+or `sudo chown -R 1000:1000 <project>/htdocs` on the host. (Running
+with a PUID other than 1000 still works -- npm and Composer only need
+WRITE permission, not a passwd entry.)
+
 The **`build`** service answers exactly that question, once, before the
 other three start:
 

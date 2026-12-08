@@ -71,6 +71,21 @@ if [ ! -f "$APP_DIR/composer.json" ]; then
     exit 1
 fi
 
+# --- writable project directory (fail with the CAUSE, not npm's EACCES)
+# Everything below writes INTO the bind-mounted project (vendor/,
+# node_modules/, public/build/). When the directory belongs to a
+# different uid than the container runs as, the first `mkdir
+# node_modules` fails with npm's cryptic permission dump -- and the
+# real cause (an ownership mismatch between the host checkout and
+# PUID/PGID) is invisible. Say exactly what is wrong instead.
+if [ ! -w "$APP_DIR" ]; then
+    echo "build: $APP_DIR is NOT writable by the container user $(id -u):$(id -g)." >&2
+    echo "build: the directory is owned by $(stat -c '%u:%g' "$APP_DIR" 2>/dev/null || echo '?') on the host." >&2
+    echo "build: fix it by EITHER matching PUID/PGID in docker/.env to the directory's owner," >&2
+    echo "build: OR on the host:  sudo chown -R $(id -u):$(id -g) <project>/htdocs" >&2
+    exit 1
+fi
+
 # Composer and npm want a writable HOME; the host user has none in the
 # image, so the image points both caches at /tmp.
 export HOME="${HOME:-/tmp}"

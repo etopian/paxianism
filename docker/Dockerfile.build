@@ -43,6 +43,17 @@ RUN apk add --no-cache \
         unzip \
     && rm -rf /var/cache/apk/*
 
+# The container runs as the HOST user through compose's
+# `user: \${PUID}:\${PGID}` -- by default uid 1000 (the same user the web
+# containers run as). Alpine's php base image has no uid-1000 account,
+# and the `nodejs` package's own `node` user sits at uid 100, so a
+# container at the default uid had NO passwd entry at all: `whoami` and
+# every tool that resolves the user (git's user lookup, npm's
+# user-facing errors) degrade. This is that account: uid 1000, group
+# 1000, no home directory (HOME points at /tmp for the caches).
+RUN addgroup -g 1000 build \
+    && adduser -D -H -u 1000 -G build build
+
 COPY --from=composer /usr/bin/composer /usr/local/bin/composer
 
 # The container runs as the HOST user (PUID/PGID through compose), whose
