@@ -195,8 +195,13 @@ class AppHeaderTest extends TestCase
     {
         $html = (string) $this->get(route('stream.index'))->assertOk()->getContent();
 
-        $this->assertStringContainsString('data-test="header-login-link"', $html);
-        $this->assertStringContainsString('data-test="header-register-link"', $html);
+        // ONE "Account" button; it opens the existing auth modal
+        // through the delegated `data-auth-required` listener, so it
+        // carries the attribute and no href of its own.
+        $this->assertStringContainsString('data-test="header-account-button"', $html);
+        $this->assertStringContainsString('data-auth-required', $html);
+        $this->assertStringNotContainsString('data-test="header-login-link"', $html);
+        $this->assertStringNotContainsString('data-test="header-register-link"', $html);
 
         // No account menu for a guest -- there is nothing in it
         // to show.
@@ -217,6 +222,7 @@ class AppHeaderTest extends TestCase
             ->getContent();
 
         $this->assertStringContainsString('data-test="header-overflow-trigger"', $html);
+        $this->assertStringNotContainsString('data-test="header-account-button"', $html);
         $this->assertStringNotContainsString('data-test="header-login-link"', $html);
         $this->assertStringNotContainsString('data-test="header-register-link"', $html);
     }
@@ -325,20 +331,35 @@ class AppHeaderTest extends TestCase
         $this->assertStringNotContainsString('data-test="header-nav-persona"', $html);
     }
 
-    public function test_the_search_box_is_a_real_form(): void
+    public function test_the_search_button_opens_the_quick_search_modal(): void
     {
         $html = (string) $this->get(route('stream.index'))->assertOk()->getContent();
 
-        $this->assertStringContainsString(
-            'data-test="site-search-input"',
-            $html,
-            'The header must carry the search input.',
-        );
-        $this->assertStringContainsString(
-            'action="'.route('search.index').'"',
-            $html,
-            'The search box must submit to the search route as a GET form.',
-        );
+        // ONE search button (with a tooltip -- it is icon-only)
+        // opens the quick-search modal; the results render IN the
+        // modal, so the header carries no GET form any more.
+        $this->assertStringContainsString('data-test="header-search-button"', $html);
+        $this->assertStringContainsString('title="Search"', $html);
+        $this->assertStringContainsString('data-test="search-modal-input"', $html);
+        $this->assertStringNotContainsString('data-test="header-search-link"', $html);
+    }
+
+    public function test_the_mobile_header_icons_are_thirty_percent_bigger(): void
+    {
+        // Below `lg` the labels disappear and the icons ARE the
+        // buttons -- so they are drawn 30% bigger there: a 16px
+        // glyph (nav items, Account) becomes 1.3rem, a 20px glyph
+        // (search, megaphone, bell, messages) becomes 1.625rem.
+        // From `lg` up the labelled row keeps the quiet sizes.
+        $user = User::factory()->create();
+
+        $html = (string) $this->actingAs($user)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('size-[1.3rem] lg:size-4', $html);
+        $this->assertStringContainsString('size-[1.625rem] lg:size-5', $html);
     }
 
     public function test_there_is_no_second_navigation_drawer(): void

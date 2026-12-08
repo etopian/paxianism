@@ -9,8 +9,13 @@
     class="fixed inset-x-0 bottom-0 z-40"
 >
     <template x-if="currentTrack">
+        {{-- The bar's surface is INVERTED: dark in light mode,
+             light in dark mode -- the player is the one strip of
+             the app that is always visible, so it reads as a slab
+             of the opposite scheme. Every control below swaps its
+             light/dark variants to match. --}}
         <div
-            class="pointer-events-auto w-full border-t border-zinc-200 bg-white shadow-[0_-4px_12px_-4px_rgba(0,0,0,0.08)] dark:border-zinc-700 dark:bg-zinc-900"
+            class="pointer-events-auto w-full border-t border-zinc-700 bg-zinc-900 shadow-[0_-4px_12px_-4px_rgba(0,0,0,0.08)] dark:border-zinc-200 dark:bg-white"
             data-test="global-player"
             role="region"
             aria-label="Audio player"
@@ -20,74 +25,93 @@
             x-on:keydown.arrow-left.prevent="seekBy(-5)"
             x-on:keydown.arrow-right.prevent="seekBy(5)"
         >
-            <div class="mx-auto flex h-12 max-w-7xl items-center gap-2 px-3">
+            <div class="mx-auto flex h-[2.75rem] lg:h-12 max-w-7xl items-center gap-2 px-3">
 
-                <button
-                    type="button"
-                    x-on:click="togglePlay"
-                    class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white transition hover:bg-zinc-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
-                    :aria-label="isPlaying ? 'Pause' : 'Play'"
-                    :aria-pressed="isPlaying ? 'true' : 'false'"
-                    :title="isPlaying ? @js(__('Pause')) : @js(__('Play'))"
-                    data-test="global-player-toggle"
-                >
-                    {{-- Single icon at a time. `<template
-                         x-if>` adds / removes the SVG from
-                         the DOM based on `isPlaying`, so
-                         the source markup is honest
-                         (one icon, not two with the
-                         inactive one `display: none`)
-                         and there's no first-paint flash
-                         of the play icon before Alpine
-                         hydrates and evaluates `x-show`.
-                         The same pattern is used on the
-                         SoundCloud track card's play
-                         button. --}}
-                    <template x-if="! isPlaying">
-                        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                            <path d="M8 5v14l11-7z"/>
+                {{-- The transport controls (previous, play/pause,
+                     next) sit in the CENTER of the bar on mobile:
+                     the shuffle/repeat zone on their left and the
+                     like/queue zone on their right are both
+                     `flex-1`, so the trio sits exactly in the
+                     middle. On desktop the wrappers dissolve
+                     (`lg:contents`) and the buttons flow in the
+                     flat order the desktop bar has always had.
+                     Prev and next wear the play button's filled
+                     palette, one size step down. --}}
+                <div class="order-2 flex shrink-0 items-center gap-2 lg:order-none lg:contents">
+                    <button
+                        type="button"
+                        x-on:click="previous()"
+                        :disabled="! currentTrack"
+                        class="flex h-[1.95rem] w-[1.95rem] lg:h-6 lg:w-6 shrink-0 items-center justify-center rounded-full bg-white text-zinc-900 transition hover:bg-zinc-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-30 disabled:hover:bg-white dark:bg-zinc-900 dark:text-white dark:hover:bg-zinc-700 dark:disabled:hover:bg-zinc-900"
+                        aria-label="Previous track"
+                        title="{{ __('Previous track') }}"
+                        data-test="global-player-previous"
+                    >
+                        <svg class="h-[0.975rem] w-[0.975rem] lg:h-3 lg:w-3" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/>
                         </svg>
-                    </template>
-                    <template x-if="isPlaying">
-                        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                            <path d="M6 5h4v14H6zm8 0h4v14h-4z"/>
+                    </button>
+
+                    {{-- The play/pause toggle sits BETWEEN previous
+                         and next -- the standard transport order. --}}
+                    <button
+                        type="button"
+                        x-on:click="togglePlay"
+                        class="flex h-[2.275rem] w-[2.275rem] lg:h-7 lg:w-7 shrink-0 items-center justify-center rounded-full bg-white text-zinc-900 transition hover:bg-zinc-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:bg-zinc-900 dark:text-white dark:hover:bg-zinc-700"
+                        :aria-label="isPlaying ? 'Pause' : 'Play'"
+                        :aria-pressed="isPlaying ? 'true' : 'false'"
+                        :title="isPlaying ? @js(__('Pause')) : @js(__('Play'))"
+                        data-test="global-player-toggle"
+                    >
+                        {{-- Single icon at a time. `<template
+                             x-if>` adds / removes the SVG from
+                             the DOM based on `isPlaying`, so
+                             the source markup is honest
+                             (one icon, not two with the
+                             inactive one `display: none`)
+                             and there's no first-paint flash
+                             of the play icon before Alpine
+                             hydrates and evaluates `x-show`.
+                             The same pattern is used on the
+                             SoundCloud track card's play
+                             button. --}}
+                        <template x-if="! isPlaying">
+                            <svg class="h-[1.1375rem] w-[1.1375rem] lg:h-3.5 lg:w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <path d="M8 5v14l11-7z"/>
+                            </svg>
+                        </template>
+                        <template x-if="isPlaying">
+                            <svg class="h-[1.1375rem] w-[1.1375rem] lg:h-3.5 lg:w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <path d="M6 5h4v14H6zm8 0h4v14h-4z"/>
+                            </svg>
+                        </template>
+                    </button>
+
+                    <button
+                        type="button"
+                        x-on:click="next()"
+                        :disabled="currentIndex < 0 || currentIndex >= queue.length - 1"
+                        class="flex h-[1.95rem] w-[1.95rem] lg:h-6 lg:w-6 shrink-0 items-center justify-center rounded-full bg-white text-zinc-900 transition hover:bg-zinc-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-30 disabled:hover:bg-white dark:bg-zinc-900 dark:text-white dark:hover:bg-zinc-700 dark:disabled:hover:bg-zinc-900"
+                        aria-label="Next track"
+                        title="{{ __('Next track') }}"
+                        data-test="global-player-next"
+                    >
+                        <svg class="h-[0.975rem] w-[0.975rem] lg:h-3 lg:w-3" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M6 18l8.5-6L6 6v12zM16 6h2v12h-2z"/>
                         </svg>
-                    </template>
-                </button>
-
-                <button
-                    type="button"
-                    x-on:click="previous()"
-                    :disabled="! currentTrack"
-                    class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-zinc-700 transition hover:bg-zinc-100 disabled:opacity-30 disabled:hover:bg-transparent dark:text-zinc-300 dark:hover:bg-zinc-800"
-                    aria-label="Previous track"
-                    title="{{ __('Previous track') }}"
-                    data-test="global-player-previous"
-                >
-                    <svg class="h-3 w-3" viewBox="0 0 24 24" fill="currentColor">
-                        <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/>
-                    </svg>
-                </button>
-
-                <button
-                    type="button"
-                    x-on:click="next()"
-                    :disabled="currentIndex < 0 || currentIndex >= queue.length - 1"
-                    class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-zinc-700 transition hover:bg-zinc-100 disabled:opacity-30 disabled:hover:bg-transparent dark:text-zinc-300 dark:hover:bg-zinc-800"
-                    aria-label="Next track"
-                    title="{{ __('Next track') }}"
-                    data-test="global-player-next"
-                >
-                    <svg class="h-3 w-3" viewBox="0 0 24 24" fill="currentColor">
-                        <path d="M6 18l8.5-6L6 6v12zM16 6h2v12h-2z"/>
-                    </svg>
-                </button>
+                    </button>
+                </div>
 
 
-                <div class="min-w-0 flex-1">
+                {{-- The middle column (title, artist, follow,
+                     waveform, seek bar) is HIDDEN below `lg`:
+                     on a phone the bar is transport controls only,
+                     so the +30% controls fit without crowding and
+                     the bar can hug them. Desktop keeps everything. --}}
+                <div class="min-w-0 hidden lg:block flex-1">
                     <div class="flex items-baseline gap-2 truncate">
-                        <span class="truncate text-sm font-medium" x-text="currentTrack.title"></span>
-                        <span class="truncate text-xs text-zinc-500 dark:text-zinc-400" x-text="currentTrack.artist"></span>
+                        <span class="truncate text-[1.1375rem] leading-5 lg:text-sm font-medium text-zinc-50 dark:text-zinc-900" x-text="currentTrack.title"></span>
+                        <span class="truncate text-[0.975rem] leading-4 lg:text-xs text-zinc-400 dark:text-zinc-500" x-text="currentTrack.artist"></span>
 
                         {{-- Follow the artist of the track that is
                              playing. The state comes from the
@@ -112,20 +136,20 @@
                             :aria-pressed="followingArtist ? 'true' : 'false'"
                             :aria-label="followLabel"
                             :title="followingArtist ? 'Unfollow' : 'Follow'"
-                            class="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium transition disabled:cursor-not-allowed disabled:opacity-50"
+                            class="shrink-0 rounded px-1.5 py-0.5 text-[14.3px] leading-4 lg:text-[11px] font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:cursor-not-allowed disabled:opacity-50"
                             :class="followingArtist
                                 ? 'bg-rose-500 text-white'
-                                : 'text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40'"
+                                : 'bg-white text-zinc-900 hover:bg-zinc-200 dark:bg-zinc-900 dark:text-white dark:hover:bg-zinc-700'"
                             data-test="global-player-follow"
                         >
                             <span class="inline-flex items-center gap-1">
                                 <template x-if="followingArtist">
-                                    <svg class="h-3 w-3" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                    <svg class="h-[0.975rem] w-[0.975rem] lg:h-3 lg:w-3" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                                         <path d="M9 12l2 2 4-4m5.5-2A9.5 9.5 0 1 1 3 12a9.5 9.5 0 0 1 16.5-6z"/>
                                     </svg>
                                 </template>
                                 <template x-if="! followingArtist">
-                                    <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                    <svg class="h-[0.975rem] w-[0.975rem] lg:h-3 lg:w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                                         <path d="M15 19v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" stroke-linecap="round" stroke-linejoin="round"/>
                                         <circle cx="8.5" cy="7" r="4"/>
                                         <path d="M20 8v6m3-3h-6" stroke-linecap="round" stroke-linejoin="round"/>
@@ -144,10 +168,10 @@
                     ></div>
 
                     <div class="mt-0.5 flex items-center gap-2" data-test="global-player-progress">
-                        <span class="shrink-0 text-xs tabular-nums text-zinc-500 dark:text-zinc-400" x-text="formatTime(position)" data-test="global-player-progress-position"></span>
+                        <span class="shrink-0 text-[0.975rem] leading-4 lg:text-xs tabular-nums text-zinc-400 dark:text-zinc-500" x-text="formatTime(position)" data-test="global-player-progress-position"></span>
 
                         <div
-                            class="group relative h-1 flex-1 cursor-pointer overflow-visible rounded-full bg-zinc-300 dark:bg-zinc-600"
+                            class="group relative h-[0.325rem] lg:h-1 flex-1 cursor-pointer overflow-visible rounded-full bg-zinc-600 dark:bg-zinc-300"
                             role="slider"
                             :aria-valuemin="0"
                             :aria-valuemax="duration || 0"
@@ -163,87 +187,101 @@
                                 data-test="global-player-progress-fill"
                             ></div>
                             <div
-                                class="pointer-events-none absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-rose-500 bg-white shadow-sm transition-transform group-hover:scale-110 dark:bg-zinc-900"
+                                class="pointer-events-none absolute top-1/2 h-[0.975rem] w-[0.975rem] lg:h-3 lg:w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-rose-500 bg-zinc-900 shadow-sm transition-transform group-hover:scale-110 dark:bg-white"
                                 :style="progressHandleStyle"
                                 data-test="global-player-progress-handle"
                             ></div>
                         </div>
 
-                        <span class="shrink-0 text-xs tabular-nums text-zinc-500 dark:text-zinc-400" x-text="formatTime(duration)" data-test="global-player-progress-duration"></span>
+                        <span class="shrink-0 text-[0.975rem] leading-4 lg:text-xs tabular-nums text-zinc-400 dark:text-zinc-500" x-text="formatTime(duration)" data-test="global-player-progress-duration"></span>
                     </div>
                 </div>
 
-                {{-- Shuffle and repeat, next to the Queue button
-                     at the end of the bar. The same buttons are in
-                     the queue panel (see
+                {{-- Shuffle and repeat are the LEFT flank on
+                     mobile: their zone is `flex-1`, balancing the
+                     like/queue zone on the right so the transport
+                     trio between them sits centered. On desktop
+                     the wrapper dissolves (`lg:contents`) and the
+                     component lands back at the end of the bar,
+                     next to the Queue button. The same buttons
+                     are in the queue panel (see
                      `resources/views/components/player-mode-buttons.blade.php`). --}}
-                <x-player-mode-buttons />
+                <div class="order-1 flex flex-1 items-center gap-2 lg:order-none lg:contents">
+                    <x-player-mode-buttons />
+                </div>
 
-                {{-- Like the track that is playing. The icon swaps
-                     between the filled and the outline heart, and the
-                     count sits next to it. The state is read from
-                     the server whenever the track changes (see
-                     `_syncLikeState()` in the player). --}}
-                <button
-                    type="button"
-                    @if (auth()->guest())
-                        {{-- A guest gets the "sign in to continue" modal
-                             instead of a like that does nothing. --}}
-                        data-auth-required="like"
-                    @else
-                        x-on:click="toggleLike()"
-                    @endif
-                    class="inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs font-medium text-zinc-600 transition hover:bg-zinc-50 disabled:hover:bg-transparent dark:text-zinc-300 dark:hover:bg-zinc-800"
-                    :class="liked ? 'text-rose-500' : ''"
-                    :aria-label="likeLabel"
-                    :aria-pressed="liked ? 'true' : 'false'"
-                    aria-label="{{ __('Like the track that is playing') }}"
-                    :title="liked ? @js(__('Unlike')) : @js(__('Like'))"
-                    data-test="global-player-like"
-                >
-                    {{-- ONE icon at a time: the filled heart while
-                         the track is liked, the outline otherwise.
-                         `<template x-if>` keeps the inactive icon
-                         out of the DOM. --}}
-                    <template x-if="liked">
-                        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
-                        </svg>
-                    </template>
-                    <template x-if="! liked">
-                        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
-                            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
-                        </svg>
-                    </template>
-                    <span
-                        class="tabular-nums"
-                        x-show="likesCount > 0"
-                        x-cloak
-                        data-test="global-player-likes-count"
-                        x-text="likesCount"
-                    ></span>
-                </button>
+                {{-- Like and Queue are the RIGHT flank on mobile:
+                     their zone is `flex-1` with the buttons
+                     justified to the end, balancing the
+                     shuffle/repeat zone on the left. On desktop
+                     the wrapper dissolves (`lg:contents`) and the
+                     two buttons sit flat in the row, like they
+                     always have. --}}
+                <div class="order-3 flex flex-1 items-center justify-end gap-2 lg:order-none lg:contents">
+                    <button
+                        type="button"
+                        @if (auth()->guest())
+                            {{-- A guest gets the "sign in to continue" modal
+                                 instead of a like that does nothing. --}}
+                            data-auth-required="like"
+                        @else
+                            x-on:click="toggleLike()"
+                        @endif
+                        class="inline-flex h-[1.95rem] lg:h-6 shrink-0 items-center gap-1 rounded-md bg-white px-1.5 text-[0.975rem] leading-4 lg:text-xs font-medium text-zinc-900 transition hover:bg-zinc-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:hover:bg-white dark:bg-zinc-900 dark:text-white dark:hover:bg-zinc-700 dark:disabled:hover:bg-zinc-900"
+                        :class="liked ? 'text-rose-500' : ''"
+                        :aria-label="likeLabel"
+                        :aria-pressed="liked ? 'true' : 'false'"
+                        aria-label="{{ __('Like the track that is playing') }}"
+                        :title="liked ? @js(__('Unlike')) : @js(__('Like'))"
+                        data-test="global-player-like"
+                    >
+                        {{-- ONE icon at a time: the filled heart while
+                             the track is liked, the outline otherwise.
+                             `<template x-if>` keeps the inactive icon
+                             out of the DOM. --}}
+                        <template x-if="liked">
+                            <svg class="h-[1.1375rem] w-[1.1375rem] lg:h-3.5 lg:w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+                            </svg>
+                        </template>
+                        <template x-if="! liked">
+                            <svg class="h-[1.1375rem] w-[1.1375rem] lg:h-3.5 lg:w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
+                                <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+                            </svg>
+                        </template>
+                        <span
+                            class="tabular-nums"
+                            x-show="likesCount > 0"
+                            x-cloak
+                            data-test="global-player-likes-count"
+                            x-text="likesCount"
+                        ></span>
+                    </button>
 
-                <button
-                    type="button"
-                    x-on:click="openQueue()"
-                    class="relative flex h-6 shrink-0 items-center gap-1 rounded-md border border-zinc-200 px-2 text-xs font-medium text-zinc-700 transition hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                    aria-label="Open queue"
-                    title="{{ __('Queue') }}"
-                    data-test="global-player-queue-button"
-                >
-                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
-                        <path d="M3 10h11v2H3zm0-4h11v2H3zm0 8h7v2H3zm14-1.5l5 3-5 3z"/>
-                    </svg>
-                    <span class="hidden sm:inline">Queue</span>
-                    <span
-                        x-show="queue.length > 0"
-                        x-cloak
-                        class="rounded-full bg-zinc-900 px-1.5 text-[10px] font-semibold tabular-nums text-white dark:bg-white dark:text-zinc-900"
-                        x-text="queue.length"
-                        data-test="global-player-queue-count"
-                    ></span>
-                </button>
+                    <button
+                        type="button"
+                        x-on:click="openQueue()"
+                        class="relative flex h-[1.95rem] lg:h-6 shrink-0 items-center gap-1 rounded-md bg-white px-2 text-[0.975rem] leading-4 lg:text-xs font-medium text-zinc-900 transition hover:bg-zinc-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:bg-zinc-900 dark:text-white dark:hover:bg-zinc-700"
+                        aria-label="Open queue"
+                        title="{{ __('Queue') }}"
+                        data-test="global-player-queue-button"
+                    >
+                        <svg class="h-[1.1375rem] w-[1.1375rem] lg:h-3.5 lg:w-3.5" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M3 10h11v2H3zm0-4h11v2H3zm0 8h7v2H3zm14-1.5l5 3-5 3z"/>
+                        </svg>
+                        <span class="hidden sm:inline">Queue</span>
+                        {{-- The count pill sits INSIDE the filled
+                             button, so it inverts the button's own
+                             palette to stay readable. --}}
+                        <span
+                            x-show="queue.length > 0"
+                            x-cloak
+                            class="rounded-full bg-zinc-900 px-1.5 text-[13px] lg:text-[10px] font-semibold tabular-nums text-white dark:bg-white dark:text-zinc-900"
+                            x-text="queue.length"
+                            data-test="global-player-queue-count"
+                        ></span>
+                    </button>
+                </div>
             </div>
         </div>
     </template>

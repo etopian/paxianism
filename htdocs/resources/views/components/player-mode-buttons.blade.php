@@ -21,24 +21,37 @@
 @php
     $isPanel = $context === 'panel';
 
-    $buttonSize = $isPanel ? 'h-7 w-7' : 'h-6 w-6';
-    $iconSize = $isPanel ? 'h-4 w-4' : 'h-3.5 w-3.5';
+    $buttonSize = $isPanel ? 'h-7 w-7' : 'h-[1.95rem] w-[1.95rem] lg:h-6 lg:w-6';
+    $iconSize = $isPanel ? 'h-4 w-4' : 'h-[1.1375rem] w-[1.1375rem] lg:h-3.5 lg:w-3.5';
 
     $shuffleTest = $isPanel ? 'queue-panel-shuffle' : 'global-player-shuffle';
     $repeatTest = $isPanel ? 'queue-panel-repeat' : 'global-player-repeat';
+
+    // The BAR sits on the inverted slab (dark in light mode,
+    // light in dark mode), so its buttons wear the play
+    // button's filled palette; the text colour travels in the
+    // Alpine ternary so the active rose state wins cleanly.
+    // The PANEL floats over the page (not over the slab) and
+    // keeps its ghost styling.
+    $buttonFill = $isPanel
+        ? 'hover:bg-zinc-100 dark:hover:bg-zinc-800'
+        : 'bg-white hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-700';
+    $idleText = $isPanel
+        ? "'text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white'"
+        : "'text-zinc-900 dark:text-white'";
 @endphp
 
-<div class="flex shrink-0 items-center gap-0.5">
+<div {{ $attributes->merge(['class' => 'flex shrink-0 items-center gap-0.5']) }}>
     {{-- Shuffle: the next track is picked at random from the
          queue instead of walking it in order. --}}
     <button
         type="button"
         x-on:click="toggleShuffle()"
-        :class="shuffle ? 'text-rose-500' : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white'"
+        :class="shuffle ? 'text-rose-500' : {{ $idleText }}"
         :aria-pressed="shuffle ? 'true' : 'false'"
         :aria-label="shuffle ? 'Shuffle on' : 'Shuffle off'"
         title="{{ __('Shuffle') }}"
-        class="flex {{ $buttonSize }} items-center justify-center rounded-full transition hover:bg-zinc-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:hover:bg-zinc-800"
+        class="flex {{ $buttonSize }} items-center justify-center rounded-full transition {{ $buttonFill }} focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
         data-test="{{ $shuffleTest }}"
     >
         <svg class="{{ $iconSize }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -56,11 +69,11 @@
     <button
         type="button"
         x-on:click="cycleRepeat()"
-        :class="repeat !== 'off' ? 'text-rose-500' : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white'"
+        :class="repeat !== 'off' ? 'text-rose-500' : {{ $idleText }}"
         :aria-pressed="repeat !== 'off' ? 'true' : 'false'"
         :aria-label="repeat === 'one' ? 'Repeat one' : (repeat === 'all' ? 'Repeat all' : 'Repeat off')"
         title="{{ __('Repeat') }}"
-        class="flex {{ $buttonSize }} items-center justify-center rounded-full transition hover:bg-zinc-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:hover:bg-zinc-800"
+        class="flex {{ $buttonSize }} items-center justify-center rounded-full transition {{ $buttonFill }} focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
         data-test="{{ $repeatTest }}"
     >
         <template x-if="repeat !== 'one'">

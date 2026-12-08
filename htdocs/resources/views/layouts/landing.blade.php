@@ -49,6 +49,10 @@
         {{-- The lyrics modal (see the in-app layout). --}}
         <livewire:tracks.lyrics-modal />
 
+        {{-- The quick-search modal: the header's magnifying glass
+             opens it on ANY page (see the in-app layout). --}}
+        <livewire:search.search-modal />
+
         {{-- The share modal (see the in-app layout). --}}
         <livewire:tracks.share-modal />
 

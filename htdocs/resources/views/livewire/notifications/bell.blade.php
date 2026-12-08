@@ -31,8 +31,10 @@
              its public properties to Alpine as plain variables in
              v4, so an `:class="$unread > 0 ..."` binding would
              throw "unread is not defined". --}}
+        {{-- 30% bigger below `lg` -- the icon-only mobile row
+             (see the header's nav icons). --}}
         <svg
-            class="size-5 transition-colors {{ $unread > 0 ? 'text-rose-500' : 'text-zinc-600 dark:text-zinc-300' }}"
+            class="size-[1.625rem] lg:size-5 transition-colors {{ $unread > 0 ? 'text-rose-500' : 'text-zinc-600 dark:text-zinc-300' }}"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"

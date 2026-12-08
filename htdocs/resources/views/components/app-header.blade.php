@@ -96,7 +96,7 @@
             data-test="header-brand"
         >
             <x-app-logo-icon class="size-7 object-contain" />
-            <span class="hidden text-base font-semibold md:inline">{{ config('app.name', 'Paxianism') }}</span>
+            <span class="hidden text-[1.3rem] leading-7 font-semibold md:inline">{{ config('app.name', 'Paxianism') }}</span>
         </a>
 
         {{-- Primary navigation. Labels collapse to icons on small
@@ -140,10 +140,14 @@
                     wire:navigate
                     @if ($isCurrent) aria-current="page" @endif
                     @if ($activePersona !== null) title="{{ __('View :persona', ['persona' => $activePersona->name]) }}" @endif
-                    class="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                    class="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[1.1375rem] leading-5 text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
                     data-test="header-nav-{{ $item['key'] }}"
                 >
-                    <flux:icon :icon="$item['icon']" class="size-4 shrink-0" />
+                    {{-- The icon is 30% bigger below `lg` -- that is
+                         where the label is hidden and the icon IS
+                         the whole button; the labelled desktop row
+                         keeps the quiet size-4 glyph. --}}
+                    <flux:icon :icon="$item['icon']" class="size-[1.3rem] lg:size-4 shrink-0" />
                     {{-- Every menu item shows its LABEL as the visible
                          text (the label is what the menu contract
                          promises). The persona entry names the
@@ -151,8 +155,8 @@
                          the screen-reader label on the narrow
                          screens, where there is no room for a
                          second word. --}}
-                    <span class="hidden md:inline">{{ __($item['label']) }}</span>
-                    <span class="sr-only md:hidden">
+                    <span class="hidden lg:inline">{{ __($item['label']) }}</span>
+                    <span class="sr-only lg:hidden">
                         {{ $activePersona !== null
                             ? __(':label: :persona', ['label' => __($item['label']), 'persona' => $activePersona->name])
                             : __($item['label']) }}
@@ -163,35 +167,25 @@
 
         <div class="flex-1"></div>
 
-        {{-- Search. A real GET form (so the query string is
-             shareable and the browser can restore it) on wider
-             screens; a link to the search page on small ones. --}}
-        <form
-            method="GET"
-            action="{{ route('search.index') }}"
-            role="search"
-            class="hidden sm:block"
-        >
-            <label for="site-search" class="sr-only">{{ __('Search') }}</label>
-            <input
-                id="site-search"
-                name="q"
-                type="search"
-                value="{{ request('q') }}"
-                placeholder="{{ __('Search') }}"
-                class="w-28 rounded-md border border-zinc-200 bg-white px-2 py-1.5 text-sm focus:w-44 focus:border-zinc-400 focus:outline-none dark:border-zinc-700 dark:bg-zinc-800 sm:w-44"
-                data-test="site-search-input"
-            />
-        </form>
-        <a
-            href="{{ route('search.index') }}"
-            wire:navigate
-            class="inline-flex h-8 w-8 items-center justify-center rounded-md text-zinc-600 hover:bg-zinc-100 sm:hidden dark:text-zinc-300 dark:hover:bg-zinc-800"
+        {{-- Search. ONE magnifying-glass button on every screen
+             (with a tooltip -- it is icon-only). It dispatches the
+             `header-search` window event; the quick-search modal
+             (`livewire:search.search-modal`, mounted next to the
+             lyrics / share modals) listens for it and opens itself
+             -- the same wire protocol the auth modal uses. The
+             results render INSIDE the modal, so a search never
+             leaves the page. --}}
+        <button
+            type="button"
+            class="inline-flex h-8 w-8 items-center justify-center rounded-md text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            x-data
+            x-on:click="$dispatch('header-search')"
+            title="{{ __('Search') }}"
             aria-label="{{ __('Search') }}"
-            data-test="header-search-link"
+            data-test="header-search-button"
         >
-            <flux:icon name="magnifying-glass" class="size-5" />
-        </a>
+            <flux:icon name="magnifying-glass" class="size-[1.625rem] lg:size-5" />
+        </button>
 
         {{-- Notifications. The bell lights up (rose) while there
              are unread notifications, and opens a dropdown with
@@ -271,21 +265,30 @@
                 aria-label="{{ __('Show the banner again') }}"
                 data-test="header-show-hero"
             >
-                <flux:icon.megaphone class="size-5" />
+                <flux:icon.megaphone class="size-[1.625rem] lg:size-5" />
             </a>
 
-            <a
-                href="{{ route('login') }}"
-                wire:navigate
-                class="rounded-md px-2 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                data-test="header-login-link"
-            >{{ __('Log in') }}</a>
-            <a
-                href="{{ route('register') }}"
-                wire:navigate
-                class="rounded-md bg-zinc-900 px-3 py-1.5 text-sm text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
-                data-test="header-register-link"
-            >{{ __('Sign up') }}</a>
+            {{-- One "Account" button instead of two links. A guest
+                 who clicks it gets the "sign in to continue" modal
+                 (the same dialog every guest-gated control opens):
+                 the delegated listener in auth-required.js turns the
+                 click into the `auth-required` window event and the
+                 modal -- mounted on the landing layout -- opens
+                 itself. No wire:click on purpose: a guest's click
+                 must not reach the server. --}}
+            <button
+                type="button"
+                class="inline-flex items-center gap-1.5 rounded-md bg-zinc-900 px-2 py-1.5 text-[1.1375rem] leading-5 text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200 md:px-3"
+                data-auth-required=""
+                data-test="header-account-button"
+            >
+                <flux:icon.user-circle class="size-[1.3rem] lg:size-4 shrink-0" />
+                {{-- Icon-only below the `lg` breakpoint (the same
+                     pattern the primary nav items use): the visible
+                     label collapses, the screen-reader label stays. --}}
+                <span class="hidden lg:inline">{{ __('Account') }}</span>
+                <span class="sr-only lg:hidden">{{ __('Account') }}</span>
+            </button>
         @endauth
     </div>
 

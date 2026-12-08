@@ -36,7 +36,9 @@
             ></span>
         @endif
 
-        <flux:icon name="chat-bubble-left-right" class="size-5" />
+        {{-- 30% bigger below `lg` -- the icon-only mobile row
+             (see the header's nav icons). --}}
+        <flux:icon name="chat-bubble-left-right" class="size-[1.625rem] lg:size-5" />
 
         @if ($unread > 0)
             <span

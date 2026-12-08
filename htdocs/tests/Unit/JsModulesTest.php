@@ -3880,9 +3880,8 @@ class JsModulesTest extends TestCase
 
         $bar = $this->extractProgressBar($blade);
 
-        $this->assertStringContainsString('h-1', $bar, 'track must be h-1 (4 px) so it reads as a real bar, not a hairline');
-        $this->assertStringContainsString('bg-zinc-300', $bar, 'track needs enough contrast against the white bar to be visible');
-        $this->assertStringContainsString('dark:bg-zinc-600', $bar, 'dark-mode track also needs visible contrast');
+        $this->assertStringContainsString('h-[0.325rem] lg:h-1', $bar, 'track must be visible: 4.6 px on mobile, h-1 (3.5 px) on desktop -- a real bar, not a hairline');
+        $this->assertStringContainsString('bg-zinc-600 dark:bg-zinc-300', $bar, 'track needs contrast against the INVERTED bar in both modes: the bar is dark in light mode (needs a light track) and light in dark mode');
 
         $handle = $this->extractProgressHandle($blade);
         $this->assertStringNotContainsString(
@@ -3890,7 +3889,7 @@ class JsModulesTest extends TestCase
             $handle,
             'handle must be visible by default (no opacity-0), not just on hover',
         );
-        $this->assertStringContainsString('h-3 w-3', $handle, 'handle must be 12 px so it reads as a grabbable dot');
+        $this->assertStringContainsString('h-[0.975rem] w-[0.975rem] lg:h-3 lg:w-3', $handle, 'handle must read as a grabbable dot (13.7 px on mobile, 10.5 px on desktop)');
     }
 
     private function extractProgressBar(string $blade): string

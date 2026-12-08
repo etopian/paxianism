@@ -86,6 +86,14 @@
              can open it from any page. --}}
         <livewire:tracks.lyrics-modal />
 
+        {{-- The quick-search modal. The header's magnifying glass
+             dispatches the `header-search` window event and THIS
+             component opens: the results render in the modal, so a
+             search never leaves the page. Mounted on BOTH layouts
+             -- the search button is on every screen, for guests
+             and signed-in users alike. --}}
+        <livewire:search.search-modal />
+
         {{-- The share modal. Same story: the "Share" button on
              the track page AND the one on any track card open
              it from anywhere. --}}

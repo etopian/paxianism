@@ -60,36 +60,20 @@
     data-test="track-card-soundcloud"
     data-track-id="{{ $track->id }}"
 >
-    {{-- sound__artwork: square cover, 80 px on mobile,
-         112 px on sm+. The whole block is a link to the
-         track page so clicking the cover (anywhere except
-         the play button) navigates there. wire:navigate
-         is used so navigation feels like a SPA transition
-         rather than a full page reload. --}}
+    {{-- sound__artwork: the cover column, 112 px on sm+.
+         BELOW `sm` IT IS HIDDEN -- there the cover stands to
+         the LEFT of the play button, inside the header row
+         (see the second copy in `soundTitle`). The whole block
+         is a link to the track page so clicking the cover
+         (anywhere except the play button) navigates there;
+         wire:navigate is used so navigation feels like a SPA
+         transition rather than a full page reload. The cover
+         markup itself is the shared `x-track-card-cover`. --}}
     <div
-        class="sound__artwork flex shrink-0 items-center gap-3 sm:block"
+        class="sound__artwork hidden shrink-0 items-center gap-3 sm:block"
         data-test="track-card-soundcloud-artwork"
     >
-        <a
-            href="{{ route('tracks.show', ['persona' => $track->persona->slug, 'track' => $track->slug]) }}"
-            wire:navigate
-            draggable="true"
-            class="sound__coverArt relative block h-20 w-20 shrink-0 overflow-hidden rounded bg-zinc-200 sm:h-28 sm:w-28 dark:bg-zinc-800"
-            aria-label="{{ __('Open :title', ['title' => $track->title]) }}"
-        >
-            @if ($track->cover_image_path)
-                <img
-                    src="{{ \App\Support\StorageUrl::public($track->cover_image_path) }}"
-                    alt="{{ $track->title }}"
-                    class="h-full w-full object-cover"
-                    loading="lazy"
-                />
-            @else
-                <div class="flex h-full w-full items-center justify-center text-zinc-500 dark:text-zinc-400">
-                    <flux:icon.musical-note class="h-7 w-7 sm:h-10 sm:w-10" />
-                </div>
-            @endif
-        </a>
+        <x-track-card-cover :track="$track" :large="true" />
     </div>
 
     {{-- sound__content: the right column. min-w-0
@@ -133,6 +117,18 @@
             data-test="track-card-soundcloud-header"
         >
             <div class="soundTitle flex min-w-0 items-start gap-3">
+                {{-- The cover, LEFT of the play button, on the
+                     narrow screens only (below `sm`, where the
+                     card is stacked). It is the second copy of
+                     `x-track-card-cover` -- see the hidden
+                     `sound__artwork` column above for why. The
+                     wrapper is `aria-hidden` (the screen reader
+                     already has the canonical link) and the link
+                     inside is not focusable. --}}
+                <div class="sm:hidden" aria-hidden="true" data-test="track-card-soundcloud-artwork-mobile">
+                    <x-track-card-cover :track="$track" :focusable="false" />
+                </div>
+
                 {{-- play button (round, rose-500 background
                      so it reads as the primary CTA on the
                      card). Sits on the left of the title
@@ -178,6 +174,9 @@
                      player's current track AND the
                      global player is actively
                      playing). --}}
+                {{-- 30% bigger below `lg` -- the touch target
+                     grows where phones and tablets tap it
+                     (see the header's mobile icons). --}}
                 <button
                     type="button"
                     x-on:click="onPlayClick({
@@ -188,7 +187,7 @@
                         duration_ms: @js($track->duration_ms),
                         cover_url: @js($track->cover_image_path ? \App\Support\StorageUrl::public($track->cover_image_path) : null),
                     })"
-                    class="soundTitle__playButton flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-rose-500 text-white shadow-md transition hover:bg-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-800"
+                    class="soundTitle__playButton flex h-[3.25rem] w-[3.25rem] lg:h-10 lg:w-10 shrink-0 items-center justify-center rounded-full bg-rose-500 text-white shadow-md transition hover:bg-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-800"
                     :aria-label="showPauseIcon ? @js(__('Pause :title', ['title' => $track->title])) : @js(__('Play :title', ['title' => $track->title]))"
                     :aria-pressed="showPauseIcon ? 'true' : 'false'"
                     aria-label="{{ __('Play :title', ['title' => $track->title]) }}"
@@ -218,7 +217,7 @@
                          and there's no first-paint flash. --}}
                     <template x-if="! showPauseIcon">
                         <svg
-                            class="ml-0.5 h-4 w-4"
+                            class="ml-0.5 h-[1.3rem] w-[1.3rem] lg:h-4 lg:w-4"
                             viewBox="0 0 24 24"
                             fill="currentColor"
                             aria-hidden="true"
@@ -228,7 +227,7 @@
                     </template>
                     <template x-if="showPauseIcon">
                         <svg
-                            class="h-4 w-4"
+                            class="h-[1.3rem] w-[1.3rem] lg:h-4 lg:w-4"
                             viewBox="0 0 24 24"
                             fill="currentColor"
                             aria-hidden="true"
@@ -444,9 +443,9 @@
                     data-test="track-card-soundcloud-like"
                 >
                     @if ($this->likedTrackIds !== null && in_array($track->id, $this->likedTrackIds, true))
-                        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                        <svg class="h-[1.1375rem] w-[1.1375rem] lg:h-3.5 lg:w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
                     @else
-                        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                        <svg class="h-[1.1375rem] w-[1.1375rem] lg:h-3.5 lg:w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
                     @endif
                     <span class="tabular-nums" data-test="track-card-soundcloud-likes-count">{{ $track->likes_count }}</span>
                 </button>
@@ -478,7 +477,7 @@
                     title="{{ __('Repost') }}"
                     data-test="track-card-soundcloud-repost"
                 >
-                    <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M7.08 5.72L4.05 2.69 1.02 5.72l1.06 1.06 1.22-1.22V9.75c0 1.52 1.23 2.75 2.75 2.75h2v-1.5h-2c-.69 0-1.25-.56-1.25-1.25V5.56l1.22 1.22L7.08 5.72ZM11.95 13.31 8.92 10.28l1.06-1.06 1.22 1.22V5.75c0-.69-.56-1.25-1.25-1.25h-2V3h2c1.52 0 2.75 1.23 2.75 2.75v4.69l1.22-1.22 1.06 1.06-3.03 3.03Z"/></svg>
+                    <svg class="h-[1.1375rem] w-[1.1375rem] lg:h-3.5 lg:w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M7.08 5.72L4.05 2.69 1.02 5.72l1.06 1.06 1.22-1.22V9.75c0 1.52 1.23 2.75 2.75 2.75h2v-1.5h-2c-.69 0-1.25-.56-1.25-1.25V5.56l1.22 1.22L7.08 5.72ZM11.95 13.31 8.92 10.28l1.06-1.06 1.22 1.22V5.75c0-.69-.56-1.25-1.25-1.25h-2V3h2c1.52 0 2.75 1.23 2.75 2.75v4.69l1.22-1.22 1.06 1.06-3.03 3.03Z"/></svg>
                     <span class="tabular-nums">{{ $track->reposts_count }}</span>
                 </button>
 
@@ -497,7 +496,7 @@
                         title="{{ __('Lyrics') }}"
                         data-test="track-card-soundcloud-lyrics"
                     >
-                        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <svg class="h-[1.1375rem] w-[1.1375rem] lg:h-3.5 lg:w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <path d="M4 5h16M4 10h10M4 15h13M4 20h8"/>
                         </svg>
                     </button>
@@ -559,7 +558,7 @@
                         title="{{ __('Edit') }}"
                         data-test="track-card-soundcloud-edit"
                     >
-                        <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M11.013 1.427a1.75 1.75 0 0 1 2.474 0l1.086 1.086a1.75 1.75 0 0 1 0 2.474l-8.61 8.61c-.21.21-.47.364-.756.445l-3.251.93a.75.75 0 0 1-.927-.928l.929-3.25c.081-.286.235-.547.445-.758l8.61-8.611Zm.176 4.236L2.677 14.17l-.92.331.331-.92 8.51-8.51-.41-.408Z"/></svg>
+                        <svg class="h-[1.1375rem] w-[1.1375rem] lg:h-3.5 lg:w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M11.013 1.427a1.75 1.75 0 0 1 2.474 0l1.086 1.086a1.75 1.75 0 0 1 0 2.474l-8.61 8.61c-.21.21-.47.364-.756.445l-3.251.93a.75.75 0 0 1-.927-.928l.929-3.25c.081-.286.235-.547.445-.758l8.61-8.611Zm.176 4.236L2.677 14.17l-.92.331.331-.92 8.51-8.51-.41-.408Z"/></svg>
                         <span>{{ __('Edit') }}</span>
                     </a>
                 @endif
@@ -604,7 +603,7 @@
                         data-test="track-card-promote"
                     >
                         <svg
-                            class="h-3.5 w-3.5"
+                            class="h-[1.1375rem] w-[1.1375rem] lg:h-3.5 lg:w-3.5"
                             viewBox="0 0 16 16"
                             fill="{{ $track->is_promoted ? 'currentColor' : 'none' }}"
                             stroke="currentColor"
@@ -638,7 +637,7 @@
                         title="{{ __('Share') }}"
                         data-test="track-card-soundcloud-share"
                     >
-                        <x-share-nodes-icon class="h-3.5 w-3.5" />
+                        <x-share-nodes-icon class="h-[1.1375rem] w-[1.1375rem] lg:h-3.5 lg:w-3.5" />
                     </button>
                 @endif
 
@@ -703,7 +702,7 @@
                         data-test="track-card-soundcloud-more"
                         data-track-card-more-trigger
                     >
-                        <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 8c0-.83-.67-1.5-1.51-1.5C1.67 6.5 1 7.17 1 8s.67 1.5 1.49 1.5C3.33 9.5 4 8.83 4 8zm5.5 0c0-.83-.67-1.5-1.5-1.5S6.5 7.17 6.5 8s.67 1.5 1.5 1.5S9.5 8.83 9.5 8zm5.5 0c0-.83-.66-1.5-1.49-1.5C12.66 6.5 12 7.17 12 8s.66 1.5 1.51 1.5c.83 0 1.49-.67 1.49-1.5z"/></svg>
+                        <svg class="h-[1.1375rem] w-[1.1375rem] lg:h-3.5 lg:w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 8c0-.83-.67-1.5-1.51-1.5C1.67 6.5 1 7.17 1 8s.67 1.5 1.49 1.5C3.33 9.5 4 8.83 4 8zm5.5 0c0-.83-.67-1.5-1.5-1.5S6.5 7.17 6.5 8s.67 1.5 1.5 1.5S9.5 8.83 9.5 8zm5.5 0c0-.83-.66-1.5-1.49-1.5C12.66 6.5 12 7.17 12 8s.66 1.5 1.51 1.5c.83 0 1.49-.67 1.49-1.5z"/></svg>
                     </button>
                     <div
                         x-show="moreOpen"
