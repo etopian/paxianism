@@ -20,6 +20,20 @@
 // render @stack('head') and (b) an inline script in the head can
 // run after Alpine has already booted.
 
+// Debounce windows for the USER-initiated transport actions.
+//
+// A flappy double-click on play would fire `track-selected`
+// twice and tear the wavesurfer down mid-load (the second
+// load() destroys the instance the first one is still waiting
+// on), and a rapid play/pause click pair would flip the
+// queued-toggle parity counter twice and desync the icon from
+// the audio. The locks are set ONLY by the user entry points
+// (playTrack, togglePlay, next, previous) -- load() itself is
+// never guarded, so the auto-advance on `finish` keeps working
+// inside a lock window.
+const TRANSPORT_DEBOUNCE_MS = 1000;
+const LOAD_DEBOUNCE_MS = 2000;
+
 export function registerGlobalPlayer(Alpine) {
     // The factory accepts an optional `initial` object
     // for backward compatibility with any caller that
@@ -171,6 +185,13 @@ export function registerGlobalPlayer(Alpine) {
         // back. The flag is reset whenever a new track is loaded
         // (see load()).
         _previousRestarted: false,
+
+        // Debounce: until this timestamp the user-initiated
+        // transport entries (playTrack, togglePlay, next,
+        // previous) ignore clicks. See the module constants
+        // above for the two windows and why load() itself is
+        // never locked.
+        _actionLockUntil: 0,
 
         // Playback preferences.
         //
@@ -442,6 +463,13 @@ export function registerGlobalPlayer(Alpine) {
         // handler.
         async playTrack(track) {
             if (! track) return;
+            // Debounce: a second click while the first load is
+            // still in flight would tear the wavesurfer down and
+            // restart it -- the double-click-on-a-card race. This
+            // is the longest window (2s): the load + peaks fetch
+            // is exactly what the extra second protects.
+            if (this._isActionLocked()) return;
+            this._lockActions(LOAD_DEBOUNCE_MS);
             // Playing a track must NEVER throw the queue away.
             //
             // Two cases:
@@ -1664,6 +1692,12 @@ export function registerGlobalPlayer(Alpine) {
         async next() {
             if (this.currentIndex < 0) return;
 
+            // Debounce: a flappy double-click would advance one
+            // track, then immediately advance again. Short window
+            // -- skipping through a queue must stay snappy.
+            if (this._isActionLocked()) return;
+            this._lockActions(TRANSPORT_DEBOUNCE_MS);
+
             // "Repeat one" ignores the queue: the same track
             // plays again.
             if (this.repeat === 'one') {
@@ -1697,6 +1731,12 @@ export function registerGlobalPlayer(Alpine) {
             // restart the track and the user could never go back.
             // It is reset in load(), so a new track starts the
             // two-step cycle over.
+            // The RESTART press is not debounced: seeking the
+            // playhead back to 0 twice is harmless, and the
+            // two-step button must stay fast (a quick press pair
+            // means "restart, then go back"). The GO-BACK press
+            // (which loads the previous track) is debounced below.
+            if (this._previousRestarted && this._isActionLocked()) return;
             if (! this._previousRestarted) {
                 this._previousRestarted = true;
                 this._seekToStart();
@@ -1704,6 +1744,9 @@ export function registerGlobalPlayer(Alpine) {
                 return;
             }
 
+            // The go-back branch loads a track: open the same
+            // short window the other transport buttons use.
+            this._lockActions(TRANSPORT_DEBOUNCE_MS);
             if (this.shuffle) {
                 // A random other track from the queue.
                 const candidates = this.queue.filter((item) => item.id !== this.currentTrack?.id);
@@ -1953,7 +1996,27 @@ export function registerGlobalPlayer(Alpine) {
             this.artistFollowersCount = Number(state?.followers_count ?? this.artistFollowersCount);
         },
 
+        // -- Action debounce --------------------------------------
+
+        // True while the window opened by the last user-initiated
+        // action is still open.
+        _isActionLocked() {
+            return Date.now() < this._actionLockUntil;
+        },
+
+        // Opens the debounce window for `ms` more milliseconds.
+        _lockActions(ms) {
+            this._actionLockUntil = Date.now() + ms;
+        },
+
         togglePlay() {
+            // Debounce: swallow flappy double-clicks -- a
+            // play/pause pair inside one load would flip the
+            // queued-toggle parity counter twice and desync the
+            // icon from the audio. The window is short (1s):
+            // pausing must stay responsive.
+            if (this._isActionLocked()) return;
+            this._lockActions(TRANSPORT_DEBOUNCE_MS);
             if (this.wavesurfer) {
                 // Only call playPause() if the
                 // wavesurfer has actually finished

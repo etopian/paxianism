@@ -5339,4 +5339,80 @@ REGEX;
             'communityTrackCard must locate the global player via the `data-test="global-player-root"` attribute (same pattern as card-waveform.js, decoupled from Alpine internals)',
         );
     }
+
+    public function test_global_player_transport_actions_are_debounced(): void
+    {
+        // The user entry points of the global player ignore
+        // clicks for a short window after each action: a flappy
+        // double-click on play used to fire `track-selected`
+        // twice and tear the wavesurfer down mid-load, and a
+        // rapid play/pause pair flipped the queued-toggle parity
+        // counter twice. Pin the mechanism: the lock state, the
+        // helper, the guard in all four entry points, and the
+        // rule that load() itself is never guarded (the
+        // auto-advance on `finish` must keep working inside a
+        // lock window).
+        $module = file_get_contents(
+            base_path('resources/js/player/global-player.js'),
+        );
+        $this->assertNotFalse($module);
+
+        $this->assertStringContainsString('TRANSPORT_DEBOUNCE_MS', $module, 'the short window for togglePlay / next / previous must be named');
+        $this->assertStringContainsString('LOAD_DEBOUNCE_MS', $module, 'the longer window for playTrack (a fresh wavesurfer load) must be named');
+        $this->assertStringContainsString('_actionLockUntil', $module, 'the lock deadline must live in the factory state');
+        $this->assertStringContainsString('_isActionLocked()', $module, 'the guard helper must exist');
+
+        // Each user entry point checks the lock and opens it.
+        foreach (['async playTrack(track)', 'togglePlay()', 'async next()', 'async previous()'] as $entry) {
+            $this->assertStringContainsString($entry, $module, "the {$entry} entry point must exist");
+        }
+        $this->assertMatchesRegularExpression(
+            '/async playTrack\(track\) \{[^}]*?if \(this\._isActionLocked\(\)\) return;/s',
+            $module,
+            'playTrack must bail out while the action lock is open',
+        );
+        $this->assertMatchesRegularExpression(
+            '/togglePlay\(\) \{[^}]*?if \(this\._isActionLocked\(\)\) return;/s',
+            $module,
+            'togglePlay must bail out while the action lock is open',
+        );
+        $this->assertMatchesRegularExpression(
+            '/async next\(\) \{[^}]*?if \(this\._isActionLocked\(\)\) return;/s',
+            $module,
+            'next must bail out while the action lock is open',
+        );
+
+        // load() itself must stay unguarded (the auto-advance on
+        // `finish` calls it directly and must never be dropped).
+        $this->assertDoesNotMatchRegularExpression(
+            '/async load\(track, options\) \{[^}]*?_isActionLocked/s',
+            $module,
+            'load() must NOT check the action lock -- the auto-advance on finish calls it directly',
+        );
+    }
+
+    public function test_card_play_button_is_debounced_after_it_starts_a_play(): void
+    {
+        // The card's play button ignores clicks for a couple of
+        // seconds after it dispatched `track-selected`: the
+        // flappy double-click on a card is exactly the
+        // restart-the-load race. The lock is per card instance.
+        $module = file_get_contents(
+            base_path('resources/js/player/card-waveform.js'),
+        );
+        $this->assertNotFalse($module);
+
+        $this->assertStringContainsString('CARD_PLAY_DEBOUNCE_MS', $module, 'the card debounce window must be named');
+        $this->assertStringContainsString('_playLockedUntil', $module, 'the card lock deadline must live in the factory state');
+        $this->assertMatchesRegularExpression(
+            '/onPlayClick\(payload\) \{[^}]*?if \(Date\.now\(\) < this\._playLockedUntil\) return;/s',
+            $module,
+            'onPlayClick must bail out while the card lock is open',
+        );
+        $this->assertMatchesRegularExpression(
+            '/CustomEvent\(.track-selected.\, \{ detail: payload \}\)\);\s*\}\s*,?\s*$/m',
+            $module,
+            'sanity: the dispatch is still the last statement of onPlayClick',
+        );
+    }
 }

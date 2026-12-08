@@ -66,6 +66,16 @@
 // view carries the same gradient as a static Tailwind
 // class.
 
+// Milliseconds a card's play button ignores clicks after it
+// dispatches a play. A flappy double-click would fire
+// `track-selected` twice and tear the global player's
+// wavesurfer down mid-load (the second load destroys the
+// instance the first one is still waiting on). The lock is
+// PER CARD: another card stays clickable, so switching tracks
+// is never blocked -- only re-clicking the card that just
+// started playing is.
+const CARD_PLAY_DEBOUNCE_MS = 2000;
+
 export function registerCardWaveform(Alpine) {
     Alpine.data('cardWaveform', (config) => ({
         // Three pieces of state from the Blade template:
@@ -838,7 +848,19 @@ export function registerCardWaveform(Alpine) {
         // a server roundtrip would re-render the
         // card and destroy the WaveSurfer instance
         // in the waveform below.
+        // Debounce: until this timestamp this card's play button
+        // ignores clicks (set when the card dispatches a play;
+        // see the module constant). Per-instance -- other cards
+        // are never locked.
+        _playLockedUntil: 0,
+
         onPlayClick(payload) {
+            // Debounce: ignore clicks for a couple of seconds
+            // after this card started a play (see the module
+            // constant) -- the flappy double-click is exactly the
+            // race the lock exists to prevent.
+            if (Date.now() < this._playLockedUntil) return;
+
             if (this.isCurrentTrack) {
                 const player = this._getGlobalPlayer();
                 if (player && typeof player.togglePlay === 'function') {
@@ -846,6 +868,7 @@ export function registerCardWaveform(Alpine) {
                 }
                 return;
             }
+            this._playLockedUntil = Date.now() + CARD_PLAY_DEBOUNCE_MS;
             window.dispatchEvent(new CustomEvent('track-selected', { detail: payload }));
         },
 
