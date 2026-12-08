@@ -385,6 +385,32 @@ class Upload extends Component
     {
         $validated = $this->validate();
 
+        // The track link is either still FOLLOWING the title (it was
+        // never edited by hand -- it equals the slug of the previous
+        // title, or it is empty) or it is the artist's own. A following
+        // slug that collides with an existing track is uniquified like
+        // a generated one ("test" becomes "test-1") -- the artist only
+        // typed a title, so a hard error would be rude. A HAND-TYPED
+        // slug that collides is an error: the link is theirs, and it
+        // must never be silently rewritten to "test-1". Without either
+        // check the insert dies on the `tracks.slug` unique constraint
+        // (the model's creating hook only generates when the slug is
+        // empty).
+        $slugIsFollowing = $validated['slug'] === ''
+            || $validated['slug'] === Str::slug((string) $this->previousTitle);
+
+        if ($slugIsFollowing) {
+            $validated['slug'] = Track::generateUniqueTrackSlug($this->title);
+            // The row below (and the redirect) read the property, so
+            // the uniquified value has to land there too -- the form
+            // then shows the link the track actually got.
+            $this->slug = $validated['slug'];
+        } elseif (Track::where('slug', $validated['slug'])->exists()) {
+            throw ValidationException::withMessages([
+                'slug' => __('This track link is already in use. Pick another one.'),
+            ]);
+        }
+
         // Rate limit: 10 uploads an hour per user. Uploads are the
         // most expensive thing a user can trigger (a 50 MB write
         // plus an ffmpeg run), so they get the tightest budget.

@@ -9,11 +9,16 @@ trait GeneratesUniqueTrackSlugs
     /**
      * Generate a unique slug for the track.
      *
+     * Public: the upload form calls it directly, so a slug that still
+     * FOLLOWS the title (and collides with an existing track) gets the
+     * same -2 suffix a generated slug would get -- while a hand-typed
+     * slug is never silently rewritten (it fails validation instead).
+     *
      * Mirrors App\Concerns\GeneratesUniqueTeamSlugs but does not consult
      * soft-deleted rows (tracks are not soft-deleted — owner deletes are
      * hard deletes with file cleanup, post-MVP).
      */
-    protected static function generateUniqueTrackSlug(string $title, ?int $excludeId = null): string
+    public static function generateUniqueTrackSlug(string $title, ?int $excludeId = null): string
     {
         $defaultSlug = Str::slug($title) ?: 'track';
 

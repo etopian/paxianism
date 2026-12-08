@@ -294,6 +294,80 @@ class TrackUploadFormTest extends TestCase
         $this->assertStringContainsString('wire:model.live.debounce.300ms="slug"', $html);
     }
 
+    public function test_a_taken_auto_track_link_is_uniquified_not_an_error(): void
+    {
+        Storage::fake('public');
+        Storage::fake('tracks');
+        Bus::fake();
+
+        $user = User::factory()->create();
+        Track::factory()->create(['title' => 'Test', 'slug' => 'test']);
+
+        // The artist only typed a title whose slug collides -- the
+        // link still FOLLOWS the title, so it is uniquified like a
+        // generated slug would be (the scheme counts the exact match
+        // as 0, so the first suffix is -1), not held against them.
+        Livewire::actingAs($user)
+            ->test(TrackUpload::class)
+            ->set('audio', $this->fakeAudio())
+            ->set('title', 'Test')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $track = Track::withoutGlobalScope('processed')->latest('id')->firstOrFail();
+        $this->assertSame('test-1', $track->slug);
+        // The original keeps its own link.
+        $this->assertSame('test', Track::withoutGlobalScope('processed')->where('slug', 'test')->firstOrFail()->slug);
+    }
+
+    public function test_a_taken_custom_track_link_fails_validation_without_saving(): void
+    {
+        Storage::fake('public');
+        Storage::fake('tracks');
+        Bus::fake();
+
+        $user = User::factory()->create();
+        Track::factory()->create(['slug' => 'test']);
+        $before = Track::withoutGlobalScope('processed')->count();
+
+        // The artist hand-typed "test" -- the link is theirs, so a
+        // collision is a form error, never a silent rewrite to
+        // "test-1". The check runs BEFORE the file write: the audio
+        // must not land on the disk for a refused upload.
+        Livewire::actingAs($user)
+            ->test(TrackUpload::class)
+            ->set('audio', $this->fakeAudio())
+            ->set('title', 'Something Else')
+            ->set('slug', 'test')
+            ->call('save')
+            ->assertHasErrors(['slug']);
+
+        $this->assertSame($before, Track::withoutGlobalScope('processed')->count());
+        Storage::disk('tracks')->assertDirectoryEmpty('audio');
+    }
+
+    public function test_a_free_custom_track_link_is_saved_verbatim(): void
+    {
+        Storage::fake('public');
+        Storage::fake('tracks');
+        Bus::fake();
+
+        $user = User::factory()->create();
+
+        Livewire::actingAs($user)
+            ->test(TrackUpload::class)
+            ->set('audio', $this->fakeAudio())
+            ->set('title', 'Something Else')
+            ->set('slug', 'my-own-link')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertSame(
+            'my-own-link',
+            Track::withoutGlobalScope('processed')->latest('id')->firstOrFail()->slug,
+        );
+    }
+
     public function test_a_private_track_is_stored_as_private(): void
     {
         Storage::fake('public');
