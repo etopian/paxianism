@@ -1345,6 +1345,18 @@ matches the slug of the PREVIOUS title (`#[Locked]
 $previousTitle` remembers it). Once the artist types a slug of
 their own, the field belongs to them.
 
+**Duplicate slugs are handled at save time, before the audio is
+written.** `Upload::save()` classifies the field: a slug that is
+empty or still follows the title is silently uniquified with
+`Track::generateUniqueTrackSlug()` (the trait method is public
+static for exactly that call) -- the suffix scheme counts the EXACT
+match as 0, so the first collision gets `-1`. A hand-typed slug
+that is already taken throws a `ValidationException` ("This track
+link is already in use. Pick another one.") instead of being
+silently rewritten -- the artist asked for a specific address. The
+check runs BEFORE `store()`, so a refused upload leaves no file on
+the disk.
+
 **The track factory sets every new column explicitly.** Eloquent
 does NOT read the column defaults back after an INSERT, so a track
 created by `Track::factory()` would report `commentable` as `null`
@@ -2667,6 +2679,98 @@ Coverage: `tests/Feature/Music/ProcessingTracksTest.php`.
   back after an INSERT.
 - Coverage: `tests/Feature/Music/StorageQuotaTest.php` (the tests
   that need a real duration are in the `RequiresFfmpeg` group).
+
+### The live "track finished processing" updates (Laravel Reverb)
+
+- **The pipeline:** `ProcessTrackAudio` dispatches
+  `App\Events\TrackProcessed` (`ShouldBroadcastNow`) at the END of
+  `handle()`; the event broadcasts on the track's PRIVATE channel
+  (`PrivateChannel('track.'.$id)` -- the constructor auto-prefixes
+  `private-`, so the wire name is `private-track.{id}`); the artist's
+  open track page re-renders with the waveform, without a reload.
+- **The browser socket is GATED.** `resources/views/partials/head.blade.php`
+  injects `window.BroadcastConfig` ({key, host, port, secure}) only for
+  `@auth` **AND** `BROADCAST_CONNECTION=reverb` -- guests and the test
+  suite never open a socket, which keeps the browser console clean
+  (the smoke tests fail on any console output). The Echo bootstrap
+  (`resources/js/broadcast/echo.js`) is a no-op without the config;
+  the connect-src directive must allow the SAME origin only when the
+  same condition holds -- that is why the origin builder
+  (`App\Support\Csp::broadcastConnectSrc()`) reads the SAME config the
+  head partial does, and why it returns `''` when broadcasting is off
+  (the directive stays tight `'self'`).
+- **NO `#[On('echo-private:...')]` on Livewire components.** Livewire
+  v4 parses echo listeners at render time and `console.warn("Laravel
+  Echo cannot be found")` on every GUEST track page when `window.Echo`
+  is undefined -- one line in the console, one failed smoke test. The
+  subscription is a plain JS module instead
+  (`resources/js/broadcast/track-processing.js`): it looks for the
+  `data-broadcast-track` marker (rendered on the processing notice,
+  managers only -- a stranger 404s on a processing track anyway),
+  subscribes, and re-dispatches a `track-processed` window event; the
+  view listens with `x-on:track-processed.window="$wire.$refresh()"`
+  (CSP-parseable). The module re-subscribes on `livewire:navigated`
+  and `Echo.leave()`s the old channel.
+- **The channel is gated by the POLICY** (`TrackPolicy::broadcast` =
+  `mayManageTrack`); the closure in `routes/channels.php` looks the
+  track up with `Track::withoutGlobalScopes()` on purpose -- the
+  channel exists for the processing window, which is exactly when the
+  `processed` scope hides the track.
+- **THE GOTCHA THAT COST AN HOUR: the channel closures register on the
+  BOOT-TIME default broadcaster.** `Broadcast::channel()` resolves the
+  default connection when `routes/channels.php` is loaded
+  (`bootstrap/app.php` `channels:` line). In production
+  `BROADCAST_CONNECTION=reverb` is already set at boot, so the
+  closures land on the reverb broadcaster that serves the auth
+  endpoint. With the test default (`null`) they land on the NULL
+  broadcaster -- and swapping the config later does NOT move them;
+  the auth endpoint answers 403 because its broadcaster has no
+  closures. A test that exercises `/broadcasting/auth` must set
+  `broadcasting.*` FIRST and then `require routes/channels.php`.
+- **Two config-key traps:** the config file is `config/broadcasting.php`
+  -- the keys are `broadcasting.default` / `broadcasting.connections.*`
+  (NOT `broadcast.*`; a `broadcast.default` override silently does
+  nothing and broadcasts vanish into the NullBroadcaster). And the
+  framework ships NO `Broadcast::fake()` -- a broadcast is asserted
+  with a small recording broadcaster registered via
+  `Broadcast::extend('recording', ...)` plus a
+  `broadcasting.connections.recording` entry (an extended driver still
+  needs its connections config).
+- **The docker deployment speaks `wss://ws.paxianism.com`.** The
+  `reverb` service binds `REVERB_SERVER_HOST:REVERB_SERVER_PORT`
+  (0.0.0.0:6001) INSIDE the stack and announces itself to the shared
+  nginx-proxy front door with `VIRTUAL_HOST` + `VIRTUAL_PORT` --
+  never publish 6001 raw. `REVERB_HOST`/`REVERB_PORT`/`REVERB_SCHEME`
+  (`ws.paxianism.com` / 443 / https) are the BROWSER-facing values:
+  Echo connects to `wss://ws.paxianism.com`, the proxy terminates TLS
+  and relays to the container. `docker/resources/nginx-proxy/zz-websocket.conf`
+  raises the proxy timeouts (a WebSocket idles past nginx's 60s
+  default). The auth leg still hits the APP (`/broadcasting/auth`,
+  session + policy); Reverb only relays frames.
+- **THE CONFIG PATH IS DOUBLE-NESTED: `reverb.apps.apps.0.*`.** The
+  published `config/reverb.php` wraps the app rows in a provider
+  registry (`'provider' => 'config'` -- that outer `apps` array is
+  what the Reverb SERVER resolves its apps through), so the intuitive
+  `reverb.apps.0.key` silently reads NULL. That bug once killed the
+  whole feature: the BroadcastConfig gate never passed, Echo never
+  booted, and nothing worked in dev OR in docker -- while the test
+  suite stayed green (the auth tests set `broadcasting.connections.*`,
+  a different key). `App\Support\Reverb` (`configured()` +
+  `browserConfig()`) is now the SINGLE reader of that path -- the
+  head partial's gate and `Csp::broadcastConnectSrc()` both ask it.
+- **In dev, `composer dev` starts Reverb.** The Reverb package
+  registers `reverb:start` as an `artisan dev` process on its own --
+  do NOT re-register it. What DOES bite: a queue worker started
+  BEFORE the broadcasting config existed keeps `broadcasting.default
+  = null` and every broadcast silently vanishes into the
+  NullBroadcaster -- the page sits on the processing notice forever,
+  with no error anywhere. After adding or changing the broadcasting
+  config, `php artisan queue:restart` (same rule as any config
+  change; see the queue-worker note under the upload pipeline).
+- Coverage: `tests/Feature/Broadcasting/TrackProcessedTest.php` (the
+  event's channel, the job's broadcast -- `RequiresFfmpeg` group --,
+  the channel auth for manager/stranger/guest, and the CSP origin
+  builder).
 
 ### The promoted tracks (the logged-out front page)
 

@@ -48,7 +48,14 @@ use App\Livewire\Tracks\Show as TrackShow;
 use App\Livewire\Tracks\Stats as TrackStats;
 use App\Livewire\Tracks\Upload;
 use App\Models\Playlist;
+use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Route;
+
+// The broadcaster's auth endpoint (Laravel Reverb). Echo posts here
+// when it subscribes to a PRIVATE channel; the authorization answers
+// live in routes/channels.php, which asks the policies -- the same
+// layer that guards the pages themselves.
+Broadcast::routes();
 
 // Public discovery. Both `/` and `/stream` render the same component;
 // `home` keeps the original route name so existing redirects / nav

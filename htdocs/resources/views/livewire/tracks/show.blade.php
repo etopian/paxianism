@@ -1009,7 +1009,20 @@
                 </div>
 
                 @if (! $track->isProcessed())
-                    <p class="mt-2 text-xs text-amber-700 dark:text-amber-300" data-test="track-page-processing-notice">
+                    {{-- The live update: `TrackProcessed` (fired by the
+                         processing job on this track's PRIVATE channel)
+                         lands here and the page re-renders itself -- the
+                         waveform, the duration and this notice all appear
+                         without a reload. The marker is also the JS
+                         subscription hook: it exists ONLY for the persona's
+                         managers (a non-manager gets a 404 on a processing
+                         track), so nobody else ever opens the socket. --}}
+                    <p
+                        class="mt-2 text-xs text-amber-700 dark:text-amber-300"
+                        data-test="track-page-processing-notice"
+                        data-broadcast-track="{{ $track->id }}"
+                        x-on:track-processed.window="$wire.$refresh()"
+                    >
                         {{ __('Still processing — waveform will appear once finished.') }}
                     </p>
                 @endif

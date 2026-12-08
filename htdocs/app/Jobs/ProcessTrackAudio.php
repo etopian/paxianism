@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Events\TrackProcessed;
 use App\Models\Track;
 use App\Support\AudioProbe;
 use App\Support\PeakGenerator;
@@ -116,6 +117,13 @@ class ProcessTrackAudio implements ShouldQueue
             'duration_ms' => $durationMs,
             'waveform_path' => $peaksRelativePath,
         ])->save();
+
+        // Tell the artist NOW: they are sitting on the track page the
+        // upload redirected them to, which still shows the "still
+        // processing" banner. The broadcast (the track's private
+        // channel, persona managers only) lets that page re-render
+        // with the waveform the moment it exists -- no reload.
+        TrackProcessed::dispatch($track);
     }
 
     /**

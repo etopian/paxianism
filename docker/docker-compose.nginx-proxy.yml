@@ -28,6 +28,9 @@ services:
       # nginx-proxy never sets client_max_body_size, so its default of
       # 1 MB would reject a track upload before it reached PHP.
       - ./resources/nginx-proxy/zz-uploads.conf:/etc/nginx/conf.d/zz-uploads.conf:ro
+      # WebSockets: keep idle proxied connections from being cut by
+      # nginx's 60 s default read timeout (see the file).
+      - ./resources/nginx-proxy/zz-websocket.conf:/etc/nginx/conf.d/zz-websocket.conf:ro
     networks:
       - nginx-proxy
 

@@ -171,6 +171,45 @@ services:
       start_period: 30s
 
   # ------------------------------------------------------------------
+  # The WebSocket server (Laravel Reverb). It carries the live
+  # "your track finished processing" events: the queue job broadcasts
+  # `TrackProcessed` on the track's private channel, and the artist's
+  # open track page re-renders with the waveform -- no reload.
+  #
+  # The BROWSER reaches it through the nginx-proxy front door at
+  # https://ws.paxianism.com (wss), NOT through a published port: the
+  # container joins the `proxy` network and announces itself with
+  # VIRTUAL_HOST / VIRTUAL_PORT, exactly like the app container. TLS
+  # terminates at the proxy (Let's Encrypt via LETSENCRYPT_HOST), so
+  # the WebSocket is secure in the same place the site is. The auth
+  # handshake for private channels is NOT served here -- Echo posts it
+  # to the APP container (`/broadcasting/auth`), which checks the
+  # session and asks the policy; Reverb only relays the frames.
+  # ------------------------------------------------------------------
+  reverb:
+    <<: *app-common
+    command: ["/usr/bin/supervisord", "-c", "/etc/supervisor/supervisord-reverb.conf"]
+    environment:
+      VIRTUAL_HOST: ${REVERB_VIRTUAL_HOST:-ws.paxianism.com}
+      # What reverb BINDS inside the container (config/reverb.php ->
+      # REVERB_SERVER_PORT); nginx-proxy proxies the domain here.
+      VIRTUAL_PORT: "${REVERB_SERVER_PORT:-6001}"
+      LETSENCRYPT_HOST: ${REVERB_VIRTUAL_HOST:-ws.paxianism.com}
+      LETSENCRYPT_EMAIL: ${LETSENCRYPT_EMAIL:-}
+    networks:
+      - paxianism
+      - proxy
+    depends_on:
+      build:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "supervisorctl", "status", "reverb"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  # ------------------------------------------------------------------
   # Typesense (https://hub.docker.com/r/typesense/typesense).
   # The application connects to http://typesense:8108 with the API key
   # from .env (TYPESENSE_API_KEY). It is deliberately NOT published to

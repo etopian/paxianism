@@ -42,6 +42,7 @@ docker/                            the docker configuration (NOT mounted)
 | `app`       | supervisord → `php-fpm` + `nginx` (:8080)     | `paxianism`, `nginx-proxy` |
 | `worker`    | supervisord → `php artisan queue:work`        | `paxianism`             |
 | `scheduler` | supervisord → `php artisan schedule:work`     | `paxianism`             |
+| `reverb`    | supervisord → `php artisan reverb:start` (WebSocket server) | `paxianism`, `nginx-proxy` |
 | `typesense` | `typesense/typesense:28.0`                    | `paxianism`             |
 | `mysql`     | `mysql:8.4` (separate compose file)           | `paxianism`             |
 | `nginx-proxy` | `nginxproxy/nginx-proxy` (separate file)    | `nginx-proxy`           |
@@ -56,6 +57,44 @@ docker compose exec app      supervisorctl status
 docker compose exec worker   supervisorctl status
 docker compose exec worker   supervisorctl restart laravel-worker:*
 docker compose exec scheduler supervisorctl status
+docker compose exec reverb   supervisorctl status
+```
+
+## The WebSocket server (reverb)
+
+The live "your track finished processing" events travel over a
+WebSocket, served by **Laravel Reverb** in its own container:
+
+```
+browser  --wss-->  ws.paxianism.com (nginx-proxy, TLS)  -->  reverb:6001
+```
+
+- The container joins BOTH networks: `paxianism` (it runs artisan, so
+  it needs the app code) and `nginx-proxy` (so the front door can
+  route the domain to it).
+- nginx-proxy discovers it through `VIRTUAL_HOST=ws.paxianism.com` /
+  `VIRTUAL_PORT=6001` and issues the certificate through
+  acme-companion (`LETSENCRYPT_HOST` / `LETSENCRYPT_EMAIL`). The
+  domain must point at this host first.
+- `REVERB_SERVER_HOST` / `REVERB_SERVER_PORT` (docker/.env) are what
+  the server BINDS inside the container; `REVERB_HOST` /
+  `REVERB_PORT` / `REVERB_SCHEME` (`ws.paxianism.com` / `443` /
+  `https`) are what the BROWSER connects to -- the same values the
+  page's CSP and its Echo bootstrap read.
+- The AUTH handshake for private channels is not served by reverb:
+  Echo posts it to the APP container (`/broadcasting/auth`), which
+  checks the session and asks the `TrackPolicy`. Reverb only relays
+  frames.
+- The proxy's `zz-websocket.conf` raises nginx's read/send timeouts;
+  without it nginx's 60 s default would cut every idle WebSocket.
+
+Run without the WebSocket server by setting `BROADCAST_CONNECTION=log`
+in docker/.env: the pages then never try to connect (the Echo
+bootstrap is gated on the configuration) and uploads just don't get
+the live waveform update -- a reload still shows it.
+
+```bash
+docker compose exec reverb supervisorctl status
 ```
 
 ## First run

@@ -57,4 +57,39 @@ class Csp
     {
         return "'nonce-".$this->nonce()."'";
     }
+
+    /**
+     * The WebSocket origin of the broadcaster (Laravel Reverb) as a
+     * connect-src entry -- '' when broadcasting is not configured, so
+     * the directive stays tight ('self') on deployments that do not
+     * run the WebSocket server. The signed-in track page is the only
+     * page that opens the socket, and it only does so when the head
+     * partial injected a BroadcastConfig -- the SAME configuration
+     * (via `App\Support\Reverb`) this method reads, so the directive
+     * and the connection can never disagree.
+     *
+     * Read by config/app.php at config load; tests can also call it
+     * after setting the broadcast config directly.
+     */
+    public static function broadcastConnectSrc(): string
+    {
+        if (! Reverb::configured()) {
+            return '';
+        }
+
+        $config = Reverb::browserConfig();
+        $host = $config['host'];
+        if ($host === '') {
+            return '';
+        }
+
+        if ($config['secure']) {
+            // wss on the default 443 needs no explicit port.
+            return 'wss://'.$host;
+        }
+
+        return $config['port'] > 0 && $config['port'] !== 80
+            ? 'ws://'.$host.':'.$config['port']
+            : 'ws://'.$host;
+    }
 }

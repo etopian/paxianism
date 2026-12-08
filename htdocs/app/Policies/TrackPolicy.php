@@ -119,6 +119,19 @@ class TrackPolicy extends Policy
     }
 
     /**
+     * Whether the account may listen to the track's PRIVATE broadcast
+     * channel -- the one `TrackProcessed` fires on when the
+     * background job has read the audio, so the artist's open track
+     * page can pull in the waveform without a reload. The same
+     * managers who see the "still processing" banner (and the
+     * audience stats) hear the event.
+     */
+    public function broadcast(User $user, Track $track): bool
+    {
+        return $this->mayManageTrack($user, $track);
+    }
+
+    /**
      * Whether the account may comment on the track.
      */
     public function comment(?User $user, Track $track): bool

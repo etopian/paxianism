@@ -1,5 +1,7 @@
 <?php
 
+use App\Support\Csp;
+
 return [
 
     /*
@@ -119,7 +121,10 @@ return [
             'img-src' => "'self' data: blob: https:",
             'media-src' => "'self' blob:",
             'font-src' => "'self' data:",
-            'connect-src' => "'self'",
+            // The WebSocket origin of the broadcaster (Laravel Reverb):
+            // '' when broadcasting is off, so the directive stays tight
+            // ('self') on deployments that do not run the server.
+            'connect-src' => "'self'".Csp::broadcastConnectSrc(),
             'frame-src' => "'self'",
             'object-src' => "'none'",
             'base-uri' => "'self'",

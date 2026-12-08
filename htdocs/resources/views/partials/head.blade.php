@@ -274,6 +274,20 @@
 
 @fonts
 
+{{-- The broadcaster config for the signed-in user. The payload only
+     exists when the REVERB connection is configured -- every other
+     state (guests, the test suite, a `log` broadcaster) leaves
+     `window.BroadcastConfig` unset, and resources/js/broadcast/echo.js
+     then never opens a socket. That is the gate that keeps the
+     console -- and the browser smoke tests -- clean: a page that
+     cannot subscribe to anything must not try. The script carries
+     the CSP nonce like every other inline script. --}}
+@auth
+    @if (\App\Support\Reverb::configured())
+        <script nonce="{{ app(\App\Support\Csp::class)->nonce() }}">window.BroadcastConfig = @js(\App\Support\Reverb::browserConfig());</script>
+    @endif
+@endauth
+
 {{-- The Flux appearance script is kept for backwards
      compatibility with the Flux UI library's reactive
      system, but the anti-flicker script above already

@@ -10,6 +10,8 @@ import { registerHeroBannerStore } from './hero-banner.js';
 import { registerAuthRequiredListener } from './auth-required.js';
 import { registerAppearanceToggle } from './appearance-toggle.js';
 import { registerCopyToast } from './copy-toast.js';
+import { initBroadcasting } from './broadcast/echo.js';
+import { initTrackProcessingListener } from './broadcast/track-processing.js';
 import { registerPasskeyRegistration } from './passkey-registration.js';
 import { registerPasskeyVerify } from './passkey-verify.js';
 import { registerTrackCard } from './track-card.js';
@@ -126,6 +128,13 @@ window.initials = (name) => {
 // delegated listener handles every such control -- see
 // resources/js/auth-required.js.
 registerAuthRequiredListener();
+
+// Broadcasting (Laravel Reverb): opens the WebSocket only when the
+// server injected a BroadcastConfig (signed-in + reverb connection --
+// see resources/js/broadcast/echo.js), then subscribes the track
+// page's processing listener when the page carries its marker.
+initBroadcasting();
+initTrackProcessingListener();
 
 // Expose WaveSurfer globally so the Alpine data components in
 // resources/views/livewire/player/global-player.blade.php and
