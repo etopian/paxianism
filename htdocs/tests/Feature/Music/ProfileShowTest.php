@@ -1911,15 +1911,16 @@ class ProfileShowTest extends TestCase
         );
     }
 
-    public function test_banner_hero_action_button_sits_at_top_right(): void
+    public function test_banner_hero_action_button_is_a_row_on_mobile_and_top_right_on_desktop(): void
     {
-        // The Edit / Follow button on the banner
-        // hero is positioned at the top-right so
-        // it doesn't crowd the avatar. Pin the
-        // `absolute right-4 top-4` positioning
-        // (the mobile value); the `sm:right-6
-        // sm:top-6` desktop override is the same
-        // pattern with bigger offsets.
+        // The Edit / Follow button group on the banner hero used to be
+        // pinned to the top-right at EVERY width -- with "Add event"
+        // and "Write article" joining it, three pinned pills overflowed
+        // the name and stats on a phone. Now the group is its own
+        // full-width row at the bottom of the hero on mobile
+        // (`w-full basis-full justify-end`, in flow), and pins to the
+        // top-right again from `sm:` up (`sm:absolute sm:right-6
+        // sm:top-6`). Pin both halves of the contract.
         Storage::fake('public');
         $user = User::factory()->create(['username' => 'sami']);
         $persona = PersonaTest::personaOf($user);
@@ -1930,9 +1931,9 @@ class ProfileShowTest extends TestCase
         $html = $this->actingAs($user)->get('/p/'.PersonaTest::personaOf($user)->slug)->getContent();
 
         $this->assertMatchesRegularExpression(
-            '/class="[^"]*absolute[^"]*right-4[^"]*top-4[^"]*"[\s\S]*?data-test="profile-edit-button"/s',
+            '/class="[^"]*w-full[^"]*basis-full[^"]*justify-end[^"]*sm:absolute[^"]*sm:right-6[^"]*sm:top-6[^"]*"[\s\S]*?data-test="profile-edit-button"/s',
             $html,
-            'The Edit profile button must be absolutely positioned at the top-right of the banner hero (mobile positioning)',
+            'The banner hero action group must be a full-width row on mobile and pinned to the top-right from sm: up',
         );
     }
 

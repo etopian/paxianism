@@ -131,7 +131,7 @@
             aria-hidden="true"
         ></div>
         <header
-            class="relative flex h-32 items-end gap-4 p-4 text-white sm:h-48 sm:gap-6 sm:p-6"
+            class="relative flex min-h-32 flex-wrap items-end gap-4 p-4 text-white sm:h-48 sm:gap-6 sm:p-6"
             data-test="profile-header"
         >
             <div
@@ -231,17 +231,22 @@
             </div>
 
             {{-- Action button (owner: Edit,
-                 non-owner: Follow) sits at the
-                 top-right of the hero so it
-                 doesn't crowd the avatar. Solid
-                 white background for contrast.
-                 For owners we also show a
-                 "Write article" button next to
-                 "Edit profile" so the create
-                 flow is discoverable without
-                 having to manually type
-                 `/articles/new` in the URL. --}}
-            <div class="absolute right-4 top-4 flex items-center gap-2 sm:right-6 sm:top-6">
+                 non-owner: Follow). On MOBILE
+                 the group is its own row at the
+                 bottom of the hero -- pinned
+                 buttons overflowed the name and
+                 stats once "Add event" and
+                 "Write article" joined. From `sm:`
+                 up it pins to the top-right of
+                 the hero again. Solid white
+                 background for contrast. For
+                 owners we also show a "Write
+                 article" button next to "Edit
+                 profile" so the create flow is
+                 discoverable without having to
+                 manually type `/articles/new` in
+                 the URL. --}}
+            <div class="w-full basis-full flex flex-wrap items-center justify-end gap-2 sm:absolute sm:right-6 sm:top-6 sm:w-auto sm:basis-auto">
                 @auth
                     @if ($isManager)
                         @if ($canManageContent)
