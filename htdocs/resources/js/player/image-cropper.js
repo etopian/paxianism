@@ -173,6 +173,16 @@ export function registerImageCropper(Alpine) {
         // without dev-tools.
         errorMessage: '',
 
+        // 0..100 -- the byte progress of the
+        // in-flight upload, straight from
+        // Livewire's XHR progress events. Surfaced
+        // on the cropper's own button AND broadcast
+        // on the window (`cropper:{property}:upload-progress`)
+        // so the page can render progress AT the
+        // image location (the track edit modal shows
+        // a progress bar over the current cover).
+        uploadProgress: 0,
+
         // Alpine lifecycle hook. Sets up a
         // window-event listener so the parent
         // page can tear us down when the modal
@@ -201,8 +211,13 @@ export function registerImageCropper(Alpine) {
             // the cropper resets itself.
             //
             // The profile page broadcasts `profile-modal-closed`,
-            // the community page `community-modal-closed`.
-            ['profile-modal-closed', 'community-modal-closed'].forEach((event) => {
+            // the community page `community-modal-closed`, the
+            // track edit page `track-edit-modal-closed` (dispatched
+            // by the `trackEditForm` factory's `$watch` on
+            // `showEditModal`, so EVERY close path -- Cancel,
+            // Save, the X, Escape, a click outside -- resets the
+            // cropper).
+            ['profile-modal-closed', 'community-modal-closed', 'track-edit-modal-closed'].forEach((event) => {
                 window.addEventListener(
                     event,
                     () => {
@@ -401,6 +416,18 @@ export function registerImageCropper(Alpine) {
 
             this.state = 'uploading';
             this.errorMessage = '';
+            this.uploadProgress = 0;
+
+            // Tell the page the upload has started. The track edit
+            // modal listens for this to (a) show a progress bar AT
+            // the cover image and (b) disable the modal's "Save
+            // changes" button -- the user asked: "disable the save
+            // button or show progress on the save button until it
+            // is uploaded".
+            window.dispatchEvent(new CustomEvent(
+                `cropper:${this.property}:upload-started`,
+                { detail: { property: this.property } },
+            ));
 
             let blob;
             try {
@@ -491,14 +518,52 @@ export function registerImageCropper(Alpine) {
             // the user can see the spinner
             // for the duration of the
             // network call.
+            //
+            // The fifth callback is Livewire's
+            // PROGRESS callback -- it receives
+            // the XHR progress event whose
+            // `detail.progress` is 0..100. We
+            // store the percent on the factory
+            // (the cropper's button shows it)
+            // and broadcast it so the page can
+            // show progress AT the image
+            // location.
+            const broadcastProgress = (progress) => {
+                this.uploadProgress = progress;
+                window.dispatchEvent(new CustomEvent(
+                    `cropper:${this.property}:upload-progress`,
+                    { detail: { property: this.property, progress } },
+                ));
+            };
+
+            const broadcastFinished = (ok) => {
+                window.dispatchEvent(new CustomEvent(
+                    `cropper:${this.property}:upload-finished`,
+                    { detail: { property: this.property, ok } },
+                ));
+            };
+
             try {
-                await this.$wire.upload(this.property, file, () => {
-                    this.reset();
-                }, (error) => {
-                    this.state = 'editing';
-                    this.errorMessage = error || 'Upload failed.';
-                });
+                await this.$wire.upload(
+                    this.property,
+                    file,
+                    () => {
+                        broadcastFinished(true);
+                        this.reset();
+                    },
+                    (error) => {
+                        broadcastFinished(false);
+                        this.state = 'editing';
+                        this.errorMessage = error || 'Upload failed.';
+                    },
+                    (event) => {
+                        broadcastProgress(event && event.detail
+                            ? event.detail.progress
+                            : 0);
+                    },
+                );
             } catch (e) {
+                broadcastFinished(false);
                 this.state = 'editing';
                 this.errorMessage = e && e.message ? e.message : 'Upload failed.';
             }
@@ -574,6 +639,7 @@ export function registerImageCropper(Alpine) {
                 this.sourceUrl = null;
             }
             this.errorMessage = '';
+            this.uploadProgress = 0;
             this.state = 'idle';
 
             // Reset the hidden file input so

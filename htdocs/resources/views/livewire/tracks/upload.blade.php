@@ -31,7 +31,7 @@
             wire:submit="save"
             class="mt-6 mb-20 space-y-6"
             data-test="upload-form"
-            x-data="uploadCover({ initial: @js($cover ? $cover->temporaryUrl() : null) })"
+            x-data="trackUploadForm({ initialCover: @js($cover ? $cover->temporaryUrl() : null) })"
         >
             {{-- ------------------------------------------------------------------
                  The artwork + the main fields
@@ -44,22 +44,62 @@
                         class="group relative flex aspect-square w-full cursor-pointer flex-col items-center justify-center gap-3 overflow-hidden rounded-xl border-2 border-dashed border-zinc-300 bg-zinc-50 text-center transition hover:border-rose-400 hover:bg-rose-50/40 focus-within:border-rose-500 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-rose-500 dark:hover:bg-rose-950/30"
                         data-test="upload-artwork"
                     >
-                        <template x-if="coverPreview">
+                        {{-- The placeholder. It sits UNDER the
+                             cover images, so it needs no state of
+                             its own: the image covers it. --}}
+                        <div class="flex flex-col items-center gap-3 px-4 text-zinc-500 dark:text-zinc-400">
+                            <flux:icon.photo class="h-10 w-10" />
+                            <span class="text-sm font-medium text-zinc-700 dark:text-zinc-200">{{ __('Add new artwork') }}</span>
+                            <span class="text-xs">{{ __('JPEG, PNG or GIF.') }}</span>
+                        </div>
+
+                        {{-- The cover the BROWSER holds: the file the
+                             artist just picked (a local object URL),
+                             shown before it has travelled to the
+                             server. --}}
+                        <img
+                            x-show="coverPreview"
+                            x-cloak
+                            :src="coverPreview || ''"
+                            alt=""
+                            class="absolute inset-0 h-full w-full object-cover"
+                            data-test="upload-artwork-preview"
+                        />
+
+                        {{-- The cover the SERVER holds: the file the
+                             artist uploaded, or the artwork EMBEDDED
+                             in the audio file (the server extracts
+                             it -- see `App\Support\AudioMetadata`).
+                             It shows while no local preview is in
+                             front of it. The element only exists
+                             when there IS a server cover, so it can
+                             never show an empty image. --}}
+                        @if ($cover)
                             <img
-                                :src="coverPreview"
+                                x-show="! coverPreview"
+                                x-cloak
+                                src="{{ $cover->temporaryUrl() }}"
                                 alt=""
                                 class="absolute inset-0 h-full w-full object-cover"
-                                data-test="upload-artwork-preview"
+                                data-test="upload-artwork-server-preview"
                             />
-                        </template>
+                        @endif
 
-                        <template x-if="! coverPreview">
-                            <div class="flex flex-col items-center gap-3 px-4 text-zinc-500 dark:text-zinc-400">
-                                <flux:icon.photo class="h-10 w-10" />
-                                <span class="text-sm font-medium text-zinc-700 dark:text-zinc-200">{{ __('Add new artwork') }}</span>
-                                <span class="text-xs">{{ __('JPEG, PNG or GIF.') }}</span>
-                            </div>
-                        </template>
+                        {{-- The UPLOAD PROGRESS, at the image itself:
+                             the cover is on its way to the server,
+                             and the artist watches it travel. --}}
+                        <div
+                            x-show="coverUploading"
+                            x-cloak
+                            class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-zinc-950/70"
+                            data-test="upload-cover-progress"
+                        >
+                            <svg class="h-6 w-6 animate-spin text-white" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                                <path class="opacity-75" stroke="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z"></path>
+                            </svg>
+                            <span class="text-xs font-medium tabular-nums text-white" x-text="coverProgress + '%'">0%</span>
+                        </div>
 
                         {{-- The overlay that appears on hover --}}
                         <span class="absolute inset-0 flex items-center justify-center bg-zinc-950/50 text-sm font-medium text-white opacity-0 transition group-hover:opacity-100">
@@ -70,11 +110,10 @@
                     <input
                         id="upload-cover"
                         type="file"
-                        wire:model="cover"
                         accept="image/jpeg,image/png,image/gif"
                         class="sr-only"
                         data-test="upload-cover-input"
-                        x-on:change="preview($event)"
+                        x-on:change="pickCover($event)"
                     />
 
                     <flux:error name="cover" />
@@ -89,11 +128,35 @@
                         <flux:label>{{ __('Audio file') }} <span class="text-rose-500">*</span></flux:label>
                         <input
                             type="file"
-                            wire:model="audio"
                             accept="audio/mpeg,audio/mp4,audio/ogg,audio/wav,audio/x-wav,audio/webm,audio/flac"
                             class="block w-full text-sm text-zinc-900 file:mr-4 file:rounded-md file:border-0 file:bg-zinc-900 file:px-3 file:py-2 file:text-sm file:font-medium file:text-white hover:file:bg-zinc-800 dark:text-zinc-100 dark:file:bg-white dark:file:text-zinc-900 dark:hover:file:bg-zinc-200"
                             data-test="upload-audio-input"
+                            x-on:change="pickAudio($event)"
                         />
+                        {{-- The UPLOAD PROGRESS, at the field: the
+                             audio file is big, and the artist watches
+                             it travel instead of staring at a
+                             frozen page. --}}
+                        <div
+                            x-show="audioUploading"
+                            x-cloak
+                            class="mt-2"
+                            data-test="upload-audio-progress"
+                        >
+                            <div class="h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700">
+                                <div
+                                    class="h-full rounded-full bg-rose-500 transition-[width] duration-200"
+                                    x-bind:style="'width: ' + audioProgress + '%'"
+                                ></div>
+                            </div>
+                            <p class="mt-1 flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+                                <svg class="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                                    <path class="opacity-75" stroke="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z"></path>
+                                </svg>
+                                <span x-text="'{{ __('Uploading the audio file…') }} ' + audioProgress + '%'">{{ __('Uploading the audio file…') }} 0%</span>
+                            </p>
+                        </div>
                         <flux:error name="audio" />
                         <flux:description>
                             {{ __('Max') }} {{ \App\Support\HumanFileSize::forHumans((int) config('media.audio.max_bytes')) }}.
@@ -502,8 +565,20 @@
 
             <div class="flex items-center justify-end gap-3">
                 <flux:button icon="x-mark" variant="ghost" :href="route('home')" wire:navigate>{{ __('Cancel') }}</flux:button>
-                <flux:button icon="paper-airplane" variant="primary" type="submit" wire:loading.attr="disabled" data-test="upload-submit">
-                    <span wire:loading.remove>{{ __('Upload') }}</span>
+                {{-- The save button waits for the files: saving
+                     mid-upload would commit a file that is not
+                     there yet. It shows the percent while it
+                     waits. --}}
+                <flux:button
+                    icon="paper-airplane"
+                    variant="primary"
+                    type="submit"
+                    wire:loading.attr="disabled"
+                    x-bind:disabled="uploading"
+                    data-test="upload-submit"
+                >
+                    <span wire:loading.remove x-show="! uploading">{{ __('Upload') }}</span>
+                    <span wire:loading.remove x-show="uploading" x-text="'{{ __('Uploading…') }} ' + progress + '%'">{{ __('Uploading…') }} 0%</span>
                     <span wire:loading>{{ __('Uploading…') }}</span>
                 </flux:button>
             </div>

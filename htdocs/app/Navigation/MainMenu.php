@@ -132,6 +132,18 @@ final class MainMenu
                 ],
             ],
             [
+                'key' => 'services',
+                'label' => 'Services',
+                'icon' => 'briefcase',
+                'route' => 'services.index',
+                'placement' => self::PLACEMENT_PRIMARY,
+                // Active on the services directory and
+                // on a service's own page, so the bar
+                // item stays highlighted while the
+                // user browses the section.
+                'routes' => ['services.index', 'services.show', 'services.create', 'services.edit'],
+            ],
+            [
                 'key' => 'about',
                 'label' => 'About',
                 'icon' => 'information-circle',

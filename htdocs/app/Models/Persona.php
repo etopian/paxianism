@@ -7,6 +7,7 @@ namespace App\Models;
 use App\Concerns\BuildsSearchPayload;
 use App\Enums\PersonaRole;
 use App\Enums\PersonaType;
+use App\Support\MarkdownRenderer;
 use App\Support\ProfileSections;
 use Database\Factories\PersonaFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -24,6 +25,8 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Scout\Searchable;
+use Spatie\MediaLibrary\HasMedia;
+use Spatie\MediaLibrary\InteractsWithMedia;
 
 /**
  * A public musical identity.
@@ -87,10 +90,23 @@ use Laravel\Scout\Searchable;
     'hidden_sections',
     'created_by',
 ])]
-class Persona extends Model
+class Persona extends Model implements HasMedia
 {
     /** @use HasFactory<PersonaFactory> */
-    use BuildsSearchPayload, HasFactory, Searchable;
+    use BuildsSearchPayload, HasFactory, InteractsWithMedia, Searchable;
+
+    /**
+     * The media-library COLLECTION of the media
+     * manager: the images a persona's manager
+     * uploads to embed in the persona's content
+     * (service bodies for now -- the editor image
+     * button opens the manager). The files live
+     * on the PUBLIC disk (they end up in public
+     * pages), and the library belongs to the
+     * PERSONA so every service the persona
+     * publishes reuses the same images.
+     */
+    public const MEDIA_COLLECTION = 'media';
 
     /**
      * The banner every NEWLY created persona starts with (see
@@ -112,6 +128,21 @@ class Persona extends Model
      * hero.
      */
     public const DEFAULT_BANNER_PATH = 'banners/default.jpg';
+
+    /**
+     * Register the media collections. No image
+     * conversions on purpose (for now): the
+     * media manager renders thumbnails with CSS
+     * (`object-cover`), and a queued conversion
+     * would make the grid show broken thumbs
+     * until the queue had run. Originals are
+     * small uploads (validated by the editor).
+     */
+    public function registerMediaCollections(): void
+    {
+        $this->addMediaCollection(self::MEDIA_COLLECTION)
+            ->acceptsMimeTypes(['image/jpeg', 'image/png', 'image/webp']);
+    }
 
     /**
      * Bootstrap the model: derive a unique slug from the name when
@@ -328,6 +359,51 @@ class Persona extends Model
         return Str::length($initials) > 1
             ? Str::substr($initials, 0, 1).Str::substr($initials, -1)
             : $initials;
+    }
+
+    /**
+     * The bio rendered as SAFE HTML. The bio is
+     * user-supplied MARKDOWN (bold, italics, links,
+     * lists -- whatever CommonMark knows), rendered
+     * through `App\Support\MarkdownRenderer` --
+     * the ONLY sanctioned markdown path (it escapes
+     * raw HTML and strips unsafe links, so the
+     * output may go into a Blade view with
+     * `{!! !!}`). Plain text keeps working: a bio
+     * without markdown syntax renders as a single
+     * paragraph.
+     */
+    public function bioHtml(): string
+    {
+        return app(MarkdownRenderer::class)->render($this->bio);
+    }
+
+    /**
+     * The bio as ONE PLAIN SENTENCE for the header's
+     * short description. The markdown is rendered
+     * and stripped to text (no tags, no syntax),
+     * whitespace collapses to single spaces, and the
+     * FIRST sentence wins -- the header shows a
+     * tidy one-liner and the "...more" control
+     * opens the About modal for the rest.
+     */
+    public function bioExcerpt(): string
+    {
+        $plain = trim((string) preg_replace('/\s+/u', ' ', strip_tags(app(MarkdownRenderer::class)->render($this->bio))));
+
+        if ($plain === '') {
+            return '';
+        }
+
+        // The first sentence: everything up to the first
+        // sentence mark followed by a space or the end of
+        // the text. A bio without any sentence mark keeps
+        // its whole (capped) text.
+        if (preg_match('/^.*?[.!?]+(?:\s|$)/u', $plain, $matches) === 1) {
+            $plain = trim($matches[0]);
+        }
+
+        return Str::limit($plain, 160);
     }
 
     /**
@@ -665,6 +741,16 @@ class Persona extends Model
     public function articles(): HasMany
     {
         return $this->hasMany(Article::class);
+    }
+
+    /**
+     * The services this persona offers.
+     *
+     * @return HasMany<Service, $this>
+     */
+    public function services(): HasMany
+    {
+        return $this->hasMany(Service::class);
     }
 
     /**

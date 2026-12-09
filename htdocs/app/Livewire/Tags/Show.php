@@ -13,6 +13,8 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Livewire\WithoutUrlPagination;
+use Livewire\WithPagination;
 
 /**
  * Facet view: all public tracks tagged with `{tag}`. Stored on the
@@ -26,7 +28,14 @@ use Livewire\Component;
 #[Title('Tag')]
 class Show extends Component
 {
+    // `WithoutUrlPagination` + `WithPagination`: paging the tag's
+    // track list is a Livewire `gotoPage` round trip -- the list
+    // re-renders in place instead of following a plain
+    // `<a href="?page=N">` link and reloading the whole page
+    // (the old behaviour, which the tag facet shared with the
+    // old profile tabs).
     use InteractsWithTrackLikesAndReposts, InteractsWithTrackPromotion;
+    use WithoutUrlPagination, WithPagination;
 
     public string $tag;
 

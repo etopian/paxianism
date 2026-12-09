@@ -10,8 +10,20 @@
     "license": "MIT",
     "require": {
         "php": "^8.3",
+        "ext-ctype": "*",
+        "ext-exif": "*",
+        "ext-iconv": "*",
+        "ext-json": "*",
+        "ext-libxml": "*",
+        "ext-mbstring": "*",
+        "ext-mysqli": "*",
+        "ext-simplexml": "*",
+        "ext-sqlite3": "*",
+        "ext-xml": "*",
+        "ext-zlib": "*",
         "cmgmyr/messenger": "^2.32",
         "intervention/image-laravel": "^4.1",
+        "james-heinrich/getid3": "^1.9",
         "ksubileau/color-thief-php": "^3.0",
         "lab404/laravel-impersonate": "^1.7",
         "laravel/chisel": "^0.1.0",
@@ -25,6 +37,7 @@
         "livewire/livewire": "^4.1",
         "maxmind-db/reader": "^1.15",
         "santigarcor/laratrust": "^9.0",
+        "spatie/laravel-medialibrary": "^11.23",
         "typesense/typesense-php": "^6.1"
     },
     "require-dev": {
@@ -110,8 +123,7 @@
         "laravel": {
             "dont-discover": [],
             "installer": {
-                "post-create-project": [
-                ]
+                "post-create-project": []
             }
         }
     },
@@ -125,5 +137,8 @@
         }
     },
     "minimum-stability": "stable",
-    "prefer-stable": true
+    "prefer-stable": true,
+    "suggest": {
+        "ext-dba": "getID3's optional tag cache (the app never uses it; the extension is present in the Docker image)"
+    }
 }

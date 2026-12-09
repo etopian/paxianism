@@ -156,6 +156,50 @@ class TracksShowTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_the_description_renders_as_markdown_under_the_waveform(): void
+    {
+        // The description is user-supplied MARKDOWN, rendered
+        // through `Track::descriptionHtml()` (MarkdownRenderer)
+        // and shown UNDER the waveform section (it used to be
+        // a plain-text `<p>` under the artist row).
+        $owner = User::factory()->create();
+        $track = $this->makeTrack($owner);
+        $track->forceFill([
+            'description' => "Warm **analog** takes.\n\n- tracked live\n- mixed in mono\n\nBookings: https://example.com",
+        ])->save();
+
+        $html = Livewire::test(TracksShow::class, [
+            'persona' => PersonaTest::personaOf($owner),
+            'track' => $track,
+        ])->html();
+
+        // The markdown survived: bold, a list and the
+        // autolinked URL.
+        $this->assertStringContainsString('<strong>analog</strong>', $html);
+        $this->assertStringContainsString('<ul>', $html);
+        $this->assertStringContainsString('<a href="https://example.com"', $html);
+
+        // The description block sits AFTER the waveform section
+        // in the DOM (under the wave), styled by the prose
+        // classes.
+        $waveformAt = mb_strpos($html, 'data-test="track-page-waveform-section"');
+        $descriptionAt = mb_strpos($html, 'data-test="track-description"');
+        $this->assertNotFalse($waveformAt);
+        $this->assertNotFalse($descriptionAt);
+        $this->assertGreaterThan($waveformAt, $descriptionAt);
+        $this->assertStringContainsString('prose prose-sm prose-zinc', $html);
+
+        // Raw HTML in the description is ESCAPED, never
+        // rendered.
+        $track->forceFill(['description' => '<script>alert(1)</script> hi'])->save();
+        $html = Livewire::test(TracksShow::class, [
+            'persona' => PersonaTest::personaOf($owner),
+            'track' => $track,
+        ])->html();
+        $this->assertStringNotContainsString('<script>', $html);
+        $this->assertStringContainsString('alert(1)', $html);
+    }
+
     public function test_page_renders_for_public_track(): void
     {
         $user = User::factory()->create();
@@ -1876,6 +1920,69 @@ class TracksShowTest extends TestCase
         $response = $this->get(route('tracks.show', ['persona' => PersonaTest::personaOf($owner), 'track' => $track->slug]).'?edit=1');
         $response->assertOk();
         $response->assertDontSee('data-test="edit-track-button"', false);
+    }
+
+    public function test_the_edit_modal_carries_the_cover_progress_and_gated_save_wiring(): void
+    {
+        // The user asked for three things on the edit modal's
+        // cover: CROP it, show the UPLOAD PROGRESS at the image
+        // location, and GATE the save button until the upload has
+        // finished. The wiring is client-side (the shared cropper
+        // broadcasts window events; the form's `trackEditForm`
+        // Alpine scope mirrors them), so the test pins the WIRING
+        // the server renders:
+        //
+        //   * the form carries the `trackEditForm` scope (its
+        //     factory lives in resources/js/track-cover-upload.js
+        //     -- the CSP-safe build cannot parse an inline one);
+        //   * the current cover carries the live-preview + progress
+        //     bindings (the cropper's `preview-ready` / `upload-*`
+        //     window events feed them);
+        //   * the save button binds `disabled` to `coverUploading`
+        //     and swaps its label for the upload percent.
+        $owner = User::factory()->create();
+        $track = Track::factory()
+            ->for(PersonaTest::personaOf($owner))
+            ->create(['cover_image_path' => 'covers/with-thumb.jpg']);
+
+        // The Flux modal renders its CONTENT only while it is
+        // open, so the page is fetched with ?edit=1 (mount()
+        // opens the modal for the owner) -- the same deep link
+        // the card's Edit button uses.
+        $html = $this->actingAs($owner)
+            ->get(route('tracks.show', ['persona' => PersonaTest::personaOf($owner), 'track' => $track->slug]).'?edit=1')
+            ->assertOk()
+            ->getContent();
+
+        // The form scope (the modal's whole body sits inside it --
+        // both the cover field AND the save button read it).
+        $this->assertStringContainsString('x-data="trackEditForm"', $html);
+
+        // The cropper replaced the raw file input (crop + progress
+        // + $wire.upload -- see the JsModulesTest pins). In the
+        // RENDERED html the property travels inside the factory
+        // config (`x-data="imageCropper({ property: 'editCover',
+        // ... })"`), not as an attribute.
+        $this->assertStringContainsString('imageCropper({', $html);
+        $this->assertStringContainsString("property: 'editCover'", $html);
+        $this->assertStringContainsString('data-test="edit-cover"', $html);
+
+        // Progress AT the image: the overlay + the percent label.
+        $this->assertStringContainsString('data-test="edit-cover-progress"', $html);
+        $this->assertStringContainsString('x-show="coverUploading"', $html);
+
+        // The live preview: the current-cover img binds its src to
+        // the freshly-cropped blob URL, falling back to the saved
+        // cover (the track's `coverThumbUrl()` -- the thumbnail
+        // when one exists; this fixture has none, so the fallback
+        // URL renders server side).
+        $this->assertStringContainsString(':src="coverPreviewUrl ||', $html);
+        $this->assertStringContainsString('storage/covers/with-thumb.jpg', $html);
+
+        // The gated save button: disabled while the cover upload is
+        // in flight, showing the percent on the button itself.
+        $this->assertStringContainsString('x-bind:disabled="coverUploading"', $html);
+        $this->assertStringContainsString('Uploading cover', $html);
     }
 
     public function test_open_edit_modal_is_no_op_for_non_owner(): void

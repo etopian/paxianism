@@ -12,12 +12,14 @@ use App\Models\Genre;
 use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Testing\File;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Tests\Support\PersonaTest;
+use Tests\Support\TaggedAudio;
 use Tests\TestCase;
 
 /**
@@ -50,6 +52,77 @@ class TrackUploadFormTest extends TestCase
         file_put_contents($file->getRealPath(), str_repeat('b', $sizeKb * 1024));
 
         return $file;
+    }
+
+    /**
+     * An audio file that carries ID3 tags (and optionally an
+     * embedded cover).
+     *
+     * @param  array<string, string>  $tags
+     */
+    private function taggedAudio(array $tags, ?string $cover = null): UploadedFile
+    {
+        $directory = storage_path('app/testing/audio-fixtures');
+
+        if (! is_dir($directory)) {
+            mkdir($directory, 0777, true);
+        }
+
+        $path = TaggedAudio::withTags(
+            $directory.'/upload-'.md5(serialize([$tags, $cover])).'.mp3',
+            $tags,
+            $cover,
+        );
+
+        // The testing File (not a plain UploadedFile) carries the
+        // original name -- Livewire's test harness reads it. Its
+        // content is padded to the size it declares, so the file
+        // the harness copies matches the one the fixture wrote.
+        $bytes = (string) file_get_contents($path);
+        $file = File::create(basename($path), 10, 'audio/mpeg');
+        file_put_contents(
+            $file->getRealPath(),
+            $bytes.str_repeat("\x00", max(0, $file->getSize() - strlen($bytes))),
+        );
+
+        return $file;
+    }
+
+    /**
+     * The upload form shows the PROGRESS of the uploads and waits
+     * for them before the track can be saved.
+     */
+    public function test_the_form_shows_the_upload_progress_and_gates_the_save_button(): void
+    {
+        $user = User::factory()->create();
+
+        $html = Livewire::actingAs($user)
+            ->test(TrackUpload::class)
+            ->assertOk()
+            ->html();
+
+        // The form's Alpine scope (the module that owns the upload
+        // progress).
+        $this->assertStringContainsString('x-data="trackUploadForm', $html);
+
+        // The progress AT the cover (the artwork tile) and AT the
+        // audio field.
+        $this->assertStringContainsString('data-test="upload-cover-progress"', $html);
+        $this->assertStringContainsString('data-test="upload-audio-progress"', $html);
+        $this->assertStringContainsString('x-text="coverProgress + \'%\'"', $html);
+        $this->assertStringContainsString("x-text=\"'".__('Uploading the audio file…')." ' + audioProgress + '%'\"", $html);
+
+        // The save button waits for the files and shows the percent.
+        $this->assertStringContainsString('x-bind:disabled="uploading"', $html);
+        $this->assertStringContainsString("x-text=\"'".__('Uploading…')." ' + progress + '%'\"", $html);
+
+        // The files travel MANUALLY (that is the only way to get
+        // the progress) -- the inputs must NOT carry a wire:model
+        // any more.
+        $this->assertStringNotContainsString('wire:model="audio"', $html);
+        $this->assertStringNotContainsString('wire:model="cover"', $html);
+        $this->assertStringContainsString('x-on:change="pickAudio($event)"', $html);
+        $this->assertStringContainsString('x-on:change="pickCover($event)"', $html);
     }
 
     public function test_the_form_renders_every_field_of_the_soundcloud_upload_form(): void
@@ -234,6 +307,110 @@ class TrackUploadFormTest extends TestCase
         $component->set('title', 'Sunset Drive (Remastered)');
 
         $this->assertSame('my-own-link', $component->get('slug'));
+    }
+
+    /**
+     * The browser fills the title from the file name BEFORE the
+     * file has travelled to the server -- the call that does it
+     * lives on the server, so the rule ("a title the artist typed
+     * is theirs") holds in both directions.
+     */
+    public function test_the_browser_can_prefill_the_title_before_the_upload_finishes(): void
+    {
+        $user = User::factory()->create();
+
+        $component = Livewire::actingAs($user)->test(TrackUpload::class);
+
+        $component->call('prefillTitleFromFileName', 'Midnight_Drive  (master).mp3');
+
+        $this->assertSame('Midnight Drive (master)', $component->get('title'));
+        $this->assertSame('midnight-drive-master', $component->get('slug'));
+
+        // A title the artist typed is never overwritten.
+        $component->set('title', 'My Own Title');
+        $component->set('slug', 'my-own-link');
+        $component->call('prefillTitleFromFileName', 'Another_Name.mp3');
+
+        $this->assertSame('My Own Title', $component->get('title'));
+        $this->assertSame('my-own-link', $component->get('slug'));
+    }
+
+    /**
+     * The tags of the FILE fill the fields the artist left empty:
+     * the title (the tag beats the file name), the artist, the
+     * genre and the description.
+     */
+    public function test_the_tags_of_the_file_fill_the_empty_fields(): void
+    {
+        $user = User::factory()->create();
+        $genre = Genre::factory()->create(['name' => 'Electronic', 'slug' => 'electronic']);
+
+        $component = Livewire::actingAs($user)->test(TrackUpload::class);
+
+        $component->set('audio', $this->taggedAudio([
+            'TIT2' => 'Midnight Drive',
+            'TPE1' => 'Ali Hassan',
+            'TCON' => 'Electronic',
+            'COMM' => 'A late night drive.',
+        ]));
+
+        $this->assertSame('Midnight Drive', $component->get('title'));
+        $this->assertSame('Ali Hassan', $component->get('artists'));
+        $this->assertSame('A late night drive.', $component->get('description'));
+        $this->assertSame($genre->id, $component->get('genreId'));
+
+        // The track link follows the title the tags gave.
+        $this->assertSame('midnight-drive', $component->get('slug'));
+    }
+
+    /**
+     * The cover EMBEDDED in the music file becomes the track's
+     * cover -- when the artist did not pick one of their own.
+     */
+    public function test_the_embedded_cover_becomes_the_track_cover(): void
+    {
+        $user = User::factory()->create();
+
+        $component = Livewire::actingAs($user)->test(TrackUpload::class);
+
+        $component->set('audio', $this->taggedAudio(['TIT2' => 'Midnight Drive'], TaggedAudio::coverBytes()));
+
+        $cover = $component->get('cover');
+
+        $this->assertNotNull($cover, 'the embedded artwork must become the cover');
+        $this->assertSame(TaggedAudio::coverBytes(), file_get_contents($cover->getRealPath()));
+
+        // And it is stored like any other cover.
+        Storage::fake('public');
+        Storage::fake('tracks');
+        Bus::fake();
+
+        $component->set('title', 'Midnight Drive')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $track = Track::withoutGlobalScope('processed')->firstOrFail();
+
+        $this->assertNotNull($track->cover_image_path);
+        Storage::disk('public')->assertExists($track->cover_image_path);
+    }
+
+    /**
+     * A cover the artist picked wins over the embedded one.
+     */
+    public function test_the_artist_cover_wins_over_the_embedded_one(): void
+    {
+        $user = User::factory()->create();
+
+        $component = Livewire::actingAs($user)->test(TrackUpload::class);
+
+        $component->set('audio', $this->taggedAudio(['TIT2' => 'Midnight Drive'], TaggedAudio::coverBytes()));
+        $component->set('cover', $this->fakeCover());
+
+        $cover = $component->get('cover');
+
+        $this->assertNotNull($cover);
+        $this->assertNotSame(TaggedAudio::coverBytes(), file_get_contents($cover->getRealPath()));
     }
 
     public function test_the_audio_filename_pre_fills_the_title_and_the_track_link(): void

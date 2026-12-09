@@ -19,13 +19,15 @@ import { registerPlaylistEditor } from './playlist-editor.js';
 import { registerPlaylistPicker } from './playlist-picker.js';
 import { registerTwoFactor } from './two-factor.js';
 import { registerArticleEditor } from './article-editor.js';
+import { registerServiceEditor } from './service-editor.js';
 import { registerCropperPreview } from './cropper-preview.js';
+import { registerTrackEditForm } from './track-cover-upload.js';
 import { registerStreamHero } from './stream-hero.js';
 import { registerShareModal } from './share-modal.js';
 import { registerMessages } from './messages.js';
 import { registerModals } from './modals.js';
 import { registerCoverTint } from './cover-tint.js';
-import { registerUploadCover } from './upload-cover.js';
+import { registerTrackUploadForm } from './track-upload-form.js';
 
 // Cropt is the image cropper used by the
 // profile edit modal. The library ships its
@@ -178,12 +180,14 @@ document.addEventListener('alpine:init', () => {
         registerPlaylistPicker(window.Alpine);
         registerTwoFactor(window.Alpine);
         registerArticleEditor(window.Alpine);
+        registerServiceEditor(window.Alpine);
         registerCropperPreview(window.Alpine);
+        registerTrackEditForm(window.Alpine);
         registerStreamHero(window.Alpine);
         registerShareModal(window.Alpine);
         registerMessages(window.Alpine);
         registerModals(window.Alpine);
         registerCoverTint(window.Alpine);
-        registerUploadCover(window.Alpine);
+        registerTrackUploadForm(window.Alpine);
     }
 });

@@ -111,6 +111,12 @@ class UploadAuditTest extends TestCase
             // itself), never a wildcard and never another user's
             // file.
             'app/Livewire/Actions/UpdateTrack.php',
+            // Cover thumbnails: the helper derives the thumb path
+            // from the cover path (same basename, one directory
+            // deeper -- `covers/thumbs/{basename}.jpg`) and deletes
+            // ONLY that one file, and only when a cover with that
+            // exact path was replaced or removed.
+            'app/Support/CoverThumbs.php',
             'app/Livewire/Articles/Editor.php',
             'app/Livewire/Communities/Actions/UpdateCommunityProfile.php',
             // Audio migration: deletes the public-disk original

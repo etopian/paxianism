@@ -236,8 +236,8 @@ class TrackSidebarTest extends TestCase
         $module = (string) file_get_contents(base_path('resources/js/cover-tint.js'));
 
         $this->assertStringContainsString("+ primary + '7f 0%, '", $module, 'Sidebar gradient top stop must use 50% alpha (0x7f) so the *light-variant tint is clearly visible on a dark page -- 50% blends a vivid red source (#ff0000) to ~#801414 on zinc-900 (#18181b), a clearly visible dark red.');
-        $this->assertStringContainsString("+ secondary + '59 50%, '", $module, 'Sidebar gradient mid stop must use 35% alpha (0x59) so the *light-variant tint reads as a moderate color, not a wash');
-        $this->assertStringContainsString("+ primary + '40 100%)'", $module, 'Sidebar gradient bottom stop must be a SOLID *light-variant tint at 25% alpha (0x40) -- NOT transparent. The user said "the color on the bottom is black" when this stop was transparent 100%, because the dark page background showed through.');
+        $this->assertStringContainsString("+ secondary + '40 100%)'", $module, 'Sidebar gradient bottom stop must be the SECOND color at 25% alpha (0x40) -- the gradient is TWO colors, the primary fading into the secondary (the user asked: "make the gradient only two colors"). A transparent stop once read as "black at the bottom".');
+        $this->assertStringNotContainsString("+ secondary + '59 50%, '", $module, 'The gradient must stay TWO stops -- the old middle stop made it a three-color ramp');
         $this->assertStringContainsString("primary + '59'", $module, 'Sidebar border must use 35% alpha (0x59) so the card edge has a clearly visible hue rather than blending with the page bg');
 
         // And the OLD invisible / subtle

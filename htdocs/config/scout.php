@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Models\Persona;
 use App\Models\Playlist;
+use App\Models\Service;
 use App\Models\Track;
 
 return [
@@ -200,6 +201,26 @@ return [
                 'search-parameters' => [
                     'query_by' => 'title,description,persona_name',
                     'query_by_weights' => '5,3,2',
+                ],
+            ],
+
+            Service::class => [
+                'collection-schema' => [
+                    'fields' => [
+                        ['name' => 'id', 'type' => 'string'],
+                        ['name' => 'title', 'type' => 'string'],
+                        ['name' => 'summary', 'type' => 'string'],
+                        ['name' => 'location', 'type' => 'string', 'optional' => true],
+                        ['name' => 'body_text', 'type' => 'string'],
+                        ['name' => 'persona_name', 'type' => 'string'],
+                        ['name' => 'persona_slug', 'type' => 'string'],
+                        ['name' => 'created_at', 'type' => 'int64'],
+                    ],
+                    'default_sorting_field' => 'created_at',
+                ],
+                'search-parameters' => [
+                    'query_by' => 'title,summary,body_text,persona_name,location',
+                    'query_by_weights' => '5,4,2,2,2',
                 ],
             ],
 

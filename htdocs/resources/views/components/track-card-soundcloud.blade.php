@@ -56,6 +56,34 @@
 
 <div
     wire:key="track-card-sc-{{ $track->id }}"
+    {{-- COVER TINT — the same mode-aware gradient the
+         track page's hero carries (`coverTint`,
+         resources/js/cover-tint.js): the server-extracted
+         cover colors (`Track::extractAndSaveCoverColors()`
+         stores a light + dark derivative of each of the two
+         dominant pixel clusters on the track), the LIGHT
+         pair on the dark page and the DARK pair on the
+         light one, flipped live when the appearance
+         toggles. A track without cover colors gets the
+         DEFAULT brand gradient (violet into rose) -- the
+         same pairing the page hero falls back to, so a
+         cover-less card is tinted like every other, just
+         with the brand palette. The colors travel as a
+         JSON STRING: the CSP-safe Alpine build has no
+         `JSON` global, so the factory decodes the string.
+         The gradient is SEMI-TRANSPARENT (25-50% alphas),
+         so the zinc hover wash still reads through it. --}}
+    {{-- sound__body: the CARD's tint scope. `primaryOnly: true`
+         gives the card a PRIMARY-ONLY gradient (the cover's first
+         color fading into a slight variation of itself, 50% ->
+         25% alpha -- the user's example: `linear-gradient(180deg,
+         #a78bfa7f 0%, #a78bfa3f 100%)` for the default) while the
+         track page hero and the sidebar keep the primary ->
+         secondary pair. The colors travel as a JSON STRING -- the
+         CSP-safe Alpine build has no `JSON` global. --}}
+    x-data="coverTint({ colorsJson: @js(json_encode($track->hasCoverColors() ? $track->cover_colors : [])), primaryOnly: true })"
+    :style="coverTintStyle"
+    :data-has-cover-tint="hasCoverTint ? 'true' : 'false'"
     class="sound__body sound flex flex-col gap-3 rounded-lg border border-zinc-200 p-3 transition hover:border-zinc-300 hover:bg-zinc-50 sm:flex-row sm:gap-4 sm:p-4 dark:border-zinc-700 dark:hover:border-zinc-600 dark:hover:bg-zinc-800/50"
     data-test="track-card-soundcloud"
     data-track-id="{{ $track->id }}"
@@ -101,6 +129,16 @@
             peaksUrl: @js($track->peaksUrl()),
             duration: {{ (int) ($track->duration_ms ?? 0) / 1000 }},
             playCount: {{ (int) $track->plays_count }},
+            {{-- The COVER COLORS for the waveform BARS -- the
+                 same payload the track page's hero passes:
+                 `_applyExtractedColors()` paints the bars with
+                 the mode-matching derivative (the LIGHT pair
+                 on the dark page, the DARK pair on the light
+                 one; a cover-less track keeps the zinc/rose
+                 default, exactly like the page hero). The
+                 colors travel as a JSON STRING -- the CSP-safe
+                 Alpine build has no `JSON` global. --}}
+            coverColorsJson: @js(json_encode($track->hasCoverColors() ? $track->cover_colors : [])),
         })"
     >
 
@@ -185,7 +223,7 @@
                         title: @js($track->title),
                         artist: @js($track->persona->name),
                         duration_ms: @js($track->duration_ms),
-                        cover_url: @js($track->cover_image_path ? \App\Support\StorageUrl::public($track->cover_image_path) : null),
+                        cover_url: @js($track->coverThumbUrl()),
                     })"
                     class="soundTitle__playButton flex h-[3.25rem] w-[3.25rem] lg:h-10 lg:w-10 shrink-0 items-center justify-center rounded-full bg-rose-500 text-white shadow-md transition hover:bg-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-800"
                     :aria-label="showPauseIcon ? @js(__('Pause :title', ['title' => $track->title])) : @js(__('Play :title', ['title' => $track->title]))"

@@ -53,7 +53,7 @@
     <div class="flex items-center gap-3">
         @if ($track->cover_image_path)
             <img
-                src="{{ \App\Support\StorageUrl::public($track->cover_image_path) }}"
+                src="{{ $track->coverThumbUrl() }}"
                 alt="{{ $track->title }}"
                 class="h-12 w-12 shrink-0 rounded object-cover"
                 loading="lazy"
@@ -102,7 +102,7 @@
                 title: @js($track->title),
                 artist: @js($track->persona->name),
                 duration_ms: @js($track->duration_ms),
-                cover_url: @js($track->cover_image_path ? \App\Support\StorageUrl::public($track->cover_image_path) : null),
+                cover_url: @js($track->coverThumbUrl()),
             })"
             class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
             :aria-label="showPauseIcon ? @js(__('Pause :title', ['title' => $track->title])) : @js(__('Play :title', ['title' => $track->title]))"

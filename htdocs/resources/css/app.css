@@ -1,5 +1,11 @@
 @import 'tailwindcss';
 @import '../../vendor/livewire/flux/dist/flux.css';
+
+/* The `prose` classes (article bodies, community posts,
+   service bodies, the profile's About-modal description) are
+   provided by the typography plugin. Without this line every
+   `prose ...` class in the views is a silent no-op. */
+@plugin '@tailwindcss/typography';
 /* The Cropt.js stylesheet is imported
    from resources/js/app.js, so it gets
    bundled into the main app.css via Vite
@@ -226,3 +232,139 @@ body:has([data-test='persona-banner']) [data-test='admin-sidebar'] {
         @apply fill-rose-500 stroke-rose-600 dark:fill-rose-600 dark:stroke-rose-500;
     }
 }
+
+/* The Tiptap editor (the service editor).
+   ------------------------------------------------------------
+   Tiptap ships NO styles for the document it renders -- the
+   content is plain ProseMirror markup inside the
+   `x-ref="editor"` host. Everything the editor shows (the
+   heading sizes, the list indents, the quote bar, the code
+   block, the placeholder) is styled here under
+   `.service-editor-host`, for both appearances: the dark
+   accents are spelled out because the host's `dark:` classes
+   only reach the shell, not the document inside it. The
+   FLOATING TOOLBAR is Tailwind markup in the view and needs
+   no CSS of its own; the image nodes are `tiptap-image-plus`
+   wrappers (resize handles + alignment popover). */
+.service-editor-host .tiptap {
+    min-height: 240px;
+    padding: 1rem;
+    font-size: 0.9375rem;
+    line-height: 1.625;
+    outline: none;
+}
+
+.service-editor-host .tiptap > * + * {
+    margin-top: 0.75em;
+}
+
+.service-editor-host .tiptap h2 {
+    font-size: 1.35em;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.service-editor-host .tiptap h3 {
+    font-size: 1.15em;
+    font-weight: 600;
+    line-height: 1.35;
+}
+
+.service-editor-host .tiptap ul,
+.service-editor-host .tiptap ol {
+    padding-left: 1.5em;
+}
+
+.service-editor-host .tiptap ul {
+    list-style: disc;
+}
+
+.service-editor-host .tiptap ol {
+    list-style: decimal;
+}
+
+.service-editor-host .tiptap blockquote {
+    border-left: 3px solid #e4e4e7;
+    padding-left: 0.875em;
+    font-style: italic;
+    color: #52525b;
+}
+
+.dark .service-editor-host .tiptap blockquote {
+    border-left-color: #52525b;
+    color: #a1a1aa;
+}
+
+.service-editor-host .tiptap pre {
+    background-color: #f4f4f5;
+    border-radius: 0.5rem;
+    padding: 0.75rem 1rem;
+    font-size: 0.875em;
+    overflow-x: auto;
+}
+
+.dark .service-editor-host .tiptap pre {
+    background-color: #27272a;
+}
+
+.service-editor-host .tiptap code {
+    background-color: #f4f4f5;
+    border-radius: 0.25rem;
+    padding: 0.125em 0.35em;
+    font-size: 0.875em;
+}
+
+.dark .service-editor-host .tiptap code {
+    background-color: #3f3f46;
+}
+
+/* A code block's code sits in the pre's own background. */
+.service-editor-host .tiptap pre code {
+    background-color: transparent;
+    padding: 0;
+    border-radius: 0;
+    font-size: inherit;
+}
+
+.service-editor-host .tiptap a {
+    color: #e11d48;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.dark .service-editor-host .tiptap a {
+    color: #fb7185;
+}
+
+.service-editor-host .tiptap img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 0.5rem;
+}
+
+/* The image-plus node view wraps the img; keep the wrapper
+   and the image inside the editor's box. */
+.service-editor-host .tiptap .image-plus-wrapper {
+    max-width: 100%;
+}
+
+.service-editor-host .tiptap .image-plus-img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 0.5rem;
+}
+
+/* The placeholder (the Placeholder extension paints it onto
+   the first empty paragraph). */
+.service-editor-host .tiptap p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    pointer-events: none;
+    color: #a1a1aa;
+}
+
+.dark .service-editor-host .tiptap p.is-editor-empty:first-child::before {
+    color: rgb(255 255 255 / 0.4);
+}
+

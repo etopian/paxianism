@@ -33,7 +33,7 @@
 >
     @if ($track->cover_image_path)
         <img
-            src="{{ \App\Support\StorageUrl::public($track->cover_image_path) }}"
+            src="{{ $track->coverThumbUrl() }}"
             alt="{{ $track->title }}"
             class="h-full w-full object-cover"
             loading="lazy"

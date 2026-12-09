@@ -12,6 +12,8 @@ use App\Rules\NoSelfReference;
 use App\Rules\SupportedAudioMime;
 use App\Rules\SupportedImageMime;
 use App\Support\ActingPersona;
+use App\Support\AudioMetadata;
+use App\Support\CoverThumbs;
 use App\Support\StorageQuota;
 use App\Support\Throttle;
 use Illuminate\Contracts\View\View;
@@ -27,6 +29,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Livewire\Features\SupportFileUploads\FileUploadConfiguration;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\WithFileUploads;
 use RuntimeException;
@@ -313,6 +316,37 @@ class Upload extends Component
     }
 
     /**
+     * Fill the title (and the track link that follows it) from the
+     * name of the picked file -- BEFORE the file has travelled to
+     * the server.
+     *
+     * The browser calls this the moment the artist picks the file,
+     * so the form shows a title (and a permalink) right away
+     * instead of after the upload. The rule lives on the SERVER:
+     * the title is only filled while it is EMPTY, so a title the
+     * artist typed is never overwritten -- and because the check
+     * happens here, the race between this call and the upload's own
+     * request cannot clobber anything (whichever lands last, the
+     * server sees the title it already has).
+     */
+    public function prefillTitleFromFileName(string $fileName): void
+    {
+        if ($this->title !== '') {
+            return;
+        }
+
+        $title = $this->titleFromFilename($fileName);
+
+        if ($title === '') {
+            return;
+        }
+
+        $this->title = $title;
+
+        $this->syncSlugFromTitle();
+    }
+
+    /**
      * The filename pre-fills the title -- and the permalink follows.
      *
      * SoundCloud convention: picking "Midnight_Drive (master).mp3"
@@ -322,16 +356,94 @@ class Upload extends Component
      * title is only filled while it is EMPTY -- a title the artist has
      * already typed is theirs, and replacing or removing the file
      * never clobbers it.
+     *
+     * The TAGS of the file have the last word: a file that carries an
+     * ID3 title ("Midnight Drive") gives a better title than its file
+     * name does, so the tag wins -- but only while the title still
+     * holds the name the file gave (the browser fills it the moment
+     * the file is picked, so "the artist did not touch it" is the
+     * same state as "the title is the file name").
      */
     public function updatedAudio(): void
     {
-        if (! $this->audio instanceof TemporaryUploadedFile || $this->title !== '') {
+        if (! $this->audio instanceof TemporaryUploadedFile) {
             return;
         }
 
-        $this->title = $this->titleFromFilename($this->audio->getClientOriginalName());
+        $fromFileName = $this->titleFromFilename($this->audio->getClientOriginalName());
+
+        $metadata = AudioMetadata::read($this->audio->getRealPath());
+
+        $titleIsUntouched = $this->title === '' || $this->title === $fromFileName;
+
+        if ($titleIsUntouched) {
+            $tagTitle = $metadata !== null ? $metadata->title : null;
+
+            $this->title = $tagTitle !== null ? $tagTitle : $fromFileName;
+        }
+
+        if ($this->artists === '' && $metadata !== null && $metadata->artist !== null) {
+            $this->artists = $metadata->artist;
+        }
+
+        if ($this->description === '' && $metadata !== null && $metadata->comment !== null) {
+            $this->description = mb_substr($metadata->comment, 0, 5000);
+        }
+
+        if ($this->genreId === 0 && $metadata !== null && $metadata->genre !== null) {
+            $genre = Genre::query()->whereRaw('lower(name) = ?', [mb_strtolower($metadata->genre)])->first();
+            $this->genreId = $genre !== null ? $genre->id : 0;
+        }
+
+        // The EMBEDDED cover of the file becomes the track's cover
+        // -- unless the artist picked one of their own.
+        if ($this->cover === null) {
+            $this->cover = $this->coverFromMetadata($metadata);
+        }
 
         $this->syncSlugFromTitle();
+    }
+
+    /**
+     * The embedded artwork of the audio file as a cover the form
+     * can show and the save can store.
+     *
+     * The bytes are written into Livewire's TEMPORARY upload
+     * directory and handed back as a `TemporaryUploadedFile` -- the
+     * very same kind of handle an uploaded cover is. Everything
+     * downstream (the preview, the validation, the storage) works
+     * unchanged.
+     */
+    private function coverFromMetadata(?AudioMetadata $metadata): ?TemporaryUploadedFile
+    {
+        if ($metadata === null || $metadata->artworkBytes === null) {
+            return null;
+        }
+
+        $allowedMimes = (array) config('media.cover.mimes', ['image/jpeg', 'image/png']);
+        $mime = $metadata->artworkMime;
+
+        if ($mime === null || ! in_array($mime, $allowedMimes, true)) {
+            return null;
+        }
+
+        // The cover cap: an oversized artwork is dropped rather
+        // than failing the whole upload at the validation step.
+        $maxBytes = (int) config('media.cover.max_bytes');
+        if ($maxBytes > 0 && strlen($metadata->artworkBytes) > $maxBytes) {
+            return null;
+        }
+
+        $disk = FileUploadConfiguration::disk();
+        $extension = $mime === 'image/png' ? 'png' : 'jpg';
+        $name = 'embedded-cover-'.Str::random(24).'.'.$extension;
+
+        FileUploadConfiguration::storage()->put(
+            FileUploadConfiguration::path($name),
+            $metadata->artworkBytes,
+        );
+
+        return new TemporaryUploadedFile($name, $disk);
     }
 
     /**
@@ -440,6 +552,7 @@ class Upload extends Component
         );
 
         $coverPath = null;
+        $coverThumbPath = null;
         if ($this->cover !== null) {
             $coverPath = $this->cover->store('covers', 'public');
             $this->verifyFilePersisted(
@@ -448,6 +561,10 @@ class Upload extends Component
                 'cover image',
                 'public',
             );
+            // The feed-size thumbnail for the card artwork. A
+            // failure here is logged by `CoverThumbs` and stores
+            // null -- the cards fall back to the full cover.
+            $coverThumbPath = CoverThumbs::generate($coverPath);
         }
 
         $tags = $this->normaliseTags($this->tags);
@@ -487,6 +604,7 @@ class Upload extends Component
             'mime_type' => $this->audio->getMimeType(),
             'size_bytes' => $this->audio->getSize(),
             'cover_image_path' => $coverPath,
+            'cover_thumb_path' => $coverThumbPath,
             'is_public' => $isPublic,
             'tags' => $tags,
             'artists' => $artists !== [] ? $artists : null,

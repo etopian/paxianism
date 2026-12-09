@@ -217,9 +217,20 @@
         {{-- Dark / light mode toggle. Persisted across
              `wire:navigate` transitions so the button (and the
              MutationObserver it owns) survives a page change. --}}
-        @persist('appearance-toggle')
-            <x-appearance-toggle />
-        @endpersist
+        {{-- Dark / light mode toggle. On MOBILE (signed-in) it
+             lives in the account popup instead -- the bar has no
+             room for it next to the icons -- so for an authed user
+             the bar instance is hidden below `md` and the popup
+             carries its own row (overflow-menu). For a GUEST the
+             bar toggle stays at every width: a guest has no
+             popup. The element stays IN THE DOM at every width
+             (the MutationObserver it owns keeps working); only
+             the display switches. --}}
+        <div class="{{ $authenticated ? 'hidden md:block' : '' }}">
+            @persist('appearance-toggle')
+                <x-appearance-toggle />
+            @endpersist
+        </div>
 
         @if ($showTeamSwitcher)
             {{-- The current team. Hidden on the narrowest screens

@@ -47,6 +47,16 @@ export function registerCoverTint(Alpine) {
         // Whether the element also gets a border in the cover's
         // color (the sidebar does, the track hero does not).
         withBorder: config.withBorder ?? false,
+        // Whether the gradient fades to a SLIGHT VARIATION OF THE
+        // PRIMARY (the same hex at 25% alpha) instead of into the
+        // SECONDARY cover color. The SoundCloud track card passes
+        // `primaryOnly: true` -- the user asked for the card to be
+        // "a gradient based on only the primary color with a
+        // slight variation of the primary color, ex:
+        // linear-gradient(180deg, #a78bfa7f 0%, #a78bfa3f 100%)".
+        // The track sidebar (the other consumer of this factory)
+        // keeps the primary -> secondary pair.
+        primaryOnly: config.primaryOnly ?? false,
 
         // Whether there is a tint at all.
         get hasCoverTint() {
@@ -109,16 +119,51 @@ export function registerCoverTint(Alpine) {
             // case on purpose: the flag means "the tint is derived
             // from a COVER", and tests and debugging use it to tell
             // the two apart.
+            //
+            // The gradient is TWO colors -- the primary at the top
+            // fading into the secondary at the bottom (the user
+            // asked: "make the gradient only two colors" -- the old
+            // three-stop ramp read the primary twice, top AND
+            // bottom, so it looked like more than two colors). The
+            // alpha fades 50% -> 25% so the tint reads at the top
+            // and dissolves at the bottom (a transparent bottom
+            // stop once made the page background show through and
+            // the block read as "black at the bottom" -- 25% keeps
+            // the color visible).
+            //
+            // The SOUNDCloud CARD overrides this shape: it passes
+            // `primaryOnly: true` and gets a PRIMARY-ONLY fade (see
+            // the branch below). The sidebar keeps the two-color
+            // pair.
             const hasColors = this.hasCoverTint;
             const fallback = this.isDarkMode ? DEFAULT_TINT.dark : DEFAULT_TINT.light;
 
             const primary = hasColors ? this.primaryColor : fallback.primary;
+
+            // CARD ONLY (`primaryOnly: true`): one color -- the
+            // primary fading into a slight variation of itself
+            // (the same hex at 25% alpha, `7f` -> `3f`). The user's
+            // example IS the default-brand shape:
+            // `linear-gradient(180deg, #a78bfa7f 0%, #a78bfa3f
+            // 100%)`. The secondary color is NOT in the card's
+            // gradient.
+            if (this.primaryOnly) {
+                let cardStyle = 'background-image: linear-gradient(180deg, '
+                    + primary + '7f 0%, '
+                    + primary + '3f 100%)';
+
+                if (this.withBorder) {
+                    cardStyle += '; border: 1px solid ' + primary + '59';
+                }
+
+                return cardStyle;
+            }
+
             const secondary = hasColors ? this.secondaryColor : fallback.secondary;
 
             let style = 'background-image: linear-gradient(180deg, '
                 + primary + '7f 0%, '
-                + secondary + '59 50%, '
-                + primary + '40 100%)';
+                + secondary + '40 100%)';
 
             if (this.withBorder) {
                 style += '; border: 1px solid ' + primary + '59';

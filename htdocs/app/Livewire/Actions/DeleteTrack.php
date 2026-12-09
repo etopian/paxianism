@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Livewire\Actions;
 
 use App\Models\Track;
+use App\Support\CoverThumbs;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -59,6 +60,11 @@ class DeleteTrack
             if ($publicDisk->exists($coverPath)) {
                 $publicDisk->delete($coverPath);
             }
+
+            // The thumbnail is derived from the cover path (same
+            // basename, one directory deeper -- see `CoverThumbs`),
+            // so it goes away with the cover it was made from.
+            CoverThumbs::deleteForCover($coverPath);
         }
     }
 }

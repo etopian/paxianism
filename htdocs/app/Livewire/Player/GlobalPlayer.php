@@ -15,7 +15,6 @@ use App\Models\Playlist;
 use App\Models\Track;
 use App\Player\PlayQueue;
 use App\Support\ActingPersona;
-use App\Support\StorageUrl;
 use App\Support\Throttle;
 use Flux\Flux;
 use Illuminate\Contracts\View\View;
@@ -229,9 +228,10 @@ class GlobalPlayer extends Component
             // so the URL is built here (path-relative, like
             // every other image in the app) instead of
             // being assembled in JavaScript.
-            'cover_url' => $track->cover_image_path
-                ? StorageUrl::public($track->cover_image_path)
-                : null,
+            // The thumbnail (a 512px derivative -- the player bar
+            // renders this at ~48px). Falls back to the full cover
+            // for tracks without a thumb.
+            'cover_url' => $track->coverThumbUrl(),
         ];
     }
 

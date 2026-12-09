@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace Tests\Feature\Music;
 
 use App\Livewire\Profiles\Show as ProfileShow;
+use App\Models\Event;
 use App\Models\Follow;
+use App\Models\Persona;
 use App\Models\Playlist;
 use App\Models\Repost;
+use App\Models\Service;
 use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -180,7 +183,9 @@ class ProfileShowTest extends TestCase
             ->assertSeeHtml('data-test="profile-avatar"')
             ->assertSeeHtml('data-test="profile-name"')
             ->assertSeeHtml('data-test="profile-username"')
-            ->assertSeeHtml('data-test="profile-bio"')
+            ->assertSeeHtml('data-test="profile-header-description"')
+            ->assertSeeHtml('data-test="profile-header-more"')
+            ->assertSeeHtml('data-test="profile-about-modal"')
             ->assertSeeHtml('data-test="profile-location"')
             ->assertSeeHtml('data-test="profile-stats"')
             // The literal values surface (so the test
@@ -1962,14 +1967,14 @@ class ProfileShowTest extends TestCase
         );
     }
 
-    public function test_bio_lives_below_the_hero_not_inside_it(): void
+    public function test_the_description_lives_in_the_hero_with_a_more_link(): void
     {
-        // The bio was moved out of the hero into
-        // its own block below the hero. A long
-        // bio would push the banner content down
-        // and crowd the avatar; pulling it out
-        // keeps the hero compact regardless of
-        // bio length.
+        // The bio moved INSIDE the hero (YouTube-style): a
+        // two-line clamped description with a "...more"
+        // control that opens the About modal. Both heroes
+        // carry the block (they are always in the markup and
+        // only one is visible), and the old standalone bio
+        // block between the hero and the tabs is gone.
         $user = User::factory()->create(['username' => 'sami']);
         PersonaTest::personaOf($user)->forceFill([
             'bio' => 'Long bio that should not crowd the banner overlay.',
@@ -1977,23 +1982,164 @@ class ProfileShowTest extends TestCase
         $html = $this->get('/p/'.PersonaTest::personaOf($user)->slug)->getContent();
 
         $headerPos = strpos($html, 'data-test="profile-header"');
-        $bioPos = strpos($html, 'data-test="profile-bio"');
+        $descPos = strpos($html, 'data-test="profile-header-description"');
+        $morePos = strpos($html, 'data-test="profile-header-more"');
         $tabsPos = strpos($html, 'data-test="profile-tabs"');
 
         $this->assertNotFalse($headerPos);
-        $this->assertNotFalse($bioPos);
+        $this->assertNotFalse($descPos);
+        $this->assertNotFalse($morePos);
         $this->assertNotFalse($tabsPos);
 
         $this->assertGreaterThan(
             $headerPos,
-            $bioPos,
-            'The bio must come after the profile-header in the document order',
+            $descPos,
+            'The description must come after the profile-header opens (it lives inside the hero)',
+        );
+        $this->assertGreaterThan(
+            $descPos,
+            $morePos,
+            'The "...more" control must follow the clamped description',
         );
         $this->assertLessThan(
             $tabsPos,
-            $bioPos,
-            'The bio must come before the profile-tabs (sits between the hero and the tab bar)',
+            $descPos,
+            'The description must come before the profile-tabs (it lives in the hero)',
         );
+
+        // BOTH heroes carry the block; the old standalone
+        // bio marker must not come back.
+        $this->assertSame(2, substr_count($html, 'data-test="profile-header-description"'));
+        $this->assertSame(2, substr_count($html, 'data-test="profile-header-more"'));
+        $this->assertStringNotContainsString('data-test="profile-bio"', $html);
+    }
+
+    public function test_the_about_modal_carries_the_profile_details(): void
+    {
+        // The modal the "...more" control opens: the FULL
+        // description plus the details the header has no
+        // room for -- location, join month, and the counts.
+        // Only PUBLIC playlists / albums / services and
+        // UPCOMING public events count (a visitor opens the
+        // modal; drafts are not theirs to know about).
+        $user = User::factory()->create(['username' => 'mira']);
+        $persona = PersonaTest::personaOf($user);
+        $persona->forceFill([
+            'bio' => "Full description line one.\nline two",
+            'location' => 'Cairo, Egypt',
+        ])->save();
+
+        Track::factory()->count(2)->create(['persona_id' => $persona->id]);
+        Follow::factory()->create([
+            'followed_persona_id' => $persona->id,
+            'follower_persona_id' => Persona::factory()->create()->id,
+        ]);
+        Playlist::factory()->count(2)->create(['persona_id' => $persona->id]);
+        Playlist::factory()->album()->create(['persona_id' => $persona->id]);
+        Playlist::factory()->create(['persona_id' => $persona->id, 'is_public' => false]);
+        Service::factory()->count(3)->create(['persona_id' => $persona->id]);
+        Service::factory()->create(['persona_id' => $persona->id, 'is_public' => false]);
+        Event::factory()->create(['persona_id' => $persona->id]);
+        Event::factory()->create(['persona_id' => $persona->id, 'is_public' => false]);
+
+        Livewire::test(ProfileShow::class, ['persona' => $persona])
+            ->assertSeeHtml('data-test="profile-about-modal"')
+            ->assertSeeHtml('data-test="profile-about-bio"')
+            ->assertSee('line two')
+            ->assertSeeHtml('data-test="profile-about-location"')
+            ->assertSee('Cairo, Egypt')
+            ->assertSeeHtml('data-test="profile-about-joined"')
+            ->assertSeeHtml('data-test="profile-about-tracks"')
+            ->assertSeeHtml('data-test="profile-about-followers"')
+            ->assertSeeHtml('data-test="profile-about-following"')
+            ->assertSeeHtml('data-test="profile-about-albums"')
+            ->assertSeeHtml('data-test="profile-about-playlists"')
+            ->assertSeeHtml('data-test="profile-about-services"')
+            ->assertSeeHtml('data-test="profile-about-events"');
+
+        // The counts are PUBLIC-only: the draft playlist, the
+        // draft service and the private event do not count.
+        $counts = Livewire::test(ProfileShow::class, ['persona' => $persona])->viewData('aboutCounts');
+        $this->assertSame(1, $counts['albums']);
+        $this->assertSame(2, $counts['playlists']);
+        $this->assertSame(3, $counts['services']);
+        $this->assertSame(1, $counts['events']);
+    }
+
+    public function test_the_about_modal_hides_zero_counts(): void
+    {
+        // A profile with no playlists / services / upcoming
+        // events: those rows are left out entirely -- a row
+        // of zeros tells the visitor nothing. The bio block
+        // in the modal is optional too (the header shows no
+        // description without one).
+        $user = User::factory()->create(['username' => 'nour']);
+        $persona = PersonaTest::personaOf($user);
+        $persona->forceFill(['bio' => null, 'location' => null])->save();
+
+        $html = Livewire::test(ProfileShow::class, ['persona' => $persona])->html();
+
+        $this->assertStringNotContainsString('data-test="profile-header-description"', $html);
+        $this->assertStringNotContainsString('data-test="profile-header-more"', $html);
+        $this->assertStringNotContainsString('data-test="profile-about-bio"', $html);
+        $this->assertStringNotContainsString('data-test="profile-about-location"', $html);
+        $this->assertStringNotContainsString('data-test="profile-about-albums"', $html);
+        $this->assertStringNotContainsString('data-test="profile-about-playlists"', $html);
+        $this->assertStringNotContainsString('data-test="profile-about-services"', $html);
+        $this->assertStringNotContainsString('data-test="profile-about-events"', $html);
+        // The modal itself still exists, with the join month
+        // and the (zero) header counters.
+        $this->assertStringContainsString('data-test="profile-about-modal"', $html);
+        $this->assertStringContainsString('data-test="profile-about-joined"', $html);
+        $this->assertStringContainsString('data-test="profile-about-tracks"', $html);
+    }
+
+    public function test_the_header_description_is_one_plain_sentence(): void
+    {
+        // The header's short description is ONE PLAIN
+        // SENTENCE (`Persona::bioExcerpt()`): tags stripped,
+        // markdown flattened, whitespace collapsed -- the
+        // FIRST sentence only. The MARKDOWN survives in the
+        // About modal (`bioHtml()` there).
+        $user = User::factory()->create(['username' => 'yara']);
+        PersonaTest::personaOf($user)->forceFill([
+            'bio' => "Contact **us** at https://example.com today.\n\nMore **markdown** here.\n\n- one\n- two",
+        ])->save();
+
+        $html = Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user)])->html();
+
+        // The header carries the first sentence, plain: the
+        // markdown markers are gone from it.
+        $this->assertStringContainsString('Contact us at https://example.com today.', $html);
+        $this->assertStringNotContainsString('**us**', $html);
+
+        // ...and the rest of the bio is NOT in the header
+        // excerpt (the modal holds it).
+        $this->assertStringNotContainsString('More markdown here.', str_replace('data-test="profile-about-bio"', '', $html));
+    }
+
+    public function test_the_description_escapes_raw_html_and_unsafe_links(): void
+    {
+        // The bio goes into the page with `{!! !!}` (it is
+        // rendered HTML), so the renderer MUST be the
+        // sanitizer: raw HTML is escaped to visible text and
+        // a `javascript:` link comes out without its href.
+        $user = User::factory()->create(['username' => 'zad']);
+        PersonaTest::personaOf($user)->forceFill([
+            'bio' => '<script>alert(1)</script> and [click](javascript:alert(1))',
+        ])->save();
+
+        $html = Livewire::test(ProfileShow::class, ['persona' => PersonaTest::personaOf($user)])->html();
+
+        $this->assertStringNotContainsString('<script>', $html);
+        // The escaped tag is visible TEXT now.
+        $this->assertStringContainsString('alert(1)', $html);
+        $this->assertStringNotContainsString('href="javascript:', $html);
+
+        // The header excerpt is plain text -- the escaped
+        // markup is flattened there too (no raw tag, no
+        // markdown link syntax).
+        $this->assertStringNotContainsString('</script>', $html);
     }
 
     public function test_no_banner_falls_back_to_stacked_hero_layout(): void

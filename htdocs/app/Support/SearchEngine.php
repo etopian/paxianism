@@ -6,6 +6,7 @@ namespace App\Support;
 
 use App\Models\Persona;
 use App\Models\Playlist;
+use App\Models\Service;
 use App\Models\Track;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -111,6 +112,32 @@ class SearchEngine
         sort($names);
 
         return new SupportCollection($names);
+    }
+
+    /**
+     * The public services that match the query. This is the
+     * DEDICATED services search: it answers from the services
+     * index alone.
+     *
+     * A BLOCKED persona's services are not findable, even when
+     * they are still in the index: the block is a moderation
+     * decision about the public identity.
+     *
+     * @return Collection<int, Service>
+     */
+    public function services(string $query, int $limit): Collection
+    {
+        $results = $this->engineSearch(
+            fn (): Collection => Service::search($query)->take($limit)->get()
+        );
+
+        if ($results === null) {
+            return $this->databaseServices($query, $limit);
+        }
+
+        return $results
+            ->filter(fn (Service $service): bool => $service->is_public && ! $service->persona->isBlocked())
+            ->values();
     }
 
     /**
@@ -220,6 +247,30 @@ class SearchEngine
                 $builder->whereRaw('LOWER(title) LIKE ?', [$like])
                     ->orWhereRaw('LOWER(description) LIKE ?', [$like]);
             })
+            ->limit($limit)
+            ->get();
+    }
+
+    /**
+     * The database fallback for the services.
+     *
+     * @return Collection<int, Service>
+     */
+    private function databaseServices(string $query, int $limit): Collection
+    {
+        $like = '%'.mb_strtolower($query).'%';
+
+        return Service::query()
+            ->public()
+            ->whereHas('persona', fn (Builder $builder) => $builder->whereNull('blocked_at'))
+            ->where(function (Builder $builder) use ($like): void {
+                $builder->whereRaw('LOWER(title) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(summary) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(body_text) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(location) LIKE ?', [$like]);
+            })
+            ->with('persona:id,name,slug,avatar_path,type')
+            ->latest('created_at')
             ->limit($limit)
             ->get();
     }

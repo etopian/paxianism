@@ -18,11 +18,13 @@
           (ownTracks / popularTracks / repostedTracks /
           ownedPlaylists).
 
-     Bio lives BELOW the hero (above the tabs) in a
-     small standalone block, so it doesn't crowd the
-     banner overlay. The action button on the banner
-     is a solid white pill so it stays readable on
-     any banner colour. --}}
+     The bio lives IN the hero (both of them), clamped to
+     two lines YouTube-style, with a "...more" control
+     that opens the About modal -- the full description
+     plus the details that don't fit the header
+     (location, join month, public counts). The old
+     standalone bio block between the hero and the tabs
+     is gone. --}}
 
 <div
     class="mx-auto w-full max-w-[1240px] space-y-6"
@@ -228,6 +230,34 @@
                         >{{ $persona->following_count }}</dd>
                     </div>
                 </dl>
+
+                @if ($persona->bio)
+                    {{-- YouTube-style short description: ONE plain
+                         sentence (`Persona::bioExcerpt()` -- tags
+                         stripped, markdown flattened), with the
+                         "...more" control trailing the sentence
+                         INLINE. The dispatch is the same
+                         `modal-show` event `flux:modal.trigger`
+                         sends; written directly so the trigger
+                         wrapper (a `<div>`) does not break the
+                         `<p>`'s inline flow. Rendered for BOTH
+                         heroes -- they are always in the markup
+                         and only one is visible at a time. --}}
+                    <p
+                        class="mt-2 max-w-2xl text-sm opacity-90 sm:mt-3"
+                        data-test="profile-header-description"
+                    >{{ $persona->bioExcerpt() }}
+                        <button
+                            type="button"
+                            x-on:click="$dispatch('modal-show', { name: 'profile-about' })"
+                            class="inline-flex items-center gap-0.5 whitespace-nowrap align-baseline font-semibold hover:opacity-100"
+                            data-test="profile-header-more"
+                        >
+                            <flux:icon.chevron-down class="h-3 w-3" />
+                            <span>{{ __('...more') }}</span>
+                        </button>
+                    </p>
+                @endif
             </div>
 
             {{-- Action button (owner: Edit,
@@ -504,19 +534,33 @@
                         >{{ $persona->following_count }}</dd>
                     </div>
                 </dl>
+
+                @if ($persona->bio)
+                    {{-- Same one-sentence description for the
+                         stacked hero -- zinc/rose palette instead
+                         of the banner's white. --}}
+                    <p
+                        class="mt-4 max-w-2xl text-sm text-zinc-700 dark:text-zinc-200"
+                        data-test="profile-header-description"
+                    >{{ $persona->bioExcerpt() }}
+                        <button
+                            type="button"
+                            x-on:click="$dispatch('modal-show', { name: 'profile-about' })"
+                            class="inline-flex items-center gap-0.5 whitespace-nowrap align-baseline font-semibold text-rose-600 hover:underline dark:text-rose-400"
+                            data-test="profile-header-more"
+                        >
+                            <flux:icon.chevron-down class="h-3 w-3" />
+                            <span>{{ __('...more') }}</span>
+                        </button>
+                    </p>
+                @endif
             </div>
         </header>
 
-    {{-- Bio (only when present). Pulled out of the
-         hero so a long bio doesn't push the banner
-         content down. Sits between the hero and the
-         tabs in its own compact paragraph. --}}
-    @if ($persona->bio)
-        <p
-            class="max-w-2xl whitespace-pre-line text-sm text-zinc-700 dark:text-zinc-200"
-            data-test="profile-bio"
-        >{{ $persona->bio }}</p>
-    @endif
+    {{-- The standalone bio block is GONE: the
+         description now lives IN the header (clamped
+         to two lines, YouTube-style) and the About
+         modal below carries the full text. --}}
 
     {{-- 3. Tab bar. The list of tab defs comes from
          the component (`$tabs` view-data); the URL
@@ -737,6 +781,30 @@
                 :persona="$persona"
                 :show-header="false"
             />
+        @elseif ($this->activeTab === 'services')
+            {{-- Services. What this persona OFFERS:
+                 mixing, mastering, session playing,
+                 artwork. A manager also sees the
+                 drafts and gets the "Add service"
+                 button. Mounted INSIDE the profile,
+                 like the articles tab.
+
+                 When the URL names a SERVICE
+                 (`/p/{slug}/services/{service}`),
+                 this tab shows the service's read
+                 view instead of the listing -- the
+                 header and the tab bar above are
+                 the profile's own, so the page
+                 reads as a services-tab page with
+                 one service open. --}}
+            @if ($this->service !== null)
+                @include('livewire.services.show', ['service' => $this->service])
+            @else
+                <livewire:services.persona-index
+                    :persona="$persona"
+                    :show-header="false"
+                />
+            @endif
         @elseif ($this->activeTab === 'events')
             {{-- Events. The artist's calendar: the
                  upcoming shows first, then the archive
@@ -1544,4 +1612,80 @@
             </form>
         </flux:modal>
     @endif
+
+    {{-- The About modal. The "...more" control in either
+         hero opens it (both are `flux:modal.trigger`s for
+         the same name). YouTube-style: the FULL description
+         plus the details the header has no room for --
+         the location, the join month and the public
+         counts. Rendered ONCE, outside the heroes; it
+         opens over the page no matter which hero is
+         visible. Only the counts that are non-zero show
+         (a zero tells the visitor nothing). --}}
+    <flux:modal name="profile-about" class="max-w-lg">
+        <div class="space-y-5" data-test="profile-about-modal">
+            <flux:heading size="lg">
+                {{ __('About :name', ['name' => $persona->name]) }}
+            </flux:heading>
+
+            @if ($persona->bio)
+                {{-- The FULL markdown document, in the prose
+                     styling the article editor's preview uses
+                     (`prose` + `dark:prose-invert`). --}}
+                <div
+                    class="prose prose-sm prose-zinc max-w-none dark:prose-invert"
+                    data-test="profile-about-bio"
+                >{!! $persona->bioHtml() !!}</div>
+            @endif
+
+            <dl class="space-y-2.5 text-sm" data-test="profile-about-details">
+                @if ($persona->location)
+                    <div class="flex items-baseline justify-between gap-4" data-test="profile-about-location">
+                        <dt class="text-zinc-500 dark:text-zinc-400">{{ __('Location') }}</dt>
+                        <dd class="font-medium text-zinc-900 dark:text-zinc-100">{{ $persona->location }}</dd>
+                    </div>
+                @endif
+                <div class="flex items-baseline justify-between gap-4" data-test="profile-about-joined">
+                    <dt class="text-zinc-500 dark:text-zinc-400">{{ __('Joined') }}</dt>
+                    <dd class="font-medium text-zinc-900 dark:text-zinc-100">{{ $persona->created_at->translatedFormat('F Y') }}</dd>
+                </div>
+                <div class="flex items-baseline justify-between gap-4" data-test="profile-about-tracks">
+                    <dt class="text-zinc-500 dark:text-zinc-400">{{ __('Tracks') }}</dt>
+                    <dd class="font-medium tabular-nums text-zinc-900 dark:text-zinc-100">{{ $persona->tracks_count }}</dd>
+                </div>
+                <div class="flex items-baseline justify-between gap-4" data-test="profile-about-followers">
+                    <dt class="text-zinc-500 dark:text-zinc-400">{{ __('Followers') }}</dt>
+                    <dd class="font-medium tabular-nums text-zinc-900 dark:text-zinc-100">{{ $persona->followers_count }}</dd>
+                </div>
+                <div class="flex items-baseline justify-between gap-4" data-test="profile-about-following">
+                    <dt class="text-zinc-500 dark:text-zinc-400">{{ __('Following') }}</dt>
+                    <dd class="font-medium tabular-nums text-zinc-900 dark:text-zinc-100">{{ $persona->following_count }}</dd>
+                </div>
+                @if (($aboutCounts['albums'] ?? 0) > 0)
+                    <div class="flex items-baseline justify-between gap-4" data-test="profile-about-albums">
+                        <dt class="text-zinc-500 dark:text-zinc-400">{{ __('Albums') }}</dt>
+                        <dd class="font-medium tabular-nums text-zinc-900 dark:text-zinc-100">{{ $aboutCounts['albums'] }}</dd>
+                    </div>
+                @endif
+                @if (($aboutCounts['playlists'] ?? 0) > 0)
+                    <div class="flex items-baseline justify-between gap-4" data-test="profile-about-playlists">
+                        <dt class="text-zinc-500 dark:text-zinc-400">{{ __('Playlists') }}</dt>
+                        <dd class="font-medium tabular-nums text-zinc-900 dark:text-zinc-100">{{ $aboutCounts['playlists'] }}</dd>
+                    </div>
+                @endif
+                @if (($aboutCounts['services'] ?? 0) > 0)
+                    <div class="flex items-baseline justify-between gap-4" data-test="profile-about-services">
+                        <dt class="text-zinc-500 dark:text-zinc-400">{{ __('Services') }}</dt>
+                        <dd class="font-medium tabular-nums text-zinc-900 dark:text-zinc-100">{{ $aboutCounts['services'] }}</dd>
+                    </div>
+                @endif
+                @if (($aboutCounts['events'] ?? 0) > 0)
+                    <div class="flex items-baseline justify-between gap-4" data-test="profile-about-events">
+                        <dt class="text-zinc-500 dark:text-zinc-400">{{ __('Upcoming events') }}</dt>
+                        <dd class="font-medium tabular-nums text-zinc-900 dark:text-zinc-100">{{ $aboutCounts['events'] }}</dd>
+                    </div>
+                @endif
+            </dl>
+        </div>
+    </flux:modal>
 </div>

@@ -408,10 +408,15 @@ class AppearanceToggleTest extends TestCase
     {
         // The toggle lives in the public
         // header, not behind the @auth
-        // block, so guests get it too.
-        $this->get(route('home'))
-            ->assertOk()
-            ->assertSee('data-test="appearance-toggle"', false);
+        // block, so guests get it too. A guest has NO account
+        // popup, so the bar toggle stays at EVERY width -- a guest
+        // on a phone must not lose the control.
+        $html = (string) $this->get(route('home'))->assertOk()->getContent();
+
+        $this->assertStringContainsString('data-test="appearance-toggle"', $html);
+        // The guest wrapper stays classless -- the bar toggle is
+        // visible at EVERY width for a visitor.
+        $this->assertMatchesRegularExpression('/<div class="">\s*<div x-persist="appearance-toggle"/', $html);
     }
 
     public function test_toggle_button_is_visible_to_authed_users(): void
@@ -422,6 +427,39 @@ class AppearanceToggleTest extends TestCase
             ->get(route('home'))
             ->assertOk()
             ->assertSee('data-test="appearance-toggle"', false);
+    }
+
+    public function test_the_bar_toggle_is_desktop_only_and_the_popup_row_is_mobile_only_for_authed_users(): void
+    {
+        // On MOBILE the control moves into the account popup (the
+        // bar has no room next to the icons). The bar's instance
+        // stays in the DOM at every width (its MutationObserver
+        // keeps working) -- only the display switches: the
+        // wrapper is `hidden md:block`. The popup row is
+        // `md:hidden`. On DESKTOP it is the other way round, so
+        // exactly one control is reachable per breakpoint.
+        $user = User::factory()->create();
+
+        $html = (string) $this->actingAs($user)
+            ->get(route('home'))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertMatchesRegularExpression(
+            '/<div class="hidden md:block">\s*<div x-persist="appearance-toggle"/',
+            $html,
+            'The bar toggle must be hidden below md for a signed-in user (it lives in the popup there).',
+        );
+
+        $this->assertStringContainsString('data-test="appearance-toggle-menu"', $html);
+        $this->assertMatchesRegularExpression(
+            '/class="[^\"]*md:hidden"[^>]*data-test="appearance-toggle-menu"/',
+            $html,
+            'The popup row must be mobile-only (md:hidden).',
+        );
+        // It drives the same Alpine factory and CSP-safe call.
+        $this->assertStringContainsString('x-data="appearanceToggle"', $html);
+        $this->assertStringContainsString('x-on:click="toggle()"', $html);
     }
 
     public function test_in_app_header_renders_an_appearance_toggle(): void

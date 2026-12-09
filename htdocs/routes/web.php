@@ -42,6 +42,8 @@ use App\Livewire\Playlists\Index as PlaylistIndex;
 use App\Livewire\Playlists\Show as PlaylistShow;
 use App\Livewire\Profiles\Show as ProfileShow;
 use App\Livewire\Search\Index as SearchIndex;
+use App\Livewire\Services\Discover as ServicesDiscover;
+use App\Livewire\Services\Editor as ServiceEditor;
 use App\Livewire\Stream\Index as StreamIndex;
 use App\Livewire\Tags\Show as TagShow;
 use App\Livewire\Tracks\Show as TrackShow;
@@ -155,6 +157,26 @@ Route::get('/embed/{persona:slug}/{track:slug}', [EmbedController::class, 'show'
 Route::get('/p/{persona:slug}/articles/{article:slug}', ArticleShow::class)
     ->name('articles.show');
 
+// Public service read view at
+// `/p/{persona:slug}/services/{service:slug}`.
+// The service route-key is `slug` (see
+// `Service::getRouteKeyName()`). The route
+// renders the PROFILE component with the
+// service bound, so the page carries the
+// profile header and the tab bar -- the same
+// chrome as the services listing tab -- with
+// the Services tab highlighted. URL smuggling
+// (navigating to /p/demo/services/other-slug)
+// 404s via the persona match in
+// `Profiles\Show::mount()`; a private draft
+// (and a blocked persona's service) 404 via
+// the policy (`ServicePolicy::view`).
+// Declared BEFORE the profile route so the
+// literal `services` segment wins over the
+// profile's `{tab?}` segment.
+Route::get('/p/{persona:slug}/services/{service:slug}', ProfileShow::class)
+    ->name('services.show');
+
 // Public PERSONA page at `/p/{slug}`. The Persona model is
 // route-keyed by `slug`. The optional `tab` segment drives the
 // SoundCloud-style tab bar
@@ -167,7 +189,7 @@ Route::get('/p/{persona:slug}/articles/{article:slug}', ArticleShow::class)
 // data layer. The page shows the PERSONA; the accounts that
 // manage it are never rendered.
 Route::get('/p/{persona:slug}/{tab?}', ProfileShow::class)
-    ->where('tab', 'popular-tracks|tracks|albums|sets|articles|events|reposts')
+    ->where('tab', 'popular-tracks|tracks|albums|sets|articles|services|events|reposts')
     ->name('persona.show');
 
 // -----------------------------------------------------------------
@@ -205,6 +227,12 @@ Route::middleware(['auth', 'verified'])->prefix('personas')->name('personas.')->
 Route::get('/search', SearchIndex::class)->name('search.index');
 Route::get('/tags/{tag}', TagShow::class)->name('tags.show');
 
+// The SERVICES DIRECTORY (`/services`) -- the dedicated services
+// section, with its own search (services only). PUBLIC: it lists
+// the public services of the unblocked personas, like the sitemap
+// and the search index do.
+Route::get('/services', ServicesDiscover::class)->name('services.index');
+
 // Music (SoundCloud MVP). User-scoped top-level routes — they do not
 // conflict with the team-scoped group below, which uses slug-based
 // {current_team} URLs.
@@ -219,6 +247,16 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
     // is the "edit existing" path.
     Route::get('/articles/new', ArticleEditor::class)->name('articles.create');
     Route::get('/articles/{article:slug}/edit', ArticleEditor::class)->name('articles.edit');
+
+    // Service editor. The component's
+    // `mount()` checks ownership for edits --
+    // the route only enforces that the user
+    // is authed. The body is written in the
+    // Tiptap editor (see
+    // `resources/js/service-editor.js`) and
+    // sanitized on save.
+    Route::get('/services/new', ServiceEditor::class)->name('services.create');
+    Route::get('/services/{service:slug}/edit', ServiceEditor::class)->name('services.edit');
 
     // Auth-gated library pages.
     Route::get('/library/tracks', LibraryTracks::class)->name('library.tracks');

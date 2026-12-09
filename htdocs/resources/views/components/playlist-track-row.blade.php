@@ -32,7 +32,7 @@
     <div class="relative h-12 w-12 shrink-0 overflow-hidden rounded bg-zinc-200 dark:bg-zinc-800">
         @if ($track->cover_image_path)
             <img
-                src="{{ \App\Support\StorageUrl::public($track->cover_image_path) }}"
+                src="{{ $track->coverThumbUrl() }}"
                 alt="{{ $track->title }}"
                 class="h-full w-full object-cover"
             >
@@ -50,7 +50,7 @@
                 title: @js($track->title),
                 artist: @js($track->persona->name ?? ''),
                 duration_ms: @js($track->duration_ms),
-                cover_url: @js($track->cover_image_path ? \App\Support\StorageUrl::public($track->cover_image_path) : null),
+                cover_url: @js($track->coverThumbUrl()),
             })"
             class="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition group-hover:opacity-100 focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
             aria-label="{{ __('Play :title', ['title' => $track->title]) }}"

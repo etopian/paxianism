@@ -8,6 +8,7 @@ use App\Models\Article;
 use App\Models\Community;
 use App\Models\Persona;
 use App\Models\Playlist;
+use App\Models\Service;
 use App\Models\Track;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -33,6 +34,7 @@ use Illuminate\Support\Facades\Cache;
  *   /sitemap-tracks-1.xml         the public tracks
  *   /sitemap-playlists-1.xml      the public playlists
  *   /sitemap-articles-1.xml       the public articles
+ *   /sitemap-services-1.xml       the public services
  *   /sitemap-communities-1.xml    the public communities
  *
  * When a type has more than `chunk_size` URLs it becomes
@@ -62,6 +64,7 @@ class Sitemap
         'tracks' => 'Tracks',
         'playlists' => 'Playlists',
         'articles' => 'Articles',
+        'services' => 'Services',
         'communities' => 'Communities',
     ];
 
@@ -77,6 +80,7 @@ class Sitemap
         'tracks' => ['changefreq' => 'weekly', 'priority' => '0.9'],
         'playlists' => ['changefreq' => 'weekly', 'priority' => '0.7'],
         'articles' => ['changefreq' => 'weekly', 'priority' => '0.7'],
+        'services' => ['changefreq' => 'weekly', 'priority' => '0.6'],
         'communities' => ['changefreq' => 'weekly', 'priority' => '0.6'],
     ];
 
@@ -181,6 +185,7 @@ class Sitemap
             'tracks' => $this->trackUrls($size, $offset),
             'playlists' => $this->playlistUrls($size, $offset),
             'articles' => $this->articleUrls($size, $offset),
+            'services' => $this->serviceUrls($size, $offset),
             'communities' => $this->communityUrls($size, $offset),
             default => [],
         };
@@ -197,6 +202,7 @@ class Sitemap
             'tracks' => $this->trackQuery()->count(),
             'playlists' => $this->playlistQuery()->count(),
             'articles' => $this->articleQuery()->count(),
+            'services' => $this->serviceQuery()->count(),
             'communities' => Community::query()->where('is_private', false)->count(),
             default => 0,
         };
@@ -215,6 +221,7 @@ class Sitemap
             ['loc' => route('home'), 'lastmod' => $now],
             ['loc' => route('stream.index'), 'lastmod' => $now],
             ['loc' => route('communities.discover'), 'lastmod' => $now],
+            ['loc' => route('services.index'), 'lastmod' => $now],
             ['loc' => route('about'), 'lastmod' => $now],
             ['loc' => route('terms.show'), 'lastmod' => $now],
             ['loc' => route('policy.show'), 'lastmod' => $now],
@@ -345,6 +352,35 @@ class Sitemap
     }
 
     /**
+     * The public services.
+     *
+     * @return list<array{loc: string, lastmod: ?string}>
+     */
+    private function serviceUrls(int $limit, int $offset): array
+    {
+        $services = $this->serviceQuery()
+            ->with('persona:id,slug')
+            ->orderBy('id')
+            ->skip($offset)
+            ->take($limit)
+            ->get();
+
+        $urls = [];
+
+        foreach ($services as $service) {
+            $urls[] = [
+                'loc' => route('services.show', [
+                    'persona' => $service->persona->slug,
+                    'service' => $service->slug,
+                ]),
+                'lastmod' => $service->updated_at?->toAtomString(),
+            ];
+        }
+
+        return $urls;
+    }
+
+    /**
      * The public communities.
      *
      * @return list<array{loc: string, lastmod: ?string}>
@@ -420,6 +456,20 @@ class Sitemap
     private function articleQuery(): Builder
     {
         return Article::query()
+            ->public()
+            ->whereHas('persona', fn (Builder $query) => $query->whereNull('blocked_at'));
+    }
+
+    /**
+     * Only services of UNBLOCKED personas -- the service page
+     * 404s for a blocked persona's rows, like the articles.
+     */
+    /**
+     * @return Builder<Service>
+     */
+    private function serviceQuery(): Builder
+    {
+        return Service::query()
             ->public()
             ->whereHas('persona', fn (Builder $query) => $query->whereNull('blocked_at'));
     }

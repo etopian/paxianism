@@ -42,6 +42,10 @@ class ButtonIconsTest extends TestCase
         'data-test="comment-marker"',
         'data-test="comment-mention-option"',
         'wire:click="gotoPage(',
+        // The media manager's pick button shows the image's own
+        // THUMBNAIL -- the same class of exception as the avatar:
+        // the content it displays is a better visual than any icon.
+        'data-test="service-media-pick"',
     ];
 
     public function test_every_button_carries_an_icon(): void

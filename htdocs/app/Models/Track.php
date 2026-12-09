@@ -6,6 +6,8 @@ use App\Concerns\BuildsSearchPayload;
 use App\Concerns\GeneratesUniqueTrackSlugs;
 use App\Enums\TrackLicense;
 use App\Support\CoverColorExtractor;
+use App\Support\MarkdownRenderer;
+use App\Support\StorageUrl;
 use Database\Factories\TrackFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -32,6 +34,7 @@ use Laravel\Scout\Searchable;
  * @property int|null $duration_ms
  * @property string|null $waveform_path
  * @property string|null $cover_image_path
+ * @property string|null $cover_thumb_path
  * @property array<string, string>|null $cover_colors
  * @property bool $is_public
  * @property bool $is_downloadable
@@ -84,6 +87,7 @@ use Laravel\Scout\Searchable;
     'duration_ms',
     'waveform_path',
     'cover_image_path',
+    'cover_thumb_path',
     'cover_colors',
     'is_public',
     'is_downloadable',
@@ -305,6 +309,7 @@ class Track extends Model
             'tags' => 'array',
             'artists' => 'array',
             'cover_colors' => 'array',
+            'cover_thumb_path' => 'string',
             'license' => 'string',
             'release_date' => 'date',
             'scheduled_release_at' => 'datetime',
@@ -489,6 +494,21 @@ class Track extends Model
     }
 
     /**
+     * The description rendered as SAFE HTML. The
+     * description is user-supplied MARKDOWN, rendered
+     * through `App\Support\MarkdownRenderer` -- the
+     * ONLY sanctioned markdown path (it escapes raw
+     * HTML and strips unsafe links, so the output may
+     * go into a Blade view with `{!! !!}`). The track
+     * page carries the output under the waveform,
+     * styled with the `prose` classes.
+     */
+    public function descriptionHtml(): string
+    {
+        return app(MarkdownRenderer::class)->render($this->description);
+    }
+
+    /**
      * A track is considered "processed" once the background job has
      * produced a waveform peaks JSON. While still null, the audio plays
      * but the waveform visualisation in Phase 3 will be unavailable.
@@ -656,6 +676,31 @@ class Track extends Model
     public function scopePromoted(Builder $query): void
     {
         $query->where('is_promoted', true);
+    }
+
+    /**
+     * The URL of the track's THUMBNAIL cover -- the feed-size
+     * derivative that `App\Support\CoverThumbs` generates whenever
+     * a cover is stored. Falls back to the FULL cover when the
+     * track has no thumb (covers uploaded before the feature
+     * existed, or a cover whose thumbnail generation failed -- a
+     * broken GD must never blank a card artwork), and to null when
+     * the track has no cover at all.
+     *
+     * The track page hero and the og:image keep the full cover;
+     * only the SMALL consumers (the card artwork at 80 / 112 px,
+     * the playlist row, the community track card, the edit modal's
+     * current-cover preview) read this.
+     */
+    public function coverThumbUrl(): ?string
+    {
+        $path = $this->cover_thumb_path !== null && $this->cover_thumb_path !== ''
+            ? $this->cover_thumb_path
+            : $this->cover_image_path;
+
+        return $path !== null && $path !== ''
+            ? StorageUrl::public($path)
+            : null;
     }
 
     /**

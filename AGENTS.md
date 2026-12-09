@@ -717,7 +717,8 @@ docker compose up -d --build
     **Communities**, **About** and **Add the app** (the last two
     for GUESTS only) and **Upload** (signed-in only). The
     account's own public page is NOT in the bar — the avatar
-    popup carries it ("View :persona").
+    popup carries it ("View :name", the popup's FIRST entry,
+    pointing at the DEFAULT persona's page).
   - `overflow` — moved into the "More" popup next to the avatar.
     Currently **Dashboard**, **Library** (Tracks / Likes /
     Playlists), **About** (`about.account`) and **Add the app**
@@ -750,9 +751,13 @@ docker compose up -d --build
 - **The bar has NO "Profile" entry.** It used to point at the
   ACTIVE persona's own page (`/p/{persona:slug}`, marked
   `'persona' => true` in the spec) but was REMOVED — the avatar
-  popup already carries the persona's own page
-  (`overflow-persona-page`), so the bar entry duplicated it
-  (`AppHeaderTest` pins the absence, `MainMenuTest` pins that no
+  popup already carries the persona pages
+  (`overflow-user-page` first — "View :name", the account's own
+  default persona — and `overflow-persona-page` second, only
+  while acting as a NON-default persona, so it never duplicates
+  the first row), so the bar entry duplicated it
+  (`AppHeaderTest` pins the absence and the popup order,
+  `MainMenuTest` pins that no
   spec item needs the persona any more). The dynamic-href
   mechanism stays in `MainMenu::needsActivePersona($item)` and in
   the header's render loop, so a future item that needs the
@@ -1370,6 +1375,72 @@ created by `Track::factory()` would report `commentable` as `null`
 (and so "closed"). The factory therefore mirrors the defaults.
 
 Coverage: `tests/Feature/Music/TrackUploadFormTest.php`.
+
+### The upload form reads the FILE (progress, tags, embedded cover)
+
+Three things happen around the upload, and all three are about the
+file the artist picked.
+
+**1. The upload PROGRESS.** The form uploads its files MANUALLY
+(`$wire.upload(name, file, finish, error, progress)`) -- the
+progress callback is the only way to learn how far a 50 MB file
+got; a `wire:model` file input tells the browser nothing. The
+state lives in the bundled module
+`resources/js/track-upload-form.js` (`Alpine.data('trackUploadForm')`,
+registered in `app.js`):
+- the COVER tile carries the progress (`upload-cover-progress`),
+- the AUDIO field carries a bar (`upload-audio-progress`),
+- the SAVE button is disabled while anything is in flight
+  (`x-bind:disabled="uploading"`) and shows the percent -- saving
+  mid-upload would commit a file that is not there yet.
+
+Because the files no longer travel through `wire:model`, the two
+inputs carry `x-on:change="pickAudio($event)"` /
+`x-on:change="pickCover($event)"` instead. The scope lives in a
+module because the CSP-safe Alpine build has no `URL` global
+(`URL.createObjectURL`) and cannot parse an inline object with
+methods.
+
+**2. The title is filled IMMEDIATELY.** The browser tells the
+server the NAME of the file it picked
+(`Upload::prefillTitleFromFileName($fileName)`) and the server
+fills the title (and the track link that follows it) from it -- the
+rule lives in PHP, so a title the artist typed is never clobbered
+and the browser does not have to mirror the slug rules. The call is
+race-free: the prefill and the upload are two separate requests,
+and the server only fills an EMPTY title.
+
+**3. The TAGS of the file fill the form.**
+`App\Support\AudioMetadata` reads the file with getID3
+(`james-heinrich/getid3`) and returns the title, the artist, the
+album, the year, the genre, the comment and the EMBEDDED COVER.
+`Upload::updatedAudio()` uses them for the fields the artist left
+empty; the ID3 title beats the file name, and the embedded cover
+becomes the track's cover (written into Livewire's temporary
+upload directory and handed back as a `TemporaryUploadedFile`, so
+the preview, the validation and the storage work unchanged). A
+cover the artist picked wins over the embedded one.
+
+The reader is defensive on purpose: only the tag-bearing modules
+are analyzed, a file getID3 cannot read is not an error (the form
+simply stays empty), and the artwork is dropped when its MIME type
+or its size is not acceptable.
+
+**The PHP extensions getID3 wants are declared in
+`composer.json`** (`ext-simplexml`, `ext-mbstring`, `ext-iconv`,
+`ext-json`, `ext-libxml`, `ext-ctype`, `ext-exif`, `ext-mysqli`,
+`ext-sqlite3`, `ext-xml`, `ext-zlib` -- so a missing extension
+fails `composer install` loudly) and the Docker image carries them
+(`docker/Dockerfile` adds `mysqli` and `dba`; the rest are already
+in the base image). The Windows-only `ext-com_dotnet` and the RAR
+`ext-rar` are deliberately NOT installed: the app never reads a RAR
+archive and COM does not exist on Linux. `ext-dba` (getID3's
+optional tag cache) is a `suggest`, not a requirement -- the app
+never uses the cache.
+
+Coverage: `tests/Feature/Music/AudioMetadataTest.php`,
+`tests/Feature/Music/TrackUploadFormTest.php`,
+`tests/Unit/JsModulesTest.php`.
 
 ### Music upload + processing pipeline
 
@@ -2089,6 +2160,96 @@ Coverage: `tests/Feature/Music/ProcessingTracksTest.php`.
   to `route('profile.show', ['user' => ..., 'tab' => 'articles',
   'filter' => ...])` ✓.
 - Coverage: `tests/Feature/Music/ArticleTest.php`.
+
+### The services (what a persona offers)
+
+- A persona can list SERVICES -- "mixing & mastering", "session
+  guitar", "custom beat production" -- with a rich-text body and
+  a location. The listing lives in the profile's **Services tab**
+  (`/p/{persona:slug}/services`, rendered by the nested
+  `Services\PersonaIndex` with `:show-header="false"`), and
+  there is a **directory** at `/services`
+  (`Services\Discover`) with its own services-only search
+  (Typesense + the database fallback through
+  `SearchEngine::services()`).
+- **THE READ VIEW IS IN THE PROFILE.** The service page
+  (`services.show`, `/p/{persona:slug}/services/{service:slug}`)
+  renders **`Profiles\Show`** with the service bound -- the same
+  component as every profile page -- so the page carries the
+  profile header and the tab bar with the SERVICES tab
+  highlighted, and the tab content swaps the listing for the
+  service's read view (`@include('livewire.services.show')`).
+  The route is declared BEFORE the profile `{tab?}` route so the
+  literal `services` segment wins. `Profiles\Show::mount()` owns
+  BOTH guards: the service must belong to the persona in the URL
+  (a smuggled slug is a 404) and `ServicePolicy::view` decides
+  draft/blocked visibility. `Services\Show` is GONE -- there is
+  no standalone service component.
+- **The body is Tiptap** (`@tiptap/core` + `starter-kit` +
+  `image-plus`, all v3). The toolbar is a **bubble menu** that
+  floats over the SELECTED text -- no permanent bar
+  (`resources/js/service-editor.js`, `@tiptap/extension-bubble-menu`
+  bound to `x-ref="toolbar"`). Three properties of that wiring
+  matter:
+  - **The editor lives in a CLOSURE, not on the Alpine data
+    object.** ProseMirror breaks under Alpine's reactive proxy
+    ("Applying a mismatched transaction") -- the
+    `Alpine.data('serviceEditor', ...)` factory holds
+    `let editor = null` in its scope and the methods reach it
+    from there. Only plain booleans are reactive state.
+  - **The toolbar's active states are MIRRORED into reactive
+    booleans** (`activeBold`, `activeH2`, ...) that an
+    `editor.on('transaction')` handler keeps true -- Alpine's
+    `:class` bindings cannot see the closure editor, so they read
+    the mirrors (`:class="{ 'bg-rose-50 ...': activeBold }"`).
+  - **The editor host AND the toolbar sit inside ONE
+    `<div wire:ignore>` wrapper.** The bubble plugin MOVES the
+    toolbar into `view.dom.parentElement` on every show, and
+    Livewire's morph would duplicate it; the wrapper keeps the
+    whole subtree off the morph. `init()` guards with
+    `host.dataset.tiptapReady` because the wrapper never re-inits.
+  The toolbar is detached from the DOM when the selection
+  collapses and re-appended on the next one (the plugin's
+  `hide()` calls `element.remove()`) -- that is by design.
+  The body syncs into Livewire's `bodyHtml` DEBOUNCED (300 ms,
+  deferred -- it travels with the next request, not one per
+  keystroke). The **media manager inserts through Tiptap**:
+  `insertContentAt(selection.to, { type: 'imagePlus', attrs: { src } })`
+  -- AFTER the selection, so the selected text stays.
+  The **`tiptap-image-plus`** extension adds resize dots + an
+  alignment popover and serializes `width`/`alignment` onto the
+  `<img>`; its popover icons load from `fonts.gstatic.com`
+  (already inside the CSP's `img-src`). The content styles
+  (headings, lists, quote, code, rose links, the
+  `p.is-editor-empty` placeholder) live under
+  `.service-editor-host .tiptap` in `resources/css/app.css`, in
+  both appearances.
+- **The document is sanitized at SAVE time**, not at render:
+  `Service::boot()`'s `saving` hook runs `App\Support\HtmlSanitizer`
+  (an allowlist DOM sanitizer -- Tiptap's full output vocabulary
+  is allowed, including `strong`, `em`, `u`, `s`, `blockquote`,
+  `pre`/`code` and the image's `width`/`alignment` attributes)
+  and derives `body_text` for the search index and the excerpts.
+  The editor is a UI, never a security boundary -- the read view
+  may `{!! !!}` echo.
+- **The columns** (`services` table):
+  `title`, `slug` (global unique, first collision gets `-1`),
+  `summary`, **`location`** (nullable string -- "Remote",
+  "Berlin"; blank is stored as NULL by the `saving` hook),
+  `body_html`, `body_text`, `is_public`.
+- **The location travels everywhere**: the editor's "Location"
+  input (map-pin icon, `service-editor-location-input`), the
+  card's meta row (`service-card-location`), the read view's
+  byline (`service-show-location`), the searchable array and the
+  Scout schema (`query_by` includes `location`), and the
+  database-fallback LIKE.
+- **Authorship is the ACTING persona**
+  (`ActingPersona::require('service', ...)`), like the articles.
+  Only public services of unblocked personas are indexed, listed
+  and sitemapped; a draft 404s for non-managers.
+- Coverage: `tests/Feature/Services/{ServiceTest,ServicePagesTest}.php`
+  (the read view asserts the profile chrome and the
+  `aria-current` Services tab via whitespace-normalized markup).
 
 ### Music discovery (Phase 4)
 
@@ -3582,6 +3743,32 @@ are LITERAL output, not Blade comments. Any `@`-prefixed word in
 them is parsed as a Blade directive — `@persist` inside a JS
 comment once terminated the script early and silently disabled the
 MutationObserver (see commit `42fb971`). Write "persist" instead.
+
+**Where the toggle lives (per breakpoint and auth state):**
+
+- A **guest** gets the bar toggle at EVERY width — they have no
+  account popup, so the bar is their only surface. The bar toggle
+  is wrapped in a CLASSLESS `<div>` for them (`AppearanceToggleTest`
+  pins the classless wrapper with a regex, not an exact string —
+  the rendered markup carries whitespace between the divs).
+- A **signed-in user** gets the bar toggle only from `md` UP
+  (`<div class="hidden md:block">` around the `x-persist` block).
+  Below `md` the toggle moves into the account popup
+  (`overflow-menu.blade.php`, `data-test="appearance-toggle-menu"`,
+  `md:hidden`): a menu item with `x-data="appearanceToggle"` +
+  `x-on:click="toggle()` — the SAME Alpine factory as the bar
+  button, so the click writes all four persistence sources exactly
+  like the bar does. The sun/moon icons and the "Dark mode" /
+  "Light mode" label swap on `dark:` classes (the row's own
+  visibility is `md:` — the two must not be confused).
+- **Flux attribute gotcha:** `flux:menu.item` MERGES the caller's
+  classes into its own and puts `class` FIRST, before
+  `data-test="appearance-toggle-menu"` — so a test regex must match
+  `class="[^"]*md:hidden"[^>]*data-test="appearance-toggle-menu"`,
+  not the reverse order.
+- The element in the bar stays in the DOM even when hidden (CSS
+  only), so the anti-flicker MutationObserver keeps working at
+  every width.
 
 `tests/Feature/Layout/AppearanceToggleTest.php` pins all of this.
 

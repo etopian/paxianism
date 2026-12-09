@@ -204,9 +204,34 @@
                     data-test="{{ $cropperTest }}-save"
                 >
                     <span x-show="state !== 'uploading'">{{ __('Use this crop') }}</span>
-                    <span x-show="state === 'uploading'" x-cloak>{{ __('Uploading…') }}</span>
+                    <span x-show="state === 'uploading'" x-cloak x-text="'Uploading… ' + uploadProgress + '%'">Uploading…</span>
                 </flux:button>
             </div>
+        </div>
+
+        {{-- Upload progress AT the image location. While the
+             cropped Blob is in flight the cropper's own button
+             shows the percent -- and this bar sits directly
+             under the crop box, where the user's eye already
+             is. The track edit modal ALSO mirrors the progress
+             over the current-cover preview (see its
+             `coverUploading` scope), so the feedback follows
+             the image, not the button. --}}
+        <div
+            x-show="state === 'uploading'"
+            x-cloak
+            class="space-y-1"
+            data-test="{{ $cropperTest }}-progress"
+        >
+            <div class="h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700">
+                <div
+                    class="h-full rounded-full bg-rose-500 transition-all"
+                    :style="'width: ' + uploadProgress + '%'"
+                ></div>
+            </div>
+            <p class="text-right text-xs tabular-nums text-zinc-500 dark:text-zinc-400">
+                {{ __('Uploading…') }} <span x-text="uploadProgress"></span>%
+            </p>
         </div>
     </div>
 </div>

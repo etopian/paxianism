@@ -9,7 +9,6 @@ use App\Livewire\Actions\RemoveFromQueue;
 use App\Livewire\Actions\ReorderQueue;
 use App\Models\PlayQueueItem;
 use App\Models\Track;
-use App\Support\StorageUrl;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
@@ -404,9 +403,10 @@ class PlayQueue
             // panel can show the artwork of the track that is
             // currently playing without building the URL in
             // JavaScript.
-            'cover_url' => $track->cover_image_path
-                ? StorageUrl::public($track->cover_image_path)
-                : null,
+            // The thumbnail (a 512px derivative -- the queue rows
+            // render this at ~40px). Falls back to the full cover
+            // for tracks without a thumb.
+            'cover_url' => $track->coverThumbUrl(),
             'duration_ms' => $track->duration_ms,
             // The queue can hold the owner's own private tracks.
             // The "save as playlist" form needs to know, because a

@@ -8,10 +8,10 @@ namespace App\Support;
  * The sections of a public profile.
  *
  * A profile is a stack of tabs -- "Popular tracks", "Tracks",
- * "Albums", "Playlists", "Articles", "Events", "Reposts". An
- * artist can switch sections OFF: a profile that shows nothing but
- * the tracks is a perfectly normal choice, and so is a profile
- * without the reposts.
+ * "Albums", "Playlists", "Articles", "Services", "Events",
+ * "Reposts". An artist can switch sections OFF: a profile that
+ * shows nothing but the tracks is a perfectly normal choice, and
+ * so is a profile without the reposts.
  *
  * This class is the single source of truth for the LIST of
  * sections. The profile page itself
@@ -41,6 +41,7 @@ final class ProfileSections
             'albums' => 'Albums',
             'sets' => 'Playlists',
             'articles' => 'Articles',
+            'services' => 'Services',
             'events' => 'Events',
             'reposts' => 'Reposts',
         ];

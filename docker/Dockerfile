@@ -36,6 +36,8 @@ RUN apk add --no-cache \
 
 # PHP extensions.
 #   pdo_mysql  - the MySQL container
+#   mysqli     - the MySQL container (the mysqli driver, declared in
+#                 composer.json's ext-* requirements)
 #   pdo_sqlite - the test database (database/database.testing.sqlite)
 #   gd         - Intervention Image (App\Support\ImageProcessor)
 #   intl       - Laravel's number/date formatting
@@ -45,10 +47,20 @@ RUN apk add --no-cache \
 #   sockets    - raw TCP/UDP sockets (composer ext-sockets)
 #   opcache    - bytecode cache
 #   redis      - optional (REDIS_CLIENT=phpredis)
+#   dba        - getID3's optional tag cache (composer ext-dba)
+#
+# getID3 (james-heinrich/getid3 -- the tag reader behind the
+# "fill the form from the file" feature) suggests a set of
+# extensions. The base image already carries ctype, exif, iconv,
+# json, libxml, mbstring, SimpleXML, sqlite3, xml and zlib, so the
+# only two that are missing here are mysqli and dba. (The Windows
+# only ext-com_dotnet and the RAR ext-rar are deliberately NOT
+# installed: the app never reads a RAR archive, and COM does not
+# exist on Linux.)
 ADD https://github.com/mlocati/docker-php-extension-installer/releases/latest/download/install-php-extensions /usr/local/sbin/
 RUN chmod +x /usr/local/sbin/install-php-extensions \
     && install-php-extensions \
-        pdo_mysql pdo_sqlite gd intl zip exif pcntl bcmath sockets opcache redis \
+        pdo_mysql mysqli pdo_sqlite gd intl zip exif pcntl bcmath sockets opcache redis dba \
     && apk del .build-deps
 
 # ---------------------------------------------------------------------

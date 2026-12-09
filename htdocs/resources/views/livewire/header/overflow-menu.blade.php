@@ -17,11 +17,11 @@
          `App\Navigation\MainMenu` (currently Dashboard and the
          Library pages). This is the same spec the bar renders, so
          adding a destination is a one-line change in MainMenu.
-       * Account -- My personas, Settings, Log out.
+       * Account -- View :name (the account's own page), View
+         :persona (only while acting as a NON-default persona),
+         My personas, Settings, Log out.
          These depend on the signed-in user, so they are written
-         out here rather than in the shared spec. "My profile"
-         opens the persona list: a public identity is a PERSONA,
-         and the account may hold several.
+         out here rather than in the shared spec.
 
      Notifications are NOT here: they have their own bell in the
      bar (`x-app-header`), with a live unread count and a
@@ -33,6 +33,8 @@
      Note: this replaces the old `x-desktop-user-menu` component,
      which only carried the account half and was rendered from the
      in-app header only. --}}
+
+
 <flux:dropdown position="bottom" align="end">
     {{-- The audio storage quota of the account. It is a status
          row, not a destination, so it is a plain block in the
@@ -56,6 +58,11 @@
         // public identity -- its avatar, its name, its page), and
         // its name labels the "View :persona" entry below.
         $actingPersona = auth()->user()->activePersona();
+
+        // The ACCOUNT's own persona -- the one created with the
+        // account. Its page is the account's public page, the
+        // popup's first entry.
+        $defaultPersona = auth()->user()->defaultPersona();
     @endphp
 
     <button
@@ -82,18 +89,71 @@
         <flux:icon.chevron-down class="h-3.5 w-3.5 text-zinc-500 dark:text-zinc-400" />
     </button>
 
-    <flux:menu>
-        <flux:menu.item
-            :href="route('personas.index')"
-            icon="user"
-            wire:navigate
-            :aria-current="request()->routeIs('personas.*') ? 'page' : null"
-            data-test="overflow-profile"
-        >
-            {{ __('My personas') }}
-        </flux:menu.item>
 
-        @if ($actingPersona !== null)
+
+    <flux:menu>
+
+    {{-- Dark / light mode. MOBILE ONLY (`md:hidden`): below
+        `md` the bar's toggle is hidden, so this row is the
+        only control. It drives the SAME Alpine factory as the
+        bar button (resources/js/appearance-toggle.js), so a
+        click here writes all four sources -- the class, both
+        localStorage keys and the cookie -- and syncs the Flux
+        reactive state. The icon AND the label swap with
+        `dark:` classes alone; the CSP-safe expression is a
+        plain method call, exactly like the bar toggle's. --}}
+        <flux:menu.item
+            as="button"
+            type="button"
+            x-data="appearanceToggle"
+            x-on:click="toggle()"
+            class="cursor-pointer md:hidden"
+            data-test="appearance-toggle-menu"
+        >
+            <x-slot:icon>
+                {{-- Shown in dark mode (click goes to light). --}}
+                <flux:icon.sun
+                    variant="mini"
+                    class="me-2 hidden size-4 text-zinc-400 dark:block dark:text-white/60"
+                />
+                {{-- Shown in light mode (click goes to dark). --}}
+                <flux:icon.moon
+                    variant="mini"
+                    class="me-2 size-4 text-zinc-400 dark:hidden dark:text-white/60"
+                />
+            </x-slot:icon>
+            {{-- Label swaps with the mode, like the icons. --}}
+            <span class="dark:hidden">{{ __('Dark mode') }}</span>
+            <span class="hidden dark:inline">{{ __('Light mode') }}</span>
+        </flux:menu.item>
+        <flux:menu.separator />
+
+
+        {{-- 1. The ACCOUNT's own public page -- the default persona
+             created with the account. The label uses the ACCOUNT's
+             name ("View Hamza"), not the persona's, so the row
+             reads as "your page" even while acting as somebody
+             else. The page itself is the default persona's, at
+             `/p/{slug}` -- an account has no other public page. --}}
+        @if ($defaultPersona !== null)
+            <flux:menu.item
+                :href="route('persona.show', ['persona' => $defaultPersona])"
+                icon="user"
+                wire:navigate
+                :aria-current="request()->routeIs('persona.show') && request()->route('persona')?->slug === $defaultPersona->slug ? 'page' : null"
+                data-test="overflow-user-page"
+            >
+                {{ __('View :name', ['name' => auth()->user()->name]) }}
+            </flux:menu.item>
+        @endif
+
+        {{-- 2. The page of the persona the account is ACTING as.
+             Hidden while acting as the DEFAULT persona -- that row
+             would point at the same page as the one above, and a
+             menu must not list the same destination twice. It is
+             exactly the banner's condition, so it appears together
+             with the "acting as" strip. --}}
+        @if ($actingPersona !== null && $actingPersona->id !== $defaultPersona?->id)
             <flux:menu.item
                 :href="route('persona.show', ['persona' => $actingPersona])"
                 icon="megaphone"
@@ -104,6 +164,18 @@
                 {{ __('View :persona', ['persona' => $actingPersona->name]) }}
             </flux:menu.item>
         @endif
+
+        {{-- 3. The persona management list: every public identity
+             the account holds or manages. --}}
+        <flux:menu.item
+            :href="route('personas.index')"
+            icon="users"
+            wire:navigate
+            :aria-current="request()->routeIs('personas.*') ? 'page' : null"
+            data-test="overflow-profile"
+        >
+            {{ __('My personas') }}
+        </flux:menu.item>
 
         <flux:menu.separator />
 
@@ -205,6 +277,7 @@
         <flux:menu.item :href="route('profile.edit')" icon="cog" wire:navigate data-test="overflow-settings">
             {{ __('Settings') }}
         </flux:menu.item>
+
 
         <form method="POST" action="{{ route('logout') }}" class="w-full">
             @csrf

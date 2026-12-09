@@ -9,6 +9,7 @@ use App\Models\Article;
 use App\Models\Community;
 use App\Models\Persona;
 use App\Models\Playlist;
+use App\Models\Service;
 use App\Models\Track;
 use Illuminate\Support\Str;
 
@@ -135,7 +136,7 @@ final class Seo
             ?? self::publicImage($persona->banner_path);
 
         $description = self::join([
-            self::excerpt($persona->bio, 200),
+            self::excerpt(self::plainFromMarkdown($persona->bio), 200),
             __(':tracks tracks · :followers followers', [
                 'tracks' => $persona->tracks_count,
                 'followers' => $persona->followers_count,
@@ -154,7 +155,7 @@ final class Seo
                 '@id' => self::artistId($persona),
                 'name' => $persona->name,
                 'url' => $canonical,
-                'description' => $persona->bio,
+                'description' => self::plainFromMarkdown($persona->bio),
                 'image' => $portrait,
             ],
             'interactionStatistic' => self::interactionStatistics([
@@ -291,6 +292,59 @@ final class Seo
             'image' => $image,
             'type' => 'article',
             'robots' => $article->is_public ? 'index, follow' : 'noindex, follow',
+            'jsonld' => $jsonld,
+        ];
+    }
+
+    /**
+     * The metadata of a SERVICE page.
+     *
+     * The structured data is a schema.org
+     * `Service` whose provider is the persona
+     * (the same `@id` the persona carries on
+     * every page, so the engines see ONE
+     * provider).
+     *
+     * @return array{title: string, description: string, canonical: string, image: ?string, type: string, robots: string, jsonld: ?array<string, mixed>}
+     */
+    public static function forService(Service $service): array
+    {
+        $canonical = self::absolute(route('services.show', [
+            'persona' => $service->persona->slug,
+            'service' => $service->slug,
+        ]));
+
+        $image = self::publicImage($service->persona->avatar_path);
+
+        $description = $service->excerpt(200) ?: self::siteDescription();
+
+        $jsonld = self::clean([
+            '@context' => 'https://schema.org',
+            '@type' => 'Service',
+            '@id' => $canonical,
+            'name' => $service->title,
+            'description' => $description,
+            'url' => $canonical,
+            'serviceType' => $service->title,
+            'provider' => [
+                '@type' => self::personaEntityType($service->persona),
+                '@id' => self::artistId($service->persona),
+                'name' => $service->persona->name,
+                'url' => self::absolute(route('persona.show', ['persona' => $service->persona->slug])),
+            ],
+            'datePublished' => $service->created_at?->toAtomString(),
+            'dateModified' => $service->updated_at?->toAtomString(),
+            // The service description is free to read.
+            'isAccessibleForFree' => true,
+        ]);
+
+        return [
+            'title' => self::pageTitle($service->title.' by '.$service->persona->name),
+            'description' => $description,
+            'canonical' => $canonical,
+            'image' => $image,
+            'type' => 'website',
+            'robots' => $service->is_public ? 'index, follow' : 'noindex, follow',
             'jsonld' => $jsonld,
         ];
     }
@@ -498,6 +552,28 @@ final class Seo
         $url = StorageUrl::public($path);
 
         return $url === '' ? null : self::absolute($url);
+    }
+
+    /**
+     * The PLAIN text of a markdown document, for the
+     * metadata fields. The persona bio is markdown
+     * (rendered as HTML on the page), but a meta
+     * description or a JSON-LD `description` must not
+     * carry the syntax -- `**bold**` reads as
+     * punctuation there. Renders through the sanctioned
+     * renderer and strips the tags (raw HTML inside the
+     * markdown comes out escaped / stripped with the
+     * rest).
+     */
+    private static function plainFromMarkdown(?string $markdown): ?string
+    {
+        if ($markdown === null || trim($markdown) === '') {
+            return null;
+        }
+
+        $plain = trim((string) strip_tags(app(MarkdownRenderer::class)->render($markdown)));
+
+        return $plain === '' ? null : $plain;
     }
 
     /**

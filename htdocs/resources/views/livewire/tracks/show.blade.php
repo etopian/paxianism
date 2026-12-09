@@ -490,7 +490,7 @@
                                 title: @js($track->title),
                                 artist: @js($track->persona->name),
                                 duration_ms: @js($track->duration_ms),
-                                cover_url: @js($track->cover_image_path ? \App\Support\StorageUrl::public($track->cover_image_path) : null),
+                                cover_url: @js($track->coverThumbUrl()),
                             })"
                             class="mt-1 flex h-[4.667rem] w-[4.667rem] shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white shadow-md transition hover:bg-zinc-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 focus-visible:ring-offset-2 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
                             :aria-label="showPauseIcon ? @js(__('Pause :title', ['title' => $track->title])) : @js(__('Play :title', ['title' => $track->title]))"
@@ -593,10 +593,6 @@
                             </div>
                         </div>
                     </div>
-
-                    @if ($track->description)
-                        <p class="mt-3 text-sm text-zinc-700 dark:text-zinc-300">{{ $track->description }}</p>
-                    @endif
 
                     @if (! empty($track->tags))
                         <div class="mt-3 flex flex-wrap gap-1.5">
@@ -1027,6 +1023,29 @@
                     </p>
                 @endif
             </section>
+
+            @if ($track->description)
+                {{-- DESCRIPTION — under the waveform.
+
+                     The description is user-supplied MARKDOWN,
+                     rendered through `Track::descriptionHtml()`
+                     (MarkdownRenderer -- the sanctioned markdown
+                     path: raw HTML is escaped, unsafe links are
+                     stripped) and styled with the typography
+                     plugin's `prose` classes. `max-w-none` lets
+                     it fill the column (prose caps at 65ch by
+                     default); `dark:prose-invert` keeps it
+                     readable in dark mode.
+
+                     It used to sit right under the artist row;
+                     it moved BELOW the waveform so the play /
+                     title / artist block flows straight into
+                     the actions and the wave. --}}
+                <div
+                    class="prose prose-sm prose-zinc mt-3 max-w-none dark:prose-invert"
+                    data-test="track-description"
+                >{!! $track->descriptionHtml() !!}</div>
+            @endif
 
             {{-- AUDIO STATUS banner — sits inside the
                  hero so the user sees it immediately
@@ -1814,7 +1833,13 @@
                 <form
                     wire:submit.prevent="saveEdit"
                     class="space-y-4"
-                    x-data="{ tab: 'details' }"
+                    {{-- The form's Alpine scope lives in a BUNDLED
+                         module (resources/js/track-cover-upload.js,
+                         registered as `trackEditForm`) -- the CSP-safe
+                         Alpine build cannot parse an inline object with
+                         methods, and the scope carries the cover-upload
+                         state (see below). --}}
+                    x-data="trackEditForm"
                     data-test="edit-track-form"
                 >
                     <div>
@@ -1929,28 +1954,92 @@
 
                     <flux:field>
                         <flux:label>{{ __('Cover image') }}</flux:label>
+
+                        {{-- THE CURRENT COVER -- the "image location" the
+                             user watches. Three things are bound here to
+                             the form's `trackEditForm` scope:
+                               * the LIVE PREVIEW of the freshly cropped
+                                 cover (the cropper broadcasts the blob URL
+                                 on `cropper:editCover:preview-ready`; the
+                                 img swaps its src the moment the user
+                                 confirms the crop -- before they commit
+                                 with "Save changes");
+                               * the UPLOAD PROGRESS bar (the cropper
+                                 broadcasts 0..100 on
+                                 `cropper:editCover:upload-progress`), so
+                                 the user SEES the upload working AT the
+                                 image, not just on a button; and
+                               * the saved cover is the fallback src (the
+                                 THUMB -- a 512px derivative, plenty for
+                                 this 64px preview). --}}
                         @if ($track->cover_image_path)
-                            <div class="mb-2 flex items-center gap-3" data-test="edit-current-cover">
-                                <img
-                                    src="{{ \App\Support\StorageUrl::public($track->cover_image_path) }}"
-                                    alt="{{ $track->title }}"
-                                    class="h-16 w-16 shrink-0 rounded object-cover"
-                                />
-                                <label class="inline-flex items-center gap-2 text-sm">
-                                    <input type="checkbox" wire:model="editRemoveCover" class="rounded" data-test="edit-remove-cover" />
-                                    <span>{{ __('Remove current cover') }}</span>
-                                </label>
+                            <div class="relative mb-2 flex items-center gap-3" data-test="edit-current-cover">
+                                <div class="relative h-16 w-16 shrink-0 overflow-hidden rounded">
+                                    <img
+                                        :src="coverPreviewUrl || @js($track->coverThumbUrl())"
+                                        alt="{{ $track->title }}"
+                                        class="h-16 w-16 rounded object-cover"
+                                    />
+                                    {{-- The progress overlay -- sits on the
+                                         image while the cropped Blob is in
+                                         flight. --}}
+                                    <div
+                                        x-show="coverUploading"
+                                        x-cloak
+                                        class="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-zinc-900/70"
+                                        data-test="edit-cover-progress"
+                                    >
+                                        <svg class="h-5 w-5 animate-spin text-white" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z"></path>
+                                        </svg>
+                                        <span class="text-[10px] font-medium tabular-nums text-white" x-text="coverProgress + '%'">0%</span>
+                                    </div>
+                                </div>
+                                <div class="min-w-0">
+                                    <label class="inline-flex items-center gap-2 text-sm" :class="coverUploading ? 'opacity-50' : ''">
+                                        <input
+                                            type="checkbox"
+                                            wire:model="editRemoveCover"
+                                            class="rounded"
+                                            data-test="edit-remove-cover"
+                                            x-bind:disabled="coverUploading"
+                                        />
+                                        <span>{{ __('Remove current cover') }}</span>
+                                    </label>
+                                    <p
+                                        x-show="coverUploading"
+                                        x-cloak
+                                        class="mt-1 text-xs text-zinc-500 dark:text-zinc-400"
+                                    >
+                                        {{ __('Uploading the new cover…') }} <span class="tabular-nums" x-text="coverProgress + '%'">0%</span>
+                                    </p>
+                                </div>
                             </div>
                         @endif
-                        <input
-                            type="file"
-                            wire:model="editCover"
-                            accept="image/jpeg,image/png"
-                            data-test="edit-cover"
-                            class="block w-full text-sm text-zinc-900 file:mr-4 file:rounded-md file:border-0 file:bg-zinc-900 file:px-3 file:py-2 file:text-sm file:font-medium file:text-white hover:file:bg-zinc-800 dark:text-zinc-100 dark:file:bg-white dark:file:text-zinc-900 dark:hover:file:bg-zinc-200"
+
+                        {{-- The CROPPER (the shared component used by
+                             the profile edit modal's avatar + banner).
+                             Square crop, 1024px output; the cropped Blob
+                             is uploaded to `editCover` via `$wire.upload`
+                             -- NOT wire:model -- so only the crop lands
+                             on the server, never the multi-megabyte
+                             original. The cropper's progress events feed
+                             the overlay above and gate the modal's save
+                             button below. --}}
+                        <x-image-cropper
+                            property="editCover"
+                            :viewportWidth="250"
+                            :viewportHeight="250"
+                            :boundaryWidth="320"
+                            :boundaryHeight="320"
+                            :outputSize="1024"
+                            :outputQuality="0.92"
+                            :label="__('Cover image')"
+                            dataTest="edit-cover"
                         />
                         <flux:description>
-                            {{ __('Optional. Replaces the current cover. Max size: :size.', ['size' => \App\Support\HumanFileSize::forHumans((int) config('media.cover.max_bytes'))]) }}
+                            {{ __('Optional. Square crop. Replaces the current cover. Max size: :size.', ['size' => \App\Support\HumanFileSize::forHumans((int) config('media.cover.max_bytes'))]) }}
                         </flux:description>
                         <flux:error name="editCover" />
                     </flux:field>
@@ -2078,11 +2167,23 @@
                     </div>
 
                     <div class="flex justify-end gap-2">
-                        <flux:button icon="x-mark" variant="filled" type="button" wire:click="closeEditModal" data-test="edit-cancel">
+                        <flux:button icon="x-mark" variant="filled" type="button" wire:click="closeEditModal" data-test="edit-cancel"
+                            x-bind:disabled="coverUploading">
                             {{ __('Cancel') }}
                         </flux:button>
-                        <flux:button icon="check" variant="primary" type="submit" data-test="edit-save" wire:loading.attr="disabled" wire:target="saveEdit">
-                            <span wire:loading.remove wire:target="saveEdit">{{ __('Save changes') }}</span>
+                        {{-- The save button is DISABLED (with the upload
+                             percent as its label) while the cropped cover
+                             is still in flight -- the user asked: "disable
+                             the save button or show progress on the save
+                             button until it is uploaded". Saving mid-upload
+                             would commit a temp file that no longer exists
+                             (the upload finishes into the SAME property).
+                             `wire:loading.attr="disabled"` still guards the
+                             save request itself. --}}
+                        <flux:button icon="check" variant="primary" type="submit" data-test="edit-save" wire:loading.attr="disabled" wire:target="saveEdit"
+                            x-bind:disabled="coverUploading">
+                            <span wire:loading.remove wire:target="saveEdit" x-show="! coverUploading">{{ __('Save changes') }}</span>
+                            <span wire:loading.remove wire:target="saveEdit" x-show="coverUploading" x-cloak class="tabular-nums" x-text="'Uploading cover… ' + coverProgress + '%'">Uploading cover…</span>
                             <span wire:loading wire:target="saveEdit">{{ __('Saving…') }}</span>
                         </flux:button>
                     </div>

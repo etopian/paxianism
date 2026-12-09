@@ -471,22 +471,26 @@ export function registerCardWaveform(Alpine) {
             const colors = this.coverColors;
             const isDarkMode = Boolean(window.Flux && window.Flux.dark);
 
-            // WITH a cover: the server-extracted pair, picked for the
-            // current mode. WITHOUT a cover: the DEFAULT brand
-            // gradient -- violet into rose, the same palette as the
-            // logo and the front-page hero. A track that has no
-            // picture still gets a tinted hero instead of a bare
-            // background. The mode pick works exactly like the
-            // cover-derived pair: the LIGHT stops read on the dark
-            // page, the DEEP stops on the white one.
+            // The gradient is TWO colors -- the primary at the top
+            // fading into the secondary at the bottom (the user
+            // asked: "make the gradient only two colors" -- the old
+            // three-stop ramp read the primary twice, top AND
+            // bottom, so it looked like more than two colors). The
+            // alpha fades 50% -> 25% so the tint reads at the top
+            // and dissolves at the bottom (a transparent bottom
+            // stop once made the page background show through and
+            // the card read as "black at the bottom" -- 25% keeps
+            // the color visible).
             //
-            // The guard is `hasCoverColorSet`, NOT a bare truthiness
-            // + `typeof` check: the track page passes an EMPTY ARRAY
-            // (`[]`) when the track has no cover, and `typeof []` is
-            // `'object'` -- the loose check once treated that as a
-            // real set, read `color_one_light` off it (undefined),
-            // and produced an INVALID gradient string (no tint at
-            // all) plus `undefined` WaveSurfer colors (black bars).
+            // CARD-ONLY OVERRIDE: the SoundCloud track card passes
+            // `primaryOnly: true` and gets a PRIMARY-ONLY gradient
+            // instead (the same hex fading 50% -> 25%) -- the user
+            // asked: "change the card color to a gradient based on
+            // only the primary color with a slight variation of
+            // the primary color, ex: linear-gradient(180deg,
+            // #a78bfa7f 0%, #a78bfa3f 100%) for the default
+            // gradient". The page hero keeps the two-color pair.
+
             const hasColors = hasCoverColorSet(colors);
 
             const primary = hasColors
@@ -499,8 +503,7 @@ export function registerCardWaveform(Alpine) {
 
             return 'background-image: linear-gradient(180deg, '
                 + primary + '7f 0%, '
-                + secondary + '59 50%, '
-                + primary + '40 100%)';
+                + secondary + '40 100%)';
         },
 
         // Convenience getter for the shared

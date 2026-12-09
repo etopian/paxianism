@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Layout;
 
+use App\Actions\Personas\CreatePersona;
 use App\Models\Persona;
 use App\Models\User;
 use App\Navigation\MainMenu;
@@ -251,7 +252,10 @@ class AppHeaderTest extends TestCase
 
         $this->assertStringContainsString('<img', $trigger, 'The trigger must render the persona\'s picture as an image.');
         $this->assertStringContainsString('/storage/avatars/7.jpg', $trigger);
-        $this->assertStringContainsString('alt="'.$persona->name.'"', $trigger);
+        // Blade escapes the name in the alt attribute, so compare
+        // the escaped form (a random factory name can hold an
+        // apostrophe).
+        $this->assertStringContainsString('alt="'.e($persona->name).'"', $trigger);
         // The picture replaces the initials -- no initials span
         // inside the trigger while a picture is shown.
         $this->assertStringNotContainsString($user->initials(), $trigger);
@@ -305,6 +309,67 @@ class AppHeaderTest extends TestCase
         );
     }
 
+    public function test_the_popup_lists_the_account_page_first_and_the_acting_persona_second(): void
+    {
+        $user = User::factory()->create();
+        $default = PersonaTest::personaOf($user);
+        $persona = (new CreatePersona)->handle($user, ['name' => 'The Midnight Echoes']);
+
+        // Acting as a NON-default persona: the account's own page
+        // comes first, the acting persona's page second, the
+        // persona list third.
+        $html = (string) $this->actingAs($user)
+            ->withSession([
+                User::ACTIVE_PERSONA_SESSION_KEY => $persona->id,
+            ])
+            ->get(route('stream.index'))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('data-test="overflow-user-page"', $html);
+        $this->assertStringContainsString('data-test="overflow-persona-page"', $html);
+        $this->assertStringContainsString('data-test="overflow-profile"', $html);
+
+        $userPage = strpos($html, 'data-test="overflow-user-page"');
+        $personaPage = strpos($html, 'data-test="overflow-persona-page"');
+        $profile = strpos($html, 'data-test="overflow-profile"');
+        $this->assertTrue($userPage < $personaPage && $personaPage < $profile, 'The popup order must be: account page, acting persona, persona list.');
+
+        // The first entry names the ACCOUNT and points at its own
+        // (default persona's) page; the second names the persona
+        // and points at the persona's page.
+        $this->assertStringContainsString('View '.$user->name, $html);
+        $this->assertStringContainsString('href="'.route('persona.show', ['persona' => $default]).'"', $html);
+        $this->assertStringContainsString('The Midnight Echoes', $html);
+        $this->assertStringContainsString('href="'.route('persona.show', ['persona' => $persona]).'"', $html);
+    }
+
+    public function test_the_persona_entry_disappears_while_acting_as_the_default_persona(): void
+    {
+        // A SEPARATE test on purpose: activePersona() caches its
+        // answer on the User instance, and the session guard hands
+        // the SAME user object to a second request within one test
+        // -- the second GET would still see the first request's
+        // persona. A fresh test is a fresh app, a fresh user.
+        $user = User::factory()->create();
+        $default = PersonaTest::personaOf($user);
+
+        $html = (string) $this->actingAs($user)
+            ->withSession([
+                User::ACTIVE_PERSONA_SESSION_KEY => $default->id,
+            ])
+            ->get(route('stream.index'))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('data-test="overflow-user-page"', $html);
+        $this->assertStringNotContainsString(
+            'data-test="overflow-persona-page"',
+            $html,
+            'While acting as the default persona, the persona entry duplicates the account entry.',
+        );
+    }
+
     public function test_the_notifications_bell_is_hidden_from_guests(): void
     {
         $html = (string) $this->get(route('stream.index'))->assertOk()->getContent();
@@ -330,9 +395,10 @@ class AppHeaderTest extends TestCase
         $this->assertStringNotContainsString('data-test="header-nav-persona"', $html);
         $this->assertStringNotContainsString('>Profile<', $html);
 
-        // The persona's own page is still reachable: the popup
-        // entry points at it, and it names the persona.
-        $this->assertStringContainsString('data-test="overflow-persona-page"', $html);
+        // The account's own page used to be reachable only through
+        // "View :persona"; it now has its own first entry, and it
+        // still points at the default persona's page.
+        $this->assertStringContainsString('data-test="overflow-user-page"', $html);
         $this->assertStringContainsString(
             'href="'.route('persona.show', ['persona' => $persona]).'"',
             $html,

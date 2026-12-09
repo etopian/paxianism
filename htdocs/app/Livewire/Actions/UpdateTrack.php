@@ -6,6 +6,7 @@ namespace App\Livewire\Actions;
 
 use App\Livewire\Tracks\Upload as UploadComponent;
 use App\Models\Track;
+use App\Support\CoverThumbs;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
@@ -137,6 +138,7 @@ class UpdateTrack
 
         if ($removeCover) {
             $track->cover_image_path = null;
+            $track->cover_thumb_path = null;
         } elseif ($cover !== null) {
             $newCoverPath = $cover->store('covers', 'public');
             // store() returns string|false; treat false as a
@@ -156,6 +158,11 @@ class UpdateTrack
                 'public',
             );
             $track->cover_image_path = $newCoverPath;
+            // The feed-size thumbnail for the card artwork. A
+            // failure here is logged by `CoverThumbs` and stores
+            // null -- the card falls back to the full cover, and
+            // the next cover edit tries again.
+            $track->cover_thumb_path = CoverThumbs::generate($newCoverPath);
         }
 
         $track->save();
@@ -177,6 +184,10 @@ class UpdateTrack
             if ($disk->exists($oldCoverPath)) {
                 $disk->delete($oldCoverPath);
             }
+            // The thumbnail is derived from the cover path (same
+            // basename, one directory deeper -- see `CoverThumbs`),
+            // so it goes away with the cover it was made from.
+            CoverThumbs::deleteForCover($oldCoverPath);
         }
 
         // Re-extract the cover colors if the cover

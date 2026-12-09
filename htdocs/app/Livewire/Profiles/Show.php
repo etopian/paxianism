@@ -20,6 +20,7 @@ use App\Models\Like;
 use App\Models\Persona;
 use App\Models\Playlist;
 use App\Models\Repost;
+use App\Models\Service;
 use App\Models\Track;
 use App\Rules\SupportedImageMime;
 use App\Support\ActingPersona;
@@ -41,6 +42,8 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
+use Livewire\WithoutUrlPagination;
+use Livewire\WithPagination;
 
 /**
  * Public PERSONA profile -- the page behind `/p/{slug}`. Both authed
@@ -98,15 +101,37 @@ use Livewire\WithFileUploads;
  * @property-read bool $isFollowing
  * @property-read Collection<int, Track> $playlistTrackResults
  * @property-read Collection<int, Track> $playlistPickedTracks
+ * @property-read array{albums: int, playlists: int, services: int, events: int} $aboutCounts
  */
 #[Layout('layouts.landing')]
 #[Title('Profile')]
 class Show extends Component
 {
+    // `WithoutUrlPagination` + `WithPagination`: every paginated
+    // tab (tracks / popular-tracks / reposts) navigates through
+    // Livewire's `gotoPage` -- an AJAX round trip that re-renders
+    // the list in place, NOT a full page load back to `?page=N`
+    // (which also dropped the visitor back onto the landing tab).
+    // Tab switches are real navigations, so each one starts a fresh
+    // component on page 1.
     use InteractsWithTrackPromotion, WithFileUploads;
+    use WithoutUrlPagination, WithPagination;
 
     #[Locked]
     public Persona $persona;
+
+    /**
+     * The SERVICE shown in the tab, when the
+     * URL is a service page
+     * (`/p/{slug}/services/{service}` -- the
+     * `services.show` route renders THIS
+     * component with the service bound). Null
+     * on the plain profile pages; the tab
+     * content branch swaps the services listing
+     * for the read view when it is set.
+     */
+    #[Locked]
+    public ?Service $service = null;
 
     /**
      * Tab key from the URL. `null` means "All" (the default
@@ -129,13 +154,14 @@ class Show extends Component
         'albums' => ['slug' => 'albums', 'label' => 'Albums', 'url' => 'albums'],
         'sets' => ['slug' => 'sets', 'label' => 'Playlists', 'url' => 'sets'],
         'articles' => ['slug' => 'articles', 'label' => 'Articles', 'url' => 'articles'],
+        'services' => ['slug' => 'services', 'label' => 'Services', 'url' => 'services'],
         'events' => ['slug' => 'events', 'label' => 'Events', 'url' => 'events'],
         'reposts' => ['slug' => 'reposts', 'label' => 'Reposts', 'url' => 'reposts'],
     ];
 
     private const PER_PAGE = 12;
 
-    public function mount(Persona $persona, ?string $tab = null): void
+    public function mount(Persona $persona, ?string $tab = null, ?Service $service = null): void
     {
         // A BLOCKED persona is hidden from the public: everybody
         // except its managing accounts and a `moderate-content`
@@ -149,6 +175,27 @@ class Show extends Component
         abort_unless(Gate::forUser(Auth::user())->allows('view', $persona), 404);
 
         $this->persona = $persona;
+
+        if ($service !== null) {
+            // The service page (`services.show`). The service must
+            // belong to the persona in the URL (a slug from another
+            // persona is a 404 -- URL smuggling must not work), and
+            // the visibility rule lives in the policy
+            // (`ServicePolicy::view`): a draft is a 404 to anybody
+            // who does not manage the persona.
+            if ((int) $service->persona_id !== (int) $persona->id) {
+                abort(404);
+            }
+
+            abort_unless(Gate::forUser(Auth::user())->allows('view', $service), 404);
+
+            $this->service = $service;
+            // The service page IS a services-tab page: the header,
+            // the tab bar and the Services highlight are the same
+            // as on the listing.
+            $tab = 'services';
+        }
+
         $this->tab = $this->normaliseTab($tab);
     }
 
@@ -220,6 +267,13 @@ class Show extends Component
     #[Computed]
     public function activeTab(): ?string
     {
+        // A service page ALWAYS highlights the Services tab --
+        // even when the persona switched the section off (the
+        // service link has to land somewhere sensible).
+        if ($this->service !== null) {
+            return 'services';
+        }
+
         $visible = $this->visibleTabs;
 
         if ($this->tab !== null && ! array_key_exists($this->tab, $visible)) {
@@ -285,6 +339,23 @@ class Show extends Component
             // iteration.
             default => $this->ownTracks($isManager),
         };
+    }
+
+    /**
+     * May the viewer EDIT the service shown in
+     * the tab? The rule lives in the policy
+     * (`ServicePolicy::update`); the partial
+     * (`livewire.services.show`) reads this to
+     * decide whether the Edit button renders.
+     */
+    #[Computed]
+    public function canEditService(): bool
+    {
+        $user = Auth::user();
+
+        return $this->service !== null
+            && $user !== null
+            && Gate::forUser($user)->allows('update', $this->service);
     }
 
     /**
@@ -1515,6 +1586,43 @@ class Show extends Component
     }
 
     /**
+     * The counts the About modal carries (the
+     * "...more" control in the header opens it).
+     *
+     * Only PUBLIC content counts: a visitor opens
+     * the modal, and a draft playlist, a private
+     * event or an unpublished service is not theirs
+     * to know about. Zero counts are left out of the
+     * modal by the view -- a number that tells the
+     * visitor nothing just clutters the list.
+     *
+     * @return array{albums: int, playlists: int, services: int, events: int}
+     */
+    #[Computed]
+    public function aboutCounts(): array
+    {
+        return [
+            'albums' => Playlist::query()
+                ->where('persona_id', $this->persona->id)
+                ->albums()
+                ->where('is_public', true)
+                ->count(),
+            'playlists' => Playlist::query()
+                ->where('persona_id', $this->persona->id)
+                ->playlists()
+                ->where('is_public', true)
+                ->count(),
+            'services' => $this->persona->services()
+                ->where('is_public', true)
+                ->count(),
+            'events' => $this->persona->events()
+                ->where('is_public', true)
+                ->upcoming()
+                ->count(),
+        ];
+    }
+
+    /**
      * IDs of tracks the current viewer has reposted.
      * Mirrors `likedTrackIds` (same shape, same
      * invalidation pattern via `toggleRepost`).
@@ -1540,16 +1648,19 @@ class Show extends Component
     {
         $acting = ActingPersona::current();
 
-        // The SEO metadata of the profile. The tabs are the same
-        // page (the canonical url is the profile itself), so the
-        // metadata does not change with the tab.
-        app(SeoContext::class)->set(Seo::forPersona($this->persona));
+        // The SEO metadata. The plain profile pages describe the
+        // PERSONA; a service page describes the SERVICE (the
+        // canonical url is the service's own).
+        app(SeoContext::class)->set($this->service !== null
+            ? Seo::forService($this->service)
+            : Seo::forPersona($this->persona));
 
         return view('livewire.profiles.show', [
             'tabs' => $this->visibleTabs,
             'isManager' => $this->isManager(),
             'canEditProfile' => $this->canEditProfile(),
             'canManageContent' => $this->canManageContent(),
+            'aboutCounts' => $this->aboutCounts,
             'actingPersona' => $acting,
             'isFollowing' => $acting !== null
                 && (int) $acting->id !== (int) $this->persona->id

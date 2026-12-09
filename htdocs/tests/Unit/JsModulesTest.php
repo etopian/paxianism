@@ -3413,14 +3413,14 @@ class JsModulesTest extends TestCase
             'Hero gradient top stop must use the color_one family (light in dark mode, dark in light mode) at 50% alpha (0x7f suffix) so the *light-variant tint is clearly visible on a dark page -- the literal Blade text uses a JS ternary that picks between the two at render time',
         );
         $this->assertStringContainsString(
+            "+ secondary + '40 100%)'",
+            $module,
+            'Hero gradient bottom stop must be the SECOND color at 25% alpha (0x40 suffix) -- the gradient is TWO colors, the primary fading into the secondary (the user asked: "make the gradient only two colors"; the old three-stop ramp read the primary twice, top AND bottom, and looked like more than two colors). A transparent stop once read as "black at the bottom" (the page background showed through), so 25% keeps the color visible.',
+        );
+        $this->assertStringNotContainsString(
             "+ secondary + '59 50%, '",
             $module,
-            'Hero gradient middle stop must use the color_two family (light in dark mode, dark in light mode) at 35% alpha (0x59 suffix) so the *light-variant tint reads as a moderate color, not a wash -- the literal Blade text uses a JS ternary that picks between the two at render time',
-        );
-        $this->assertStringContainsString(
-            "+ primary + '40 100%)'",
-            $module,
-            'Hero gradient bottom stop must use the color_one family at 25% alpha (0x40 suffix) at 100% -- a SOLID *light-variant tint (in dark mode) or *dark-variant tint (in light mode), NOT transparent. The user said "the color on the bottom is black" when this was transparent, because the dark page background showed through.',
+            'The gradient must stay TWO stops: the old middle stop (secondary at 35%) turned it into a three-color ramp that looked like more than two colors',
         );
 
         // NOTE: the assertion target is the *gradient-stop* pattern
@@ -4126,7 +4126,7 @@ class JsModulesTest extends TestCase
         }
     }
 
-    public function test_edit_cover_file_input_is_not_inside_a_wire_ignore_parent(): void
+    public function test_edit_cover_uploads_through_the_cropper_not_wire_model(): void
     {
         // Bug: the edit modal's cover image
         // upload silently failed to update
@@ -4159,80 +4159,100 @@ class JsModulesTest extends TestCase
         // `cover_image_path` was
         // unchanged.
         //
-        // Fix: the edit form must use
-        // a plain `<input type="file"
-        // wire:model="editCover" />`
-        // (not `<flux:input type="file">`).
-        // The upload form already uses
-        // a plain input for the same
-        // reason (see
-        // `resources/views/livewire/tracks/upload.blade.php`).
+        // Fix (v2): the edit form's cover
+        // now goes through the SHARED
+        // image cropper
+        // (`<x-image-cropper
+        // property="editCover">`) -- the
+        // same component the profile edit
+        // modal uses for the avatar and
+        // banner. The cropper uploads the
+        // CROPPED Blob via
+        // `$wire.upload('editCover', ...)`
+        // from its own JS (the
+        // `save()` method of
+        // `resources/js/player/image-cropper.js`)
+        // -- there is NO `wire:model`
+        // file input in the view at all,
+        // so the `wire:ignore` trap can
+        // never bite again. The user also
+        // gets a square CROP, a live
+        // preview of the crop AT the
+        // image, and byte-level upload
+        // progress (the original asks of
+        // this feature).
         //
         // This test pins the contract:
-        // the rendered `wire:model`
-        // attribute on the cover file
-        // input must NOT be a descendant
-        // of any element with the
-        // `wire:ignore` attribute. We
-        // parse the Blade source (not
-        // the rendered HTML) so the
-        // assertion is a structural one
-        // about the template, not about
-        // any particular runtime HTML.
+        // the view binds the cover via
+        // the cropper component and does
+        // NOT carry a `wire:model`
+        // file input for it; the upload
+        // happens through
+        // `$wire.upload` inside the
+        // cropper module. We parse the
+        // Blade source (not the rendered
+        // HTML) so the assertion is a
+        // structural one about the
+        // template, not about any
+        // particular runtime HTML.
         $view = file_get_contents(
             base_path('resources/views/livewire/tracks/show.blade.php'),
         );
 
         $this->assertStringContainsString(
+            '<x-image-cropper',
+            $this->extractEditCoverBlock($view),
+            'The edit cover must go through the shared <x-image-cropper> component (crop + progress + $wire.upload).',
+        );
+
+        $this->assertStringContainsString(
+            'property="editCover"',
+            $view,
+            'The edit modal cropper must upload into the editCover property',
+        );
+
+        // The old fragile path must be
+        // gone: no `wire:model="editCover"`
+        // file input in the view. (The
+        // cropper uploads from JS -- a
+        // wire:model binding on top of it
+        // would fight over the same
+        // property.)
+        $this->assertStringNotContainsString(
             'wire:model="editCover"',
             $view,
-            'Edit form must bind the cover upload via wire:model="editCover"',
+            'The edit cover must NOT be bound with wire:model (that was the wire:ignore bug); the cropper uploads via $wire.upload.',
         );
 
-        // The fix: the cover file input
-        // must be a plain `<input
-        // type="file" wire:model="...">`,
-        // NOT a `<flux:input
-        // type="file" wire:model="...">`
-        // (which renders the input
-        // inside a `wire:ignore` div
-        // and silently breaks the
-        // binding).
-        $this->assertStringNotContainsString(
-            '<flux:input',
-            $this->extractEditCoverBlock($view),
-            'The edit cover file input must not use <flux:input> (its wrapper has wire:ignore, which breaks wire:model). Use a plain <input type="file" wire:model="editCover" /> instead.',
-        );
-
-        $this->assertStringContainsString(
-            '<input',
-            $this->extractEditCoverBlock($view),
-            'The edit cover file input must be a plain <input type="file"> element',
+        // And the cropper module really
+        // uploads through `$wire.upload`:
+        $cropper = file_get_contents(
+            base_path('resources/js/player/image-cropper.js'),
         );
         $this->assertStringContainsString(
-            'type="file"',
-            $this->extractEditCoverBlock($view),
-            'The edit cover file input must be type="file"',
+            'await this.$wire.upload(',
+            $cropper,
+            'The shared cropper must upload the cropped Blob via $wire.upload',
         );
     }
 
     /**
      * Pull the snippet of the Blade
      * template that contains the
-     * `wire:model="editCover"`
-     * binding and a small window
+     * edit modal's cover field
+     * (`property="editCover"` on the
+     * cropper) and a small window
      * around it. Used by
-     * `test_edit_cover_file_input_is_not_inside_a_wire_ignore_parent`
+     * `test_edit_cover_uploads_through_the_cropper_not_wire_model`
      * to scope the
-     * `<flux:input>` /
-     * `<input>` assertions to the
-     * cover file input specifically,
-     * not to other inputs elsewhere
-     * in the file.
+     * `<x-image-cropper>` assertion
+     * to the edit modal's cover field
+     * specifically, not to other
+     * croppers elsewhere in the file.
      */
     private function extractEditCoverBlock(string $view): string
     {
-        $pos = strpos($view, 'wire:model="editCover"');
+        $pos = strpos($view, 'property="editCover"');
         if ($pos === false) {
             return '';
         }
@@ -5145,9 +5165,9 @@ REGEX;
         $src = file_get_contents(base_path('resources/js/player/image-cropper.js'));
 
         $this->assertStringContainsString(
-            "['profile-modal-closed', 'community-modal-closed']",
+            "['profile-modal-closed', 'community-modal-closed', 'track-edit-modal-closed']",
             $src,
-            'image-cropper init() must listen for the profile-modal-closed event (and for the community one)',
+            'image-cropper init() must listen for the profile-modal-closed, community-modal-closed and track-edit-modal-closed events',
         );
         $this->assertStringContainsString(
             'this.reset();',
@@ -5159,6 +5179,148 @@ REGEX;
             $src,
             'image-cropper must call clearPreview() to release the preview URL',
         );
+    }
+
+    public function test_image_cropper_broadcasts_upload_progress_events(): void
+    {
+        // The cropper owns the byte progress of the cropped-Blob
+        // upload (Livewire's fifth `$wire.upload` callback). It
+        // mirrors the percent on its own button AND broadcasts it
+        // on the window (`cropper:{property}:upload-*`) so pages
+        // can show progress ELSEWHERE -- the track edit modal
+        // renders it at the cover image and on its save button.
+        $src = file_get_contents(base_path('resources/js/player/image-cropper.js'));
+
+        $this->assertStringContainsString(
+            '`cropper:${this.property}:upload-started`',
+            $src,
+            'the cropper must announce the start of the upload',
+        );
+        $this->assertStringContainsString(
+            '`cropper:${this.property}:upload-progress`',
+            $src,
+            'the cropper must broadcast the byte progress',
+        );
+        $this->assertStringContainsString(
+            '`cropper:${this.property}:upload-finished`',
+            $src,
+            'the cropper must announce the end of the upload (so pages can re-enable their save buttons)',
+        );
+
+        // The upload really goes through Livewire's progress
+        // callback -- the FIFTH argument of `$wire.upload`.
+        $this->assertStringContainsString(
+            '(event) => {',
+            $src,
+            'the progress callback must be passed to $wire.upload',
+        );
+    }
+
+    public function test_track_edit_form_module_wires_cover_state_and_modal_close(): void
+    {
+        // The edit modal's form scope (`trackEditForm`, in
+        // resources/js/track-cover-upload.js) is the bridge between
+        // the shared cropper's window events and the modal's own
+        // UI: it mirrors `coverUploading` / `coverProgress` /
+        // `coverPreviewUrl` for the save button and the cover
+        // preview, and it watches `showEditModal` so EVERY close
+        // path (Cancel, Save, the X, Escape, click-outside) tears
+        // the cropper down via `track-edit-modal-closed`.
+        $src = file_get_contents(base_path('resources/js/track-cover-upload.js'));
+
+        // The three cropper events the form consumes.
+        $this->assertStringContainsString('cropper:editCover:upload-started', $src);
+        $this->assertStringContainsString('cropper:editCover:upload-progress', $src);
+        $this->assertStringContainsString('cropper:editCover:upload-finished', $src);
+
+        // The live preview event + the modal-close broadcast.
+        $this->assertStringContainsString('cropper:editCover:preview-ready', $src);
+        $this->assertStringContainsString("dispatchEvent(new CustomEvent('track-edit-modal-closed'))", $src);
+
+        // The close watcher hangs off the Livewire property that
+        // binds the Flux modal -- that is what makes it cover ALL
+        // close paths (a wire:click-based close hook would miss
+        // the X and the backdrop). It must go through $wire.$watch:
+        // Alpine's own this.$watch would resolve the name against
+        // the ALPINE stack, and the CSP-safe build throws
+        // "Undefined variable: showEditModal" for it.
+        $this->assertStringContainsString("this.\$wire.\$watch('showEditModal'", $src);
+        $this->assertStringNotContainsString("this.\$watch('showEditModal'", $src);
+
+        // And the factory is registered in app.js so the view's
+        // `x-data="trackEditForm"` resolves.
+        $app = file_get_contents(base_path('resources/js/app.js'));
+        $this->assertStringContainsString('registerTrackEditForm(window.Alpine);', $app);
+    }
+
+    public function test_track_edit_form_state_is_initialized_empty(): void
+    {
+        // A fresh edit modal must not think an upload is running:
+        // `coverUploading` starts false (the save button enabled),
+        // the percent starts at 0, and there is no live preview.
+        // Also the tab still defaults to 'details' (the factory
+        // took over the inline `x-data="{ tab: 'details' }"`).
+        $src = file_get_contents(base_path('resources/js/track-cover-upload.js'));
+
+        $this->assertStringContainsString("tab: config.initialTab ?? 'details'", $src);
+        $this->assertStringContainsString('coverUploading: false', $src);
+        $this->assertStringContainsString('coverProgress: 0', $src);
+        $this->assertStringContainsString('coverPreviewUrl: null', $src);
+    }
+
+    public function test_the_upload_form_module_reports_the_upload_progress(): void
+    {
+        // The upload form uploads its files MANUALLY
+        // (`$wire.upload(name, file, finish, error, progress)`),
+        // because that is the only way to get the byte progress --
+        // a `wire:model` file input tells the browser nothing while
+        // the file travels.
+        $src = file_get_contents(base_path('resources/js/track-upload-form.js'));
+
+        $this->assertStringContainsString('this.$wire.upload(', $src);
+        $this->assertStringContainsString('property,', $src);
+        $this->assertStringContainsString('file,', $src);
+
+        // The progress callback reads the XHR progress event.
+        $this->assertStringContainsString('event.detail', $src);
+        $this->assertStringContainsString('progress', $src);
+
+        // The state the view binds to.
+        $this->assertStringContainsString('audioUploading: false', $src);
+        $this->assertStringContainsString('audioProgress: 0', $src);
+        $this->assertStringContainsString('coverUploading: false', $src);
+        $this->assertStringContainsString('coverProgress: 0', $src);
+
+        // The save button waits for the files.
+        $this->assertStringContainsString('get uploading()', $src);
+        $this->assertStringContainsString('this.audioUploading || this.coverUploading', $src);
+        $this->assertStringContainsString('get progress()', $src);
+
+        // And the factory is registered in app.js so the view's
+        // `x-data="trackUploadForm"` resolves.
+        $app = file_get_contents(base_path('resources/js/app.js'));
+        $this->assertStringContainsString('registerTrackUploadForm(window.Alpine);', $app);
+        $this->assertStringContainsString("from './track-upload-form.js'", $app);
+    }
+
+    public function test_the_upload_form_module_lets_the_server_fill_the_title(): void
+    {
+        // The title (and the track link) are filled by the SERVER
+        // from the file name: the rule ("a title the artist typed is
+        // theirs") lives in one place, and the browser only tells
+        // the server the name of the file it picked.
+        $src = file_get_contents(base_path('resources/js/track-upload-form.js'));
+
+        $this->assertStringContainsString("this.\$wire.call('prefillTitleFromFileName', file.name)", $src);
+
+        // The pick handlers are the ones the view binds to.
+        $this->assertStringContainsString('pickAudio(event)', $src);
+        $this->assertStringContainsString('pickCover(event)', $src);
+
+        // The local preview of the cover is a local object URL (the
+        // CSP-safe build of Alpine has no `URL` global, so it cannot
+        // live in an inline attribute -- it is in the module).
+        $this->assertStringContainsString('URL.createObjectURL(file)', $src);
     }
 
     public function test_app_js_registers_community_track_card_module(): void
@@ -5414,5 +5576,47 @@ REGEX;
             $module,
             'sanity: the dispatch is still the last statement of onPlayClick',
         );
+    }
+
+    #[Test]
+    public function test_the_track_card_gradient_is_primary_only(): void
+    {
+        // The SOUNDCloud CARD gets a PRIMARY-ONLY gradient: the
+        // cover's first color at the top fading into A SLIGHT
+        // VARIATION OF ITSELF at the bottom (the same hex at 25%
+        // alpha) -- the user's example is the default-brand shape:
+        // `linear-gradient(180deg, #a78bfa7f 0%, #a78bfa3f 100%)`.
+        // The card is the ONLY consumer of this shape: the page
+        // hero (card-waveform.js) and the sidebar keep the
+        // primary -> secondary pair, so the branch lives in
+        // cover-tint.js behind a `primaryOnly` config flag that
+        // only the card passes.
+        $module = (string) file_get_contents(base_path('resources/js/cover-tint.js'));
+
+        $this->assertStringContainsString(
+            'primaryOnly: config.primaryOnly ?? false',
+            $module,
+            'The coverTint factory must accept a `primaryOnly` flag (default false) -- the card opts in, the sidebar keeps the two-color pair',
+        );
+        $this->assertStringContainsString(
+            'if (this.primaryOnly) {',
+            $module,
+            'The card branch must be gated on `this.primaryOnly` so the sidebar gradient is untouched',
+        );
+        $this->assertStringContainsString(
+            "+ primary + '3f 100%)'",
+            $module,
+            'The card gradient bottom stop must be the SAME hex as the top at 25% alpha (0x3f) -- "a slight variation of the primary color", per the user\'s example (#a78bfa7f 0%, #a78bfa3f 100%)',
+        );
+        $this->assertStringNotContainsString(
+            "+ secondary + '3f 100%)'",
+            $module,
+            'The card branch must never fade into the SECONDARY color -- the gradient is based on only the primary',
+        );
+
+        // The page hero keeps the two-color pair (card-waveform.js
+        // has NO primaryOnly branch of its own).
+        $hero = (string) file_get_contents(base_path('resources/js/player/card-waveform.js'));
+        $this->assertStringContainsString("+ secondary + '40 100%)'", $hero);
     }
 }

@@ -19,7 +19,7 @@
 >
     @if ($track->cover_image_path)
         <img
-            src="{{ \App\Support\StorageUrl::public($track->cover_image_path) }}"
+            src="{{ $track->coverThumbUrl() }}"
             alt="{{ $track->title }}"
             class="{{ $sizeClasses }} shrink-0 rounded object-cover"
             loading="lazy"
@@ -84,7 +84,7 @@
                 title: @js($track->title),
                 artist: @js($track->persona->name),
                 duration_ms: @js($track->duration_ms),
-                cover_url: @js($track->cover_image_path ? \App\Support\StorageUrl::public($track->cover_image_path) : null),
+                cover_url: @js($track->coverThumbUrl()),
             })"
             class="inline-flex h-7 w-7 items-center justify-center rounded-full bg-zinc-900 text-white opacity-0 transition group-hover:opacity-100 focus:opacity-100 dark:bg-white dark:text-zinc-900"
             aria-label="{{ __('Play track') }}"

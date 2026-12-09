@@ -48,6 +48,31 @@ class SeoMetadataTest extends TestCase
         return $decoded;
     }
 
+    public function test_a_markdown_persona_bio_is_stripped_in_the_metadata(): void
+    {
+        // The persona bio is MARKDOWN on the page, but the
+        // meta description and the JSON-LD `description` are
+        // plain-text fields -- the syntax must not leak into
+        // them (`**bold**` reads as punctuation there).
+        $owner = User::factory()->create();
+        $persona = PersonaTest::personaOf($owner);
+        $persona->forceFill(['bio' => 'Bold **welcome** and a [link](https://example.com).'])->save();
+
+        $html = $this->get(route('persona.show', ['persona' => $persona->slug]))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString(
+            '<meta name="description" content="Bold welcome and a link',
+            $html,
+        );
+        $this->assertStringNotContainsString('**welcome**', $html);
+
+        $jsonld = $this->jsonLd($html);
+        $entity = $jsonld['mainEntity'] ?? [];
+        $this->assertSame('Bold welcome and a link.', $entity['description'] ?? null);
+    }
+
     public function test_the_track_page_carries_its_metadata(): void
     {
         $owner = User::factory()->create();

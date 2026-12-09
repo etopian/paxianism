@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Livewire\Tracks;
 
 use App\Models\Track;
-use App\Support\StorageUrl;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
@@ -103,9 +102,10 @@ class ShareModal extends Component
                 'track' => $track->slug,
             ])
             : null;
-        $this->coverUrl = $track->cover_image_path !== null
-            ? StorageUrl::public($track->cover_image_path)
-            : null;
+        // The thumbnail (a 512px derivative -- the share modal's
+        // preview renders this small). Falls back to the full
+        // cover for tracks without a thumb.
+        $this->coverUrl = $track->coverThumbUrl();
         $this->open = true;
     }
 
