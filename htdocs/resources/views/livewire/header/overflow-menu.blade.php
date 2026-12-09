@@ -50,6 +50,12 @@
         // A hairline so the meter is visible even when the account
         // has barely used anything.
         $storageBarWidth = $storageUsed > 0 ? max(2, $storagePercent) : 0;
+
+        // The persona the account is ACTING as right now. Its
+        // picture IS the top-right avatar (a persona owns the
+        // public identity -- its avatar, its name, its page), and
+        // its name labels the "View :persona" entry below.
+        $actingPersona = auth()->user()->activePersona();
     @endphp
 
     <button
@@ -58,7 +64,21 @@
         aria-label="{{ __('Account menu') }}"
         data-test="header-overflow-trigger"
     >
-        <flux:avatar :initials="auth()->user()->initials()" size="sm" />
+        @if ($actingPersona?->avatar_path)
+            {{-- The acting persona's profile picture, cache-busted
+                 so a fresh upload shows up without a hard reload.
+                 The accessible name stays on the BUTTON
+                 (aria-label="Account menu"); the image is
+                 decorative. --}}
+            <flux:avatar
+                :src="\App\Support\StorageUrl::public($actingPersona->avatar_path, $actingPersona->avatarVersion())"
+                :alt="$actingPersona->name"
+                size="sm"
+                circle
+            />
+        @else
+            <flux:avatar :initials="auth()->user()->initials()" size="sm" />
+        @endif
         <flux:icon.chevron-down class="h-3.5 w-3.5 text-zinc-500 dark:text-zinc-400" />
     </button>
 
@@ -73,11 +93,6 @@
             {{ __('My personas') }}
         </flux:menu.item>
 
-        @php
-            // The persona the account is ACTING as right now, so
-            // the menu can name it next to the entry.
-            $actingPersona = auth()->user()->activePersona();
-        @endphp
         @if ($actingPersona !== null)
             <flux:menu.item
                 :href="route('persona.show', ['persona' => $actingPersona])"
