@@ -318,6 +318,11 @@ worker is free within milliseconds** instead of being tied up for the
 whole playback. The visibility rules stay in PHP: nginx only ever
 serves a file PHP already authorised.
 
+Both endpoints under `/audio/` use it: the audio itself
+(`/audio/{track}`) and the waveform peaks JSON
+(`/audio/{track}/peaks`), which lives next to the audio on the same
+private disk.
+
 Notes:
 
 * **Audio must never be gzipped** -- compression breaks Range

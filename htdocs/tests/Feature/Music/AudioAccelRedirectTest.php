@@ -205,4 +205,89 @@ class AudioAccelRedirectTest extends TestCase
         $this->get(route('audio.stream', ['track' => $track->slug]))
             ->assertHeader('X-Accel-Redirect', '/internal-audio/audio/accel-test.wav');
     }
+
+    public function test_a_download_is_never_cached(): void
+    {
+        config(['media.accel.enabled' => true]);
+
+        $track = $this->makeTrack();
+
+        $response = $this->get(route('audio.stream', ['track' => $track->slug], absolute: false).'?download=1');
+
+        $response->assertHeader('Cache-Control', 'no-store, private');
+    }
+
+    // -----------------------------------------------------------------
+    // The peaks JSON (the other endpoint under /audio/)
+    // -----------------------------------------------------------------
+
+    private function makePeaksTrack(bool $isPublic = true, string $waveformPath = 'audio/7/peaks.json'): Track
+    {
+        $user = User::factory()->create();
+
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
+            'audio_path' => 'audio/accel-test.wav',
+            'mime_type' => 'audio/wav',
+            'waveform_path' => $waveformPath,
+            'is_public' => $isPublic,
+        ]);
+
+        Storage::disk('tracks')->makeDirectory(dirname($waveformPath));
+        Storage::disk('tracks')->put($waveformPath, json_encode(['peaks' => [0.1, 0.2]]));
+
+        return $track;
+    }
+
+    public function test_the_peaks_are_handed_to_nginx_too(): void
+    {
+        config(['media.accel.enabled' => true]);
+
+        $track = $this->makePeaksTrack();
+
+        $response = $this->get(route('audio.peaks', ['track' => $track->slug]));
+
+        $response->assertOk();
+        $response->assertHeader('X-Accel-Redirect', '/protected-audio/audio/7/peaks.json');
+        $response->assertHeader('Content-Type', 'application/json');
+        $this->assertSame('', $response->getContent());
+        $this->assertFalse($response->headers->has('Content-Length'));
+    }
+
+    public function test_the_peaks_of_a_private_track_stay_404_for_a_stranger(): void
+    {
+        config(['media.accel.enabled' => true]);
+
+        $track = $this->makePeaksTrack(isPublic: false);
+
+        $this->get(route('audio.peaks', ['track' => $track->slug]))->assertNotFound();
+    }
+
+    public function test_the_peaks_are_streamed_from_php_when_the_handoff_is_off(): void
+    {
+        $track = $this->makePeaksTrack();
+
+        $response = $this->get(route('audio.peaks', ['track' => $track->slug]));
+
+        $response->assertOk();
+        $this->assertFalse($response->headers->has('X-Accel-Redirect'));
+        $response->assertHeader('Accept-Ranges', 'bytes');
+    }
+
+    public function test_peaks_on_the_public_disk_are_streamed_from_php(): void
+    {
+        config(['media.accel.enabled' => true]);
+
+        $track = $this->makePeaksTrack();
+
+        // Move the file to the public disk: the internal location
+        // aliases the private one only.
+        Storage::disk('public')->makeDirectory('audio/7');
+        Storage::disk('public')->put('audio/7/peaks.json', Storage::disk('tracks')->get('audio/7/peaks.json'));
+        Storage::disk('tracks')->delete('audio/7/peaks.json');
+
+        $response = $this->get(route('audio.peaks', ['track' => $track->slug]));
+
+        $response->assertOk();
+        $this->assertFalse($response->headers->has('X-Accel-Redirect'));
+    }
 }

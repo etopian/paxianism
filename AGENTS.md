@@ -4341,6 +4341,12 @@ breaks one of them needs a matching test.
   php-fpm worker is free in milliseconds instead of being tied up for
   the whole playback. The visibility rules stay in PHP — nginx only
   ever serves a file the controller already authorised.
+- **BOTH endpoints under `/audio/` use it** — the audio
+  (`audio.stream`) AND the waveform peaks JSON (`audio.peaks`, one
+  request per waveform on a page). The peaks live next to the audio on
+  the same private disk (`audio/{track_id}/peaks.json`), so the SAME
+  internal location serves them. `accelRedirect()` builds the bare
+  handoff; `accelResponse()` adds the download disposition on top.
 - **The matching nginx location lives in the DOCKER stack**
   (`docker/resources/nginx/laravel.conf`):
   `location /protected-audio/ { internal; alias /app/storage/app/tracks/; gzip off; }`.

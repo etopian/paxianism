@@ -36,6 +36,8 @@ use Symfony\Component\HttpFoundation\Response;
  *    php-fpm worker is free within milliseconds instead of being tied
  *    up for the whole playback. The visibility rules stay here -- nginx
  *    only ever serves a file this controller already authorised.
+ *    Both endpoints under `/audio/` use it: the audio AND the waveform
+ *    peaks JSON (every waveform on a page is one request).
  *  - Otherwise (and for the tracks whose audio is still on the PUBLIC
  *    disk, which the internal location does not cover) the file is
  *    streamed by PHP through `response()->file()`.
@@ -180,7 +182,19 @@ class AudioStreamController
      */
     private function audioLocation(Track $track): ?array
     {
-        $relative = $this->safeRelativePath((string) $track->audio_path);
+        return $this->fileLocation((string) $track->audio_path);
+    }
+
+    /**
+     * Where a file stored under a path relative to the disk root
+     * actually lives, or null when it is missing (or when the stored
+     * path is not a safe relative one).
+     *
+     * @return array{disk: string, absolute: string, relative: string}|null
+     */
+    private function fileLocation(string $storedPath): ?array
+    {
+        $relative = $this->safeRelativePath($storedPath);
 
         if ($relative === null) {
             return null;
@@ -222,24 +236,16 @@ class AudioStreamController
      */
     private function accelResponse(Request $request, Track $track, array $location): ?Response
     {
-        if (! config('media.accel.enabled') || $location['disk'] !== 'tracks') {
+        // The internal location aliases the PRIVATE disk only.
+        if ($location['disk'] !== 'tracks') {
             return null;
         }
 
-        $uri = $this->accelUri((string) $location['relative']);
+        $response = $this->accelRedirect($location['relative'], (string) $track->mime_type, $track);
 
-        if ($uri === null) {
+        if ($response === null) {
             return null;
         }
-
-        $response = new Response('', 200, [
-            'Content-Type' => $track->mime_type,
-            'X-Accel-Redirect' => $uri,
-        ]);
-
-        // PHP must not claim a length of its own: nginx sets it from
-        // the file it is about to send.
-        $response->headers->remove('Content-Length');
 
         if ($request->boolean('download')) {
             // The owner-gated filename uses the track's slug so the
@@ -257,12 +263,49 @@ class AudioStreamController
             );
             // A download is a one-shot, single-user action; it's safe
             // to disable caching so the next download is guaranteed to
-            // come from the server.
+            // come from the server. The directives the handoff applied
+            // for the STREAM (public, max-age, immutable) are dropped
+            // first, so a download is never cached at all.
+            $response->headers->remove('Cache-Control');
             $response->setPrivate();
             $response->headers->addCacheControlDirective('no-store');
-        } else {
-            $this->applyCacheControl($response, $track);
         }
+
+        return $response;
+    }
+
+    /**
+     * The bare handoff: a bodyless response carrying the
+     * `X-Accel-Redirect` header (plus the content type and the cache
+     * directives of the track), or null when this request has to be
+     * streamed from PHP after all.
+     *
+     * The caller decides WHETHER the handoff is allowed for the file
+     * it is about to serve (only the PRIVATE `tracks` disk is aliased
+     * by the internal location); this method only builds it.
+     */
+    private function accelRedirect(string $relativePath, string $contentType, Track $track): ?Response
+    {
+        if (! config('media.accel.enabled')) {
+            return null;
+        }
+
+        $uri = $this->accelUri($relativePath);
+
+        if ($uri === null) {
+            return null;
+        }
+
+        $response = new Response('', 200, [
+            'Content-Type' => $contentType,
+            'X-Accel-Redirect' => $uri,
+        ]);
+
+        // PHP must not claim a length of its own: nginx sets it from
+        // the file it is about to send.
+        $response->headers->remove('Content-Length');
+
+        $this->applyCacheControl($response, $track);
 
         return $response;
     }
@@ -332,6 +375,9 @@ class AudioStreamController
      * are readable by anyone, private tracks only by their owner
      * (404 for everybody else, so the existence of the track isn't
      * leaked).
+     *
+     * Like the audio, the file is handed to nginx when
+     * `media.accel.enabled` is on.
      */
     public function peaks(Request $request, Track $track): Response
     {
@@ -339,33 +385,38 @@ class AudioStreamController
             abort(404);
         }
 
-        $waveform = $track->waveform_path === null
-            ? null
-            : $this->safeRelativePath($track->waveform_path);
-
-        if ($waveform === null) {
+        if ($track->waveform_path === null || $track->waveform_path === '') {
             abort(404);
         }
 
-        foreach (['tracks', 'public'] as $disk) {
-            if (! Storage::disk($disk)->exists($waveform)) {
-                continue;
-            }
+        $location = $this->fileLocation($track->waveform_path);
 
-            $response = response()->file(
-                Storage::disk($disk)->path($waveform),
-                [
-                    'Content-Type' => 'application/json',
-                    'Accept-Ranges' => 'bytes',
-                ],
-            );
-
-            $this->applyCacheControl($response, $track);
-
-            return $response;
+        if ($location === null) {
+            abort(404);
         }
 
-        abort(404);
+        // Same handoff as the audio: the peaks are small, but every
+        // waveform on a page is one request, and a php-fpm worker
+        // should not be reading a file nginx can send itself.
+        if ($location['disk'] === 'tracks') {
+            $accel = $this->accelRedirect($location['relative'], 'application/json', $track);
+
+            if ($accel !== null) {
+                return $accel;
+            }
+        }
+
+        $response = response()->file(
+            $location['absolute'],
+            [
+                'Content-Type' => 'application/json',
+                'Accept-Ranges' => 'bytes',
+            ],
+        );
+
+        $this->applyCacheControl($response, $track);
+
+        return $response;
     }
 
     /**
