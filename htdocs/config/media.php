@@ -341,6 +341,40 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Private audio delivery (nginx X-Accel-Redirect)
+    |--------------------------------------------------------------------------
+    |
+    | The audio of a track lives on the PRIVATE `tracks` disk, and
+    | `App\Http\Controllers\AudioStreamController` is the only way in: it
+    | decides who may hear the track, and then streams the bytes.
+    |
+    | Streaming the bytes FROM PHP ties a php-fpm worker up for the whole
+    | playback. With `enabled` the controller instead answers with an
+    | `X-Accel-Redirect` header and exits: nginx takes the file from the
+    | disk itself (sendfile) and answers the `Range:` requests, so the
+    | worker is free within milliseconds.
+    |
+    | `prefix` must match the `internal` location of the web server --
+    | in the docker stack that is `location /protected-audio/ { internal;
+    | alias /app/storage/app/tracks/; }` (docker/resources/nginx/
+    | laravel.conf). The URI the controller sends is
+    | `<prefix><audio_path>`, where `audio_path` is relative to the disk
+    | root.
+    |
+    | Keep `enabled` FALSE whenever the application is NOT served by a
+    | web server carrying that location (`php artisan serve`, the test
+    | suite, a different stack): the controller then falls back to
+    | `response()->file()`, which supports Range requests too -- only
+    | slower.
+    |
+    */
+    'accel' => [
+        'enabled' => (bool) env('AUDIO_ACCEL_REDIRECT', false),
+        'prefix' => '/protected-audio/',
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | ffmpeg / ffprobe
     |--------------------------------------------------------------------------
     |

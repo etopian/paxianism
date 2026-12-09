@@ -456,7 +456,7 @@ class Show extends Component
      * first place to look; the public disk is the fallback for the
      * tracks that were uploaded before the audio moved (see
      * `tracks:migrate-audio-to-private`). The check mirrors
-     * `AudioStreamController::absoluteAudioPath()`: if the
+     * `AudioStreamController::audioLocation()`: if the
      * controller can serve the file, the track is NOT missing.
      */
     #[Computed]

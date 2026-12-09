@@ -4329,6 +4329,50 @@ breaks one of them needs a matching test.
 - `verifyFilePersisted($path, $size, $label, $disk)` takes the disk
   name explicitly — the audio is on `tracks`, the cover on `public`.
 
+### nginx serves the private audio (X-Accel-Redirect)
+
+- **PHP only AUTHORISES; nginx DELIVERS.** With
+  `AUDIO_ACCEL_REDIRECT=true` (`config('media.accel.enabled')`,
+  `media.accel.prefix` = `/protected-audio/`), `AudioStreamController`
+  checks who may hear the track, answers with an
+  `X-Accel-Redirect: /protected-audio/<audio_path>` header and exits
+  **without a body**. The web server takes the file from the private
+  disk itself (`sendfile`) and answers the `Range:` requests, so the
+  php-fpm worker is free in milliseconds instead of being tied up for
+  the whole playback. The visibility rules stay in PHP — nginx only
+  ever serves a file the controller already authorised.
+- **The matching nginx location lives in the DOCKER stack**
+  (`docker/resources/nginx/laravel.conf`):
+  `location /protected-audio/ { internal; alias /app/storage/app/tracks/; gzip off; }`.
+  `internal` makes it unreachable from outside (a direct GET is a
+  404); the URI PHP sends is `<prefix><audio_path>`, where
+  `audio_path` is relative to the disk root, and every segment is
+  url-encoded by `AudioStreamController::accelUri()`. A stored path
+  with a traversal segment (`.`, `..`, empty) is refused outright
+  (`safeRelativePath()` → 404), so the internal location can never be
+  talked into resolving outside the private directory.
+- **The handoff only applies to the PRIVATE `tracks` disk.** An old
+  track whose audio is still on the public disk keeps the PHP stream
+  (the internal location does not alias it).
+- **Audio must NEVER be gzipped** — on-the-fly compression breaks
+  Range semantics (seeking starts answering `200` instead of `206`).
+  `docker/resources/nginx/nginx.conf` lists no audio type in
+  `gzip_types` and the internal location sets `gzip off`.
+- **nginx sets Content-Length, ETag, Last-Modified and
+  `Accept-Ranges` itself**, and it answers the conditional requests
+  (304) and the ranges (206) — the controller therefore sends NO body
+  and NO `Content-Length` on the handoff, and skips its own
+  re-validation. Its ETag is the same `mtime-size` hex pair nginx
+  builds, so the validators stay consistent.
+- **It is OFF by default** (`php artisan serve`, the test suite, any
+  stack without that location): the controller then falls back to
+  `response()->file()`, which supports Range requests too, only
+  slower.
+- The nginx config is baked into the image — changing it needs
+  `docker compose up -d --build`, not a reload.
+- Coverage: `tests/Feature/Music/AudioAccelRedirectTest.php`;
+  `docs/SPEED_PRIVATE_DOWNLOADS.md` is the guide it follows.
+
 ### Response headers and framing
 
 - `App\Http\Middleware\SecurityHeaders` (appended to the `web`

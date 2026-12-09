@@ -286,6 +286,54 @@ location /storage/ { alias /app/storage/app/public/; }
 `Storage::disk('public')->url()` still returns `APP_URL/storage/...` and
 resolves there. No symlink surgery on the host.
 
+## The private audio (nginx serves it, not PHP)
+
+A track's audio lives on the **private** `tracks` disk
+(`/app/storage/app/tracks`, `config/filesystems.php`) -- never under the
+web root. `App\Http\Controllers\AudioStreamController` decides who may
+hear a track and then, when `AUDIO_ACCEL_REDIRECT=true` (the default in
+`docker/.env`), answers with an `X-Accel-Redirect` header and exits:
+
+```php
+X-Accel-Redirect: /protected-audio/audio/<the track's audio_path>
+```
+
+The image's nginx carries the matching location
+(`resources/nginx/laravel.conf`):
+
+```nginx
+location /protected-audio/ {
+    internal;
+    alias /app/storage/app/tracks/;
+    gzip off;
+}
+```
+
+`internal` makes the location unreachable from the outside -- a direct
+`GET /protected-audio/...` is a 404, only the internal redirect gets
+in. nginx then delivers the bytes itself with `sendfile`, sets
+`Content-Length` / `ETag` / `Last-Modified` / `Accept-Ranges: bytes` and
+answers the `Range:` requests (`206 Partial Content`), so **the php-fpm
+worker is free within milliseconds** instead of being tied up for the
+whole playback. The visibility rules stay in PHP: nginx only ever
+serves a file PHP already authorised.
+
+Notes:
+
+* **Audio must never be gzipped** -- compression breaks Range
+  semantics and seeking starts returning `200`. `gzip_types` in
+  `resources/nginx/nginx.conf` lists no audio type and the location
+  turns gzip off explicitly.
+* The nginx config is baked into the **image**, so changing it needs a
+  rebuild (`docker compose up -d --build`), not just a reload.
+* Set `AUDIO_ACCEL_REDIRECT=false` when the application is NOT served
+  by that nginx (`php artisan serve`, a different web server): the
+  controller then falls back to `response()->file()`, which supports
+  Range requests too, only slower.
+* Check it with
+  `curl -I -H "Range: bytes=0-1023" https://<host>/audio/<slug>` --
+  expect `206`, `Accept-Ranges: bytes` and a `Content-Range` header.
+
 ## Uploads
 
 `config/media.php` allows 50 MB per file, so the image sets

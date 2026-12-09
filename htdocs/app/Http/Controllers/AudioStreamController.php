@@ -27,6 +27,19 @@ use Symfony\Component\HttpFoundation\Response;
  *    is `is_public = false`, owner-only): 404 to non-owners so we don't
  *    leak the existence of the track.
  *
+ * Delivery:
+ *  - When `config('media.accel.enabled')` is on (the docker stack's
+ *    nginx carries the `internal` location `/protected-audio/`), the
+ *    controller hands the file to nginx with an `X-Accel-Redirect`
+ *    header and exits WITHOUT a body: nginx delivers the bytes with
+ *    `sendfile` and answers the `Range:` requests itself, so the
+ *    php-fpm worker is free within milliseconds instead of being tied
+ *    up for the whole playback. The visibility rules stay here -- nginx
+ *    only ever serves a file this controller already authorised.
+ *  - Otherwise (and for the tracks whose audio is still on the PUBLIC
+ *    disk, which the internal location does not cover) the file is
+ *    streamed by PHP through `response()->file()`.
+ *
  * Downloads:
  *  - `?download=1` on the URL flips the response from inline
  *    (browser plays the audio) to attachment (browser saves
@@ -55,10 +68,22 @@ class AudioStreamController
             abort(404);
         }
 
-        $absolutePath = $this->absoluteAudioPath($track);
+        $location = $this->audioLocation($track);
 
-        if ($absolutePath === null) {
+        if ($location === null) {
             abort(404);
+        }
+
+        $absolutePath = $location['absolute'];
+
+        // The file is handed to nginx: it sets Content-Length, ETag,
+        // Last-Modified and Accept-Ranges on its own and answers both
+        // the conditional requests (304) and the ranges (206), so the
+        // re-validation below would only get in its way.
+        $accel = $this->accelResponse($request, $track, $location);
+
+        if ($accel !== null) {
+            return $accel;
         }
 
         $size = (int) filesize($absolutePath);
@@ -140,8 +165,7 @@ class AudioStreamController
     }
 
     /**
-     * The absolute path of a track's audio file, or null when the
-     * file is missing.
+     * Where a track's audio file lives, or null when it is missing.
      *
      * The audio lives on the PRIVATE `tracks` disk (see
      * `config/filesystems.php`) so the web server never serves it
@@ -151,18 +175,151 @@ class AudioStreamController
      * The public disk is still checked as a fallback: tracks that
      * were uploaded before the move keep their audio there until
      * `php artisan tracks:migrate-audio-to-private` has been run.
+     *
+     * @return array{disk: string, absolute: string, relative: string}|null
      */
-    private function absoluteAudioPath(Track $track): ?string
+    private function audioLocation(Track $track): ?array
     {
+        $relative = $this->safeRelativePath((string) $track->audio_path);
+
+        if ($relative === null) {
+            return null;
+        }
+
         foreach (['tracks', 'public'] as $disk) {
-            $path = Storage::disk($disk)->path($track->audio_path);
+            $path = Storage::disk($disk)->path($relative);
 
             if (is_file($path)) {
-                return $path;
+                return [
+                    'disk' => $disk,
+                    'absolute' => $path,
+                    'relative' => $relative,
+                ];
             }
         }
 
         return null;
+    }
+
+    /**
+     * Hand the file to nginx (`X-Accel-Redirect`), or null when this
+     * request has to be streamed by PHP after all.
+     *
+     * The handoff is only correct when ALL of these hold:
+     *  - `media.accel.enabled` is on (the web server in front of PHP
+     *    carries the `internal` location named by `media.accel.prefix`);
+     *  - the file is on the PRIVATE `tracks` disk -- that is the
+     *    directory the internal location aliases. An old track whose
+     *    audio is still on the public disk is served from PHP.
+     *
+     * The response carries NO body and NO Content-Length: nginx
+     * discards whatever PHP would have sent, takes the file from the
+     * disk and sets the length, the validators and the ranges itself.
+     * The Content-Type and the Content-Disposition of the download
+     * travel with the header, so the browser still saves `<slug>.<ext>`.
+     *
+     * @param  array{disk: string, absolute: string, relative: string}  $location
+     */
+    private function accelResponse(Request $request, Track $track, array $location): ?Response
+    {
+        if (! config('media.accel.enabled') || $location['disk'] !== 'tracks') {
+            return null;
+        }
+
+        $uri = $this->accelUri((string) $location['relative']);
+
+        if ($uri === null) {
+            return null;
+        }
+
+        $response = new Response('', 200, [
+            'Content-Type' => $track->mime_type,
+            'X-Accel-Redirect' => $uri,
+        ]);
+
+        // PHP must not claim a length of its own: nginx sets it from
+        // the file it is about to send.
+        $response->headers->remove('Content-Length');
+
+        if ($request->boolean('download')) {
+            // The owner-gated filename uses the track's slug so the
+            // saved file is human-readable in the user's Downloads
+            // folder. The Content-Disposition header is what makes the
+            // BROWSER save rather than play; the bytes are the same
+            // either way.
+            $response->headers->set(
+                'Content-Disposition',
+                sprintf(
+                    'attachment; filename="%s.%s"',
+                    $track->slug,
+                    $this->extensionFor($track->mime_type),
+                ),
+            );
+            // A download is a one-shot, single-user action; it's safe
+            // to disable caching so the next download is guaranteed to
+            // come from the server.
+            $response->setPrivate();
+            $response->headers->addCacheControlDirective('no-store');
+        } else {
+            $this->applyCacheControl($response, $track);
+        }
+
+        return $response;
+    }
+
+    /**
+     * The internal URI nginx has to serve, or null when the stored
+     * path cannot be turned into one.
+     *
+     * `audio_path` is relative to the disk root (`audio/<random>.mp3`),
+     * so the URI is `<prefix><audio_path>`. Every segment is
+     * url-encoded and a traversal segment (`.`, `..`, an empty one)
+     * refuses the handoff -- the path comes from the database, but the
+     * internal location must never be talked into resolving outside the
+     * private directory.
+     */
+    private function accelUri(string $relativePath): ?string
+    {
+        $prefix = (string) config('media.accel.prefix', '');
+
+        if ($prefix === '' || ! str_starts_with($prefix, '/')) {
+            return null;
+        }
+
+        $relative = $this->safeRelativePath($relativePath);
+
+        if ($relative === null) {
+            return null;
+        }
+
+        return rtrim($prefix, '/').'/'.implode('/', array_map('rawurlencode', explode('/', $relative)));
+    }
+
+    /**
+     * The stored path as a clean relative path, or null when it is
+     * not one.
+     *
+     * `audio_path` comes from the database and is relative to the disk
+     * root (`audio/<random>.mp3`). A traversal segment (`.`, `..`, an
+     * empty one) or an absolute path is refused: the filesystem layer
+     * would throw on it anyway, and the internal nginx location must
+     * never be talked into resolving outside the private directory.
+     */
+    private function safeRelativePath(string $path): ?string
+    {
+        $relative = ltrim($path, '/');
+
+        if ($relative === '') {
+            return null;
+        }
+
+        foreach (explode('/', $relative) as $segment) {
+            if ($segment === '' || $segment === '.' || $segment === '..') {
+                return null;
+            }
+        }
+
+        return $relative;
     }
 
     /**
@@ -182,17 +339,21 @@ class AudioStreamController
             abort(404);
         }
 
-        if ($track->waveform_path === null || $track->waveform_path === '') {
+        $waveform = $track->waveform_path === null
+            ? null
+            : $this->safeRelativePath($track->waveform_path);
+
+        if ($waveform === null) {
             abort(404);
         }
 
         foreach (['tracks', 'public'] as $disk) {
-            if (! Storage::disk($disk)->exists($track->waveform_path)) {
+            if (! Storage::disk($disk)->exists($waveform)) {
                 continue;
             }
 
             $response = response()->file(
-                Storage::disk($disk)->path($track->waveform_path),
+                Storage::disk($disk)->path($waveform),
                 [
                     'Content-Type' => 'application/json',
                     'Accept-Ranges' => 'bytes',
