@@ -156,19 +156,6 @@ final class MainMenu
                 'guest' => true,
             ],
             [
-                'key' => 'persona',
-                'label' => 'Profile',
-                'icon' => 'megaphone',
-                'route' => 'persona.show',
-                'placement' => self::PLACEMENT_PRIMARY,
-                'authed' => true,
-                // The account's own public page: the persona it is
-                // ACTING as right now. The href is dynamic (it
-                // carries the persona's slug), and the bar's
-                // tooltip names that persona.
-                'persona' => true,
-            ],
-            [
                 'key' => 'upload',
                 'label' => 'Upload',
                 'icon' => 'arrow-up-tray',

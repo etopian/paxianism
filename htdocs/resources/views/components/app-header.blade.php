@@ -103,11 +103,14 @@
              screens; the links themselves are always present, so no
              destination is hidden behind the overflow popup.
 
-             The "persona" entry is special: it points at the
-             account's OWN public page -- the persona it is acting
-             as right now -- so its href carries that persona's
-             slug and its tooltip names that persona. It is skipped
-             when the account has no active persona. --}}
+             An item MAY point at the account's own public page
+             (the persona it is acting as): its href then carries
+             that persona's slug and its tooltip names the
+             persona. No current item uses the mechanism -- the
+             "Profile" bar entry was removed because the avatar
+             popup already carries the persona's page ("View
+             :persona") -- but the spec and the loop keep
+             supporting it. --}}
         <nav class="flex items-center gap-0.5" data-test="landing-header-nav">
             @foreach (\App\Navigation\MainMenu::primaryItems() as $item)
                 @continue(! \App\Navigation\MainMenu::isVisibleTo($item, $authenticated))

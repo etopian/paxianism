@@ -715,8 +715,9 @@ docker compose up -d --build
   the header shows. Every item carries a `placement`:
   - `primary` — always visible in the bar. Currently **Stream**,
     **Communities**, **About** and **Add the app** (the last two
-    for GUESTS only), **Profile** (the active persona's own page,
-    signed-in only) and **Upload** (signed-in only).
+    for GUESTS only) and **Upload** (signed-in only). The
+    account's own public page is NOT in the bar — the avatar
+    popup carries it ("View :persona").
   - `overflow` — moved into the "More" popup next to the avatar.
     Currently **Dashboard**, **Library** (Tracks / Likes /
     Playlists), **About** (`about.account`) and **Add the app**
@@ -746,30 +747,36 @@ docker compose up -d --build
   needs a dynamic href therefore keeps its label and names its
   target in the tooltip; it does not swap the label for the target's
   name.
-- **The "Profile" entry points at the ACTIVE persona's own page**
-  (`/p/{persona:slug}`). Its href is dynamic, so the spec marks it
-  with `'persona' => true` and the header asks
-  `MainMenu::needsActivePersona($item)` whether the item needs the
-  persona:
-  - the header resolves `auth()->user()->activePersona()` and
-    builds the href with `route('persona.show', ['persona' => $persona])`;
-  - the entry is **skipped** when the account has no active persona
-    (`@continue`), so the bar never links to a page that does not
-    exist;
-  - the tooltip (`title`) names the persona the link points at, and
-    the narrow-screen label reads ":label: :persona";
-  - the link is `aria-current="page"` when that persona's page is
-    the one being viewed.
-  The right-hand "More" popup keeps its own persona entry
-  (`overflow-persona-page`) — the two links are different
-  destinations in two different surfaces, and `PersonaBannerTest`
-  pins the popup one.
+- **The bar has NO "Profile" entry.** It used to point at the
+  ACTIVE persona's own page (`/p/{persona:slug}`, marked
+  `'persona' => true` in the spec) but was REMOVED — the avatar
+  popup already carries the persona's own page
+  (`overflow-persona-page`), so the bar entry duplicated it
+  (`AppHeaderTest` pins the absence, `MainMenuTest` pins that no
+  spec item needs the persona any more). The dynamic-href
+  mechanism stays in `MainMenu::needsActivePersona($item)` and in
+  the header's render loop, so a future item that needs the
+  active persona still gets: the href built with
+  `route('persona.show', ['persona' => $persona])`, a skip
+  (`@continue`) when the account has no active persona, a tooltip
+  naming the persona, and `aria-current="page"` on that page.
 - The popup itself is
   `App\Livewire\Header\OverflowMenu` +
   `resources/views/livewire/header/overflow-menu.blade.php`. It
   renders the overflow destinations from the spec plus the
   account entries (Notifications, My profile, Settings, Log out),
   which depend on the signed-in user and so are written out there.
+- **The trigger's avatar shows the ACTING persona's picture** —
+  the persona owns the public identity, so the top-right avatar
+  is `Persona::avatar_path` through `StorageUrl::public()` with
+  `avatarVersion()` as the cache-buster, rendered by Flux's
+  `<flux:avatar :src="..." circle>`. With no picture (the
+  `PersonaFactory` default) it falls back to the account's
+  initials, exactly as before. The image is decorative — the
+  accessible name stays on the button
+  (`aria-label="Account menu"`). Coverage:
+  `AppHeaderTest::test_the_trigger_shows_the_acting_personas_profile_picture`
+  and `::test_the_trigger_falls_back_to_initials_without_a_picture`.
 - There is **no mobile navigation drawer**. It used to mirror the
   whole nav a second time
   (`resources/views/layouts/app/sidebar.blade.php`, deleted) and

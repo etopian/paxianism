@@ -8,6 +8,7 @@ use App\Models\Persona;
 use App\Models\User;
 use App\Navigation\MainMenu;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
@@ -227,6 +228,52 @@ class AppHeaderTest extends TestCase
         $this->assertStringNotContainsString('data-test="header-register-link"', $html);
     }
 
+    public function test_the_trigger_shows_the_acting_personas_profile_picture(): void
+    {
+        // The top-right avatar is the identity the account is
+        // ACTING as: its profile picture replaces the initials.
+        // The image is decorative -- the accessible name stays on
+        // the button (aria-label="Account menu").
+        Storage::fake('public');
+        Storage::disk('public')->put('avatars/7.jpg', 'fake-image-bytes');
+
+        $user = User::factory()->create();
+        $persona = PersonaTest::personaOf($user);
+        $persona->forceFill(['avatar_path' => 'avatars/7.jpg'])->save();
+        PersonaTest::actAs($user, $persona);
+
+        $html = (string) $this->actingAs($user)
+            ->get(route('stream.index'))
+            ->assertOk()
+            ->getContent();
+
+        $trigger = $this->overflowTriggerHtml($html);
+
+        $this->assertStringContainsString('<img', $trigger, 'The trigger must render the persona\'s picture as an image.');
+        $this->assertStringContainsString('/storage/avatars/7.jpg', $trigger);
+        $this->assertStringContainsString('alt="'.$persona->name.'"', $trigger);
+        // The picture replaces the initials -- no initials span
+        // inside the trigger while a picture is shown.
+        $this->assertStringNotContainsString($user->initials(), $trigger);
+    }
+
+    public function test_the_trigger_falls_back_to_initials_without_a_picture(): void
+    {
+        // The PersonaFactory leaves avatar_path null -- the trigger
+        // keeps the initials avatar, exactly as before.
+        $user = User::factory()->create(['name' => 'Zora Neale']);
+
+        $html = (string) $this->actingAs($user)
+            ->get(route('stream.index'))
+            ->assertOk()
+            ->getContent();
+
+        $trigger = $this->overflowTriggerHtml($html);
+
+        $this->assertStringNotContainsString('<img', $trigger, 'No picture, no image tag.');
+        $this->assertStringContainsString('ZN', $trigger, 'The initials avatar stays.');
+    }
+
     public function test_the_popup_carries_the_account_actions(): void
     {
         $user = User::factory()->create();
@@ -265,11 +312,13 @@ class AppHeaderTest extends TestCase
         $this->assertStringNotContainsString('data-test="notifications-bell"', $html);
     }
 
-    public function test_the_bar_carries_the_active_persona_profile_link(): void
+    public function test_the_bar_has_no_profile_entry_any_more(): void
     {
-        // The account's own public page sits in the bar (on the
-        // left), next to the other destinations: it is a first
-        // class page, not a thing buried in the account popup.
+        // The "Profile" entry was REMOVED from the bar -- the
+        // avatar popup already carries the persona's own page
+        // ("View :persona", `overflow-persona-page`), so the bar
+        // entry duplicated it. Signed-in users must not see the
+        // bar link any more; the popup entry stays.
         $user = User::factory()->create(['username' => 'ikram']);
         $persona = PersonaTest::personaOf($user);
 
@@ -278,49 +327,16 @@ class AppHeaderTest extends TestCase
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString('data-test="header-nav-persona"', $html);
+        $this->assertStringNotContainsString('data-test="header-nav-persona"', $html);
+        $this->assertStringNotContainsString('>Profile<', $html);
 
+        // The persona's own page is still reachable: the popup
+        // entry points at it, and it names the persona.
+        $this->assertStringContainsString('data-test="overflow-persona-page"', $html);
         $this->assertStringContainsString(
             'href="'.route('persona.show', ['persona' => $persona]).'"',
             $html,
-            'The bar must link to the profile of the persona the account is acting as.',
-        );
-
-        // The bar shows the label ("Profile"), and the tooltip
-        // names the persona the link points at.
-        $this->assertStringContainsString('>Profile<', $html);
-
-        $this->assertStringContainsString(
-            'title="'.__('View :persona', ['persona' => $persona->name]).'"',
-            $html,
-            'The persona entry must name the persona it points at.',
-        );
-    }
-
-    public function test_the_persona_link_follows_the_persona_the_account_acts_as(): void
-    {
-        $user = User::factory()->create(['username' => 'ikram']);
-        $other = Persona::factory()->forUser($user)->create([
-            'name' => 'Midnight Drive',
-            'slug' => 'midnight-drive',
-        ]);
-
-        $this->actingAs($user);
-        PersonaTest::actAs($user, $other);
-
-        $html = (string) $this->get(route('stream.index'))
-            ->assertOk()
-            ->getContent();
-
-        $this->assertStringContainsString(
-            'href="'.route('persona.show', ['persona' => $other]).'"',
-            $html,
-        );
-
-        $this->assertStringNotContainsString(
-            'href="'.route('persona.show', ['persona' => PersonaTest::personaOf($user)]).'"',
-            $html,
-            'The bar must link to the persona the account is acting as, not to the default one.',
+            "The account's own page must stay reachable through the avatar popup.",
         );
     }
 
@@ -462,5 +478,30 @@ class AppHeaderTest extends TestCase
         }
 
         return substr($html, $open, $end - $open);
+    }
+
+    /**
+     * Slice the rendered HTML down to the account menu's trigger
+     * button (the avatar + chevron at the far right of the bar).
+     */
+    private function overflowTriggerHtml(string $html): string
+    {
+        $marker = 'data-test="header-overflow-trigger"';
+        $start = strpos($html, $marker);
+        if ($start === false) {
+            return '';
+        }
+
+        $open = strrpos(substr($html, 0, $start), '<button');
+        if ($open === false) {
+            return '';
+        }
+
+        $end = strpos($html, '</button>', $start);
+        if ($end === false) {
+            return substr($html, $open);
+        }
+
+        return substr($html, $open, $end - $open + strlen('</button>'));
     }
 }

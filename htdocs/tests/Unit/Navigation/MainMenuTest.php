@@ -32,7 +32,7 @@ class MainMenuTest extends TestCase
         $keys = array_column(MainMenu::appItems(), 'key');
 
         $this->assertSame(
-            ['stream', 'communities', 'about', 'install', 'persona', 'upload', 'dashboard', 'library', 'about.account', 'install.account'],
+            ['stream', 'communities', 'about', 'install', 'upload', 'dashboard', 'library', 'about.account', 'install.account'],
             $keys,
         );
     }
@@ -102,11 +102,12 @@ class MainMenuTest extends TestCase
         // use most stay one click away in the bar. Stream is the
         // discovery surface, Communities is the flagship feature,
         // About is the public mission statement (for guests),
-        // Add-the-app is the phone walkthrough (for guests), the
-        // account's own public page (the persona it is acting as)
-        // and Upload is the primary action.
+        // Add-the-app is the phone walkthrough (for guests) and
+        // Upload is the primary action. The account's own public
+        // page is NOT in the bar any more -- the avatar popup
+        // carries it ("View :persona").
         $this->assertSame(
-            ['stream', 'communities', 'about', 'install', 'persona', 'upload'],
+            ['stream', 'communities', 'about', 'install', 'upload'],
             array_column(MainMenu::primaryItems(), 'key'),
         );
 
@@ -178,21 +179,23 @@ class MainMenuTest extends TestCase
         }
     }
 
-    public function test_the_persona_entry_points_at_the_active_persona(): void
+    public function test_the_persona_page_is_not_in_the_bar_any_more(): void
     {
-        // The account's own public page is a DYNAMIC route: it
-        // carries the slug of the persona the account is acting as.
-        $item = MainMenu::find('persona');
+        // The Profile entry was REMOVED from the bar: the avatar
+        // popup already carries the persona's own page ("View
+        // :persona"), so the bar entry duplicated it. The spec has
+        // no 'persona' key any more.
+        $this->assertNull(MainMenu::find('persona'));
 
-        $this->assertIsArray($item);
-        $this->assertSame('persona.show', $item['route']);
-        $this->assertTrue(MainMenu::needsActivePersona($item));
-        $this->assertTrue($item['authed'] ?? false, 'The bar entry of the profile is for signed-in users.');
-        $this->assertFalse(MainMenu::isVisibleTo($item, false));
-        $this->assertTrue(MainMenu::isVisibleTo($item, true));
-
-        // The other items point at a fixed route.
-        $this->assertFalse(MainMenu::needsActivePersona(MainMenu::find('upload')));
+        // The generic "this item needs the active persona"
+        // mechanism stays in the spec (the header still consults
+        // it); no current item uses it.
+        foreach (MainMenu::appItems() as $item) {
+            $this->assertFalse(
+                MainMenu::needsActivePersona($item),
+                "Item '{$item['key']}' unexpectedly needs the active persona.",
+            );
+        }
     }
 
     public function test_find_returns_a_single_item_by_key(): void
