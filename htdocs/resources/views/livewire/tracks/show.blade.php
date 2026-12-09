@@ -1009,18 +1009,40 @@
                          processing job on this track's PRIVATE channel)
                          lands here and the page re-renders itself -- the
                          waveform, the duration and this notice all appear
-                         without a reload. The marker is also the JS
-                         subscription hook: it exists ONLY for the persona's
-                         managers (a non-manager gets a 404 on a processing
-                         track), so nobody else ever opens the socket. --}}
+                         without a reload. --}}
                     <p
                         class="mt-2 text-xs text-amber-700 dark:text-amber-300"
                         data-test="track-page-processing-notice"
-                        data-broadcast-track="{{ $track->id }}"
                         x-on:track-processed.window="$wire.$refresh()"
                     >
                         {{ __('Still processing — waveform will appear once finished.') }}
                     </p>
+                @endif
+
+                {{-- The BROADCAST SUBSCRIPTION -- the marker the JS
+                     listener looks for (`resources/js/broadcast/
+                     track-processing.js`). It is rendered for the
+                     persona's managers on EVERY track page, not only
+                     on a processing one: the "replace the audio" flow
+                     sends the track back into the processing state
+                     (the waveform belongs to the OLD file), and the
+                     page has to hear the job's `TrackProcessed` to
+                     swap in the new waveform. Without the marker on a
+                     fully processed track, the replacement left the
+                     page showing the OLD duration and the OLD
+                     waveform until a manual reload.
+
+                     A guest never sees it, so a guest never opens the
+                     socket (the channel is gated by
+                     `TrackPolicy::broadcast` -- the persona's
+                     managers -- anyway). --}}
+                @if ($isOwner)
+                    <span
+                        class="hidden"
+                        data-broadcast-track="{{ $track->id }}"
+                        x-on:track-processed.window="$wire.$refresh()"
+                        aria-hidden="true"
+                    ></span>
                 @endif
             </section>
 
@@ -1796,8 +1818,18 @@
                 >
                     <div>
                         <flux:heading size="lg">{{ __('Replace the audio') }}</flux:heading>
-                        <flux:subheading>{{ __('Upload the recording again. The title, the artwork, the tags and the comments stay as they are.') }}</flux:subheading>
+                        <flux:subheading>{{ __('Upload the recording again. The tags and the comments stay as they are.') }}</flux:subheading>
                     </div>
+
+                    <label class="flex cursor-pointer items-start gap-3">
+                        <flux:checkbox wire:model="useFileMetadata" :checked="$useFileMetadata" class="mt-0.5" data-test="replace-audio-use-metadata" />
+                        <span>
+                            <span class="block text-sm font-medium text-zinc-900 dark:text-zinc-100">{{ __('Use the file’s metadata') }}</span>
+                            <span class="block text-xs text-zinc-500 dark:text-zinc-400">
+                                {{ __('The new file usually knows more than the form does: its title, its artist, its genre and the album art it carries. Tick this to fill the track’s title, its main artists, its genre and its cover image from the file. The description is only filled when the track has none.') }}
+                            </span>
+                        </span>
+                    </label>
 
                     <flux:field>
                         <flux:label>{{ __('Audio file') }}</flux:label>

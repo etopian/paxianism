@@ -380,6 +380,14 @@ docker compose up -d --build
 - It sits at the **TOP RIGHT** of the card (on the title row),
   not in the footer action row -- it is a per-track action the
   user reaches for while scanning a list.
+- **It is 30% BIGGER than the other icon buttons of the card** --
+  at EVERY breakpoint, not only on a phone. The button is padded
+  `px-[0.65rem] py-[0.325rem]` and its glyph is
+  `h-[1.1375rem] w-[1.1375rem]`, while the footer buttons keep
+  `h-3.5 w-3.5` and `px-2 py-1`. The queue is the action a
+  listener reaches for most, so it is the one that may be found
+  without reading.
+  Guard: `tests/Feature/Layout/TrackCardMobileSizesTest.php`.
 - **It lights up (rose, "Queued") when the track is already in
   the queue.** The queue belongs to the global player, which
   lives in a DIFFERENT Alpine scope than the card, so the
@@ -2827,6 +2835,41 @@ Coverage: `tests/Feature/Music/ProcessingTracksTest.php`.
   operator: no `upload_max_filesize`, no `php.ini`, no "the
   track row exists". The technical details live in the log and
   in `tracks:check-audio`.
+- **The modal carries a "Use the file's metadata" checkbox**
+  (`data-test="replace-audio-use-metadata"`, the component's
+  `public bool $useFileMetadata = true`). Ticked (the default),
+  the NEW FILE's own metadata fills the track's fields --
+  `App\Support\AudioMetadata` reads the ID3 tags (the title, the
+  artist, the genre, the comment) and the EMBEDDED ALBUM ART:
+  - the TITLE (the ID3 title wins; the track's own title is kept
+    when the file has none);
+  - the MAIN ARTISTS (the ID3 artist);
+  - the GENRE (the ID3 genre, matched against the `genres`
+    catalogue -- an unknown genre is ignored, the track keeps
+    its own);
+  - the DESCRIPTION -- **only when the track has none**: a
+    hand-written description is prose, not a tag, and is never
+    overwritten by a file's comment;
+  - the COVER IMAGE -- the embedded artwork is stored on the
+    public disk, its thumbnail is generated
+    (`CoverThumbs::generate()`) and the cover colors are
+    re-extracted (`extractAndSaveCoverColors()`). The OLD cover
+    and its thumbnail are deleted only AFTER the row points at
+    the new one (the same order as the audio itself).
+  Untick it and NOTHING of the metadata is applied -- only the
+  recording is swapped.
+  The metadata is read from the picked file BEFORE it is stored
+  (the reader needs a readable path), so a file without tags
+  simply changes nothing.
+- **The page refreshes itself when the new waveform is ready.**
+  The `data-broadcast-track` marker is rendered for the persona's
+  managers on EVERY track page -- not only on a processing one --
+  so the `TrackProcessed` broadcast of the replacement's job
+  reaches the page and swaps in the new waveform and duration
+  without a reload. (Before that, a fully processed track never
+  subscribed to its channel, so the replacement left the page
+  showing the OLD duration and the OLD waveform until a manual
+  reload.)
 - Coverage: `tests/Feature/Music/ReplaceTrackAudioTest.php`.
 
 ### The audio storage limit (three hours per account)
@@ -2915,9 +2958,10 @@ Coverage: `tests/Feature/Music/ProcessingTracksTest.php`.
   is undefined -- one line in the console, one failed smoke test. The
   subscription is a plain JS module instead
   (`resources/js/broadcast/track-processing.js`): it looks for the
-  `data-broadcast-track` marker (rendered on the processing notice,
-  managers only -- a stranger 404s on a processing track anyway),
-  subscribes, and re-dispatches a `track-processed` window event; the
+  `data-broadcast-track` marker (rendered for the persona's
+  managers on EVERY track page -- a stranger 404s on a processing
+  track anyway, and a guest never opens a socket), subscribes, and
+  re-dispatches a `track-processed` window event; the
   view listens with `x-on:track-processed.window="$wire.$refresh()"`
   (CSP-parseable). The module re-subscribes on `livewire:navigated`
   and `Echo.leave()`s the old channel.

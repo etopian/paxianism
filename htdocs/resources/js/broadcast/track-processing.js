@@ -12,17 +12,25 @@
 // `#[On('echo-private:...')]` attribute: Livewire parses every echo
 // listener it finds on a component at init time and warns
 // "Laravel Echo cannot be found" on the console when `window.Echo`
-// does not exist -- and the track page renders for GUESTS too (only
-// the processing notice is manager-only), so the warning would light
+// does not exist -- and the track page renders for GUESTS too (the
+// marker is manager-only), so the warning would light
 // up the console on every guest visit and fail the browser smoke
 // tests. This module only subscribes when BOTH are true: the server
 // injected a BroadcastConfig (signed-in + `BROADCAST_CONNECTION=reverb`)
 // AND the page carries the manager-only `[data-broadcast-track]`
 // marker. A guest never opens a socket at all.
 //
+// The marker is rendered on EVERY track page the managers can see --
+// not only while the track is unprocessed. The "replace the audio"
+// flow sends a finished track back into the processing state (the
+// waveform belongs to the OLD file), and the page has to hear the
+// job's `TrackProcessed` to swap in the new waveform; without the
+// marker the replacement left the page showing the old duration and
+// the old waveform until a manual reload.
+//
 // The event itself travels to the view as a plain window event
-// (`track-processed`); the processing notice listens with Alpine
-// (`x-on:track-processed.window="$wire.$refresh()"`), which is
+// (`track-processed`); the processing notice AND the marker listen
+// with Alpine (`x-on:track-processed.window="$wire.$refresh()"`), which is
 // CSP-parseable and needs no Livewire echo machinery.
 
 let subscribedChannel = null;
@@ -69,7 +77,6 @@ export function initTrackProcessingListener() {
     subscribeToProcessingTrack();
 
     // Every wire:navigate page change re-reads the marker (the
-    // processing notice exists only on the track page, and only while
-    // the track is unprocessed).
+    // marker lives on the track page, for the persona's managers).
     window.addEventListener('livewire:navigated', subscribeToProcessingTrack);
 }

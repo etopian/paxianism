@@ -58,6 +58,11 @@ final class TaggedAudio
      * A real PNG, drawn with GD -- a hand-made base64 blob tends to
      * be a broken image (the header reads, the pixels do not), and
      * the browser then shows nothing at all.
+     *
+     * TWO colours on purpose: the card's gradient is derived from
+     * the two most prominent pixel clusters, and the extractor
+     * needs BOTH of them (a single-colour image has one cluster and
+     * no palette).
      */
     public static function coverBytes(): string
     {
@@ -68,7 +73,10 @@ final class TaggedAudio
         }
 
         $rose = imagecolorallocate($image, 244, 63, 94);
-        imagefilledrectangle($image, 0, 0, 31, 31, $rose);
+        $violet = imagecolorallocate($image, 139, 92, 246);
+
+        imagefilledrectangle($image, 0, 0, 15, 31, $rose);
+        imagefilledrectangle($image, 16, 0, 31, 31, $violet);
 
         ob_start();
         imagepng($image);

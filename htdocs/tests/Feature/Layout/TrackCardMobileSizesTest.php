@@ -117,9 +117,9 @@ class TrackCardMobileSizesTest extends TestCase
         // This fixture renders six of them: the like button draws
         // ONE of its two variants (filled XOR outline) and promote
         // is admin-only, absent for this viewer. The add-to-queue
-        // icon in the header row is the seventh (see the test
-        // below).
-        $this->assertSame(7, substr_count($html, 'h-[1.1375rem] w-[1.1375rem] lg:h-3.5 lg:w-3.5'));
+        // icon in the header row is 30% bigger at EVERY breakpoint
+        // (it has no `lg:` variant any more -- see the test below).
+        $this->assertSame(6, substr_count($html, 'h-[1.1375rem] w-[1.1375rem] lg:h-3.5 lg:w-3.5'));
 
         // The things that are NOT footer action buttons keep their
         // size: the More-menu item icons and the comment composer's
@@ -141,19 +141,21 @@ class TrackCardMobileSizesTest extends TestCase
             ->html();
 
         // The button lives in the card's header row, where it is a
-        // TOUCH TARGET on a phone: below `lg` it grows by exactly
-        // 30% -- the padding (0.5rem -> 0.65rem, 0.25rem ->
-        // 0.325rem) and the glyph (h-3.5 -> h-[1.1375rem]) scale
-        // together, the same 1.3x the play button uses. From `lg` up
-        // the quiet desktop size is restored.
+        // TOUCH TARGET on a phone: it is 30% bigger -- the padding
+        // (0.5rem -> 0.65rem, 0.25rem -> 0.325rem) and the glyph
+        // (h-3.5 -> h-[1.1375rem]) scale together, the same 1.3x
+        // the play button uses. The DESKTOP is the same size (the
+        // user asked for the desktop to grow by 30% as well), so
+        // there is no `lg:` variant to restore.
         $this->assertStringContainsString('px-[0.65rem] py-[0.325rem]', $html);
-        $this->assertStringContainsString('lg:px-2 lg:py-1', $html);
+        $this->assertStringNotContainsString('lg:px-2 lg:py-1', $html);
 
         // The glyph of the queue button (the other footer icons
         // share the class, so the button's own markup is checked).
         $button = $this->extractQueueButton($html);
 
-        $this->assertStringContainsString('h-[1.1375rem] w-[1.1375rem] lg:h-3.5 lg:w-3.5', $button);
+        $this->assertStringContainsString('h-[1.1375rem] w-[1.1375rem]', $button);
+        $this->assertStringNotContainsString('lg:h-3.5 lg:w-3.5', $button);
         $this->assertStringNotContainsString('"h-3.5 w-3.5"', $button);
     }
 

@@ -100,6 +100,10 @@ class UploadAuditTest extends TestCase
             // previous audio file (and its peaks JSON), whose
             // paths come from the track row itself -- one file
             // per track, never a wildcard, never a directory.
+            // It also deletes the previous COVER (and its
+            // thumbnail) when the new file carries an embedded
+            // album art that replaces it -- again the path comes
+            // from the track row itself.
             'app/Livewire/Actions/ReplaceTrackAudio.php',
             // Audio integrity sweep: deletes the peaks JSON of an
             // orphan track row it is about to delete -- one file per

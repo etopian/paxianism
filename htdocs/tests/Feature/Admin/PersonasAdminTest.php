@@ -70,13 +70,13 @@ class PersonasAdminTest extends TestCase
 
         $response->assertSee('admin-personas-table', escape: false);
         $response->assertSee('admin-persona-row', escape: false);
-        $response->assertSee($persona->name, false);
+        $response->assertSee($persona->name);
         $response->assertSee('/p/'.$persona->slug, false);
 
         // The owner column: the ACCOUNT behind the persona, as
         // plain text (never linked).
         $response->assertSee('data-test="admin-persona-owner"', escape: false);
-        $response->assertSee($owner->name, false);
+        $response->assertSee($owner->name);
         $response->assertSee($owner->email, false);
 
         // The moderation action.
@@ -99,23 +99,23 @@ class PersonasAdminTest extends TestCase
         Livewire::actingAs($admin)
             ->test(AdminPersonas::class)
             ->set('search', $persona->name)
-            ->assertSee($persona->name, false)
-            ->assertDontSee($otherPersona->name, false);
+            ->assertSee($persona->name)
+            ->assertDontSee($otherPersona->name);
 
         // By persona slug.
         Livewire::actingAs($admin)
             ->test(AdminPersonas::class)
             ->set('search', $persona->slug)
-            ->assertSee($persona->name, false)
-            ->assertDontSee($otherPersona->name, false);
+            ->assertSee($persona->name)
+            ->assertDontSee($otherPersona->name);
 
         // By the OWNING account's email -- the moderation flow
         // usually starts from a report that names the account.
         Livewire::actingAs($admin)
             ->test(AdminPersonas::class)
             ->set('search', $owner->email)
-            ->assertSee($persona->name, false)
-            ->assertDontSee($otherPersona->name, false);
+            ->assertSee($persona->name)
+            ->assertDontSee($otherPersona->name);
     }
 
     public function test_the_status_filter_separates_blocked_and_active(): void
@@ -131,13 +131,13 @@ class PersonasAdminTest extends TestCase
         Livewire::actingAs($admin)
             ->test(AdminPersonas::class)
             ->set('status', 'blocked')
-            ->assertSee($persona->name, false);
+            ->assertSee($persona->name);
 
         // "Active" hides it.
         Livewire::actingAs($admin)
             ->test(AdminPersonas::class)
             ->set('status', 'active')
-            ->assertDontSee($persona->name, false);
+            ->assertDontSee($persona->name);
     }
 
     public function test_an_admin_can_block_and_unblock_a_persona(): void

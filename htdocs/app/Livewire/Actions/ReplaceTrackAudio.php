@@ -6,13 +6,17 @@ namespace App\Livewire\Actions;
 
 use App\Jobs\ProcessTrackAudio;
 use App\Livewire\Tracks\Upload as UploadComponent;
+use App\Models\Genre;
 use App\Models\Track;
+use App\Support\AudioMetadata;
+use App\Support\CoverThumbs;
 use App\Support\StorageQuota;
 use App\Support\Throttle;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
@@ -53,10 +57,16 @@ class ReplaceTrackAudio
     /**
      * Replace the track's audio file.
      *
+     * @param  bool  $useMetadata  whether the file's own metadata
+     *                             (its ID3 tags and its embedded
+     *                             cover) may fill the track's fields
+     *                             -- the title, the main artists,
+     *                             the genre and the cover image.
+     *
      * @throws AuthorizationException when the caller may not do this.
      * @throws ValidationException when the account has no room left for the recording.
      */
-    public function replace(Track $track, UploadedFile $audio): void
+    public function replace(Track $track, UploadedFile $audio, bool $useMetadata = false): void
     {
         $user = Auth::user();
 
@@ -97,6 +107,12 @@ class ReplaceTrackAudio
         // the row no longer knows them.
         $oldAudioPath = $track->audio_path;
         $oldPeaksPath = $track->waveform_path;
+
+        // The file's own metadata is read BEFORE the file is stored:
+        // the reader needs a readable path, and the picked file
+        // still has one here (the store COPIES it to the `tracks`
+        // disk).
+        $metadata = $useMetadata ? AudioMetadata::read($audio->getRealPath()) : null;
 
         // The audio lives on the PRIVATE `tracks` disk: it is never
         // served directly by the web server, only through
@@ -140,10 +156,137 @@ class ReplaceTrackAudio
         $this->deleteStoredFile($oldAudioPath);
         $this->deleteStoredFile($oldPeaksPath);
 
+        // The file's own metadata (its ID3 tags and its embedded
+        // cover) may fill the track's fields -- see
+        // `applyFileMetadata()`.
+        if ($metadata !== null) {
+            $this->applyFileMetadata($track, $metadata);
+        }
+
         // Re-probe the duration and rebuild the waveform. The job
         // is idempotent: it overwrites the peaks JSON and re-probes
         // the duration on every run.
         ProcessTrackAudio::dispatch($track->id);
+    }
+
+    /**
+     * Apply the NEW FILE's metadata to the track.
+     *
+     * The file knows more than the browser sent: an MP3 carries
+     * its title, its artist, its genre and usually an EMBEDDED
+     * COVER (the album art). The artist asked for a checkbox on the
+     * "replace the audio" modal to use that metadata -- so the
+     * replaced recording can fix the track's fields too.
+     *
+     * What is applied:
+     *   - the TITLE (the ID3 title; the track's own title is kept
+     *     when the file has none);
+     *   - the MAIN ARTISTS (the ID3 artist);
+     *   - the GENRE (the ID3 genre, matched against the catalogue);
+     *   - the DESCRIPTION (only when the track has none -- a
+     *     hand-written description is never overwritten by a file's
+     *     comment);
+     *   - the COVER IMAGE (the embedded artwork replaces the
+     *     track's cover, with its thumbnail and its extracted
+     *     colors).
+     *
+     * The metadata is read from the picked file BEFORE it is
+     * stored (see the caller).
+     *
+     * A file without tags (or without an embedded cover) simply
+     * changes nothing: every step is optional.
+     */
+    private function applyFileMetadata(Track $track, AudioMetadata $metadata): void
+    {
+        if ($metadata->title !== null) {
+            $track->title = mb_substr($metadata->title, 0, 255);
+        }
+
+        if ($metadata->artist !== null) {
+            $track->artists = [$metadata->artist];
+        }
+
+        if ($metadata->genre !== null) {
+            $genre = Genre::query()
+                ->whereRaw('lower(name) = ?', [mb_strtolower($metadata->genre)])
+                ->first();
+
+            if ($genre !== null) {
+                $track->primary_genre_id = $genre->id;
+
+                // The pivot mirrors the primary genre, so "tracks
+                // in this genre" is a plain join.
+                $track->genres()->sync([$genre->id]);
+            }
+        }
+
+        // A description is prose, not a tag: it is only filled when
+        // the track has none.
+        if ($metadata->comment !== null && ($track->description === null || $track->description === '')) {
+            $track->description = mb_substr($metadata->comment, 0, 5000);
+        }
+
+        // The fields are persisted HERE: a file without embedded
+        // artwork still carries its title, its artist and its genre
+        // (the cover is the only optional part).
+        $track->save();
+
+        $this->applyEmbeddedCover($track, $metadata);
+    }
+
+    /**
+     * The artwork EMBEDDED in the new file becomes the track's
+     * cover.
+     *
+     * The old cover (and its thumbnail) are deleted only after the
+     * row points at the new one -- the same order the rest of the
+     * action uses: a crash in between leaves an orphan file (which
+     * `tracks:check-audio` reports), never a track without a cover.
+     */
+    private function applyEmbeddedCover(Track $track, AudioMetadata $metadata): void
+    {
+        if ($metadata->artworkBytes === null) {
+            return;
+        }
+
+        $allowedMimes = (array) config('media.cover.mimes', ['image/jpeg', 'image/png']);
+        $mime = $metadata->artworkMime;
+
+        if ($mime === null || ! in_array($mime, $allowedMimes, true)) {
+            return;
+        }
+
+        $maxBytes = (int) config('media.cover.max_bytes');
+
+        if ($maxBytes > 0 && strlen($metadata->artworkBytes) > $maxBytes) {
+            return;
+        }
+
+        $disk = Storage::disk('public');
+        $path = 'covers/'.Str::random(40).'.'.($mime === 'image/png' ? 'png' : 'jpg');
+
+        $disk->put($path, $metadata->artworkBytes);
+
+        $oldCoverPath = $track->cover_image_path;
+
+        $track->forceFill([
+            'cover_image_path' => $path,
+            // The feed-size thumbnail for the card artwork.
+            'cover_thumb_path' => CoverThumbs::generate($path),
+        ])->save();
+
+        // The colors the card's gradient is built from follow the
+        // cover.
+        $track->extractAndSaveCoverColors();
+
+        // The OLD cover and its thumbnail are gone now.
+        if ($oldCoverPath !== null && $oldCoverPath !== '' && $oldCoverPath !== $path) {
+            if ($disk->exists($oldCoverPath)) {
+                $disk->delete($oldCoverPath);
+            }
+
+            CoverThumbs::deleteForCover($oldCoverPath);
+        }
     }
 
     /**

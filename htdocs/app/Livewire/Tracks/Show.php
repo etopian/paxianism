@@ -163,6 +163,18 @@ class Show extends Component
      */
     public mixed $audioFile = null;
 
+    /**
+     * Whether the new file's own metadata (its ID3 tags and its
+     * embedded cover) may fill the track's fields -- the title, the
+     * main artists, the genre and the cover image.
+     *
+     * It is ON by default: the file usually knows better than the
+     * form does (a new take of a track whose title was never set,
+     * a file that carries the album art). The artist unticks it to
+     * keep the track's fields exactly as they are.
+     */
+    public bool $useFileMetadata = true;
+
     /** Bound to <flux:modal wire:model="showAudioModal">. */
     public bool $showAudioModal = false;
 
@@ -519,6 +531,7 @@ class Show extends Component
         }
 
         $this->audioFile = null;
+        $this->useFileMetadata = true;
         $this->resetErrorBag();
         $this->showAudioModal = true;
     }
@@ -530,6 +543,7 @@ class Show extends Component
     {
         $this->showAudioModal = false;
         $this->audioFile = null;
+        $this->useFileMetadata = true;
         $this->resetErrorBag();
     }
 
@@ -558,7 +572,11 @@ class Show extends Component
             ],
         ]);
 
-        (new ReplaceTrackAudio)->replace($this->track, $validated['audioFile']);
+        (new ReplaceTrackAudio)->replace(
+            $this->track,
+            $validated['audioFile'],
+            $this->useFileMetadata,
+        );
 
         // The row now points at the new file and the waveform is
         // gone (the job rebuilds it), so the in-memory model has
@@ -569,7 +587,9 @@ class Show extends Component
 
         Flux::toast(
             variant: 'success',
-            text: __('The new recording is on its way. The track will be playable again in a moment.'),
+            text: $this->useFileMetadata
+                ? __('The new recording is on its way and its metadata filled the track. The track will be playable again in a moment.')
+                : __('The new recording is on its way. The track will be playable again in a moment.'),
         );
     }
 

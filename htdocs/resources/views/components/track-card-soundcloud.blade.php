@@ -348,7 +348,7 @@
                 <button
                     type="button"
                     x-on:click="$dispatch('track-queued', { id: @js($track->id) })"
-                    class="inline-flex shrink-0 items-center gap-1 rounded-md px-[0.65rem] py-[0.325rem] text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 lg:px-2 lg:py-1"
+                    class="inline-flex shrink-0 items-center gap-1 rounded-md px-[0.65rem] py-[0.325rem] text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                     :class="isQueued
                         ? 'bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400'
                         : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100'"
@@ -359,7 +359,7 @@
                     title="{{ __('Add to queue') }}"
                     data-test="track-card-soundcloud-add-to-queue"
                 >
-                    <svg class="h-[1.1375rem] w-[1.1375rem] lg:h-3.5 lg:w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 10H3v2h11v-2zm0-4H3v2h11V6zm4 8v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4z"/></svg>
+                    <svg class="h-[1.1375rem] w-[1.1375rem]" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14 10H3v2h11v-2zm0-4H3v2h11V6zm4 8v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4z"/></svg>
                     <span class="hidden sm:inline" x-text="isQueued ? @js(__('Queued')) : @js(__('Queue'))">{{ __('Queue') }}</span>
                 </button>
             </div>

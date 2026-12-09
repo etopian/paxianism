@@ -6,6 +6,7 @@ namespace Tests\Feature\Broadcasting;
 
 use App\Events\TrackProcessed;
 use App\Jobs\ProcessTrackAudio;
+use App\Livewire\Tracks\Show as TracksShow;
 use App\Models\Track;
 use App\Models\User;
 use App\Support\Csp;
@@ -15,6 +16,7 @@ use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\Group;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\Process\Process;
@@ -36,6 +38,37 @@ use Tests\TestCase;
 class TrackProcessedTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_the_track_page_subscribes_to_the_channel_for_its_managers(): void
+    {
+        // The marker (`data-broadcast-track`) is the JS subscription
+        // hook. It has to be on the page for the managers of a
+        // PROCESSED track too: the "replace the audio" flow sends the
+        // track back into the processing state, and the page has to
+        // hear the job's broadcast to swap in the new waveform. A
+        // guest never gets the marker, so a guest never opens the
+        // socket.
+        $owner = User::factory()->create();
+        $persona = PersonaTest::personaOf($owner);
+        $track = Track::factory()->for($persona)->create(['is_public' => true]);
+
+        $html = (string) Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['persona' => $persona, 'track' => $track])
+            ->assertOk()
+            ->html();
+
+        $this->assertStringContainsString('data-broadcast-track="'.$track->id.'"', $html);
+
+        // A stranger gets no marker. (`actingAs` holds for the
+        // rest of the test, so the owner is logged out first.)
+        auth()->logout();
+
+        $guestHtml = (string) Livewire::test(TracksShow::class, ['persona' => $persona, 'track' => $track])
+            ->assertOk()
+            ->html();
+
+        $this->assertStringNotContainsString('data-broadcast-track', $guestHtml);
+    }
 
     public function test_the_event_is_broadcast_on_the_tracks_private_channel(): void
     {
