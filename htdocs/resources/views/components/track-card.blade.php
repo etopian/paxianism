@@ -87,13 +87,23 @@
                 cover_url: @js($track->coverThumbUrl()),
             })"
             class="inline-flex h-7 w-7 items-center justify-center rounded-full bg-zinc-900 text-white opacity-0 transition group-hover:opacity-100 focus:opacity-100 dark:bg-white dark:text-zinc-900"
+            :aria-label="$store.playerPosition.loadingTrackId === @js($track->id) ? @js(__('Loading track')) : @js(__('Play track'))"
             aria-label="{{ __('Play track') }}"
+            :title="$store.playerPosition.loadingTrackId === @js($track->id) ? @js(__('Loading')) : @js(__('Play'))"
             title="{{ __('Play') }}"
             data-test="track-card-play"
         >
-            <svg class="h-3 w-3" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M8 5v14l11-7z"/>
-            </svg>
+            <template x-if="$store.playerPosition.loadingTrackId === @js($track->id)">
+                <svg class="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z"></path>
+                </svg>
+            </template>
+            <template x-if="! ($store.playerPosition.loadingTrackId === @js($track->id))">
+                <svg class="h-3 w-3" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M8 5v14l11-7z"/>
+                </svg>
+            </template>
         </button>
     </div>
 </div>

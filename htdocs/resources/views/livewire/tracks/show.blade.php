@@ -493,9 +493,10 @@
                                 cover_url: @js($track->coverThumbUrl()),
                             })"
                             class="mt-1 flex h-[4.667rem] w-[4.667rem] shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white shadow-md transition hover:bg-zinc-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 focus-visible:ring-offset-2 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
-                            :aria-label="showPauseIcon ? @js(__('Pause :title', ['title' => $track->title])) : @js(__('Play :title', ['title' => $track->title]))"
+                            :aria-label="isLoading ? @js(__('Loading :title', ['title' => $track->title])) : (showPauseIcon ? @js(__('Pause :title', ['title' => $track->title])) : @js(__('Play :title', ['title' => $track->title])))"
                             :aria-pressed="showPauseIcon ? 'true' : 'false'"
                             aria-label="{{ __('Play :title', ['title' => $track->title]) }}"
+                            :title="isLoading ? @js(__('Loading')) : (showPauseIcon ? @js(__('Pause')) : @js(__('Play')))"
                             data-test="header-play-button"
                         >
                             {{-- ONE icon in the DOM at a time:
@@ -517,12 +518,18 @@
                                  reduction of 7rem). The icon
                                  inside is 2rem
                                  (3rem * 2/3). --}}
-                            <template x-if="! showPauseIcon">
+                            <template x-if="isLoading">
+                                <svg class="h-8 w-8 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z"></path>
+                                </svg>
+                            </template>
+                            <template x-if="! isLoading && ! showPauseIcon">
                                 <svg class="ml-1 h-8 w-8" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                                     <path d="M8 5v14l11-7z"/>
                                 </svg>
                             </template>
-                            <template x-if="showPauseIcon">
+                            <template x-if="! isLoading && showPauseIcon">
                                 <svg class="h-8 w-8" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                                     <path d="M6 5h4v14H6zm8 0h4v14h-4z"/>
                                 </svg>

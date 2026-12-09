@@ -53,14 +53,24 @@
                 cover_url: @js($track->coverThumbUrl()),
             })"
             class="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition group-hover:opacity-100 focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+            :aria-label="$store.playerPosition.loadingTrackId === @js($track->id) ? @js(__('Loading :title', ['title' => $track->title])) : @js(__('Play :title', ['title' => $track->title]))"
             aria-label="{{ __('Play :title', ['title' => $track->title]) }}"
+            :title="$store.playerPosition.loadingTrackId === @js($track->id) ? @js(__('Loading')) : @js(__('Play'))"
             title="{{ __('Play') }}"
             data-test="playlist-track-row-play"
         >
             <span class="flex h-8 w-8 items-center justify-center rounded-full bg-white text-zinc-900 shadow">
-                <svg class="ml-0.5 h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                    <path d="M8 5.14v13.72a1 1 0 0 0 1.52.86l11.14-6.86a1 1 0 0 0 0-1.72L9.52 4.28A1 1 0 0 0 8 5.14Z" />
-                </svg>
+                <template x-if="$store.playerPosition.loadingTrackId === @js($track->id)">
+                    <svg class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z"></path>
+                    </svg>
+                </template>
+                <template x-if="! ($store.playerPosition.loadingTrackId === @js($track->id))">
+                    <svg class="ml-0.5 h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M8 5.14v13.72a1 1 0 0 0 1.52.86l11.14-6.86a1 1 0 0 0 0-1.72L9.52 4.28A1 1 0 0 0 8 5.14Z" />
+                    </svg>
+                </template>
             </span>
         </button>
     </div>

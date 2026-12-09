@@ -111,16 +111,23 @@
                             duration_ms: {{ (int) ($article->track->duration_ms ?? 0) }},
                         })"
                         class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-rose-500 text-white shadow-md transition hover:bg-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2"
-                        :aria-label="showPauseIcon ? 'Pause {{ addslashes($article->track->title) }}' : 'Play {{ addslashes($article->track->title) }}'"
+                        :aria-label="isLoading ? 'Loading {{ addslashes($article->track->title) }}' : (showPauseIcon ? 'Pause {{ addslashes($article->track->title) }}' : 'Play {{ addslashes($article->track->title) }}')"
                         :aria-pressed="showPauseIcon ? 'true' : 'false'"
+                        :title="isLoading ? 'Loading' : (showPauseIcon ? 'Pause' : 'Play')"
                         data-test="article-track-embed-play"
                     >
-                        <template x-if="! showPauseIcon">
+                        <template x-if="isLoading">
+                            <svg class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z"></path>
+                            </svg>
+                        </template>
+                        <template x-if="! isLoading && ! showPauseIcon">
                             <svg class="ml-0.5 h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                                 <path d="M8 5v14l11-7z"/>
                             </svg>
                         </template>
-                        <template x-if="showPauseIcon">
+                        <template x-if="! isLoading && showPauseIcon">
                             <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                                 <path d="M6 4h4v16H6V4zm8 0h4v16h-4V4z"/>
                             </svg>

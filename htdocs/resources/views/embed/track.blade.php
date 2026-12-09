@@ -144,6 +144,24 @@
             margin-left: 0;
         }
 
+        .play .spinner {
+            display: none;
+            margin-left: 0;
+        }
+
+        .play[data-loading="true"] #play-icon {
+            display: none;
+        }
+
+        .play[data-loading="true"] .spinner {
+            display: inline-block;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
         .progress {
             width: 140px;
             height: 4px;
@@ -203,10 +221,15 @@
                 class="play"
                 id="play"
                 data-playing="false"
+                data-loading="false"
                 aria-label="{{ __('Play') }}"
             >
                 <svg id="play-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                     <path d="M8 5.14v13.72a1 1 0 0 0 1.52.86l11.14-6.86a1 1 0 0 0 0-1.72L9.52 4.28A1 1 0 0 0 8 5.14Z" />
+                </svg>
+                <svg id="spinner" class="spinner" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <circle opacity="0.25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                    <path opacity="0.75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8v3a5 5 0 0 0-5 5H4z"></path>
                 </svg>
             </button>
 
@@ -263,24 +286,45 @@
 
             function setPlaying(isPlaying) {
                 play.dataset.playing = isPlaying ? 'true' : 'false';
-                play.setAttribute('aria-label', isPlaying ? '{{ __('Pause') }}' : '{{ __('Play') }}');
                 icon.firstElementChild.setAttribute('d', isPlaying ? PAUSE_PATH : PLAY_PATH);
+                renderButton();
+            }
+
+            function setLoading(isLoading) {
+                play.dataset.loading = isLoading ? 'true' : 'false';
+                renderButton();
+            }
+
+            function renderButton() {
+                var loading = play.dataset.loading === 'true';
+                var playing = play.dataset.playing === 'true';
+                play.setAttribute('aria-label', loading
+                    ? '{{ __('Loading') }}'
+                    : (playing ? '{{ __('Pause') }}' : '{{ __('Play') }}'));
             }
 
             play.addEventListener('click', function () {
                 if (audio.paused) {
+                    setLoading(true);
                     audio.play();
                 } else {
                     audio.pause();
                 }
             });
 
-            audio.addEventListener('play', function () { setPlaying(true); });
-            audio.addEventListener('pause', function () { setPlaying(false); });
-            audio.addEventListener('ended', function () { setPlaying(false); render(); });
+            // `playing` (not `play`) marks real playback: the
+            // `play` event fires the instant play() is called,
+            // while the audio is still buffering. The spinner
+            // stays up until `playing`, so the pause icon only
+            // appears once sound is actually coming out.
+            audio.addEventListener('playing', function () { setLoading(false); setPlaying(true); });
+            audio.addEventListener('waiting', function () { setLoading(true); });
+            audio.addEventListener('pause', function () { setLoading(false); setPlaying(false); });
+            audio.addEventListener('ended', function () { setLoading(false); setPlaying(false); render(); });
             audio.addEventListener('loadedmetadata', render);
             audio.addEventListener('timeupdate', render);
             audio.addEventListener('error', function () {
+                setLoading(false);
                 time.textContent = '{{ __('Audio unavailable') }}';
             });
 

@@ -93,9 +93,9 @@ class TrackCardTooltipsTest extends TestCase
         $button = (string) $this->buttonWithMarker($html, 'track-card-soundcloud-play');
 
         $this->assertStringContainsString(
-            ':title="showPauseIcon ? \'Pause\' : \'Play\'"',
+            ':title="isLoading ? \'Loading\' : (showPauseIcon ? \'Pause\' : \'Play\')"',
             $button,
-            'The play button must say "Pause" while the track plays.',
+            'The play button must say "Loading" while the track buffers, "Pause" while it plays.',
         );
     }
 

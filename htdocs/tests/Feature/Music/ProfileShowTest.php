@@ -1338,19 +1338,28 @@ class ProfileShowTest extends TestCase
         $html = (string) $response->getContent();
 
         // The play icon (triangle) is
-        // shown when `! showPauseIcon`.
+        // shown when this card's track is
+        // NOT buffering and NOT the
+        // current playing track. A spinner
+        // shows while the track buffers.
         $this->assertStringContainsString(
-            '<template x-if="! showPauseIcon"',
+            '<template x-if="isLoading"',
             $html,
-            'play icon SVG must be inside `<template x-if="! showPauseIcon">` so only one icon is in the DOM at a time',
+            'a loading spinner template must render while this card\'s track is buffering',
+        );
+        $this->assertStringContainsString(
+            '<template x-if="! isLoading && ! showPauseIcon"',
+            $html,
+            'play icon SVG must be inside `<template x-if="! isLoading && ! showPauseIcon">` so only one icon is in the DOM at a time',
         );
         // The pause icon (two bars) is
-        // shown when `showPauseIcon` is
+        // shown when the track is NOT
+        // buffering and `showPauseIcon` is
         // true.
         $this->assertStringContainsString(
-            '<template x-if="showPauseIcon"',
+            '<template x-if="! isLoading && showPauseIcon"',
             $html,
-            'pause icon SVG must be inside `<template x-if="showPauseIcon">` so only one icon is in the DOM at a time',
+            'pause icon SVG must be inside `<template x-if="! isLoading && showPauseIcon">` so only one icon is in the DOM at a time',
         );
         // The pause icon is a two-bar shape
         // (M6 4h4v16H6V4zm8 0h4v16h-4V4z),
@@ -1427,10 +1436,10 @@ class ProfileShowTest extends TestCase
         // The global player is mounted in the
         // landing layout, so it renders on the
         // profile page. We assert:
-        //   1. The button has TWO `<template
-        //      x-if>` directives (one for
-        //      `! isPlaying`, one for
-        //      `isPlaying`).
+        //   1. The button has THREE `<template
+        //      x-if>` directives (a spinner
+        //      while `isLoading`, the play
+        //      triangle, and the pause bars).
         //   2. The OLD `x-show` pattern is gone.
         //   3. The two icon paths (play
         //      triangle + pause bars) are in
@@ -1449,14 +1458,19 @@ class ProfileShowTest extends TestCase
             'global player toggle button must be in the rendered HTML',
         );
         $this->assertStringContainsString(
-            '<template x-if="! isPlaying"',
+            '<template x-if="isLoading"',
             $html,
-            'global player play icon must be inside `<template x-if="! isPlaying">` so only one icon is in the DOM at a time',
+            'global player spinner must be inside `<template x-if="isLoading">` while the track buffers',
         );
         $this->assertStringContainsString(
-            '<template x-if="isPlaying"',
+            '<template x-if="! isLoading && ! isPlaying"',
             $html,
-            'global player pause icon must be inside `<template x-if="isPlaying">` so only one icon is in the DOM at a time',
+            'global player play icon must be inside `<template x-if="! isLoading && ! isPlaying">` so only one icon is in the DOM at a time',
+        );
+        $this->assertStringContainsString(
+            '<template x-if="! isLoading && isPlaying"',
+            $html,
+            'global player pause icon must be inside `<template x-if="! isLoading && isPlaying">` so only one icon is in the DOM at a time',
         );
         // The OLD `x-show` pattern is gone.
         $this->assertStringNotContainsString(

@@ -945,6 +945,134 @@ class JsModulesTest extends TestCase
         );
     }
 
+    public function test_the_player_store_exposes_a_loading_track_id_field(): void
+    {
+        // The shared `playerPosition` store now carries a
+        // `loadingTrackId` field alongside `trackId` /
+        // `positionMs` / `isPlaying`. Every play button on the
+        // page reads it to show a spinner for exactly its own
+        // track while the audio buffers. Null means nothing is
+        // loading.
+        $store = file_get_contents(
+            base_path('resources/js/player/player-store.js'),
+        );
+        $this->assertNotFalse($store);
+
+        $this->assertStringContainsString(
+            'loadingTrackId: null',
+            $store,
+            'playerPosition store must declare `loadingTrackId: null`',
+        );
+    }
+
+    public function test_global_player_publishes_and_clears_the_loading_track_id(): void
+    {
+        // The global player is the single writer of the
+        // loading state. It marks the selected track as
+        // buffering in `load()`, then clears the marker the
+        // moment playback genuinely starts (`play`), when the
+        // load ends without playback (`ready` with a net-pause
+        // intent or a restored paused track), on `error`, and
+        // on `pause`. The helper writes both the local reactive
+        // property (read by the transport / queue views) and
+        // the shared store (read by every card).
+        $module = file_get_contents(
+            base_path('resources/js/player/global-player.js'),
+        );
+        $this->assertNotFalse($module);
+
+        $this->assertStringContainsString(
+            'loadingTrackId: null',
+            $module,
+            'globalPlayer must declare a reactive `loadingTrackId: null` property',
+        );
+        $this->assertStringContainsString(
+            '_publishLoadingState(',
+            $module,
+            'globalPlayer must expose a _publishLoadingState() helper',
+        );
+        $this->assertStringContainsString(
+            'store.loadingTrackId = trackId',
+            $module,
+            '_publishLoadingState must write the track id into store.loadingTrackId',
+        );
+        $this->assertStringContainsString(
+            'this._publishLoadingState(track.id)',
+            $module,
+            'load() must mark the newly selected track as buffering',
+        );
+        // The marker is cleared in the play / pause / error
+        // handlers and in the ready handler's non-autoplay
+        // branches.
+        $this->assertGreaterThanOrEqual(
+            3,
+            substr_count($module, 'this._publishLoadingState(null)'),
+            'the loading marker must be cleared on play, pause, error, and the non-autoplay ready branches',
+        );
+        $this->assertStringContainsString(
+            "on('error', () => {",
+            $module,
+            'globalPlayer must have a wavesurfer error handler that clears the loading marker',
+        );
+    }
+
+    public function test_card_waveform_exposes_loading_state_from_the_store(): void
+    {
+        // The card-waveform factory feeds `isLoading` from the
+        // shared store's `loadingTrackId` (so the card's play
+        // button shows a spinner for exactly its own track), and
+        // the `showPauseIcon` getter must NOT be true while the
+        // track is buffering -- the pause icon only appears once
+        // playback actually starts.
+        $module = file_get_contents(
+            base_path('resources/js/player/card-waveform.js'),
+        );
+        $this->assertNotFalse($module);
+
+        $this->assertStringContainsString(
+            'isLoading: false',
+            $module,
+            'cardWaveform must declare `isLoading: false` as a reactive flag',
+        );
+        $this->assertStringContainsString(
+            'store.loadingTrackId === this.trackId',
+            $module,
+            'cardWaveform must compare store.loadingTrackId to its own trackId to determine isLoading',
+        );
+        $this->assertStringContainsString(
+            'return this.isCurrentTrack && this.isPlaying && ! this.isLoading;',
+            $module,
+            'showPauseIcon must exclude isLoading so the pause icon never shows while the track buffers',
+        );
+    }
+
+    public function test_community_track_card_exposes_loading_state_from_the_store(): void
+    {
+        // The community track card mirrors the same loading
+        // contract as card-waveform.js: `isLoading` from the
+        // store, and `showPauseIcon` excludes it.
+        $module = file_get_contents(
+            base_path('resources/js/player/community-track-card.js'),
+        );
+        $this->assertNotFalse($module);
+
+        $this->assertStringContainsString(
+            'isLoading: false',
+            $module,
+            'communityTrackCard must declare `isLoading: false` as a reactive flag',
+        );
+        $this->assertStringContainsString(
+            'store.loadingTrackId === this.trackId',
+            $module,
+            'communityTrackCard must compare store.loadingTrackId to its own trackId to determine isLoading',
+        );
+        $this->assertStringContainsString(
+            'return this.isCurrentTrack && this.isPlaying && ! this.isLoading;',
+            $module,
+            'showPauseIcon must exclude isLoading so the pause icon never shows while the track buffers',
+        );
+    }
+
     public function test_load_resets_store_position_to_zero_so_card_does_not_show_previous_track_position(): void
     {
         // Repro: user plays track A

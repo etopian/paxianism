@@ -216,6 +216,17 @@ export function registerGlobalPlayer(Alpine) {
         currentTrack: null,
         wavesurfer: null,
         isPlaying: false,
+        // The id of the track that is currently buffering
+        // (fetching + decoding) before playback starts.
+        // Null means nothing is loading. This is the
+        // global player's LOCAL mirror of the shared
+        // `playerPosition.loadingTrackId` store field --
+        // the global player's own view (the transport
+        // button and the queue rows) reads this reactive
+        // property, while every other play button on the
+        // page reads the store. Both are written together
+        // by `_publishLoadingState()`.
+        loadingTrackId: null,
         position: 0,
         duration: 0,
         // 0-100. Read by the line-style progress bar in the
@@ -602,6 +613,15 @@ export function registerGlobalPlayer(Alpine) {
             // alongside the new trackId.
             this._publishCurrentTrack();
             this._publishPlayingState();
+            // Mark THIS track as buffering. Every play
+            // button for this track (the card, the track
+            // page header, the transport, the queue row)
+            // flips to a spinner until the wavesurfer's
+            // `play` event fires (or the load ends
+            // without playback), at which point the
+            // loading state is cleared and the button
+            // shows the right play / pause icon.
+            this._publishLoadingState(track.id);
             // Reset the shared store's
             // `positionMs` to 0 on track
             // swap. The card's Alpine.effect
@@ -893,6 +913,30 @@ export function registerGlobalPlayer(Alpine) {
             return Boolean(this.currentTrack) && this.currentTrack.id === trackId;
         },
 
+        // Is the track that is playing (or about to play)
+        // currently buffering? True while the global
+        // player has selected a track and is fetching +
+        // decoding its audio, before the `play` event
+        // fires. The transport button and the queue rows
+        // read this to show a spinner instead of the
+        // play / pause icon. Cleared the moment playback
+        // genuinely starts (`play`), when the load ends
+        // without playback (`ready` with a net-pause
+        // intent, or an `error`), or when the user pauses.
+        get isLoading() {
+            return Boolean(this.currentTrack)
+                && this.loadingTrackId === this.currentTrack.id;
+        },
+
+        // Is the given queue row both the current track AND
+        // currently buffering? The queue rows use this instead
+        // of spelling `isCurrent(id) && isLoading` inline, so
+        // the three icon states (spinner / play / pause) read
+        // as one predicate each in the Blade view.
+        isCurrentLoading(trackId) {
+            return this.isCurrent(trackId) && this.isLoading;
+        },
+
         // The cover of the track that is playing (an empty string
         // when it has none).
         get hasCover() {
@@ -1062,6 +1106,28 @@ export function registerGlobalPlayer(Alpine) {
             const store = window.Alpine.store('playerPosition');
             if (store) {
                 store.isPlaying = this.isPlaying;
+            }
+        },
+
+        // Write the currently-buffering track id into
+        // BOTH the local reactive property (read by this
+        // global player's own transport / queue views) and
+        // the shared `playerPosition` store (read by every
+        // other play button on the page). A single writer
+        // means the two can never disagree.
+        //
+        // `trackId` is null to clear the loading state
+        // (nothing is buffering any more). It is the track
+        // ID -- not a boolean -- so a button can show a
+        // spinner only when ITS track is the one buffering;
+        // every other button keeps its normal play / pause
+        // icon while the selected track loads.
+        _publishLoadingState(trackId) {
+            this.loadingTrackId = trackId;
+            if (! window.Alpine || ! window.Alpine.store) return;
+            const store = window.Alpine.store('playerPosition');
+            if (store) {
+                store.loadingTrackId = trackId;
             }
         },
 
@@ -1337,10 +1403,19 @@ export function registerGlobalPlayer(Alpine) {
                     // wavesurfer stays paused and
                     // the user can hit play when
                     // they're ready.
+                    this._publishLoadingState(null);
                     return;
                 }
                 if (autoPlay) {
                     wavesurfer.play();
+                } else {
+                    // Loaded paused (a restored track,
+                    // or a track selected without
+                    // autoPlay). Playback is NOT about
+                    // to start, so stop showing the
+                    // spinner and let the button return
+                    // to the play icon.
+                    this._publishLoadingState(null);
                 }
             });
 
@@ -1349,6 +1424,10 @@ export function registerGlobalPlayer(Alpine) {
 
                 this.isPlaying = true;
                 this._startListenClock();
+                // Playback has genuinely started: the
+                // buffering spinner can go and the
+                // pause icon can take its place.
+                this._publishLoadingState(null);
                 // Publish the playing state into the
                 // shared Alpine store so other
                 // components (the SoundCloud track
@@ -1374,6 +1453,11 @@ export function registerGlobalPlayer(Alpine) {
                 this.isPlaying = false;
                 this._stopListenClock();
                 this._publishPlayingState();
+                // The user paused (or a pause arrived
+                // during a load): whatever was buffering
+                // is no longer heading for playback, so
+                // clear the spinner.
+                this._publishLoadingState(null);
                 // Publish the exact pause point
                 // so the card's waveform shows
                 // the playhead at the right
@@ -1382,6 +1466,15 @@ export function registerGlobalPlayer(Alpine) {
                 // this the card would only see
                 // the last pre-pause value).
                 this._publishPosition();
+            });
+            this.wavesurfer.on('error', () => {
+                if (! isCurrent()) return;
+
+                // The fetch / decode failed. Playback
+                // will NOT start, so the spinner must
+                // not stay stuck on the button -- clear
+                // it and leave the play icon showing.
+                this._publishLoadingState(null);
             });
             this.wavesurfer.on('finish', () => {
                 if (! isCurrent()) return;

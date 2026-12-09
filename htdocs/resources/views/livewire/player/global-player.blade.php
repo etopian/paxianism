@@ -74,9 +74,9 @@
                         type="button"
                         x-on:click="togglePlay"
                         class="flex h-[2.275rem] w-[2.275rem] lg:h-7 lg:w-7 shrink-0 items-center justify-center rounded-full bg-white text-rose-600 transition hover:bg-rose-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                        :aria-label="isPlaying ? 'Pause' : 'Play'"
+                        :aria-label="isLoading ? @js(__('Loading')) : (isPlaying ? @js(__('Pause')) : @js(__('Play')))"
                         :aria-pressed="isPlaying ? 'true' : 'false'"
-                        :title="isPlaying ? @js(__('Pause')) : @js(__('Play'))"
+                        :title="isLoading ? @js(__('Loading')) : (isPlaying ? @js(__('Pause')) : @js(__('Play')))"
                         data-test="global-player-toggle"
                     >
                         {{-- Single icon at a time. `<template
@@ -91,12 +91,18 @@
                              The same pattern is used on the
                              SoundCloud track card's play
                              button. --}}
-                        <template x-if="! isPlaying">
+                        <template x-if="isLoading">
+                            <svg class="h-[1.1375rem] w-[1.1375rem] lg:h-3.5 lg:w-3.5 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z"></path>
+                            </svg>
+                        </template>
+                        <template x-if="! isLoading && ! isPlaying">
                             <svg class="h-[1.1375rem] w-[1.1375rem] lg:h-3.5 lg:w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                                 <path d="M8 5v14l11-7z"/>
                             </svg>
                         </template>
-                        <template x-if="isPlaying">
+                        <template x-if="! isLoading && isPlaying">
                             <svg class="h-[1.1375rem] w-[1.1375rem] lg:h-3.5 lg:w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                                 <path d="M6 5h4v14H6zm8 0h4v14h-4z"/>
                             </svg>
@@ -573,8 +579,8 @@
                             type="button"
                             x-on:click="onQueueItemPlay({{ $item['id'] }})"
                             class="relative flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
-                            :aria-label="(isCurrent({{ $item['id'] }}) && isPlaying) ? @js(__('Pause :title', ['title' => $item['title']])) : @js(__('Play :title', ['title' => $item['title']]))"
-                            :title="(isCurrent({{ $item['id'] }}) && isPlaying) ? @js(__('Pause')) : @js(__('Play'))"
+                            :aria-label="isCurrentLoading({{ $item['id'] }}) ? @js(__('Loading :title', ['title' => $item['title']])) : ((isCurrent({{ $item['id'] }}) && isPlaying) ? @js(__('Pause :title', ['title' => $item['title']])) : @js(__('Play :title', ['title' => $item['title']])))"
+                            :title="isCurrentLoading({{ $item['id'] }}) ? @js(__('Loading')) : ((isCurrent({{ $item['id'] }}) && isPlaying) ? @js(__('Pause')) : @js(__('Play')))"
                             data-test="queue-panel-item-play"
                         >
                             @if (! empty($item['cover_image_path']))
@@ -595,15 +601,23 @@
                                 <span class="flex h-6 w-6 items-center justify-center rounded-full bg-rose-500 text-white shadow-md">
                                     {{-- ONE icon at a time: the pause bars
                                          while the track is playing, the
-                                         play triangle otherwise. `<template
-                                         x-if>` (not `x-show`) keeps the
-                                         inactive icon out of the DOM. --}}
-                                    <template x-if="isCurrent({{ $item['id'] }}) && isPlaying">
+                                         play triangle otherwise, and a
+                                         spinner while this row's track is
+                                         buffering. `<template x-if>` (not
+                                         `x-show`) keeps the inactive icon
+                                         out of the DOM. --}}
+                                    <template x-if="isCurrentLoading({{ $item['id'] }})">
+                                        <svg class="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none">
+                                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z"></path>
+                                        </svg>
+                                    </template>
+                                    <template x-if="! isCurrentLoading({{ $item['id'] }}) && isCurrent({{ $item['id'] }}) && isPlaying">
                                         <svg class="h-3 w-3" viewBox="0 0 24 24" fill="currentColor">
                                             <path d="M6 5h4v14H6zm8 0h4v14h-4z"/>
                                         </svg>
                                     </template>
-                                    <template x-if="! (isCurrent({{ $item['id'] }}) && isPlaying)">
+                                    <template x-if="! isCurrentLoading({{ $item['id'] }}) && ! (isCurrent({{ $item['id'] }}) && isPlaying)">
                                         <svg class="h-3 w-3 translate-x-px" viewBox="0 0 24 24" fill="currentColor">
                                             <path d="M8 5v14l11-7z"/>
                                         </svg>

@@ -53,6 +53,17 @@ export function registerPlayerStore(Alpine) {
         // source of truth for the global player's state
         // and don't have to wire up a second bus.
         isPlaying: false,
+        // Id of the track that is currently buffering
+        // (the one the global player has selected and is
+        // fetching + decoding, before playback has
+        // actually started). Null means nothing is
+        // loading. Every play button reads this so it
+        // can show a spinner for exactly its own track
+        // while the audio buffers, then swap to the
+        // play / pause icon once the `play` event fires
+        // (or back to play if the load ends without
+        // playback).
+        loadingTrackId: null,
         // The ids of the tracks in the user's queue ("now
         // playing" / "up next"). Published by the global
         // player whenever the queue changes, so a track

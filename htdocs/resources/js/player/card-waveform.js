@@ -287,6 +287,13 @@ export function registerCardWaveform(Alpine) {
         // icon) shows. Read from the same shared
         // store.
         isPlaying: false,
+        // True while THIS card's track is the one the
+        // global player is currently buffering (the
+        // audio is being fetched + decoded, before
+        // playback has actually started). Read from
+        // the shared store's `loadingTrackId`. Drives
+        // the spinner on the play button.
+        isLoading: false,
         // Last position (ms) we synced to the local
         // WaveSurfer. Used to throttle the setTime
         // updates -- the global player's
@@ -347,6 +354,7 @@ export function registerCardWaveform(Alpine) {
                     const store = Alpine.store('playerPosition');
                     this.isCurrentTrack = store ? store.trackId === this.trackId : false;
                     this.isPlaying = store ? !! store.isPlaying : false;
+                    this.isLoading = store ? store.loadingTrackId === this.trackId : false;
                     // Sync the local playhead to
                     // the global player's
                     // position. `isReady` and
@@ -438,7 +446,7 @@ export function registerCardWaveform(Alpine) {
         // SVG icons; Alpine swaps them automatically
         // when the underlying store updates.
         get showPauseIcon() {
-            return this.isCurrentTrack && this.isPlaying;
+            return this.isCurrentTrack && this.isPlaying && ! this.isLoading;
         },
 
         // The cover tint: the gradient behind the

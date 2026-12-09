@@ -348,9 +348,9 @@ class CommunityTrackCardTest extends TestCase
         // true (i.e. isCurrentTrack &&
         // isPlaying).
         $this->assertStringContainsString(
-            'x-if="! showPauseIcon"',
+            'x-if="! isLoading && ! showPauseIcon"',
             $html,
-            'The play button should have a template that renders when showPauseIcon is false (the play icon)',
+            'The play button should have a template that renders when the track is not buffering and showPauseIcon is false (the play icon)',
         );
         $this->assertStringContainsString(
             'M8 5v14l11-7z',

@@ -226,10 +226,10 @@
                         cover_url: @js($track->coverThumbUrl()),
                     })"
                     class="soundTitle__playButton flex h-[3.25rem] w-[3.25rem] lg:h-10 lg:w-10 shrink-0 items-center justify-center rounded-full bg-rose-500 text-white shadow-md transition hover:bg-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-800"
-                    :aria-label="showPauseIcon ? @js(__('Pause :title', ['title' => $track->title])) : @js(__('Play :title', ['title' => $track->title]))"
+                    :aria-label="isLoading ? @js(__('Loading :title', ['title' => $track->title])) : (showPauseIcon ? @js(__('Pause :title', ['title' => $track->title])) : @js(__('Play :title', ['title' => $track->title])))"
                     :aria-pressed="showPauseIcon ? 'true' : 'false'"
                     aria-label="{{ __('Play :title', ['title' => $track->title]) }}"
-                    :title="showPauseIcon ? @js(__('Pause')) : @js(__('Play'))"
+                    :title="isLoading ? @js(__('Loading')) : (showPauseIcon ? @js(__('Pause')) : @js(__('Play')))"
                     data-test="track-card-soundcloud-play"
                 >
                     {{-- The button shows ONE icon at a time:
@@ -253,7 +253,18 @@
                          element from the DOM based on the
                          condition, so the source is honest
                          and there's no first-paint flash. --}}
-                    <template x-if="! showPauseIcon">
+                    <template x-if="isLoading">
+                        <svg
+                            class="h-[1.3rem] w-[1.3rem] lg:h-4 lg:w-4 animate-spin"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            aria-hidden="true"
+                        >
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z"></path>
+                        </svg>
+                    </template>
+                    <template x-if="! isLoading && ! showPauseIcon">
                         <svg
                             class="ml-0.5 h-[1.3rem] w-[1.3rem] lg:h-4 lg:w-4"
                             viewBox="0 0 24 24"
@@ -263,7 +274,7 @@
                             <path d="M8 5v14l11-7z"/>
                         </svg>
                     </template>
-                    <template x-if="showPauseIcon">
+                    <template x-if="! isLoading && showPauseIcon">
                         <svg
                             class="h-[1.3rem] w-[1.3rem] lg:h-4 lg:w-4"
                             viewBox="0 0 24 24"

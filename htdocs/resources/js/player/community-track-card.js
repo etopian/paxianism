@@ -51,6 +51,12 @@ export function registerCommunityTrackCard(Alpine) {
         // follows.
         isCurrentTrack: false,
         isPlaying: false,
+        // True while THIS card's track is the one the
+        // global player is currently buffering. Read from
+        // the shared store's `loadingTrackId`, so the play
+        // button can show a spinner until playback
+        // actually starts.
+        isLoading: false,
 
         init() {
             if (Alpine.store && Alpine.store('playerPosition')) {
@@ -61,6 +67,9 @@ export function registerCommunityTrackCard(Alpine) {
                         : false;
                     this.isPlaying = store
                         ? !! store.isPlaying
+                        : false;
+                    this.isLoading = store
+                        ? store.loadingTrackId === this.trackId
                         : false;
                 });
             }
@@ -77,7 +86,7 @@ export function registerCommunityTrackCard(Alpine) {
         // language is consistent across all
         // play buttons on the site.
         get showPauseIcon() {
-            return this.isCurrentTrack && this.isPlaying;
+            return this.isCurrentTrack && this.isPlaying && ! this.isLoading;
         },
 
         // Click handler. The two cases:
