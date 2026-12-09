@@ -116,12 +116,64 @@ class TrackCardMobileSizesTest extends TestCase
         // mobile scaling the header icons and the play button use.
         // This fixture renders six of them: the like button draws
         // ONE of its two variants (filled XOR outline) and promote
-        // is admin-only, absent for this viewer.
-        $this->assertSame(6, substr_count($html, 'h-[1.1375rem] w-[1.1375rem] lg:h-3.5 lg:w-3.5'));
+        // is admin-only, absent for this viewer. The add-to-queue
+        // icon in the header row is the seventh (see the test
+        // below).
+        $this->assertSame(7, substr_count($html, 'h-[1.1375rem] w-[1.1375rem] lg:h-3.5 lg:w-3.5'));
 
         // The things that are NOT footer action buttons keep their
-        // size: the add-to-queue icon (header row), the More-menu
-        // item icons, and the comment composer's send icon.
-        $this->assertSame(5, substr_count($html, '"h-3.5 w-3.5'));
+        // size: the More-menu item icons and the comment composer's
+        // send icon.
+        $this->assertSame(4, substr_count($html, '"h-3.5 w-3.5'));
+    }
+
+    public function test_the_add_to_queue_button_is_thirty_percent_bigger_on_mobile(): void
+    {
+        $user = User::factory()->create();
+        Track::factory()->for(PersonaTest::personaOf($user))->create([
+            'title' => 'Queue button size',
+            'is_public' => true,
+        ]);
+
+        $html = (string) Livewire::actingAs($user)
+            ->test(Index::class)
+            ->assertSee('Queue button size')
+            ->html();
+
+        // The button lives in the card's header row, where it is a
+        // TOUCH TARGET on a phone: below `lg` it grows by exactly
+        // 30% -- the padding (0.5rem -> 0.65rem, 0.25rem ->
+        // 0.325rem) and the glyph (h-3.5 -> h-[1.1375rem]) scale
+        // together, the same 1.3x the play button uses. From `lg` up
+        // the quiet desktop size is restored.
+        $this->assertStringContainsString('px-[0.65rem] py-[0.325rem]', $html);
+        $this->assertStringContainsString('lg:px-2 lg:py-1', $html);
+
+        // The glyph of the queue button (the other footer icons
+        // share the class, so the button's own markup is checked).
+        $button = $this->extractQueueButton($html);
+
+        $this->assertStringContainsString('h-[1.1375rem] w-[1.1375rem] lg:h-3.5 lg:w-3.5', $button);
+        $this->assertStringNotContainsString('"h-3.5 w-3.5"', $button);
+    }
+
+    /**
+     * The markup of the card's add-to-queue button.
+     */
+    private function extractQueueButton(string $html): string
+    {
+        $start = strpos($html, 'data-test="track-card-soundcloud-add-to-queue"');
+        $this->assertNotFalse($start, 'The card must render the add-to-queue button.');
+
+        // The button's markup runs from the opening <button> to its
+        // closing </button> -- the marker sits on the opening tag, so
+        // the block starts a little earlier and ends after the
+        // glyph.
+        $from = max(0, (int) strrpos(substr($html, 0, $start), '<button'));
+        $to = strpos($html, '</button>', $start);
+
+        $this->assertNotFalse($to);
+
+        return substr($html, $from, $to - $from);
     }
 }
