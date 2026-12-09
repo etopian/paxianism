@@ -43,7 +43,7 @@
     stays above the fold.
 --}}
 
-@props(['track', 'owner', 'stats', 'coverColors' => null])
+@props(['track', 'owner', 'stats', 'coverColors' => null, 'articles' => null])
 
 {{--
     Cover-color tint. The track's cover image
@@ -244,5 +244,45 @@
                 </dd>
             </div>
         </dl>
+    </section>
+
+    {{-- ARTICLES -- the articles that reference this
+         track ("are about this track"). The list is
+         filtered through the policy on the server, so
+         it holds exactly the articles the viewer may
+         open. --}}
+    <section
+        class="rounded-lg border border-zinc-200 bg-white/80 p-4 backdrop-blur-sm dark:border-zinc-700 dark:bg-zinc-900/70"
+        data-test="track-sidebar-articles"
+    >
+        <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+            {{ __('Articles') }}
+        </h2>
+
+        @php($articleList = collect($articles ?? []))
+        @forelse ($articleList as $article)
+            <a
+                href="{{ route('articles.show', ['persona' => $article->persona->slug, 'article' => $article->slug]) }}"
+                wire:navigate
+                class="group mb-2 block last:mb-0"
+                data-test="track-sidebar-article"
+                data-article-id="{{ $article->id }}"
+            >
+                <span class="block truncate text-sm font-medium text-zinc-900 group-hover:underline dark:text-zinc-100">
+                    {{ $article->title ?? __('Untitled article') }}
+                </span>
+                <span class="block truncate text-xs text-zinc-500 dark:text-zinc-400">
+                    {{ $article->persona->name }}
+                    &middot;
+                    <time datetime="{{ $article->created_at?->toIso8601String() }}" title="{{ $article->created_at?->format('j M Y, H:i') }}">
+                        {{ $article->created_at?->diffForHumans() }}
+                    </time>
+                </span>
+            </a>
+        @empty
+            <p class="text-xs text-zinc-500 dark:text-zinc-400" data-test="track-sidebar-articles-empty">
+                {{ __('No articles about this track yet.') }}
+            </p>
+        @endforelse
     </section>
 </aside>

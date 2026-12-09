@@ -2289,6 +2289,7 @@
                     'comments' => $track->comments_count,
                 ]"
                 :cover-colors="$track->cover_colors"
+                :articles="$referencingArticles"
             />
         </div>
     </div>

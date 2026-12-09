@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Music;
 
 use App\Livewire\Tracks\Show as TracksShow;
+use App\Models\Article;
 use App\Models\Comment;
 use App\Models\Like;
 use App\Models\Repost;
@@ -31,6 +32,9 @@ use Tests\TestCase;
  *      artist's followers / following /
  *      tracks counts.
  *
+ *   3. An "Articles" block -- the articles
+ *      that reference the track.
+ *
  * No artist header card is rendered
  * (per spec).
  */
@@ -53,6 +57,89 @@ class TrackSidebarTest extends TestCase
             ->assertSeeHtml('data-test="track-sidebar"')
             ->assertSeeHtml('data-test="track-sidebar-stats"')
             ->assertSeeHtml('data-test="track-sidebar-artist-stats"');
+    }
+
+    public function test_the_sidebar_lists_the_articles_that_reference_the_track(): void
+    {
+        $owner = User::factory()->create(['username' => 'sami']);
+        $persona = PersonaTest::personaOf($owner);
+        $track = $this->makeTrack($owner, ['is_public' => true]);
+
+        // Two articles that reference the track, one that does not.
+        Article::factory()->for($persona)->create([
+            'track_id' => $track->id,
+            'title' => 'The story behind the track',
+            'is_public' => true,
+        ]);
+        Article::factory()->for($persona)->create([
+            'track_id' => $track->id,
+            'title' => 'A second word about it',
+            'is_public' => true,
+        ]);
+        Article::factory()->for($persona)->create([
+            'track_id' => null,
+            'title' => 'An unrelated article',
+            'is_public' => true,
+        ]);
+
+        $html = (string) Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['persona' => $persona, 'track' => $track])
+            ->assertOk()
+            ->html();
+
+        // The block and its two rows.
+        $this->assertStringContainsString('data-test="track-sidebar-articles"', $html);
+        $this->assertSame(2, substr_count($html, 'data-test="track-sidebar-article"'));
+        $this->assertStringContainsString('The story behind the track', $html);
+        $this->assertStringContainsString('A second word about it', $html);
+
+        // The article that does NOT reference the track is not
+        // listed.
+        $this->assertStringNotContainsString('An unrelated article', $html);
+    }
+
+    public function test_the_articles_block_is_empty_when_nothing_references_the_track(): void
+    {
+        $owner = User::factory()->create(['username' => 'sami']);
+        $track = $this->makeTrack($owner, ['is_public' => true]);
+
+        $html = (string) Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['persona' => PersonaTest::personaOf($owner), 'track' => $track])
+            ->assertOk()
+            ->html();
+
+        $this->assertStringContainsString('data-test="track-sidebar-articles"', $html);
+        $this->assertStringContainsString('data-test="track-sidebar-articles-empty"', $html);
+        $this->assertSame(0, substr_count($html, 'data-test="track-sidebar-article"'));
+    }
+
+    public function test_a_private_article_is_not_listed_to_a_stranger(): void
+    {
+        $owner = User::factory()->create(['username' => 'sami']);
+        $persona = PersonaTest::personaOf($owner);
+        $track = $this->makeTrack($owner, ['is_public' => true]);
+
+        Article::factory()->for($persona)->create([
+            'track_id' => $track->id,
+            'title' => 'A private word about it',
+            'is_public' => false,
+        ]);
+
+        // A stranger sees the block, but not the private article.
+        $html = (string) Livewire::test(TracksShow::class, ['persona' => $persona, 'track' => $track])
+            ->assertOk()
+            ->html();
+
+        $this->assertStringContainsString('data-test="track-sidebar-articles"', $html);
+        $this->assertStringNotContainsString('A private word about it', $html);
+
+        // The owner sees their own private article.
+        $ownerHtml = (string) Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['persona' => $persona, 'track' => $track])
+            ->assertOk()
+            ->html();
+
+        $this->assertStringContainsString('A private word about it', $ownerHtml);
     }
 
     public function test_track_stats_uses_a_2x2_grid(): void

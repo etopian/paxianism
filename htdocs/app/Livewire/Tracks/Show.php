@@ -13,6 +13,7 @@ use App\Livewire\Actions\ToggleFollow;
 use App\Livewire\Actions\ToggleRepost;
 use App\Livewire\Actions\ToggleTrackLike;
 use App\Livewire\Actions\UpdateTrack;
+use App\Models\Article;
 use App\Models\Comment;
 use App\Models\Genre;
 use App\Models\Persona;
@@ -52,6 +53,7 @@ use Livewire\WithFileUploads;
  * @property-read bool $audioIsMissing
  * @property-read bool $isStuckProcessing
  * @property-read bool $canReplaceAudio
+ * @property-read Collection<int, Article> $referencingArticles
  */
 #[Layout('layouts.landing')]
 #[Title('Track')]
@@ -1171,6 +1173,30 @@ class Show extends Component
         return array_values(array_unique($parts));
     }
 
+    /**
+     * The ARTICLES that reference this track ("are about this
+     * track" -- the `articles.track_id` link).
+     *
+     * The list is filtered through the POLICY (`ArticlePolicy::
+     * view`), so it holds exactly the articles the current viewer
+     * may open: the public ones, the ones whose persona is not
+     * blocked, and -- for the track's own managers -- their own
+     * private ones.
+     *
+     * @return Collection<int, Article>
+     */
+    #[Computed]
+    public function referencingArticles(): Collection
+    {
+        return Article::query()
+            ->where('track_id', $this->track->id)
+            ->with('persona:id,name,slug')
+            ->latest('created_at')
+            ->get()
+            ->filter(fn (Article $article): bool => Gate::allows('view', $article))
+            ->values();
+    }
+
     public function render(): View
     {
         // The SEO metadata of the page: the title, the
@@ -1213,6 +1239,9 @@ class Show extends Component
             // select. The list is short (a few dozen rows), so
             // it is loaded once per render.
             'genres' => Genre::query()->orderBy('name')->get(),
+            // The articles that reference this track -- the
+            // sidebar's "Articles" block.
+            'referencingArticles' => $this->referencingArticles,
         ]);
     }
 }
