@@ -21,6 +21,7 @@ use App\Rules\NoSelfReference;
 use App\Rules\SupportedAudioMime;
 use App\Rules\SupportedImageMime;
 use App\Support\ActingPersona;
+use App\Support\CoverColorExtractor;
 use App\Support\Seo;
 use App\Support\SeoContext;
 use Flux\Flux;
@@ -115,6 +116,42 @@ class Show extends Component
 
     /** Livewire temporary upload slot; null means "keep current cover". */
     public mixed $editCover = null;
+
+    /**
+     * The four cover COLORS the card's gradient is built from.
+     *
+     * They are extracted from the cover image when the cover is
+     * uploaded (see `Track::extractAndSaveCoverColors()`) and
+     * stored in the `cover_colors` JSON column. The artist can
+     * change every one of them from the edit modal's "Advanced"
+     * tab -- a color input per color.
+     *
+     * The keys are the column's own:
+     *   - `color_one_light` / `color_one_dark` -- the PRIMARY
+     *     color (the card's gradient fades the primary into
+     *     itself; the primary is also the waveform's tint);
+     *   - `color_two_light` / `color_two_dark` -- the SECONDARY
+     *     color (the track page's hero and the sidebar fade the
+     *     primary into the secondary).
+     *
+     * The "_light" / "_dark" suffix names the PAGE the color is
+     * used on: `*_light` is the variant used in DARK mode,
+     * `*_dark` the one used in LIGHT mode.
+     *
+     * A public array property is untrusted input: the values are
+     * validated as hex colors before they are saved, and the
+     * action normalises them again. The property itself is
+     * `mixed` -- the browser sends whatever it likes, and a typed
+     * property would turn a wrong payload into a TypeError.
+     *
+     * @var array<string, mixed>|null
+     */
+    public mixed $editCoverColors = [
+        'color_one_light' => '',
+        'color_one_dark' => '',
+        'color_two_light' => '',
+        'color_two_dark' => '',
+    ];
 
     /**
      * The replacement audio file (Livewire temporary upload).
@@ -778,6 +815,7 @@ class Show extends Component
         $this->editIsDownloadable = (bool) $this->track->is_downloadable;
         $this->editRemoveCover = false;
         $this->editCover = null;
+        $this->editCoverColors = $this->coverColorsForForm();
         $this->editArtists = implode(', ', $this->track->artistNames());
         $this->editGenreId = (int) ($this->track->primary_genre_id ?? 0);
         $this->editLicense = $this->track->trackLicense()->value;
@@ -812,6 +850,12 @@ class Show extends Component
         $this->editIsDownloadable = true;
         $this->editRemoveCover = false;
         $this->editCover = null;
+        $this->editCoverColors = [
+            'color_one_light' => '',
+            'color_one_dark' => '',
+            'color_two_light' => '',
+            'color_two_dark' => '',
+        ];
         $this->editArtists = '';
         $this->editGenreId = 0;
         $this->editLicense = 'all-rights-reserved';
@@ -874,6 +918,15 @@ class Show extends Component
             'editIsPublic' => ['boolean'],
             'editIsDownloadable' => ['boolean'],
             'editCover' => ['nullable', 'file', 'max:'.$coverMaxKb, new SupportedImageMime],
+            // The four cover colors. A color input always submits
+            // `#rrggbb`, so the pattern is the whole contract --
+            // and an EMPTY value is allowed (the artist cleared a
+            // color: it falls back to the cover's own color).
+            'editCoverColors' => ['array'],
+            'editCoverColors.color_one_light' => ['string', 'regex:/^(#[0-9a-fA-F]{6})?$/'],
+            'editCoverColors.color_one_dark' => ['string', 'regex:/^(#[0-9a-fA-F]{6})?$/'],
+            'editCoverColors.color_two_light' => ['string', 'regex:/^(#[0-9a-fA-F]{6})?$/'],
+            'editCoverColors.color_two_dark' => ['string', 'regex:/^(#[0-9a-fA-F]{6})?$/'],
             'editArtists' => ['nullable', 'string', 'max:255', new NoSelfReference],
             // The genre is optional: the select uses 0 for "no
             // genre", so the `exists` rule only applies to a real
@@ -985,6 +1038,7 @@ class Show extends Component
                 ],
                 $this->editCover,
                 $this->editRemoveCover,
+                $this->validatedCoverColors(),
             );
         } catch (ValidationException $e) {
             // Re-throw so Livewire's error bag gets populated
@@ -999,6 +1053,99 @@ class Show extends Component
         $this->track->refresh();
 
         $this->closeEditModal();
+    }
+
+    /**
+     * The track's cover colors as the edit form holds them.
+     *
+     * The four keys are always present (an empty string when the
+     * track has no colors yet), so the color inputs always have a
+     * value to show.
+     *
+     * @return array<string, string>
+     */
+    #[Computed]
+    public function coverColors(): array
+    {
+        return $this->coverColorsForForm();
+    }
+
+    /**
+     * The track's cover colors as the edit form holds them.
+     *
+     * The four keys are always present and always a valid hex
+     * color: the track's own colors, or the BRAND palette for the
+     * ones it does not have yet (a track whose cover has not been
+     * analyzed). The pickers therefore always show a color, and the
+     * artist can change any of them.
+     *
+     * @return array<string, string>
+     */
+    private function coverColorsForForm(): array
+    {
+        $colors = $this->track->getAttribute('cover_colors');
+        $colors = is_array($colors) ? $colors : [];
+
+        $form = [];
+
+        foreach (CoverColorExtractor::KEYS as $key) {
+            $value = $colors[$key] ?? null;
+            $form[$key] = is_string($value) && preg_match('/^#[0-9a-fA-F]{6}$/', $value)
+                ? strtolower($value)
+                : CoverColorExtractor::DEFAULTS[$key];
+        }
+
+        return $form;
+    }
+
+    /**
+     * The colors the artist chose, ready for the action.
+     *
+     * A color that is empty (or not a hex color) is DROPPED: the
+     * action falls back to the track's own color for it. A payload
+     * without a single usable color is null -- "no opinion" -- and
+     * the action re-extracts the colors from the cover if the
+     * cover changed.
+     *
+     * The colors that are UNCHANGED are "no opinion" too: the
+     * pickers are filled with the track's colors (or the brand
+     * palette), so a save that did not touch them must not write
+     * anything -- otherwise every metadata edit would stamp the
+     * brand palette onto a track that has no colors.
+     *
+     * @return array<string, string>|null
+     */
+    private function validatedCoverColors(): ?array
+    {
+        $colors = $this->editCoverColors;
+
+        if (! is_array($colors)) {
+            return null;
+        }
+
+        $baseline = $this->coverColorsForForm();
+        $chosen = [];
+        $changed = false;
+
+        foreach (CoverColorExtractor::KEYS as $key) {
+            $value = $colors[$key] ?? null;
+
+            if (! is_string($value) || ! preg_match('/^#[0-9a-fA-F]{6}$/', $value)) {
+                continue;
+            }
+
+            $chosen[$key] = strtolower($value);
+
+            if ($chosen[$key] !== $baseline[$key]) {
+                $changed = true;
+            }
+        }
+
+        if ($chosen === [] || ! $changed) {
+            return null;
+        }
+
+        return $chosen;
     }
 
     /**

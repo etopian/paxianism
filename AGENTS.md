@@ -389,6 +389,48 @@ docker compose up -d --build
   through its `isQueued` getter (`resources/js/player/card-waveform.js`).
   The store is the only channel between the two.
 
+### The cover COLORS (the card's gradient) and the pickers
+
+- The four colors the card (and the waveform) are painted with live
+  in ONE JSON column, `tracks.cover_colors`, with four keys:
+  `color_one_light`, `color_one_dark`, `color_two_light`,
+  `color_two_dark`.
+  - `color_one_*` is the **primary**: the card's gradient fades it
+    into a lighter variation of ITSELF (the card passes
+    `primaryOnly: true`), and it is the waveform bars' tint.
+  - `color_two_*` is the **secondary**: the track page's hero and
+    the sidebar fade the primary into it.
+  - The `_light` / `_dark` suffix names the PAGE the color is used
+    on: the `*_light` pair is the one the DARK page uses, the
+    `*_dark` pair the one the LIGHT page uses.
+- They are **EXTRACTED from the cover image** when the cover is
+  uploaded (`App\Support\CoverColorExtractor` + `ColorThief`), and
+  stored on the track -- so the gradient is right on first paint
+  (no canvas, no client-side extraction, no CORS).
+- **The artist can change every one of them** from the edit modal's
+  "Advanced" tab: four HTML5 `<input type="color">` pickers
+  (`data-test="edit-color-{key}"`), each with its hex next to it,
+  and a preview bar that paints the card's gradient as the color
+  is picked.
+- The pickers live in the edit modal's Alpine scope
+  (`resources/js/track-cover-upload.js`, `trackEditForm`): the
+  colors travel as a JSON STRING (`colorsJson`) and are decoded in
+  the module -- the CSP-safe Alpine build has no `JSON`, so
+  `@js($array)` (which compiles to `JSON.parse(...)`) would throw
+  "Undefined variable: JSON" and kill the whole scope.
+- **The server owns the rule "the artist changed something"**:
+  `Show::validatedCoverColors()` returns null when the pickers are
+  UNCHANGED, and the action then keeps the track's colors (and
+  re-extracts them if the cover changed). Otherwise every metadata
+  edit would stamp the brand palette onto a track that has no
+  colors of its own.
+- The BRAND palette (what a track without extracted colors falls
+  back to) lives in `CoverColorExtractor::DEFAULTS` -- and the
+  client-side fallback in `resources/js/cover-tint.js`
+  (`DEFAULT_TINT`) MUST agree with it.
+- Coverage: `tests/Feature/Music/TracksShowTest.php`,
+  `tests/Unit/JsModulesTest.php`.
+
 ### Lyrics
 
 - Tracks have a `lyrics` column (plain text, nullable, added by

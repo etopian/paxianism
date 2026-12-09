@@ -1922,6 +1922,119 @@ class TracksShowTest extends TestCase
         $response->assertDontSee('data-test="edit-track-button"', false);
     }
 
+    /**
+     * The "Advanced" tab of the edit modal exposes the four cover
+     * COLORS -- the ones the card's gradient and the waveform's
+     * tint are built from -- as HTML5 color inputs, so the artist
+     * can change them.
+     */
+    public function test_the_advanced_tab_exposes_the_cover_colors_as_color_inputs(): void
+    {
+        $owner = User::factory()->create();
+        $track = Track::factory()
+            ->for(PersonaTest::personaOf($owner))
+            ->create(['cover_image_path' => 'covers/tinted.jpg']);
+
+        $html = $this->actingAs($owner)
+            ->get(route('tracks.show', ['persona' => PersonaTest::personaOf($owner), 'track' => $track->slug]).'?edit=1')
+            ->assertOk()
+            ->getContent();
+
+        // One picker per color -- the four keys of the
+        // `cover_colors` column.
+        foreach ([
+            'color_one_light',
+            'color_one_dark',
+            'color_two_light',
+            'color_two_dark',
+        ] as $key) {
+            $this->assertStringContainsString('data-test="edit-color-'.$key.'"', $html);
+            $this->assertStringContainsString('wire:model.live.debounce.500ms="editCoverColors.'.$key.'"', $html);
+            $this->assertStringContainsString('x-on:input="setCoverColor(\''.$key.'\', $event.target.value)"', $html);
+            $this->assertStringContainsString('data-test="edit-color-value-'.$key.'"', $html);
+        }
+
+        // The inputs are HTML5 color inputs.
+        $this->assertSame(4, substr_count($html, 'type="color"'));
+
+        // And the preview shows the card's gradient as it is
+        // picked.
+        $this->assertStringContainsString('data-test="edit-cover-colors-preview"', $html);
+        $this->assertStringContainsString('x-bind:style="coverColorPreviewStyle"', $html);
+    }
+
+    /**
+     * The artist can change a color, and the change is stored.
+     */
+    public function test_the_artist_can_change_the_cover_colors(): void
+    {
+        $owner = User::factory()->create();
+        $persona = PersonaTest::personaOf($owner);
+        $track = Track::factory()->for($persona)->create([
+            'cover_image_path' => 'covers/tinted.jpg',
+            'cover_colors' => [
+                'color_one_light' => '#a78bfa',
+                'color_one_dark' => '#4c1d95',
+                'color_two_light' => '#fb7185',
+                'color_two_dark' => '#881337',
+            ],
+        ]);
+
+        $component = Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['persona' => $persona, 'track' => $track]);
+
+        $component->call('openEditModal');
+
+        // The pickers are filled with the track's own colors.
+        $this->assertSame('#a78bfa', $component->get('editCoverColors')['color_one_light']);
+
+        // The artist picks another color.
+        $component->set('editCoverColors', [
+            'color_one_light' => '#ff0000',
+            'color_one_dark' => '#4c1d95',
+            'color_two_light' => '#fb7185',
+            'color_two_dark' => '#881337',
+        ]);
+
+        $component->call('saveEdit')->assertHasNoErrors();
+
+        $colors = $track->fresh()->cover_colors;
+
+        $this->assertSame('#ff0000', $colors['color_one_light']);
+        $this->assertSame('#4c1d95', $colors['color_one_dark']);
+        $this->assertSame('#fb7185', $colors['color_two_light']);
+        $this->assertSame('#881337', $colors['color_two_dark']);
+    }
+
+    /**
+     * A save that does not touch the colors leaves them alone --
+     * otherwise every metadata edit would stamp the brand palette
+     * onto a track that has no colors of its own.
+     */
+    public function test_a_save_without_a_color_change_keeps_the_colors(): void
+    {
+        $owner = User::factory()->create();
+        $persona = PersonaTest::personaOf($owner);
+        $track = Track::factory()->for($persona)->create([
+            'cover_image_path' => 'covers/tinted.jpg',
+            'cover_colors' => [
+                'color_one_light' => '#a78bfa',
+                'color_one_dark' => '#4c1d95',
+                'color_two_light' => '#fb7185',
+                'color_two_dark' => '#881337',
+            ],
+        ]);
+
+        $component = Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['persona' => $persona, 'track' => $track]);
+
+        $component->call('openEditModal');
+        $component->set('editTitle', 'A new title');
+        $component->call('saveEdit')->assertHasNoErrors();
+
+        $this->assertSame('#a78bfa', $track->fresh()->cover_colors['color_one_light']);
+    }
+
     public function test_the_edit_modal_carries_the_cover_progress_and_gated_save_wiring(): void
     {
         // The user asked for three things on the edit modal's
@@ -1956,7 +2069,7 @@ class TracksShowTest extends TestCase
 
         // The form scope (the modal's whole body sits inside it --
         // both the cover field AND the save button read it).
-        $this->assertStringContainsString('x-data="trackEditForm"', $html);
+        $this->assertStringContainsString('x-data="trackEditForm', $html);
 
         // The cropper replaced the raw file input (crop + progress
         // + $wire.upload -- see the JsModulesTest pins). In the

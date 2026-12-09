@@ -6,6 +6,7 @@ namespace App\Livewire\Actions;
 
 use App\Livewire\Tracks\Upload as UploadComponent;
 use App\Models\Track;
+use App\Support\CoverColorExtractor;
 use App\Support\CoverThumbs;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\UploadedFile;
@@ -52,12 +53,22 @@ class UpdateTrack
 {
     /**
      * @param  array{title:string,description:?string,lyrics:?string,tags:array<int,string>,slug:string,is_public:bool,is_downloadable:bool,artists?:array<int,string>,primary_genre_id?:?int,license?:string,is_explicit?:bool,contains_music?:bool,purchase_url?:?string,label_name?:?string,release_title?:?string,release_date?:?string,publisher?:?string,composer?:?string,isrc?:?string,p_line?:?string}  $data
+     * @param  array<string, string>|null  $coverColors  the artist's OWN
+     *                                                   colors (the four
+     *                                                   keys of the
+     *                                                   `cover_colors`
+     *                                                   column). Null
+     *                                                   means "no opinion":
+     *                                                   the colors are
+     *                                                   extracted from the
+     *                                                   cover.
      */
     public function update(
         Track $track,
         array $data,
         ?UploadedFile $cover = null,
         bool $removeCover = false,
+        ?array $coverColors = null,
     ): void {
         $user = Auth::user();
 
@@ -165,6 +176,21 @@ class UpdateTrack
             $track->cover_thumb_path = CoverThumbs::generate($newCoverPath);
         }
 
+        // The artist's OWN colors (the edit modal's color pickers).
+        // They are merged over the track's current ones -- a color
+        // the artist did not touch (or that came in empty) keeps the
+        // value the cover produced.
+        //
+        // The merge happens BEFORE the save, so the colors land in
+        // the same write as the rest of the edit. When the artist
+        // chose colors, the extraction below is skipped: their
+        // choice is the point.
+        $customColors = $this->mergeCoverColors($track, $coverColors);
+
+        if ($customColors !== null) {
+            $track->cover_colors = $customColors;
+        }
+
         $track->save();
 
         // The genre pivot mirrors the primary genre, so the
@@ -237,8 +263,58 @@ class UpdateTrack
         // view handles by falling through
         // to the empty string for the hero
         // gradient.
-        if ($oldCoverPath !== $track->cover_image_path) {
+        if ($customColors === null && $oldCoverPath !== $track->cover_image_path) {
             $track->extractAndSaveCoverColors();
         }
+    }
+
+    /**
+     * The artist's colors merged over the track's current ones.
+     *
+     * Returns null when the artist expressed NO opinion (no colors
+     * at all) -- the caller then re-extracts them from the cover.
+     * A color that is not a hex color is ignored (it keeps the
+     * track's own value): the array arrives from the browser, so it
+     * is untrusted input even though the form validated it.
+     *
+     * A track that has no colors of its own completes the artist's
+     * pick with the BRAND palette -- so a single hand-picked
+     * color still yields a complete, usable palette.
+     *
+     * @param  array<string, string>|null  $coverColors
+     * @return array<string, string>|null
+     */
+    private function mergeCoverColors(Track $track, ?array $coverColors): ?array
+    {
+        if ($coverColors === null || $coverColors === []) {
+            return null;
+        }
+
+        $current = $track->getAttribute('cover_colors');
+        $current = is_array($current) ? $current : [];
+
+        $merged = [];
+
+        foreach (CoverColorExtractor::KEYS as $key) {
+            $value = $coverColors[$key] ?? null;
+
+            if (is_string($value) && preg_match('/^#[0-9a-fA-F]{6}$/', $value)) {
+                $merged[$key] = strtolower($value);
+
+                continue;
+            }
+
+            $existing = $current[$key] ?? null;
+
+            if (is_string($existing) && preg_match('/^#[0-9a-fA-F]{6}$/', $existing)) {
+                $merged[$key] = strtolower($existing);
+
+                continue;
+            }
+
+            $merged[$key] = CoverColorExtractor::DEFAULTS[$key];
+        }
+
+        return $merged;
     }
 }

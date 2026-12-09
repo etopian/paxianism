@@ -27,6 +27,12 @@
 // LIGHT stops (violet-400 / rose-400) read on the dark page, DEEP
 // stops (violet-900 / rose-900) on the white one -- the same
 // pairing the cover-derived colors use.
+// The brand palette -- what a track WITHOUT cover colors falls
+// back to. The same four colors the server keeps in
+// `App\Support\CoverColorExtractor::DEFAULTS` (the edit modal's
+// color pickers show the server's copy): the violet and the rose
+// of the site's logo. The two MUST agree -- a card without
+// colors paints itself with these, and the pickers show those.
 const DEFAULT_TINT = {
     dark: { primary: '#a78bfa', secondary: '#fb7185' },
     light: { primary: '#4c1d95', secondary: '#881337' },

@@ -5323,6 +5323,36 @@ REGEX;
         $this->assertStringContainsString('URL.createObjectURL(file)', $src);
     }
 
+    public function test_the_edit_form_module_keeps_the_cover_colors_and_previews_the_gradient(): void
+    {
+        // The "Advanced" tab's color pickers write into the form's
+        // scope, and the preview bar paints the card's gradient with
+        // them -- the same shape the card renders (the primary
+        // fading into a lighter variation of itself).
+        $src = file_get_contents(base_path('resources/js/track-cover-upload.js'));
+
+        $this->assertStringContainsString('coverColors: {', $src);
+
+        foreach ([
+            'color_one_light',
+            'color_one_dark',
+            'color_two_light',
+            'color_two_dark',
+        ] as $key) {
+            $this->assertStringContainsString($key.':', $src);
+        }
+
+        $this->assertStringContainsString('setCoverColor(key, value)', $src);
+        $this->assertStringContainsString('coverColor(key)', $src);
+        $this->assertStringContainsString('get coverColorPreviewStyle()', $src);
+
+        // The preview is the card's gradient: the primary at 50%
+        // alpha fading into the same hex at 25%.
+        $this->assertStringContainsString('linear-gradient(180deg, ', $src);
+        $this->assertStringContainsString("'7f 0%, '", $src);
+        $this->assertStringContainsString("'3f 100%)'", $src);
+    }
+
     public function test_app_js_registers_community_track_card_module(): void
     {
         // The community track card

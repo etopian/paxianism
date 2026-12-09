@@ -104,6 +104,42 @@ use Illuminate\Support\Facades\Storage;
 final class CoverColorExtractor
 {
     /**
+     * The four keys of the `cover_colors` column.
+     *
+     * @var list<string>
+     */
+    public const KEYS = [
+        'color_one_light',
+        'color_one_dark',
+        'color_two_light',
+        'color_two_dark',
+    ];
+
+    /**
+     * The BRAND palette -- what a track without extracted colors
+     * falls back to.
+     *
+     * The same four colors the client-side fallback uses
+     * (`resources/js/cover-tint.js`, `DEFAULT_TINT`): the violet
+     * and the rose of the site's logo. They are the values the
+     * edit modal's color pickers show for a track whose cover has
+     * no extracted colors yet, and the values a hand-picked color
+     * is completed with.
+     *
+     * The two places MUST agree: a card without colors paints
+     * itself with the client's fallback, and the pickers show the
+     * server's.
+     *
+     * @var array<string, string>
+     */
+    public const DEFAULTS = [
+        'color_one_light' => '#a78bfa',
+        'color_one_dark' => '#4c1d95',
+        'color_two_light' => '#fb7185',
+        'color_two_dark' => '#881337',
+    ];
+
+    /**
      * Extract a 2-color palette from a cover
      * image stored on the public disk and
      * derive light + dark variants of each.

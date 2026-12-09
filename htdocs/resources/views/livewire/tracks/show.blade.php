@@ -1838,8 +1838,8 @@
                          registered as `trackEditForm`) -- the CSP-safe
                          Alpine build cannot parse an inline object with
                          methods, and the scope carries the cover-upload
-                         state (see below). --}}
-                    x-data="trackEditForm"
+                         state and the cover-color state (see below). --}}
+                    x-data="trackEditForm({ colorsJson: @js(json_encode($this->coverColors)) })"
                     data-test="edit-track-form"
                 >
                     <div>
@@ -2076,6 +2076,10 @@
                         class="space-y-4"
                         data-test="edit-tab-panel-advanced"
                     >
+                        {{-- The four colors the card is painted
+                             with (the pickers are further down
+                             this tab). --}}
+                        @php($colors = $this->coverColors)
                         <flux:field>
                             <flux:label>{{ __('URL slug') }}</flux:label>
                             <flux:input
@@ -2163,6 +2167,79 @@
                             <flux:label>{{ __('P line') }}</flux:label>
                             <flux:input wire:model="editPLine" maxlength="255" data-test="edit-p-line" />
                             <flux:error name="editPLine" />
+                        </flux:field>
+
+                        {{-- The CARD COLORS -- the four colors the
+                             card's gradient (and the waveform's
+                             tint) are built from. They are
+                             EXTRACTED from the cover image when
+                             the cover is uploaded, and the artist
+                             can change every one of them here.
+
+                             The keys are the column's own:
+                             `color_one_*` is the PRIMARY color
+                             (the card fades it into itself), and
+                             `color_two_*` is the SECONDARY one
+                             (the track page's hero and the
+                             sidebar fade the primary into it).
+                             The `_light` / `_dark` suffix names
+                             the PAGE the color is used on: the
+                             `*_light` pair is the one the DARK
+                             page uses, the `*_dark` pair the one
+                             the LIGHT page uses.
+
+                             The pickers are HTML5 color inputs
+                             (the browser's own palette); the
+                             preview bar below them shows the
+                             card's gradient as it is picked. --}}
+                        <flux:field>
+                            <flux:label>{{ __('Card colors') }}</flux:label>
+                            <flux:description>
+                                {{ __('These four colors are taken from the cover image and used for the card’s gradient and the waveform’s tint. Change any of them here.') }}
+                            </flux:description>
+
+                            <div class="space-y-3" data-test="edit-cover-colors">
+                                @foreach ([
+                                    'color_one_light' => __('Primary color (dark theme)'),
+                                    'color_one_dark' => __('Primary color (light theme)'),
+                                    'color_two_light' => __('Secondary color (dark theme)'),
+                                    'color_two_dark' => __('Secondary color (light theme)'),
+                                ] as $colorKey => $colorLabel)
+                                    <div class="flex items-center gap-3">
+                                        <input
+                                            id="edit-color-{{ $colorKey }}"
+                                            type="color"
+                                            wire:model.live.debounce.500ms="editCoverColors.{{ $colorKey }}"
+                                            x-on:input="setCoverColor('{{ $colorKey }}', $event.target.value)"
+                                            value="{{ $colors[$colorKey] }}"
+                                            class="h-9 w-9 shrink-0 cursor-pointer rounded border border-zinc-300 bg-transparent p-0.5 dark:border-zinc-600"
+                                            data-test="edit-color-{{ $colorKey }}"
+                                        />
+                                        <label
+                                            for="edit-color-{{ $colorKey }}"
+                                            class="min-w-0 flex-1 text-sm text-zinc-700 dark:text-zinc-300"
+                                        >
+                                            {{ $colorLabel }}
+                                        </label>
+                                        <span
+                                            class="font-mono text-xs tabular-nums text-zinc-500 dark:text-zinc-400"
+                                            x-text="coverColor('{{ $colorKey }}')"
+                                            data-test="edit-color-value-{{ $colorKey }}"
+                                        ></span>
+                                    </div>
+                                @endforeach
+
+                                {{-- The preview: the card's gradient,
+                                     exactly as the card renders it
+                                     (the primary fading into a
+                                     lighter variation of itself). --}}
+                                <div
+                                    class="h-12 w-full rounded-lg border border-zinc-200 dark:border-zinc-700"
+                                    x-bind:style="coverColorPreviewStyle"
+                                    data-test="edit-cover-colors-preview"
+                                ></div>
+                            </div>
+                            <flux:error name="editCoverColors" />
                         </flux:field>
                     </div>
 
