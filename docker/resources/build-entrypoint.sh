@@ -412,6 +412,51 @@ fi
 
 record_manifest "$ASSETS_MANIFEST"
 
+echo ">>> Checking Laravel Reverb installation status..."
+
+BROADCAST_NEED_INSTALL=false
+
+# 1. Check if config/broadcasting.php exists
+if [ ! -f "config/broadcasting.php" ]; then
+    echo "[-] Missing file: config/broadcasting.php"
+    BROADCAST_NEED_INSTALL=true
+fi
+
+# 2. Check if routes/channels.php exists (Laravel 11+ may not include it by default)
+if [ ! -f "routes/channels.php" ]; then
+    echo "[-] Missing file: routes/channels.php"
+    BROADCAST_NEED_INSTALL=true
+fi
+
+# 3. Check if laravel/reverb is included in composer.json
+if ! grep -q '"laravel/reverb"' composer.json; then
+    echo "[-] Missing dependency: laravel/reverb (not found in composer.json)"
+    BROADCAST_NEED_INSTALL=true
+fi
+
+# 4. Check if BROADCAST_CONNECTION is set to reverb in .env
+if [ -f ".env" ]; then
+    if ! grep -q "^BROADCAST_CONNECTION=reverb" .env; then
+        echo "[-] Missing configuration: BROADCAST_CONNECTION=reverb (not found in .env)"
+        BROADCAST_NEED_INSTALL=true
+    fi
+else
+    echo "[-] Warning: .env file not found, skipping environment variable check"
+    BROADCAST_NEED_INSTALL=true
+fi
+
+# Execute installation logic
+if [ "$BROADCAST_NEED_INSTALL" = true ]; then
+    echo ">>> Installation incomplete, executing silent installation..."
+    # Use the silent parameters you requested
+    php artisan install:broadcasting --reverb --no-interaction --without-node
+    echo ">>> Installation command execution completed."
+    echo ">>> Note: Node dependencies (laravel-echo, pusher-js) have been skipped, please run npm install and build manually."
+else
+    echo ">>> ✅ Reverb-related files and configuration are complete, no need to reinstall."
+fi
+
+
 # --- a stale dev-server marker ----------------------------------------
 # `public/hot` is written by `vp dev` and removed on a graceful stop. If
 # the dev server was killed it survives, and every page points its asset
