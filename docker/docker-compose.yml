@@ -102,6 +102,7 @@ services:
       WAIT_FOR_DB: "true"
       RUN_MIGRATIONS: ${RUN_MIGRATIONS:-false}
       CACHE_CONFIG: ${CACHE_CONFIG:-false}
+      XDG_CONFIG_HOME: "/tmp"
     networks:
       - paxianism
       - proxy
