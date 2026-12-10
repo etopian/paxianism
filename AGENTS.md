@@ -2241,7 +2241,26 @@ Coverage: `tests/Feature/Music/ProcessingTracksTest.php`.
 - `route('articles.index')` is **gone** -- the filter pills link
   to `route('profile.show', ['user' => ..., 'tab' => 'articles',
   'filter' => ...])` ✓.
-- Coverage: `tests/Feature/Music/ArticleTest.php`.
+- **AN ARTICLE MAY BE ABOUT ANY TRACK.** The pinned track is a
+  REFERENCE, not a possession: an article is a piece of writing
+  ABOUT a song, so anybody may write about any track on the site.
+  - The editor's picker (`App\Livewire\Articles\Editor::
+    trackResults()`) offers the PUBLIC tracks of the WHOLE site,
+    filtered by a search term (`trackSearch`) -- it used to offer
+    the acting persona's own tracks in a `<select>`, which cannot
+    carry a catalogue.
+  - The `?track={id}` deep link (`/articles/new?track=42`, the
+    track page's sidebar button) pre-pins the track when the
+    writer may **SEE** it (`Gate::allows('view')`), not when they
+    may UPDATE it.
+  - A PRIVATE track of somebody else is refused everywhere: the
+    article's page renders the pinned track's title, so it would
+    leak (`pinTrack()` and `save()` both check it).
+- The track page's sidebar "Articles" block carries a **"Write an
+  article about this track"** button for a signed-in account
+  (`data-test="track-sidebar-write-article"`).
+- Coverage: `tests/Feature/Music/ArticleTest.php`,
+  `tests/Feature/Music/ArticleTrackReferenceTest.php`.
 
 ### The services (what a persona offers)
 

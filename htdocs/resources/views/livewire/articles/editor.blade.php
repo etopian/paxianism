@@ -44,21 +44,115 @@
             @enderror
         </div>
 
-        <div class="space-y-2">
-            <label for="article-track" class="block text-sm font-medium">Pinned track (optional)</label>
-            <select
-                id="article-track"
-                wire:model="trackId"
-                class="block w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-800"
-                data-test="article-editor-track-select"
-            >
-                <option value="">— No track —</option>
-                @foreach ($this->userTracks as $track)
-                    <option value="{{ $track->id }}">{{ $track->title }}</option>
-                @endforeach
-            </select>
+        {{-- The PINNED TRACK. An article can be written about ANY
+             track on the site -- the pinned track is a reference,
+             not a possession -- so the picker offers the whole
+             catalogue and it is searchable. --}}
+        <div class="space-y-2" data-test="article-editor-track-picker">
+            <label for="article-track-search" class="block text-sm font-medium">
+                {{ __('Pinned track (optional)') }}
+            </label>
+
+            @if ($this->pinnedTrack !== null)
+                {{-- The pinned track --}}
+                <div
+                    class="flex items-center gap-3 rounded-md border border-zinc-200 bg-zinc-50 p-2 dark:border-zinc-700 dark:bg-zinc-800"
+                    data-test="article-editor-track-pinned"
+                >
+                    @if ($this->pinnedTrack->cover_image_path)
+                        <img
+                            src="{{ $this->pinnedTrack->coverThumbUrl() }}"
+                            alt=""
+                            class="h-10 w-10 shrink-0 rounded object-cover"
+                        />
+                    @else
+                        <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded bg-zinc-200 text-zinc-500 dark:bg-zinc-700">
+                            <flux:icon.musical-note class="h-4 w-4" />
+                        </span>
+                    @endif
+                    <div class="min-w-0 flex-1">
+                        <p class="truncate text-sm font-medium text-zinc-900 dark:text-zinc-100" data-test="article-editor-track-pinned-title">
+                            {{ $this->pinnedTrack->title }}
+                        </p>
+                        <p class="truncate text-xs text-zinc-500 dark:text-zinc-400">
+                            {{ $this->pinnedTrack->persona->name }}
+                        </p>
+                    </div>
+                    <flux:button
+                        type="button"
+                        icon="x-mark"
+                        size="sm"
+                        variant="ghost"
+                        class="shrink-0 whitespace-nowrap"
+                        wire:click="clearTrack"
+                        wire:loading.attr="disabled"
+                        wire:target="clearTrack"
+                        data-test="article-editor-track-clear"
+                    >
+                        {{ __('Remove') }}
+                    </flux:button>
+                </div>
+            @else
+                {{-- The search + the results --}}
+                <input
+                    id="article-track-search"
+                    type="search"
+                    wire:model.live.debounce.300ms="trackSearch"
+                    placeholder="{{ __('Search the tracks') }}"
+                    class="block w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-700 placeholder-zinc-400 focus:border-rose-500 focus:ring-rose-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200"
+                    data-test="article-editor-track-search"
+                />
+
+                @if (count($this->trackResults) > 0)
+                    <ul
+                        class="max-h-48 divide-y divide-zinc-100 overflow-y-auto rounded-md border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-700"
+                        data-test="article-editor-track-results"
+                    >
+                        @foreach ($this->trackResults as $track)
+                            <li>
+                                <button
+                                    type="button"
+                                    wire:click="pinTrack({{ (int) $track->id }})"
+                                    wire:loading.attr="disabled"
+                                    wire:target="pinTrack"
+                                    class="flex w-full items-center gap-3 px-3 py-2 text-left transition hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                                    data-test="article-editor-track-option"
+                                >
+                                    @if ($track->cover_image_path)
+                                        <img
+                                            src="{{ $track->coverThumbUrl() }}"
+                                            alt=""
+                                            class="h-8 w-8 shrink-0 rounded object-cover"
+                                        />
+                                    @else
+                                        <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-zinc-200 text-zinc-500 dark:bg-zinc-700">
+                                            <flux:icon.musical-note class="h-3.5 w-3.5" />
+                                        </span>
+                                    @endif
+                                    <span class="min-w-0 flex-1">
+                                        <span class="block truncate text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                                            {{ $track->title }}
+                                        </span>
+                                        <span class="block truncate text-xs text-zinc-500 dark:text-zinc-400">
+                                            {{ $track->persona->name }}
+                                        </span>
+                                    </span>
+                                </button>
+                            </li>
+                        @endforeach
+                    </ul>
+                @else
+                    <p
+                        class="rounded-md border border-dashed border-zinc-200 p-3 text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400"
+                        data-test="article-editor-track-empty"
+                    >
+                        {{ __('No track matches your search.') }}
+                    </p>
+                @endif
+            @endif
+
             @error('trackId')
-                <p class="text-sm text-rose-600 dark:text-rose-400">{{ $message }}</p>
+                <p class="text-sm text-rose-600 dark:text-rose-400" data-test="article-editor-track-error">{{ $message }}</p>
             @enderror
         </div>
 

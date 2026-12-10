@@ -786,21 +786,35 @@ class ArticleTest extends TestCase
             ->assertSet('trackId', $track->id);
     }
 
-    public function test_articles_create_route_ignores_track_query_param_for_other_users_tracks(): void
+    public function test_articles_create_route_pins_any_public_track(): void
     {
-        // A user can only pin their
-        // OWN tracks. Sending
-        // `?track=ID` for someone
-        // else's track must be
-        // silently ignored (no
-        // exception, just no
-        // pre-fill).
+        // ANYBODY may write about ANY track: an article is a
+        // piece of writing ABOUT a song, and the pinned track is a
+        // reference -- not a possession. The deep link from the
+        // track page's sidebar therefore pre-pins the track.
         $user = User::factory()->create(['username' => 'sami']);
         $other = User::factory()->create(['username' => 'other']);
-        $otherTrack = Track::factory()->for(PersonaTest::personaOf($other))->create();
+        $otherTrack = Track::factory()->for(PersonaTest::personaOf($other))->create(['is_public' => true]);
 
         Livewire::actingAs($user)
             ->withQueryParams(['track' => $otherTrack->id])
+            ->test(Editor::class)
+            ->assertSet('trackId', $otherTrack->id);
+    }
+
+    public function test_articles_create_route_ignores_a_private_track_of_somebody_else(): void
+    {
+        // A private track of somebody else must stay out of
+        // reach: the article's page renders the pinned track's
+        // title.
+        $user = User::factory()->create(['username' => 'sami']);
+        $other = User::factory()->create(['username' => 'other']);
+        $privateTrack = Track::factory()
+            ->for(PersonaTest::personaOf($other))
+            ->create(['is_public' => false]);
+
+        Livewire::actingAs($user)
+            ->withQueryParams(['track' => $privateTrack->id])
             ->test(Editor::class)
             ->assertSet('trackId', null);
     }

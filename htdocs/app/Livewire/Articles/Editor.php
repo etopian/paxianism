@@ -84,6 +84,15 @@ class Editor extends Component
 
     public ?int $trackId = null;
 
+    /**
+     * The search term that filters the track picker.
+     *
+     * An article can be written about ANY track on the site, so
+     * the picker offers the whole catalogue -- and it has to be
+     * searchable.
+     */
+    public string $trackSearch = '';
+
     public bool $isPublic = true;
 
     public bool $removeCover = false;
@@ -134,34 +143,97 @@ class Editor extends Component
     public string $uploadedImageAlt = '';
 
     /**
-     * Cached list of the user's own
-     * public tracks, for the "pin to a
-     * track" dropdown. The dropdown
-     * is opt-in: an article can be
-     * saved with no track pinned
-     * (text-only or image-only).
+     * The PUBLIC tracks the picker offers -- the whole
+     * catalogue, filtered by the search term.
+     *
+     * An article is a piece of writing ABOUT a song, so the
+     * pinned track is a REFERENCE: anybody may write about any
+     * track on the site (the writer does not have to own it).
+     * Only PUBLIC tracks are offered -- a private track of
+     * somebody else must not leak its title through the picker.
      *
      * @return Collection<int, Track>
      */
     #[Computed]
-    public function userTracks()
+    public function trackResults(): Collection
     {
-        // The picker offers the tracks of the persona the account
-        // is ACTING as (tracks are persona-authored now; a bare
-        // account owns none). A visitor without an active persona
-        // (the editor requires auth, but a deleted persona is
-        // still possible) gets an empty list.
-        $persona = ActingPersona::current();
+        $query = Track::query()
+            ->where('is_public', true)
+            ->with('persona:id,name,slug');
 
-        if ($persona === null) {
-            return Track::query()->whereRaw('1 = 0')->get(['id', 'title', 'slug']);
+        $search = trim($this->trackSearch);
+
+        if ($search !== '') {
+            $query->where('title', 'like', '%'.$search.'%');
         }
 
-        return Track::query()
-            ->where('persona_id', $persona->id)
+        return $query
             ->orderByDesc('created_at')
-            ->limit(50)
-            ->get(['id', 'title', 'slug']);
+            ->limit(25)
+            ->get();
+    }
+
+    /**
+     * The track the article is pinned to, looked up again (the id
+     * arrives from the browser).
+     *
+     * Null when nothing is pinned -- the picker is opt-in: an
+     * article can be saved with no track (text-only or
+     * image-only).
+     */
+    #[Computed]
+    public function pinnedTrack(): ?Track
+    {
+        if ($this->trackId === null || $this->trackId <= 0) {
+            return null;
+        }
+
+        $track = Track::query()
+            ->with('persona:id,name,slug')
+            ->find($this->trackId);
+
+        if ($track === null) {
+            return null;
+        }
+
+        // A track the writer may not see must not be pinned: the
+        // article's page renders its title.
+        if (! Gate::allows('view', $track)) {
+            return null;
+        }
+
+        return $track;
+    }
+
+    /**
+     * Pin the picked track to the article.
+     *
+     * The id arrives from the browser, so the track is looked up
+     * again and the POLICY decides: a private track of somebody
+     * else is refused.
+     */
+    public function pinTrack(int $trackId): void
+    {
+        $track = Track::query()->find($trackId);
+
+        if ($track === null || ! Gate::allows('view', $track)) {
+            $this->addError('trackId', __('You may not write about that track.'));
+
+            return;
+        }
+
+        $this->trackId = (int) $track->id;
+        $this->trackSearch = '';
+        $this->resetErrorBag();
+    }
+
+    /**
+     * Unpin the track.
+     */
+    public function clearTrack(): void
+    {
+        $this->trackId = null;
+        $this->resetErrorBag();
     }
 
     /**
@@ -227,18 +299,18 @@ class Editor extends Component
         // track page can deep-link
         // straight into the editor
         // with the track pre-pinned.
-        // We verify the track belongs
-        // to the current user so a
-        // user can't pin someone
-        // else's track from the
-        // URL.
+        //
+        // ANYBODY may write about ANY track: the pinned track is
+        // a reference, not a possession. The only rule is that
+        // the writer may SEE the track (a private track of
+        // somebody else would leak its title).
         $trackId = request()->query('track');
         if ($trackId !== null && is_numeric($trackId)) {
             $user = Auth::user();
             $track = Track::query()
                 ->where('id', (int) $trackId)
                 ->first();
-            if ($track !== null && $user !== null && Gate::forUser($user)->allows('update', $track)) {
+            if ($track !== null && $user !== null && Gate::forUser($user)->allows('view', $track)) {
                 $this->trackId = $track->id;
             }
         }
@@ -252,6 +324,20 @@ class Editor extends Component
         }
 
         $validated = $this->validate();
+
+        // The pinned track must be one the writer may SEE: the
+        // article's page renders its title, so a private track of
+        // somebody else must never be pinned (the id arrives from
+        // the browser).
+        if ($validated['trackId'] !== null && $validated['trackId'] !== '') {
+            $pinned = Track::query()->find((int) $validated['trackId']);
+
+            if ($pinned === null || ! Gate::forUser($user)->allows('view', $pinned)) {
+                $this->addError('trackId', __('You may not write about that track.'));
+
+                return;
+            }
+        }
 
         $isNew = $this->article === null;
         $article = $this->article ?? new Article;

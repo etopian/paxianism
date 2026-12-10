@@ -363,5 +363,22 @@
                 {{ __('No articles about this track yet.') }}
             </p>
         @endforelse
+
+        {{-- "Write an article about this track" -- ANYBODY may
+             write about ANY track: the article is a piece of
+             writing ABOUT the song, and the pinned track is a
+             reference. The link carries the track id, so the
+             editor opens with it pre-pinned. --}}
+        @auth
+            <a
+                href="{{ route('articles.create', ['track' => $track->id]) }}"
+                wire:navigate
+                class="mt-3 inline-flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 transition hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                data-test="track-sidebar-write-article"
+            >
+                <flux:icon.document-text class="h-3.5 w-3.5" />
+                {{ __('Write an article about this track') }}
+            </a>
+        @endauth
     </section>
 </aside>
