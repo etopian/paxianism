@@ -2344,6 +2344,7 @@
                 ]"
                 :cover-colors="$track->cover_colors"
                 :articles="$referencingArticles"
+                :related-tracks="$relatedTracks"
             />
         </div>
     </div>

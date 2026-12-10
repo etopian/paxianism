@@ -107,6 +107,13 @@
              card's "Add to playlist" item. --}}
         <livewire:playlists.add-track-modal />
 
+        {{-- The "add as related track" modal. Same story as the
+             "add to playlist" one above: the kebab menu on any
+             track card opens it. It listens for a
+             `show-track-related` window event dispatched by the
+             card's "Add as related track" item. --}}
+        <livewire:tracks.related-track-modal />
+
         @persist('toast')
             <flux:toast.group>
                 <flux:toast />

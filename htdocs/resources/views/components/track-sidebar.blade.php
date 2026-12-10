@@ -43,7 +43,7 @@
     stays above the fold.
 --}}
 
-@props(['track', 'owner', 'stats', 'coverColors' => null, 'articles' => null])
+@props(['track', 'owner', 'stats', 'coverColors' => null, 'articles' => null, 'relatedTracks' => null])
 
 {{--
     Cover-color tint. The track's cover image
@@ -244,6 +244,85 @@
                 </dd>
             </div>
         </dl>
+    </section>
+
+    {{-- RELATED TRACKS -- the tracks the artist linked
+         to this one ("more from this artist"). The list
+         is filtered through the policy on the server, so
+         it holds exactly the tracks the viewer may open.
+
+         Every row is the related track's COVER and its
+         TITLE, and the "add to playlist" button opens the
+         LAYOUT-LEVEL modal (the same one the track card's
+         kebab menu opens) -- the dispatch lives in
+         `resources/js/related-tracks.js`, because the
+         CSP-safe build of Alpine can neither parse a
+         function body in an inline expression nor resolve
+         `window`. --}}
+    <section
+        class="rounded-lg border border-zinc-200 bg-white/80 p-4 backdrop-blur-sm dark:border-zinc-700 dark:bg-zinc-900/70"
+        x-data="relatedTracks"
+        data-test="track-sidebar-related"
+    >
+        <h2 class="mb-3 text-sm font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400">
+            {{ __('Related tracks') }}
+        </h2>
+
+        @php($relatedList = collect($relatedTracks ?? []))
+        @forelse ($relatedList as $related)
+            <div
+                class="group mb-2 flex items-center gap-2 last:mb-0"
+                data-test="track-sidebar-related-row"
+            >
+                <a
+                    href="{{ route('tracks.show', ['persona' => $related->persona->slug, 'track' => $related->slug]) }}"
+                    wire:navigate
+                    class="flex min-w-0 flex-1 items-center gap-2"
+                    data-test="track-sidebar-related-link"
+                >
+                    @if ($related->cover_image_path)
+                        <img
+                            src="{{ $related->coverThumbUrl() }}"
+                            alt=""
+                            class="h-9 w-9 shrink-0 rounded object-cover"
+                            data-test="track-sidebar-related-cover"
+                        />
+                    @else
+                        <span
+                            class="flex h-9 w-9 shrink-0 items-center justify-center rounded bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
+                            data-test="track-sidebar-related-cover-placeholder"
+                        >
+                            <flux:icon.musical-note class="h-4 w-4" />
+                        </span>
+                    @endif
+                    <span class="min-w-0">
+                        <span class="block truncate text-sm font-medium text-zinc-900 group-hover:underline dark:text-zinc-100" data-test="track-sidebar-related-title">
+                            {{ $related->title ?? __('Untitled track') }}
+                        </span>
+                        <span class="block truncate text-xs text-zinc-500 dark:text-zinc-400">
+                            {{ $related->persona->name }}
+                        </span>
+                    </span>
+                </a>
+
+                @auth
+                    <button
+                        type="button"
+                        x-on:click="addToPlaylist({{ (int) $related->id }})"
+                        class="shrink-0 rounded-md p-1 text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                        aria-label="{{ __('Add :title to a playlist', ['title' => $related->title]) }}"
+                        title="{{ __('Add to playlist') }}"
+                        data-test="track-sidebar-related-add-to-playlist"
+                    >
+                        <flux:icon.plus class="h-4 w-4" />
+                    </button>
+                @endauth
+            </div>
+        @empty
+            <p class="text-xs text-zinc-500 dark:text-zinc-400" data-test="track-sidebar-related-empty">
+                {{ __('No related tracks yet.') }}
+            </p>
+        @endforelse
     </section>
 
     {{-- ARTICLES -- the articles that reference this

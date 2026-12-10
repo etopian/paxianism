@@ -64,6 +64,14 @@
              playlist" item. --}}
         <livewire:playlists.add-track-modal />
 
+        {{-- The "add as related track" modal, mounted at the
+             layout level too: the kebab menu on any track card
+             (Stream, Profile, Library, a playlist, the search
+             results, ...) can open it. It listens for a
+             `show-track-related` window event dispatched by the
+             card's "Add as related track" item. --}}
+        <livewire:tracks.related-track-modal />
+
         {{-- The toast group. Flux renders the toasts here; the
              in-app layout has the same group. Without it, a
              `Flux::toast()` fired on a public page (the stream,

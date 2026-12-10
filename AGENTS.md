@@ -2715,6 +2715,69 @@ Coverage: `tests/Feature/Music/ProcessingTracksTest.php`.
   `add-track-to-playlist-create`, `add-track-to-playlist-close`.
 - Coverage: `tests/Feature/Music/AddTrackToPlaylistModalTest.php`.
 
+### The related tracks (the data layer)
+
+- A track can carry a list of **RELATED TRACKS** -- the tracks
+  that go well with it ("more from this artist"). The pair lives
+  in the self-referencing pivot `related_tracks`
+  (`database/migrations/2026_12_25_000001_create_related_tracks_table.php`):
+  `track_id` (the HOST -- the track that carries the block),
+  `related_track_id` (the track listed in it), `position` (the
+  order of the block) and a unique index on the pair.
+- **THE RELATION IS ORIENTED, NOT SYMMETRIC.** A can be related
+  to B while B says nothing about A, so the two columns are not
+  interchangeable. `Track::relatedTracks()` reads the block (the
+  host's side) and `Track::relatedTo()` reads the other side.
+- The rows CASCADE on delete (both foreign keys): a related track
+  of a deleted track must not outlive it.
+- **The relation belongs to the ARTIST.** The two actions are
+  `App\Livewire\Actions\AddRelatedTrack` and
+  `App\Livewire\Actions\RemoveRelatedTrack`:
+  - the actor must be able to **MANAGE the host track** -- the
+    rule lives in the policy (`TrackPolicy::update`: a manager of
+    the publishing persona, or the contributor who uploaded it);
+  - the **related track must be VISIBLE** to the actor (`Track::
+    isVisibleTo()`): the block renders the related track's title
+    and its cover, so a private track of a stranger must never
+    leak through it;
+  - a track is never related to itself, and the same pair twice
+    is a no-op;
+  - the rate limit is 60 relations a minute per account
+    (`App\Support\Throttle::hit('related-tracks:<id>', 60, 60)`);
+  - both actions take a **nullable** actor and refuse a guest with
+    an `AuthorizationException` -- they are safe to call with one.
+- The relation still carries the model's global scopes
+  (`processed`, `persona_not_blocked`), so a track that is still
+  being processed or that belongs to a blocked persona never shows
+  up in the block.
+- **The "Add as related track" item** lives in the kebab menu of
+  the SoundCloud track card (next to "Add to playlist",
+  `data-test="track-card-soundcloud-add-as-related"`). It opens
+  the LAYOUT-LEVEL modal
+  (`App\Livewire\Tracks\RelatedTrackModal`, mounted in both
+  layouts) -- the card dispatches the `show-track-related` window
+  event and the modal listens with Alpine
+  (`x-on:show-track-related.window="$wire.openForTrack($event.detail.id)"`),
+  NOT with a Livewire `#[On]` handler.
+  - The modal lists the ACTIVE PERSONA's own tracks with a search
+    over them (`wire:model.live.debounce.300ms="search"`); the
+    picked one becomes the HOST -- the card's track is attached to
+    it as a related track.
+- **The "Related tracks" block** sits in the track page's sidebar
+  (`resources/views/components/track-sidebar.blade.php`): each row
+  is the related track's COVER and its TITLE, plus a button that
+  opens the "add to playlist" modal for it. The list is filtered
+  through the policy on the server (`Tracks\Show::relatedTracks()`),
+  so a private track of a stranger never leaks its title or its
+  cover.
+  - The dispatch for that button lives in
+    `resources/js/related-tracks.js` (the CSP-safe build of Alpine
+    can neither parse a function body in an inline expression nor
+    resolve `window`).
+- Coverage: `tests/Feature/Music/RelatedTracksTest.php`,
+  `tests/Feature/Music/RelatedTrackModalTest.php`,
+  `tests/Feature/Music/RelatedTracksSidebarTest.php`.
+
 ### Music polish (Phase 5)
 
 - **Profile updates via action.** `App\Livewire\Actions\UpdateProfile`

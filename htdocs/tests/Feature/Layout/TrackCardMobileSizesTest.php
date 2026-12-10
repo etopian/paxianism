@@ -123,9 +123,9 @@ class TrackCardMobileSizesTest extends TestCase
 
         // The things that are NOT footer action buttons keep their
         // size: the More-menu item icons (Download, Add to
-        // playlist, Post to community) and the comment composer's
-        // send icon.
-        $this->assertSame(5, substr_count($html, '"h-3.5 w-3.5'));
+        // playlist, Add as related track, Post to community) and
+        // the comment composer's send icon.
+        $this->assertSame(6, substr_count($html, '"h-3.5 w-3.5'));
     }
 
     public function test_the_add_to_queue_button_is_thirty_percent_bigger_on_mobile(): void

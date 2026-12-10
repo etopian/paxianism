@@ -97,6 +97,24 @@ export function registerTrackCard(Alpine) {
                 },
             }));
         },
+
+        // Open the "add as related track" modal.
+        //
+        // The modal is a top-level Livewire component (mounted in
+        // the layout), so it is reached through a window event --
+        // the card itself does not know anything about it.
+        //
+        // The menu is closed BEFORE the dispatch, for the same
+        // reason as `addToPlaylist()` above.
+        addAsRelatedTrack() {
+            this.closeMore();
+
+            window.dispatchEvent(new CustomEvent('show-track-related', {
+                detail: {
+                    id: this.trackId,
+                },
+            }));
+        },
     }));
 
     // The inline comment form of a track card.

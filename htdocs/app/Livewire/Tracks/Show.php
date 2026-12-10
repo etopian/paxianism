@@ -54,6 +54,7 @@ use Livewire\WithFileUploads;
  * @property-read bool $isStuckProcessing
  * @property-read bool $canReplaceAudio
  * @property-read Collection<int, Article> $referencingArticles
+ * @property-read Collection<int, Track> $relatedTracks
  */
 #[Layout('layouts.landing')]
 #[Title('Track')]
@@ -1217,6 +1218,30 @@ class Show extends Component
             ->values();
     }
 
+    /**
+     * The tracks related to this one -- the sidebar's "Related
+     * tracks" block.
+     *
+     * Only the tracks the VIEWER may see are listed: the block
+     * renders the related track's title and its cover, so a private
+     * track of somebody else must not leak through it. The
+     * relation itself is read through the model's global scopes
+     * (`processed`, `persona_not_blocked`), so a track that is
+     * still being processed or that belongs to a blocked persona
+     * never shows up.
+     *
+     * @return Collection<int, Track>
+     */
+    #[Computed]
+    public function relatedTracks(): Collection
+    {
+        return $this->track->relatedTracks()
+            ->with('persona:id,name,slug')
+            ->get()
+            ->filter(fn (Track $related): bool => Gate::allows('view', $related))
+            ->values();
+    }
+
     public function render(): View
     {
         // The SEO metadata of the page: the title, the
@@ -1262,6 +1287,9 @@ class Show extends Component
             // The articles that reference this track -- the
             // sidebar's "Articles" block.
             'referencingArticles' => $this->referencingArticles,
+            // The tracks related to this one -- the sidebar's
+            // "Related tracks" block.
+            'relatedTracks' => $this->relatedTracks,
         ]);
     }
 }

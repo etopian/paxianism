@@ -425,6 +425,43 @@ class Track extends Model
     }
 
     /**
+     * The tracks related to this one -- the "Related tracks"
+     * block of the track page's sidebar.
+     *
+     * The relation is ORIENTED: this track is the HOST (the one
+     * carrying the block), the related track is the one listed in
+     * it. The other side is `relatedTo()`.
+     *
+     * The tracks the relation returns still carry the model's
+     * global scopes (`processed`, `persona_not_blocked`), so a
+     * track that is still being processed or that belongs to a
+     * blocked persona never shows up in the block.
+     *
+     * @return BelongsToMany<Track, $this>
+     */
+    public function relatedTracks(): BelongsToMany
+    {
+        return $this->belongsToMany(Track::class, 'related_tracks', 'track_id', 'related_track_id')
+            ->withPivot('position')
+            ->withTimestamps()
+            ->orderBy('related_tracks.position');
+    }
+
+    /**
+     * The tracks this one is related TO -- the other side of the
+     * relation (the tracks whose "Related tracks" block lists
+     * this track).
+     *
+     * @return BelongsToMany<Track, $this>
+     */
+    public function relatedTo(): BelongsToMany
+    {
+        return $this->belongsToMany(Track::class, 'related_tracks', 'related_track_id', 'track_id')
+            ->withPivot('position')
+            ->withTimestamps();
+    }
+
+    /**
      * Use the slug as the route key.
      */
     public function getRouteKeyName(): string
