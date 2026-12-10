@@ -885,10 +885,11 @@ docker compose up -d --build
 
 ### The hero of the logged-out front page
 
-- The front page (`/`, `/stream`) opens with a HERO for visitors
-  who have not signed in (`resources/views/livewire/stream/index.blade.php`).
-  A signed-in user goes straight to the feed -- there is no hero
-  for them.
+- The front page (`/`) opens with a HERO for visitors who have not
+  signed in (`resources/views/livewire/home/index.blade.php`).
+  A signed-in user goes straight to the curated list -- there is no
+  hero for them. (The hero belongs to the FRONT PAGE only: the
+  stream `/stream` is the plain feed of the latest tracks.)
 - The hero carries the **mission**, not a product slogan: the
   headline is the About page's tagline ("Music with a conscience.
   Culture with a purpose.") next to the brand mark
@@ -3240,21 +3241,50 @@ Coverage: `tests/Feature/Music/ProcessingTracksTest.php`.
   the channel auth for manager/stranger/guest, and the CSP origin
   builder).
 
-### The promoted tracks (the logged-out front page)
+### The promoted tracks (the curated front page)
 
 - A track carries an **`is_promoted`** flag (migration
-  `2026_12_06_000001_add_is_promoted_to_tracks_table.php`, indexed).
-  A PROMOTED track is the one an administrator puts on the front
-  page the visitors see BEFORE they sign in.
-- **The front page shows DIFFERENT feeds depending on the visitor:**
-  - a **visitor** (not signed in) sees ONLY the promoted tracks --
-    `Stream\Index::tracks()` adds `->promoted()` when
-    `showsPromotedOnly` is true (i.e. `Auth::check()` is false).
-    The heading is "Featured tracks" and the empty state says
-    "No featured tracks yet. Check back soon."
-  - a **signed-in user** sees the latest public tracks, as before.
-  Both `/` and `/stream` are the same component, so the rule applies
-  to both.
+  `2026_12_06_000001_add_is_promoted_to_tracks_table.php`, indexed)
+  and a **`promoted_position`** (migration
+  `2026_12_26_000001_add_promoted_position_to_tracks_table.php`,
+  nullable). A PROMOTED track is the one an administrator puts on
+  the front page the visitors see BEFORE they sign in; the position
+  is its place in that curated list.
+- **The FRONT PAGE and the STREAM are two pages of their own:**
+  - `/` is the FRONT PAGE (`App\Livewire\Home\Index`): the
+    curated list -- the PROMOTED tracks, in the administrator's
+    order (`Track::promoted()` orders by `promoted_position`, the
+    tracks without a place last). The heading is "Featured tracks"
+    and the empty state says "No featured tracks yet. Check back
+    soon." The mission HERO lives here (it is written for the
+    visitor who has not signed in yet).
+  - `/stream` is the STREAM (`App\Livewire\Stream\Index`): the
+    feed of the latest public tracks -- the signed-in user's
+    discovery feed (the header's "Stream" item points at it).
+  - The two share the `<x-track-feed>` component (the cards + the
+    paginator), so the two pages always look the same.
+- **The front page's query is deliberately narrow:** `is_public =
+  true` AND `is_promoted = true` AND the `processed` global scope
+  hides the tracks whose waveform is not ready AND the
+  `persona_not_blocked` global scope hides the tracks of a blocked
+  persona. A track that is promoted but private (or still
+  processing) never shows up there.
+- **THE ADMIN PAGE `/admin/promoted`** ("Front page tracks",
+  `App\Livewire\Admin\PromotedTracks`, the menu entry in
+  `resources/views/layouts/admin.blade.php`) is where the list is
+  curated: promote a track, take one off, and REORDER it.
+  - The order is edited with drag & drop (the whole new order
+    travels to the server, which persists it -- the rows are
+    rendered by the server, so a drop does not move a row on its
+    own). The drag & drop lives in
+    `resources/js/promoted-tracks.js` (the CSP-safe build of Alpine
+    can neither parse a function body in an inline expression nor
+    resolve `window`).
+  - Native HTML5 drag and drop does not work on a touch screen,
+    so the up / down chevrons are the fallback there.
+  - The action is `App\Livewire\Admin\Actions\ReorderPromotedTracks`
+    and the permission is the `promote-tracks` one (the policy
+    ability is `TrackPolicy::reorderPromoted`).
 - **The promote button lives on the track card**
   (`resources/views/components/track-card-soundcloud.blade.php`), in
   the footer action row next to the owner-only "Edit" button. It is

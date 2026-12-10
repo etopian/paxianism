@@ -37,8 +37,8 @@ class WaveformPeaksUrlTest extends TestCase
         $user = User::factory()->create();
         Track::factory()->for(PersonaTest::personaOf($user))->create();
 
-        // Signed in: the front page shows the latest public tracks.
-        $html = $this->actingAs($user)->get(route('home'))->assertOk()->getContent();
+        // The stream shows the latest public tracks.
+        $html = $this->actingAs($user)->get(route('stream.index'))->assertOk()->getContent();
 
         $this->assertStringContainsString('/peaks', $html);
         $this->assertStringNotContainsString('/storage/audio/', $html);

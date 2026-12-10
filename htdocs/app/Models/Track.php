@@ -39,6 +39,7 @@ use Laravel\Scout\Searchable;
  * @property bool $is_public
  * @property bool $is_downloadable
  * @property bool $is_promoted
+ * @property int|null $promoted_position
  * @property bool $contains_music
  * @property bool $is_explicit
  * @property bool $offline_listening
@@ -92,6 +93,7 @@ use Laravel\Scout\Searchable;
     'is_public',
     'is_downloadable',
     'is_promoted',
+    'promoted_position',
     'tags',
     'lyrics',
     'artists',
@@ -297,6 +299,7 @@ class Track extends Model
             'is_public' => 'boolean',
             'is_downloadable' => 'boolean',
             'is_promoted' => 'boolean',
+            'promoted_position' => 'integer',
             'contains_music' => 'boolean',
             'is_explicit' => 'boolean',
             'offline_listening' => 'boolean',
@@ -708,11 +711,19 @@ class Track extends Model
      * Limit the query to the PROMOTED tracks -- the ones an
      * administrator put on the front page of the logged-out site.
      *
+     * The list is read in the ADMINISTRATOR's order
+     * (`promoted_position`, set by the drag & drop on the admin
+     * page); a track without a place in that order (an old row, or
+     * one promoted before the column existed) sorts last.
+     *
      * @param  Builder<Track>  $query
      */
     public function scopePromoted(Builder $query): void
     {
-        $query->where('is_promoted', true);
+        $query->where('is_promoted', true)
+            ->orderByRaw('promoted_position IS NULL')
+            ->orderBy('promoted_position')
+            ->orderByDesc('created_at');
     }
 
     /**

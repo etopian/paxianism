@@ -110,6 +110,20 @@ class TrackPolicy extends Policy
     }
 
     /**
+     * Whether the account may CURATE the front page -- the ordered
+     * list of the promoted tracks the visitors see before they sign
+     * in.
+     *
+     * The ability is about the list, not about one track, so it
+     * takes no track: it only asks for the `promote-tracks`
+     * permission (the same one the promote button needs).
+     */
+    public function reorderPromoted(User $user): bool
+    {
+        return $this->permits($user, UserPermission::PromoteTracks);
+    }
+
+    /**
      * Whether the account may read the audience analytics of the
      * track (who listened, from where).
      */

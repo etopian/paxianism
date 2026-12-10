@@ -104,9 +104,11 @@ final class MainMenu
                 'icon' => 'musical-note',
                 'route' => 'stream.index',
                 'placement' => self::PLACEMENT_PRIMARY,
-                // Legacy `/home` redirect lands on Stream; both
-                // route names resolve to the Stream page.
-                'routes' => ['stream.index', 'home'],
+                // The front page (`/`) is a page of its own now
+                // (the curated list of promoted tracks), so the
+                // bar's "Stream" item is active on the stream
+                // only.
+                'routes' => ['stream.index'],
             ],
             [
                 'key' => 'communities',

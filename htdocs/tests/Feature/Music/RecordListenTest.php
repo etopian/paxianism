@@ -175,7 +175,8 @@ class RecordListenTest extends TestCase
         $user = User::factory()->create();
         Track::factory()->for(PersonaTest::personaOf($user))->create(['plays_count' => 7]);
 
-        $html = $this->actingAs($user)->get(route('home'))->assertOk()->getContent();
+        // The stream shows the latest public tracks.
+        $html = $this->actingAs($user)->get(route('stream.index'))->assertOk()->getContent();
 
         $this->assertStringContainsString('data-test="track-card-soundcloud-plays"', $html);
         $this->assertStringContainsString('playCount: 7', $html);

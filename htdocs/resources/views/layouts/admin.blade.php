@@ -99,6 +99,16 @@
                 >
                     {{ __('Processing tracks') }}
                 </flux:sidebar.item>
+
+                <flux:sidebar.item
+                    icon="sparkles"
+                    :href="route('admin.promoted')"
+                    :current="request()->routeIs('admin.promoted')"
+                    wire:navigate
+                    data-test="admin-nav-promoted"
+                >
+                    {{ __('Front page tracks') }}
+                </flux:sidebar.item>
             </flux:sidebar.group>
         </flux:sidebar.nav>
 

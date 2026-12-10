@@ -119,8 +119,17 @@ class SoundCloudCardOnAllListingPagesTest extends TestCase
         $viewPath = $this->resolveViewPath($componentClass);
         $this->assertNotNull($viewPath, "Could not resolve view path for {$componentClass}");
 
-        $contents = file_get_contents($viewPath);
-        $this->assertNotFalse($contents, "Could not read view file for {$componentClass}");
+        $contents = (string) file_get_contents($viewPath);
+
+        // A page that renders the SHARED feed component
+        // (`<x-track-feed>` -- the front page and the stream)
+        // carries the card inside it, so the shared component's
+        // source is part of the page's contract.
+        if (str_contains($contents, '<x-track-feed')) {
+            $contents .= "\n".(string) file_get_contents(
+                base_path('resources/views/components/track-feed.blade.php'),
+            );
+        }
 
         // The page MUST use the
         // SoundCloud-style card.

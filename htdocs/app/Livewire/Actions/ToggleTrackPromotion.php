@@ -50,7 +50,18 @@ class ToggleTrackPromotion
             throw new AuthorizationException($refusal);
         }
 
-        $track->forceFill(['is_promoted' => ! $track->is_promoted])->save();
+        $promoting = ! $track->is_promoted;
+
+        $track->forceFill([
+            'is_promoted' => $promoting,
+            // A promoted track joins the END of the curated list
+            // (the administrator reorders it with drag & drop on
+            // the admin page); an un-promoted one leaves the list
+            // and its place with it.
+            'promoted_position' => $promoting
+                ? (int) (Track::query()->where('is_promoted', true)->max('promoted_position') ?? 0) + 1
+                : null,
+        ])->save();
 
         return $track->is_promoted;
     }

@@ -11,7 +11,6 @@ use App\Support\Seo;
 use App\Support\SeoContext;
 use Illuminate\Contracts\View\View;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -20,20 +19,15 @@ use Livewire\WithoutUrlPagination;
 use Livewire\WithPagination;
 
 /**
- * Public discovery feed. Same component powers both `/` and `/stream`
- * so the canonical name (`stream.index`) and the legacy home URL both
- * show the same paginated list.
+ * The STREAM -- the feed of the latest public tracks (`/stream`).
  *
- * WHAT A VISITOR SEES depends on whether they are signed in:
- *
- *  - a VISITOR (not signed in) sees ONLY the PROMOTED tracks -- the
- *    ones an administrator put on the front page of the logged-out
- *    site (the `promote-tracks` permission). It is the curated face
- *    of the platform.
- *  - a SIGNED-IN user sees the latest public tracks, as before.
+ * It is the discovery feed of the signed-in user (the header's
+ * "Stream" item points at it). The CURATED list the visitors see
+ * before they sign in lives on its own page: the front page
+ * (`/`, `App\Livewire\Home\Index`), which shows the promoted
+ * tracks only.
  *
  * @property-read LengthAwarePaginator<int, Track> $tracks
- * @property-read bool $showsPromotedOnly
  */
 #[Layout('layouts.landing')]
 #[Title('Stream')]
@@ -50,52 +44,31 @@ class Index extends Component
     private const PER_PAGE = 12;
 
     /**
-     * Paginated public tracks. Eager-loads the uploader so the card
-     * partial doesn't N+1.
-     *
-     * A visitor gets the PROMOTED tracks only; a signed-in user gets
-     * the latest ones.
+     * The latest public tracks. Eager-loads the uploader so the
+     * card partial doesn't N+1.
      *
      * @return LengthAwarePaginator<int, Track>
      */
     #[Computed]
     public function tracks(): LengthAwarePaginator
     {
-        $query = Track::query()
+        return Track::query()
             ->where('is_public', true)
-            ->with('persona:id,name,slug,avatar_path,type');
-
-        if ($this->showsPromotedOnly) {
-            $query->promoted();
-        }
-
-        return $query
+            ->with('persona:id,name,slug,avatar_path,type')
             ->latest('created_at')
             ->paginate(self::PER_PAGE);
     }
 
-    /**
-     * Whether the feed is the curated one (the logged-out front
-     * page) or the "latest tracks" feed.
-     */
-    #[Computed]
-    public function showsPromotedOnly(): bool
-    {
-        return Auth::check() === false;
-    }
-
     public function render(): View
     {
-        // The SEO metadata of the front page. The home page and
-        // the stream are the same component, so each one
-        // canonicalizes to ITSELF.
-        app(SeoContext::class)->set(Seo::forHomePage(
-            request()->routeIs('home') ? route('home') : route('stream.index')
-        ));
+        // The SEO metadata of the stream page: the front page's own
+        // metadata (the site description and the structured data),
+        // but canonicalized to ITSELF -- the stream is a page of
+        // its own now.
+        app(SeoContext::class)->set(Seo::forHomePage(route('stream.index')));
 
         return view('livewire.stream.index', [
             'tracks' => $this->tracks,
-            'showsPromotedOnly' => $this->showsPromotedOnly,
         ]);
     }
 }

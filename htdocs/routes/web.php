@@ -12,6 +12,7 @@ use App\Livewire\About;
 use App\Livewire\Admin\Dashboard as AdminDashboard;
 use App\Livewire\Admin\Personas as AdminPersonas;
 use App\Livewire\Admin\ProcessingTracks as AdminProcessingTracks;
+use App\Livewire\Admin\PromotedTracks as AdminPromotedTracks;
 use App\Livewire\Admin\Roles as AdminRoles;
 use App\Livewire\Admin\Users as AdminUsers;
 use App\Livewire\Articles\Editor as ArticleEditor;
@@ -25,6 +26,7 @@ use App\Livewire\Communities\Posts\Show as CommunityPostShow;
 use App\Livewire\Communities\Settings as CommunitySettings;
 use App\Livewire\Communities\Show as CommunityShow;
 use App\Livewire\Communities\Submit as CommunitySubmit;
+use App\Livewire\Home\Index as HomeIndex;
 use App\Livewire\Install;
 use App\Livewire\Legal\Policy as PrivacyPolicy;
 use App\Livewire\Legal\Terms;
@@ -59,10 +61,19 @@ use Illuminate\Support\Facades\Route;
 // layer that guards the pages themselves.
 Broadcast::routes();
 
-// Public discovery. Both `/` and `/stream` render the same component;
+// Public discovery. The FRONT PAGE (`/`) and the STREAM
+// (`/stream`) are two pages of their own:
+//
+//  - `/` is the CURATED face of the platform: the PROMOTED tracks
+//    (the ones an administrator put there), with the mission hero
+//    for the visitors who have not signed in yet;
+//  - `/stream` is the feed of the latest public tracks -- the
+//    signed-in user's discovery feed (the header's "Stream" item
+//    points at it).
+//
 // `home` keeps the original route name so existing redirects / nav
 // links keep working, `stream.index` is the canonical paginated URL.
-Route::get('/', StreamIndex::class)->name('home');
+Route::get('/', HomeIndex::class)->name('home');
 Route::get('/stream', StreamIndex::class)->name('stream.index');
 
 // The mission statement of the platform ("/about"). It is a PUBLIC
@@ -329,6 +340,11 @@ Route::middleware(['auth', 'verified', EnsureUserCanAccessAdmin::class])
         Route::get('/users', AdminUsers::class)->name('users');
         Route::get('/personas', AdminPersonas::class)->name('personas');
         Route::get('/roles', AdminRoles::class)->name('roles');
+
+        // The curated list of the FRONT PAGE -- the promoted
+        // tracks the visitors see before they sign in, in the
+        // order the administrator set.
+        Route::get('/promoted', AdminPromotedTracks::class)->name('promoted');
 
         // The uploads that are stuck waiting for their waveform --
         // the diagnostic view for the admin panel.

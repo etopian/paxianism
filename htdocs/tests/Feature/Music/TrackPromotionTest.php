@@ -6,6 +6,7 @@ namespace Tests\Feature\Music;
 
 use App\Enums\UserPermission;
 use App\Enums\UserRole;
+use App\Livewire\Home\Index as HomeIndex;
 use App\Livewire\Stream\Index as StreamIndex;
 use App\Models\Permission;
 use App\Models\Role;
@@ -45,8 +46,22 @@ class TrackPromotionTest extends TestCase
         return $user->refresh();
     }
 
-    public function test_a_visitor_only_sees_the_promoted_tracks(): void
+    public function test_the_front_page_of_a_visitor_shows_only_the_promoted_tracks(): void
     {
+        $uploader = User::factory()->create();
+
+        Track::factory()->for(PersonaTest::personaOf($uploader))->create(['title' => 'Featured One', 'is_promoted' => true]);
+        Track::factory()->for(PersonaTest::personaOf($uploader))->create(['title' => 'Ordinary One', 'is_promoted' => false]);
+
+        Livewire::test(HomeIndex::class)
+            ->assertSee('Featured One')
+            ->assertDontSee('Ordinary One');
+    }
+
+    public function test_the_stream_shows_the_latest_tracks_promoted_or_not(): void
+    {
+        // The stream is the feed of the latest tracks -- the
+        // curated list lives on the front page.
         $uploader = User::factory()->create();
 
         Track::factory()->for(PersonaTest::personaOf($uploader))->create(['title' => 'Featured One', 'is_promoted' => true]);
@@ -54,7 +69,7 @@ class TrackPromotionTest extends TestCase
 
         Livewire::test(StreamIndex::class)
             ->assertSee('Featured One')
-            ->assertDontSee('Ordinary One');
+            ->assertSee('Ordinary One');
     }
 
     public function test_a_visitor_does_not_see_a_private_promoted_track(): void
@@ -63,7 +78,7 @@ class TrackPromotionTest extends TestCase
 
         Track::factory()->for(PersonaTest::personaOf($uploader))->private()->promoted()->create(['title' => 'Secret One']);
 
-        Livewire::test(StreamIndex::class)
+        Livewire::test(HomeIndex::class)
             ->assertDontSee('Secret One');
     }
 
@@ -88,7 +103,7 @@ class TrackPromotionTest extends TestCase
 
         Track::factory()->for(PersonaTest::personaOf($uploader))->create(['title' => 'Ordinary One']);
 
-        Livewire::test(StreamIndex::class)
+        Livewire::test(HomeIndex::class)
             ->assertSee('No featured tracks yet')
             ->assertDontSee('Ordinary One');
     }
