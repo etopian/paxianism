@@ -17,7 +17,16 @@
      error -- would otherwise wipe the
      document the visitor is typing). --}}
 
-<div class="mx-auto w-full max-w-[840px] space-y-6" data-test="service-editor">
+{{-- The editor fills the whole width too, so the
+     document looks the way it will look on the
+     page, and it sits in the SAME panel as the
+     read view (the zinc surface with a
+     hairline border) -- the form and the page
+     read as one thing. --}}
+<div
+    class="w-full space-y-6 rounded-xl border border-zinc-200 bg-zinc-50 p-5 shadow-sm sm:p-8 dark:border-zinc-700 dark:bg-zinc-800/40"
+    data-test="service-editor"
+>
     <header class="space-y-1">
         <h1 class="text-2xl font-semibold sm:text-3xl" data-test="service-editor-title">
             {{ $service === null ? __('New service') : __('Edit service') }}

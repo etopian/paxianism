@@ -2,9 +2,21 @@
      body_html is rendered to safe HTML on
      save (see `MarkdownRenderer` +
      `Article::boot()`) so this view just
-     `echo`s the cached HTML. --}}
+     `echo`s the cached HTML.
 
-<div class="mx-auto w-full max-w-[800px] space-y-6" data-test="article-show">
+     The content fills the WHOLE width of the
+     page and sits in a PANEL -- a zinc
+     surface with a hairline border and a
+     shadow, the same treatment the service
+     read view carries (and the same card the
+     community post uses). The palette is the
+     site's own -- zinc neutrals in both
+     appearances. --}}
+
+<div
+    class="w-full space-y-6 rounded-xl border border-zinc-200 bg-zinc-50 p-5 shadow-sm sm:p-8 dark:border-zinc-700 dark:bg-zinc-800/40"
+    data-test="article-show"
+>
     {{-- Article header --}}
     <header class="space-y-3" data-test="article-show-header">
         <h1 class="text-3xl font-bold sm:text-4xl" data-test="article-show-title">
@@ -47,7 +59,7 @@
                         @class([
                             'inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium transition',
                             'border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-300' => $this->viewerHasReposted,
-                            'border-zinc-200 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800' => ! $this->viewerHasReposted,
+                            'border-zinc-200 hover:bg-white dark:border-zinc-700 dark:hover:bg-zinc-700' => ! $this->viewerHasReposted,
                         ])
                         data-test="article-show-repost-button"
                         data-reposted="{{ $this->viewerHasReposted ? 'true' : 'false' }}"
@@ -65,7 +77,7 @@
                     <a
                         href="{{ route('articles.edit', $article) }}"
                         wire:navigate
-                        class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                        class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium hover:bg-white dark:border-zinc-700 dark:hover:bg-zinc-700"
                         data-test="article-show-edit-button"
                     >
                         Edit
@@ -88,7 +100,7 @@
          track on click. --}}
     @if ($article->track !== null)
         <section
-            class="rounded-lg border border-zinc-200 p-3 dark:border-zinc-700"
+            class="rounded-lg border border-zinc-200 bg-white p-3 dark:border-zinc-700 dark:bg-zinc-900"
             data-test="article-track-embed"
         >
             <div

@@ -12,7 +12,24 @@
      `Profiles\Show` (`canEditService` lives
      there). --}}
 
-<div class="mx-auto w-full max-w-[840px] space-y-6" data-test="service-show">
+{{-- The read view fills the WHOLE width of the
+     page (the profile's own container), so the
+     description, the images and the tables use
+     every pixel the layout gives them.
+
+     The content sits in a PANEL: a zinc
+     surface with a hairline border and a
+     shadow, the same card treatment the rest
+     of the app uses (the community post, the
+     About page's sections). The palette is
+     the site's own -- zinc neutrals in both
+     appearances -- so the panel separates the
+     service from the page without shouting.
+     --}}
+<div
+    class="w-full space-y-6 rounded-xl border border-zinc-200 bg-zinc-50 p-5 shadow-sm sm:p-8 dark:border-zinc-700 dark:bg-zinc-800/40"
+    data-test="service-show"
+>
     <header class="space-y-3" data-test="service-show-header">
         <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="min-w-0 space-y-2">
@@ -49,7 +66,7 @@
                 <a
                     href="{{ route('services.edit', ['service' => $service->slug]) }}"
                     wire:navigate
-                    class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-4 py-1.5 text-sm font-medium text-zinc-700 shadow-sm hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                    class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-4 py-1.5 text-sm font-medium text-zinc-700 shadow-sm hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-700"
                     data-test="service-show-edit"
                 >
                     <flux:icon.pencil-square class="h-4 w-4" />
