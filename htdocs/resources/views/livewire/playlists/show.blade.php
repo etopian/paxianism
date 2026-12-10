@@ -150,7 +150,8 @@
                 {{-- Copy link --}}
                 <button
                     type="button"
-                    x-on:click="copyToClipboard(@js($this->pageUrl()), @js(__(':Noun link copied to the clipboard.', ['noun' => \Illuminate\Support\Str::ucfirst($noun)])))"
+                    data-copy-text="{{ $this->pageUrl() }}"
+                    data-copy-message="{{ __(':Noun link copied to the clipboard.', ['noun' => \Illuminate\Support\Str::ucfirst($noun)]) }}"
                     class="inline-flex h-8 w-8 items-center justify-center rounded text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
                     aria-label="{{ __('Copy link to :noun', ['noun' => $noun]) }}"
                     title="{{ __('Copy link') }}"
@@ -191,7 +192,7 @@
                 @if (! $this->tracks->isEmpty())
                     <button
                         type="button"
-                        x-data="playlistQueueButton({ ids: @js($this->tracks->pluck('id')->all()) })"
+                        x-data="playlistQueueButton({ idsJson: @js(json_encode($this->tracks->pluck('id')->all())) })"
                         x-on:click="queue()"
                         class="inline-flex items-center gap-1.5 rounded-md bg-rose-500 px-3 py-1.5 text-sm font-medium text-white shadow-sm transition hover:bg-rose-600 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:ring-offset-2 dark:focus:ring-offset-zinc-900"
                         data-test="playlist-add-to-player"

@@ -31,8 +31,9 @@
      The row shows the COVER (the playlist's banner), the title and
      the meta line, and it carries the two row actions: "Copy link"
      (client side, through the shared `window.copyToClipboard()`
-     helper) and "Edit" (the owner only -- the editor lives on the
-     playlist's own page).
+     helper -- the delegated listener in `resources/js/app.js` does
+     the copy) and "Edit" (the owner only -- the editor lives on
+     the playlist's own page).
 
      The link to the page wraps the cover and the title; the
      actions sit NEXT to it, because a button inside a link is not
@@ -86,10 +87,14 @@
 
     <div class="flex shrink-0 items-center gap-1">
         {{-- Copy link. Client side only -- the browser is the only
-             one that can write to the clipboard. --}}
+             one that can write to the clipboard. The delegated
+             listener in `resources/js/app.js` does the copy (the
+             CSP-safe Alpine build cannot call a global from an
+             attribute). --}}
         <button
             type="button"
-            x-on:click="copyToClipboard(@js($url), @js(__(':Noun link copied to the clipboard.', ['noun' => \Illuminate\Support\Str::ucfirst($noun)])))"
+            data-copy-text="{{ $url }}"
+            data-copy-message="{{ __(':Noun link copied to the clipboard.', ['noun' => \Illuminate\Support\Str::ucfirst($noun)]) }}"
             class="inline-flex h-8 w-8 items-center justify-center rounded text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
             aria-label="{{ __('Copy the link to this :noun', ['noun' => $noun]) }}"
             title="{{ __('Copy link') }}"

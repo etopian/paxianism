@@ -84,6 +84,49 @@ window.copyToClipboard = async (text, message) => {
     return ok;
 };
 
+// A "Copy link" button.
+//
+// The helper above lives on `window`, and the CSP-safe build of
+// Alpine cannot CALL a global from an attribute: its expression
+// language has no browser globals (an identifier is resolved
+// against the Alpine scope, which holds the data stack and the
+// magics), so `x-on:click="copyToClipboard(...)"` fails at runtime
+// with "Undefined variable: copyToClipboard" and the button
+// silently does nothing.
+//
+// So the buttons carry the text in a `data-copy-text` attribute
+// (and the message in `data-copy-message`), and this ONE delegated
+// listener does the copy. A button that copies a LIVE value (the
+// permalink of a playlist that is not saved yet) points at the
+// field with `data-copy-from` instead -- the selector of the
+// input the text is read from.
+//
+// The listener runs in the CAPTURE phase on purpose: a button
+// inside a row carries `@click.stop` (the row's other actions
+// stop the click there), and a listener on the bubble phase would
+// never see the click.
+document.addEventListener('click', (event) => {
+    const trigger = event.target instanceof Element
+        ? event.target.closest('[data-copy-text], [data-copy-from]')
+        : null;
+
+    if (! trigger) {
+        return;
+    }
+
+    event.preventDefault();
+
+    const source = trigger.getAttribute('data-copy-from');
+    const text = source
+        ? (document.querySelector(source)?.value ?? '')
+        : (trigger.getAttribute('data-copy-text') ?? '');
+
+    window.copyToClipboard(
+        text,
+        trigger.getAttribute('data-copy-message') ?? '',
+    );
+}, true);
+
 // Dispatch a window event.
 //
 // The CSP-safe build of Alpine -- the one Livewire ships when

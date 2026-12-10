@@ -176,10 +176,15 @@
 
         {{-- Copy link. Hidden on the smallest screens so the
              track title keeps its room (SoundCloud hides it
-             there too). --}}
+             there too).
+
+             The delegated listener in `resources/js/app.js` does
+             the copy (the CSP-safe Alpine build cannot call a
+             global from an attribute). --}}
         <button
             type="button"
-            x-on:click="copyToClipboard(@js($trackUrl), @js(__('Track link copied to the clipboard.')))"
+            data-copy-text="{{ $trackUrl }}"
+            data-copy-message="{{ __('Track link copied to the clipboard.') }}"
             @click.stop
             class="hidden h-7 w-7 items-center justify-center rounded text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900 sm:inline-flex dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
             aria-label="{{ __('Copy link to :title', ['title' => $track->title]) }}"

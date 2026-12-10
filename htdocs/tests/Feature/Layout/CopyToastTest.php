@@ -107,16 +107,25 @@ class CopyToastTest extends TestCase
         // The playlist toolbar's "Copy link", the playlist rows'
         // "Copy link" and the edit modal's permalink "Copy" all
         // go through the helper -- so they all confirm the copy.
+        //
+        // The buttons carry the text in a `data-copy-text` (or
+        // `data-copy-from`) attribute and ONE delegated listener
+        // in `resources/js/app.js` does the copy: the CSP-safe
+        // Alpine build cannot CALL a global from an attribute
+        // (`copyToClipboard(...)` fails with "Undefined variable:
+        // copyToClipboard" and the button silently does nothing).
         foreach ([
             'resources/views/livewire/playlists/show.blade.php',
             'resources/views/components/playlist-track-row.blade.php',
+            'resources/views/components/profile-playlist-row.blade.php',
+            'resources/views/components/playlist-editor-modal.blade.php',
         ] as $view) {
             $source = file_get_contents(base_path($view));
 
-            $this->assertStringContainsString(
-                'copyToClipboard(',
+            $this->assertMatchesRegularExpression(
+                '/data-copy-(text|from)=/',
                 $source,
-                'The copy buttons in '.$view.' must use the copy helper',
+                'The copy buttons in '.$view.' must carry the text for the copy helper',
             );
 
             $this->assertStringNotContainsString(
@@ -124,6 +133,27 @@ class CopyToastTest extends TestCase
                 $source,
                 'The copy buttons in '.$view.' must not write to the clipboard directly (they would not confirm the copy)',
             );
+
+            $this->assertDoesNotMatchRegularExpression(
+                '/x-on:[a-z.]+="[^"]*copyToClipboard\(/i',
+                $source,
+                'The copy buttons in '.$view.' must not call the helper from an attribute (the CSP-safe Alpine build cannot resolve it)',
+            );
         }
+
+        // The delegated listener itself.
+        $app = (string) file_get_contents(base_path('resources/js/app.js'));
+
+        $this->assertStringContainsString(
+            "document.addEventListener('click'",
+            $app,
+            'The copy helper needs a delegated listener (an attribute cannot call a global in the CSP-safe build)',
+        );
+
+        $this->assertStringContainsString(
+            '[data-copy-text], [data-copy-from]',
+            $app,
+            'The delegated listener must catch the copy buttons',
+        );
     }
 }

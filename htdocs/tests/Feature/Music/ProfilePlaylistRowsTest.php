@@ -61,7 +61,10 @@ class ProfilePlaylistRowsTest extends TestCase
             ->get(route('persona.show', ['persona' => PersonaTest::personaOf($owner), 'tab' => 'sets']))
             ->assertOk()
             ->assertSee('profile-playlist-copy-link', false)
-            ->assertSee('copyToClipboard', false);
+            // The copy goes through the delegated listener in
+            // `resources/js/app.js` -- the CSP-safe Alpine build
+            // cannot call a global from an attribute.
+            ->assertSee('data-copy-text=', false);
     }
 
     public function test_the_owner_sees_the_edit_link(): void

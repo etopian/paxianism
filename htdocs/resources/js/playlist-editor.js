@@ -18,7 +18,14 @@ export function registerPlaylistEditor(Alpine) {
     // track cards use) and lights up for a moment.
     Alpine.data('playlistQueueButton', (config = {}) => ({
         // The ids of the tracks the playlist holds.
-        ids: config.ids ?? [],
+        //
+        // The payload travels as a JSON STRING (`idsJson`): the
+        // expression language of the CSP-safe Alpine build has no
+        // `JSON` global, so an array in an attribute would be
+        // decoded by a `JSON.parse(...)` call that the parser
+        // cannot evaluate -- and the whole scope would die with
+        // "Undefined variable: JSON". The string is decoded here.
+        ids: config.ids ?? parseJson(config.idsJson) ?? [],
         // True while the button shows "Added".
         added: false,
 

@@ -317,6 +317,7 @@
                 <label class="text-sm font-medium">{{ __('Permalink') }}</label>
                 <div class="flex items-center gap-2">
                     <input
+                        id="{{ $testPrefix }}-permalink"
                         type="text"
                         readonly
                         @if ($permalinkPreview)
@@ -329,9 +330,17 @@
                         data-test="{{ $testPrefix }}-permalink"
                     >
                     @if ($copyPermalink)
+                        {{-- The permalink of a playlist that is not
+                             saved yet is LIVE (the preview follows
+                             the typing), so the copy button points
+                             at the field with `data-copy-from` and
+                             the delegated listener in
+                             `resources/js/app.js` reads its value
+                             at the moment of the click. --}}
                         <button
                             type="button"
-                            x-on:click="copyToClipboard($el.previousElementSibling.value, @js(__('Permalink copied to the clipboard.')))"
+                            data-copy-from="#{{ $testPrefix }}-permalink"
+                            data-copy-message="{{ __('Permalink copied to the clipboard.') }}"
                             class="inline-flex shrink-0 items-center gap-1 rounded-md border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
                             data-test="{{ $testPrefix }}-copy-permalink"
                         >

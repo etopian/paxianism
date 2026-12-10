@@ -301,6 +301,14 @@ docker compose up -d --build
   waveform of a track page disappears, the play button stops working
   and the counters freeze. The only sign of it is a line in the
   browser console.
+  - **THE APP'S OWN WINDOW HELPERS ARE JUST AS UNRESOLVABLE**
+    (`copyToClipboard`, `dispatchAppEvent`, ...): a helper on
+    `window` is not part of the Alpine scope either. They sit in
+    the guard (`tests/Support/CspExpression.php`) next to the
+    browser globals.
+  - **A NAME THAT IS ALSO A METHOD OF THE SCOPE IS FINE**
+    (`initials` in the comment composer): the scope's method wins —
+    so such a name must NOT be listed.
 - **The rules:**
   - a scope with methods lives in a module under `resources/js/`
     (`Alpine.data('name', () => ({ ... }))`) — the view then says
@@ -502,6 +510,29 @@ docker compose up -d --build
   toolbar, the playlist rows, the playlist edit modal's permalink.
   The share modal has its own inline "Copied!" / "Copy failed"
   label (it swaps the button's text) -- it predates the toast.
+- **THE BUTTONS MAY NOT CALL THE HELPER FROM AN ATTRIBUTE.** The
+  CSP-safe build of Alpine resolves an identifier against the
+  Alpine scope (the data stack and the magics), so
+  `x-on:click="copyToClipboard(...)"` fails at runtime with
+  "Undefined variable: copyToClipboard" -- the button silently
+  does nothing, and the only sign of it is a line in the console.
+  The same holds for the app's own window helpers
+  (`dispatchAppEvent`, ...).
+  The buttons therefore carry the text in a **`data-copy-text`**
+  attribute (and the message in `data-copy-message`), and ONE
+  delegated listener in `resources/js/app.js` does the copy:
+  ```blade
+  <button type="button" data-copy-text="{{ $url }}"
+          data-copy-message="{{ __('Link copied.') }}">
+  ```
+  A button that copies a LIVE value (the permalink of a playlist
+  that is not saved yet) points at the field with
+  **`data-copy-from`** (the selector of the input the text is
+  read from).
+  The listener runs in the **CAPTURE** phase: a button inside a
+  row carries `@click.stop` (the row's other actions stop the
+  click there), and a listener on the bubble phase would never
+  see the click.
 - Coverage: `tests/Feature/Layout/CopyToastTest.php`.
 
 ### The share modal

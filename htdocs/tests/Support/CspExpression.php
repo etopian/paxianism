@@ -143,6 +143,17 @@ final class CspExpression
         'TextDecoder', 'Image', 'Audio', 'HTMLImageElement', 'structuredClone',
         'IntersectionObserver', 'MutationObserver', 'ResizeObserver',
         'getComputedStyle', 'requestIdleCallback', 'matchMedia',
+        // The APP's OWN window helpers. They are no more resolvable
+        // than the browser globals: the evaluator looks at the
+        // Alpine scope, and a helper on `window` is not part of
+        // it. `x-on:click="copyToClipboard(...)"` fails with
+        // "Undefined variable: copyToClipboard" -- the button does
+        // nothing and the only sign of it is a line in the console.
+        //
+        // (A name that is ALSO a method of the scope -- `initials`
+        // in the comment composer -- is fine and must NOT be listed
+        // here: the scope's method wins.)
+        'copyToClipboard', 'dispatchAppEvent',
     ];
 
     /**
