@@ -875,6 +875,10 @@ class ProfileShowTest extends TestCase
             // reposts tab (it's a different
             // user's track).
             ->assertSeeHtml('data-test="track-card-soundcloud-uploader"')
+            // The little chain glyph in front of the
+            // name says it is a LINK (the artist\'s
+            // profile).
+            ->assertSeeHtml('data-test="track-card-soundcloud-uploader-icon"')
             ->assertSee('Bob');
     }
 

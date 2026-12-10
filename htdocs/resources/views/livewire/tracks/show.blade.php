@@ -586,7 +586,22 @@
                                     @endif
                                 </a>
                                 <p class="min-w-0 truncate text-sm text-zinc-500 dark:text-zinc-400">
-                                    <a href="/p/{{ $track->persona->slug }}" class="font-medium text-zinc-900 underline dark:text-zinc-100" wire:navigate>{{ $track->displayArtist() }}</a>
+                                    {{-- The artist's name is a LINK: the
+                                         little chain glyph IN FRONT of it
+                                         says so, so a visitor does not
+                                         have to guess that the name
+                                         opens the profile. The icon is
+                                         decorative -- the accessible name
+                                         is the artist's name itself. --}}
+                                    <a
+                                        href="/p/{{ $track->persona->slug }}"
+                                        class="inline-flex items-center gap-1 font-medium text-zinc-900 underline dark:text-zinc-100"
+                                        wire:navigate
+                                        data-test="track-artist-link"
+                                    >
+                                        <flux:icon.link class="h-3.5 w-3.5 shrink-0 text-zinc-400 dark:text-zinc-500" data-test="track-artist-icon" />
+                                        <span class="truncate">{{ $track->displayArtist() }}</span>
+                                    </a>
                                     @if ($track->primaryGenre)
                                         ·
                                         <span data-test="track-genre">{{ $track->primaryGenre->name }}</span>

@@ -346,6 +346,12 @@ class TrackPageHeroTest extends TestCase
         $this->assertStringContainsString('data-test="track-artist-avatar-image"', $html);
         $this->assertStringContainsString('avatars/test.jpg', $html);
 
+        // The artist's NAME is a link, and the little chain
+        // glyph IN FRONT of it says so (the same marker the
+        // track card carries).
+        $this->assertStringContainsString('data-test="track-artist-link"', $html);
+        $this->assertStringContainsString('data-test="track-artist-icon"', $html);
+
         // Now also pin the initials path
         // (user without an avatar).
         $userWithoutAvatar = User::factory()->create();
