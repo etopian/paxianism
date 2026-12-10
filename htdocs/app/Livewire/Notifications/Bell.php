@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Livewire\Notifications;
 
+use App\Support\Reverb;
 use App\Support\TrackUrl;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
@@ -22,10 +23,14 @@ use Livewire\Component;
  * page.
  *
  * The dropdown is opened client-side (Alpine), so it opens
- * instantly -- the content is already rendered. The component
- * polls in the background, so a notification that arrives while
- * the user is on another page lights the bell up without a
- * reload.
+ * instantly -- the content is already rendered. The badge is kept
+ * up to date by a BROADCAST: the server announces every new
+ * notification on the account's own channel (`users.{id}`), and
+ * this component re-reads the count when it hears one.
+ *
+ * Without a broadcaster (no Reverb) the component falls back to a
+ * poll, so the badge still moves -- just later, and at the price
+ * of a request every fifteen seconds.
  *
  * The open/closed state lives in Alpine, NOT in a Livewire
  * property: a Livewire round trip per click would make the
@@ -65,12 +70,15 @@ class Bell extends Component
     }
 
     /**
-     * The poll target (`wire:poll.15s.visible`).
+     * Re-read the unread count.
      *
-     * A higher count means a notification arrived while the user
-     * was on another page -- the bell lights up.
+     * The caller is either the broadcaster (the account's own
+     * channel announced a new notification) or the fallback poll
+     * (a deployment without a broadcaster). A higher count means
+     * a notification arrived while the user was on another page --
+     * the bell lights up.
      */
-    public function poll(): void
+    public function refreshUnread(): void
     {
         $count = Auth::user()->unreadNotifications()->count();
 
@@ -146,6 +154,10 @@ class Bell extends Component
         return view('livewire.notifications.bell', [
             'unread' => $this->unread,
             'recent' => $this->recent,
+            // With a broadcaster the badge follows the channel; the
+            // poll is only the fallback for a deployment without
+            // one.
+            'liveUpdates' => Reverb::configured(),
         ]);
     }
 }

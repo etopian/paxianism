@@ -1,15 +1,21 @@
 {{-- The message icon in the header.
 
-     It shows the number of unread messages and -- because the
-     component polls in the background -- it is also what tells the
-     user that a NEW message arrived while they were on another
-     page: the icon pulses and a small notification pops up
-     underneath it.
+     It shows the number of unread messages and -- because it
+     listens to the account's own broadcast channel -- it is also
+     what tells the user that a NEW message arrived while they
+     were on another page: the icon pulses and a small
+     notification pops up underneath it.
 
      Everything the pop-up shows is server-rendered (the
      component passes the details of the newest message down as
      `$arrival`), so there is no client-side templating and no
      second round trip to render it.
+
+     The badge follows the account's own broadcast channel: the
+     server announces every new notification on `users.{id}` and
+     the icon re-reads the count when it hears one. Without a
+     broadcaster the component falls back to a poll, so the badge
+     still moves (later).
 
      The `x-data` scope holds the "is the pop-up open" flag. It
      starts closed and is flipped open when the arrival arrives.
@@ -17,9 +23,12 @@
      server, so it does not come back on the next poll). --}}
 <div
     class="relative"
-    wire:poll.10s.visible="poll"
+    @if (! $liveUpdates)
+        wire:poll.10s.visible="refreshUnread"
+    @endif
     x-data="messagesIcon()"
     x-on:message-received.window="show()"
+    x-on:user-notification.window="$wire.refreshUnread()"
 >
     <a
         href="{{ route('messages.index') }}"

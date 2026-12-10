@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Actions\Teams\EnsureCurrentTeam;
+use App\Events\UserNotificationReceived;
 use App\Http\Middleware\EnsureUserIsEnabled;
 use App\Models\Role;
 use App\Models\User;
@@ -88,6 +89,7 @@ class AppServiceProvider extends ServiceProvider
         $this->configureAuthorizationGates();
         $this->configurePolicies();
         $this->configureLivewireMiddleware();
+        $this->configureNotificationBroadcasts();
     }
 
     /**
@@ -170,6 +172,40 @@ class AppServiceProvider extends ServiceProvider
         Livewire::addPersistentMiddleware([
             EnsureUserIsEnabled::class,
         ]);
+    }
+
+    /**
+     * Announce every new notification on the account's own channel.
+     *
+     * The hook sits on the `DatabaseNotification` model, so it
+     * covers EVERY notification the app sends (the likes, the
+     * comments, the reposts, the event announcements, the community
+     * moderation, the messages) -- the sender does not have to
+     * remember to announce anything.
+     *
+     * The broadcast is a MARKER: the browser's listener asks the
+     * server for the fresh count, so the numbers on the screen can
+     * never disagree with the database.
+     *
+     * A failure must not break the action that triggered the
+     * notification (a like, a comment, a message): the
+     * notification itself is already stored, so the error is logged
+     * and the person who clicked the button never sees it.
+     */
+    protected function configureNotificationBroadcasts(): void
+    {
+        DatabaseNotification::created(function (DatabaseNotification $notification): void {
+            // Only accounts are notified in this app.
+            if ($notification->notifiable_type !== User::class) {
+                return;
+            }
+
+            try {
+                UserNotificationReceived::dispatch((int) $notification->notifiable_id);
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        });
     }
 
     /**

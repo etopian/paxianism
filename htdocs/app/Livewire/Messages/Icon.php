@@ -7,6 +7,7 @@ namespace App\Livewire\Messages;
 use App\Messaging\Conversation;
 use App\Models\MessengerThread;
 use App\Models\User;
+use App\Support\Reverb;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -16,16 +17,18 @@ use Livewire\Component;
 /**
  * The message icon in the header.
  *
- * It renders the number of unread messages and -- because it polls
- * in the background -- it is also what tells the user that a NEW
- * message arrived while they were busy on another page: the icon
- * pulses and a small notification pops up under it.
+ * It renders the number of unread messages and -- because it
+ * listens to the account's own broadcast channel -- it is also
+ * what tells the user that a NEW message arrived while they were
+ * busy on another page: the icon pulses and a small notification
+ * pops up under it.
  *
- * The poll is the whole trick. There is no websocket layer in
- * this app, so the component re-reads the unread count every ten
- * seconds (and pauses while the browser tab is in the background)
- * and compares it with the count it saw last time. A higher count
- * means somebody wrote to the user.
+ * The signal is a BROADCAST: the server announces every new
+ * notification on the account's private channel (`users.{id}`) and
+ * this component re-reads the unread count when it hears one. A
+ * higher count means somebody wrote to the user. Without a
+ * broadcaster the component falls back to a poll (every ten
+ * seconds, paused while the browser tab is in the background).
  */
 class Icon extends Component
 {
@@ -65,14 +68,18 @@ class Icon extends Component
     }
 
     /**
-     * The poll target (`wire:poll.10s`).
+     * Re-read the unread count.
+     *
+     * The caller is either the broadcaster (the account's own
+     * channel announced a new notification) or the fallback poll
+     * (a deployment without a broadcaster).
      *
      * A higher count means a message arrived; a lower one means
      * the user read the messages somewhere else (the thread page,
      * another tab) -- in that case the notification is dropped,
      * because it is stale.
      */
-    public function poll(): void
+    public function refreshUnread(): void
     {
         /** @var User $user */
         $user = Auth::user();
@@ -126,6 +133,10 @@ class Icon extends Component
         return view('livewire.messages.icon', [
             'unread' => $this->unread,
             'arrival' => $this->arrival,
+            // With a broadcaster the badge follows the channel; the
+            // poll is only the fallback for a deployment without
+            // one.
+            'liveUpdates' => Reverb::configured(),
         ]);
     }
 }

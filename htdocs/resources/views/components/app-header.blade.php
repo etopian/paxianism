@@ -53,6 +53,15 @@
 <header
     class="sticky top-0 z-40 [grid-area:header] border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-[#191919]"
     data-test="app-header"
+    @if ($authenticated)
+        {{-- The subscription hook for the account's own broadcast
+             channel (`users.{id}`): the server announces every new
+             notification there and the header's bell (and the
+             messages icon) re-read their counts. ONE marker per
+             page -- the JS module subscribes once. A guest gets no
+             marker, so a guest never opens a socket. --}}
+        data-broadcast-user="{{ auth()->id() }}"
+    @endif
 >
     {{-- The impersonation banner. It is INSIDE the header (so it
          sticks to the top of the viewport) and it is the only

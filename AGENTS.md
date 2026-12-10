@@ -637,9 +637,11 @@ docker compose up -d --build
   - The dropdown is opened by **Alpine** (`x-data="{ open: false }"`),
     not by a Livewire property -- a round trip per click would
     make it feel laggy. The content is already rendered.
-  - The component **polls** (`wire:poll.15s.visible`), so a
+  - The badge follows the account's OWN **broadcast channel**
+    (`users.{id}` -- see "The live header updates" below): a
     notification that arrives on another page lights the bell up
-    without a reload.
+    without a reload. The poll (`wire:poll.15s.visible`) is only
+    the FALLBACK for a deployment without a broadcaster.
   - Notifications are NOT in the "More" popup any more -- they
     have their own bell in the bar.
 - **The notification text lives in ONE Blade component**,
@@ -709,12 +711,15 @@ docker compose up -d --build
   exist for exactly that reason.
 - **The header badge is live.** The icon is a Livewire component
   (`App\Livewire\Messages\Icon`) that renders the badge *and*
-  polls (`wire:poll.10s.visible="poll"`). A higher unread count
+  follows the account's own **broadcast channel** (`users.{id}` --
+  see "The live header updates" below). A higher unread count
   means somebody wrote to the user: the icon gets a ping ring and
-  a notification pop-up opens under it.
-  - `visible` is important: the poll pauses while the browser tab
-    is in the background, so the pop-up only shows when the user
-    actually looks at the tab.
+  a notification pop-up opens under it. The poll
+  (`wire:poll.10s.visible="refreshUnread"`) is only the FALLBACK
+  for a deployment without a broadcaster.
+  - `visible` is important for that fallback: the poll pauses while
+    the browser tab is in the background, so the pop-up only shows
+    when the user actually looks at the tab.
   - The pop-up content is **server-rendered** (the component
     passes the newest message down as `$arrival`), so there is no
     client-side templating. The component dispatches a
@@ -3189,6 +3194,53 @@ Coverage: `tests/Feature/Music/ProcessingTracksTest.php`.
   back after an INSERT.
 - Coverage: `tests/Feature/Music/StorageQuotaTest.php` (the tests
   that need a real duration are in the `RequiresFfmpeg` group).
+
+### The live header updates (the bell and the messages icon)
+
+- The header's two badges -- the **notification bell** and the
+  **messages icon** -- used to POLL: the bell every fifteen
+  seconds, the icon every ten. A poll spends a request per user
+  per interval whether anything happened or not, and the badge
+  could be up to fifteen seconds late.
+- They now follow the account's OWN **private broadcast channel**
+  (`users.{id}`):
+  - `App\Events\UserNotificationReceived` (`ShouldBroadcast` --
+    QUEUED, because it is dispatched from a model hook: a slow
+    broadcaster must not slow the person who clicked the button
+    down) is broadcast on `new PrivateChannel('users.'.$userId)`.
+  - The event is dispatched from a **model hook** on
+    `DatabaseNotification` (`AppServiceProvider::configureNotificationBroadcasts()`),
+    so it covers EVERY notification the app sends -- the likes, the
+    comments, the reposts, the event announcements, the community
+    moderation, the messages. The sender never has to remember to
+    announce anything. A failure is caught and logged: the
+    notification itself is already stored, so a broken broadcaster
+    must not break the like that caused it.
+  - The channel is gated in `routes/channels.php`: an account may
+    only listen to its OWN channel (the closure compares the ids).
+  - The payload is a MARKER: the browser asks the server for the
+    fresh count, so the badge can never disagree with the
+    database.
+- The **browser side** is `resources/js/broadcast/user-events.js`
+  (registered in `resources/js/app.js`): it subscribes to
+  `users.{id}` and turns the announcement into the window event
+  `user-notification`. The bell and the messages icon listen with
+  Alpine (`x-on:user-notification.window="$wire.refreshUnread()"`)
+  -- the same pattern as the track-processing listener (never
+  `#[On('echo-...')]`, which would warn on the console whenever
+  `window.Echo` is missing).
+- The **subscription marker** (`data-broadcast-user="<id>"`) lives
+  on the shared app header, so there is exactly ONE subscription
+  per page. A guest gets no marker, so a guest never opens a
+  socket.
+- The **poll is the FALLBACK**: the views render
+  `wire:poll.15s.visible="refreshUnread"` (the bell) and
+  `wire:poll.10s.visible="refreshUnread"` (the icon) ONLY when
+  `App\Support\Reverb::configured()` is false -- a deployment
+  without a broadcaster still moves the badges, just later and at
+  the price of a request per interval.
+- Coverage:
+  `tests/Feature/Broadcasting/UserNotificationBroadcastTest.php`.
 
 ### The live "track finished processing" updates (Laravel Reverb)
 

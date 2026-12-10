@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Models\Track;
+use App\Models\User;
 use Illuminate\Support\Facades\Broadcast;
 
 /*
@@ -30,4 +31,13 @@ Broadcast::channel('track.{trackId}', function ($user, int $trackId) {
     }
 
     return $user->can('broadcast', $track);
+});
+
+// The account's OWN channel: it carries the "a notification
+// arrived for you" signal (the header's bell and the messages
+// icon). An account may only listen to its own channel -- the
+// closure compares the ids, so a hand-crafted subscription to
+// somebody else's channel is refused.
+Broadcast::channel('users.{userId}', function (User $user, int $userId) {
+    return $user->id === $userId;
 });

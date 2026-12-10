@@ -468,7 +468,7 @@ class MessagingTest extends TestCase
         // another page.
         $this->conversation($other, $user, 'Are you still up for the session?');
 
-        $component->call('poll')
+        $component->call('refreshUnread')
             ->assertSet('unread', 1)
             ->assertSeeHtml('data-test="message-notification"')
             ->assertSee('Ada Lovelace')
@@ -484,7 +484,7 @@ class MessagingTest extends TestCase
 
         $this->conversation($other, $user, 'Hello');
 
-        $component->call('poll')->assertSet(
+        $component->call('refreshUnread')->assertSet(
             'arrival',
             fn (array $arrival): bool => $arrival['actor_name'] === $other->name,
         );
@@ -503,13 +503,13 @@ class MessagingTest extends TestCase
 
         $this->conversation($other, $user, 'Hello');
 
-        $component->call('poll')->assertSet('unread', 1);
+        $component->call('refreshUnread')->assertSet('unread', 1);
 
         // The user opens the conversation in another tab.
         $thread = MessengerThread::query()->firstOrFail();
         $thread->markAsRead($user->id);
 
-        $component->call('poll')
+        $component->call('refreshUnread')
             ->assertSet('unread', 0)
             ->assertSet('arrival', null);
     }

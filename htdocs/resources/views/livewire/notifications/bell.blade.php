@@ -6,15 +6,20 @@
      the notifications page.
 
      The dropdown is opened by Alpine (instantly -- the content
-     is already rendered), while the component polls in the
-     background so a notification that arrives on another page
-     lights the bell up without a reload. --}}
+     is already rendered), while the badge follows the account's
+     own broadcast channel: the server announces every new
+     notification on `users.{id}` and the bell re-reads the count
+     when it hears one. Without a broadcaster the component falls
+     back to a poll, so the badge still moves (later). --}}
 <div
     class="relative"
-    wire:poll.15s.visible="poll"
+    @if (! $liveUpdates)
+        wire:poll.15s.visible="refreshUnread"
+    @endif
     x-data="{ open: false }"
     x-on:click.outside="open = false"
     x-on:keydown.escape.window="open = false"
+    x-on:user-notification.window="$wire.refreshUnread()"
 >
     <button
         type="button"

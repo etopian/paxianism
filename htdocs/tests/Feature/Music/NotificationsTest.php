@@ -100,7 +100,7 @@ class NotificationsTest extends TestCase
         // without the user doing anything.)
         Like::create(['persona_id' => PersonaTest::personaOf($actor)->id, 'track_id' => $track->id]);
 
-        $component->call('poll')
+        $component->call('refreshUnread')
             ->assertSet('unread', 1)
             ->assertSeeHtml('data-test="notifications-unread-badge"');
     }
