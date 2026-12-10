@@ -137,12 +137,13 @@ export function registerCardWaveform(Alpine) {
         //                  background is invisible.
         //
         //                - The WaveSurfer bars use
-        //                  only `color_one` (per
-        //                  the previous "one color
-        //                  is enough" feedback --
-        //                  two distinct bar colors
-        //                  caused a "double wave"
-        //                  on the initial render).
+        //                  only `color_one` (the
+        //                  second image color is
+        //                  reserved for the gradient;
+        //                  using it on the bars
+        //                  brought back the "double
+        //                  wave" the user
+        //                  reported).
         //                  The bar color also
         //                  switches with the mode:
         //                  `color_one_light` in
@@ -188,6 +189,20 @@ export function registerCardWaveform(Alpine) {
         // progressColor bars already convey the
         // playhead).
         showCursor: config.showCursor ?? false,
+        // OPTIONAL. Whether the PLAYED part of the
+        // waveform wears a second colour.
+        //
+        // The card asks for it (`twoTone: true`): the
+        // played bars take the site's ROSE accent
+        // -- the same accent the default (cover-less)
+        // waveform uses for its progress -- so the
+        // listener can SEE the progress as the track
+        // plays. The track page's hero leaves it off:
+        // there the bars keep ONE uniform colour (two
+        // different bar colours caused a "double
+        // wave" on upload), and the 1 px playhead
+        // cursor conveys the position.
+        twoTone: config.twoTone ?? false,
         // OPTIONAL. WaveSurfer `height` in CSS px.
         // Defaults to 40 (the card grid's compact
         // mini-waveform). The track-page hero
@@ -229,11 +244,23 @@ export function registerCardWaveform(Alpine) {
         // color from the pair appropriate to the
         // current mode (`color_one_light` in dark
         // mode, `color_one_dark` in light mode) --
-        // one color on the bars because two caused
-        // a "double wave" on the initial render.
+        // one color on the bars because the SECOND
+        // image color caused a "double wave" on the
+        // initial render.
         // The 1 px playhead cursor
         // (`showCursor: true` on the hero) conveys
         // the play position.
+        //
+        // The PLAYED part of the bars is a second
+        // color on the surfaces that ask for it
+        // (`twoTone: true` -- the track card): the
+        // site's rose accent, the same color the
+        // default (cover-less) waveform uses for its
+        // progress, so the listener can see the
+        // progress as the track plays. The hero
+        // leaves the option off: its bars stay one
+        // uniform color and the cursor conveys the
+        // position.
         //
         // Previously these were extracted
         // client-side via the `colorthief` npm
@@ -1537,11 +1564,20 @@ export function registerCardWaveform(Alpine) {
             // it's caused a double wave
             // on upload so reduce to a
             // single color as it was
-            // before." So we use ONE color
-            // for both `waveColor` and
+            // before." So the HERO uses ONE
+            // color for both `waveColor` and
             // `progressColor` -- a single
             // uniform tint on the bars, not
             // a played / unplayed split.
+            //
+            // The CARD asks for the two-tone
+            // treatment (`twoTone: true`): the
+            // PLAYED bars wear the site's rose
+            // accent, the same color the
+            // default (cover-less) waveform uses
+            // for its progress -- so the progress
+            // reads at a glance, like it does on
+            // the default-coloured cards.
             //
             // The single bar color is picked
             // from the cover color pair that
@@ -1595,15 +1631,26 @@ export function registerCardWaveform(Alpine) {
             const barColor = hasColors
                 ? (isDarkMode ? this.coverColors.color_one_light : this.coverColors.color_one_dark)
                 : fallback.wave;
+            // The PLAYED bars. The card asks for the two-tone
+            // treatment (`twoTone: true`): the played part wears
+            // the site's ROSE accent -- the same accent the
+            // default (cover-less) waveform uses for its progress
+            // -- so the progress reads at a glance. Without it the
+            // bars keep ONE uniform colour (the single-colour
+            // contract of the hero).
+            const progressColor = this.twoTone
+                ? (isDarkMode ? PROGRESS_BARS.dark : PROGRESS_BARS.light)
+                // WITHOUT a cover: the brand pair -- violet wave,
+                // rose progress -- so the played / unplayed split
+                // survives on a cover-less track too.
+                : (hasColors ? barColor : fallback.progress);
             try {
                 this.wavesurfer.setOptions({
-                    // WITH a cover: ONE uniform color on the bars
-                    // (the single-color contract above). WITHOUT one:
-                    // the brand pair -- violet wave, rose progress --
-                    // so the played / unplayed split survives on a
-                    // cover-less track too.
+                    // WITH a cover and WITHOUT the two-tone
+                    // treatment: ONE uniform color on the bars
+                    // (the single-color contract above).
                     waveColor: barColor,
-                    progressColor: hasColors ? barColor : fallback.progress,
+                    progressColor: progressColor,
                 });
             } catch {
                 // setOptions throws on a
@@ -1650,6 +1697,19 @@ function parseJson(value) {
 const DEFAULT_BARS = {
     dark: { wave: '#a78bfa', progress: '#fb7185' },
     light: { wave: '#4c1d95', progress: '#881337' },
+};
+
+/**
+ * The PLAYED bars of a two-tone waveform (the track card).
+ *
+ * The rose accent of the site -- the same colour the default
+ * (cover-less) waveform uses for its progress -- so the played part
+ * of a card's waveform reads at a glance, whichever colour the
+ * cover tinted the unplayed bars with.
+ */
+const PROGRESS_BARS = {
+    dark: '#fb7185',
+    light: '#f43f5e',
 };
 
 /**

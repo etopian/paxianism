@@ -423,6 +423,23 @@ docker compose up -d --build
   uploaded (`App\Support\CoverColorExtractor` + `ColorThief`), and
   stored on the track -- so the gradient is right on first paint
   (no canvas, no client-side extraction, no CORS).
+- **THE CARD'S WAVEFORM IS TWO-TONE.** The unplayed bars wear the
+  cover's primary tint (`color_one_*`); the PLAYED bars wear the
+  site's **rose accent** (`PROGRESS_BARS` in
+  `resources/js/player/card-waveform.js`) -- the same colour the
+  default (cover-less) waveform already used for its progress, so
+  the listener can SEE the progress as the track plays. The
+  waveform factory takes the switch as a config flag
+  (`twoTone: true`), and only the CARD (and the article's track
+  embed) pass it: the track page's hero keeps ONE uniform bar
+  colour -- its 1 px playhead cursor says where the track stands,
+  and two different bar colours there caused a "double wave" on
+  upload. The `color_two_*` pair stays off the bars entirely
+  (it belongs to the gradient).
+- The card's waveform is a PEAKS-ONLY WaveSurfer (`interact:
+  false`): it never fetches the audio, and the playhead follows
+  the global player through the shared
+  `Alpine.store('playerPosition')`.
 - **The artist can change every one of them** from the edit modal's
   "Advanced" tab: four HTML5 `<input type="color">` pickers
   (`data-test="edit-color-{key}"`), each with its hex next to it,

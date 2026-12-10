@@ -2921,22 +2921,65 @@ class JsModulesTest extends TestCase
         );
     }
 
+    public function test_the_track_card_asks_for_the_two_tone_waveform(): void
+    {
+        // The card's waveform must show the PROGRESS: the played
+        // bars wear the site's rose accent, the unplayed ones the
+        // cover's tint. The track page's hero keeps ONE uniform
+        // bar color (the playhead cursor says where the track
+        // stands there).
+        $card = (string) file_get_contents(
+            base_path('resources/views/components/track-card-soundcloud.blade.php'),
+        );
+        $this->assertStringContainsString(
+            'twoTone: true',
+            $card,
+            'the track card must ask the waveform factory for the played / unplayed split',
+        );
+
+        $hero = (string) file_get_contents(
+            base_path('resources/views/livewire/tracks/show.blade.php'),
+        );
+        $this->assertStringNotContainsString(
+            'twoTone',
+            $hero,
+            'the track page hero must NOT ask for the two-tone treatment -- its bars stay one uniform color',
+        );
+    }
+
     public function test_card_waveform_uses_one_color_for_both_wave_and_progress(): void
     {
-        // Regression test for the user's
-        // "double wave on upload"
-        // feedback. The
-        // `_applyExtractedColors()` method
-        // calls
-        // `this.wavesurfer.setOptions({ waveColor, progressColor })`
-        // to re-tint the bars to match the
-        // cover image. Both values must
-        // resolve to the SAME `color_one`
-        // hex string -- a single uniform
-        // bar color -- so the played /
-        // unplayed split does not paint
-        // two overlapping wave shapes on
-        // the initial render.
+        // The user asked (twice, in both
+        // directions):
+        //
+        //  - "do not use two colors for the
+        //    waves, just one color is enough.
+        //    it's caused a double wave on
+        //    upload" -- the SECOND IMAGE
+        //    COLOR (`color_two`) must stay off
+        //    the bars; the gradient keeps it.
+        //
+        //  - "the waveform on the track card
+        //    needs to use two colors rather
+        //    than one so you can see progress
+        //    as the track plays like you can
+        //    on the default colored ones" --
+        //    the PLAYED part of a CARD's
+        //    waveform wears the site's rose
+        //    accent (the colour the default,
+        //    cover-less waveform already used
+        //    for its progress).
+        //
+        // So the contract is: the bars are
+        // painted with `color_one` (ONE
+        // image color), and the progress
+        // color is the rose accent when the
+        // surface asks for the two-tone
+        // treatment (`twoTone: true` -- the
+        // card), the very same bar color
+        // otherwise (the track page's hero,
+        // where the playhead cursor conveys
+        // the position).
         //
         // We assert on the actual call
         // shape:
@@ -2944,10 +2987,12 @@ class JsModulesTest extends TestCase
         //   - the `setOptions` call
         //     exists with a literal object
         //     argument
-        //   - inside the object, BOTH
-        //     `waveColor:` and
-        //     `progressColor:` reference
-        //     `this.coverColors.color_one`
+        //   - inside the object, `waveColor:`
+        //     references the local `barColor`
+        //     (the picked `color_one_*`
+        //     variant) and `progressColor:`
+        //     picks the rose accent for the
+        //     two-tone surfaces
         //   - there is no
         //     `this.coverColors.color_two`
         //     inside the `setOptions`
@@ -2986,9 +3031,19 @@ class JsModulesTest extends TestCase
             'setOptions() waveColor must use the local `barColor` variable (which holds the picked color_one_* variant) -- a single uniform color on the bars',
         );
         $this->assertStringContainsString(
-            'progressColor: hasColors ? barColor : fallback.progress',
+            'progressColor: progressColor',
             $body,
-            'setOptions() progressColor MUST use the SAME `barColor` variable while a cover exists -- otherwise we get the "double wave on upload" the user reported. When there is NO cover-color set (the track page sends []), it falls back to the brand rose (`fallback.progress`) instead of an undefined value, which once painted the bars BLACK.',
+            'setOptions() progressColor must use the local `progressColor` variable -- the rose accent on the two-tone surfaces (the card) and the SAME `barColor` on the hero, where the single-color contract still holds.',
+        );
+        $this->assertStringContainsString(
+            'this.twoTone',
+            $module,
+            'cardWaveform must honour the `twoTone` option -- the card asks for the played / unplayed split, the hero does not.',
+        );
+        $this->assertStringContainsString(
+            'const PROGRESS_BARS = {',
+            $module,
+            'The module must define the rose accent pair the two-tone progress uses.',
         );
         $this->assertStringNotContainsString(
             'this.coverColors.color_two',

@@ -945,7 +945,8 @@ class TrackPageHeroTest extends TestCase
         $method = substr($module, $start);
         $this->assertStringContainsString('hasCoverColorSet(this.coverColors)', $method, 'The bar colors must be guarded by the array-rejecting helper');
         $this->assertStringContainsString(': fallback.wave', $method, 'Without a cover-color set the WAVE color must fall back to the brand violet');
-        $this->assertStringContainsString('progressColor: hasColors ? barColor : fallback.progress', $method, 'Without a cover-color set the PROGRESS color must fall back to the brand rose (with a cover it stays the single uniform bar color)');
+        $this->assertStringContainsString(': fallback.progress', $method, 'Without a cover-color set the PROGRESS color must fall back to the brand rose');
+        $this->assertStringContainsString('progressColor: progressColor', $method, 'The progress color is computed once (the rose accent on the two-tone surfaces, the single uniform bar color on the hero) and handed to setOptions');
 
         // The guard itself must reject arrays -- the exact trap that
         // blackened the bars.

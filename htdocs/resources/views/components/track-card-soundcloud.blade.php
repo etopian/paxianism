@@ -139,6 +139,14 @@
                  colors travel as a JSON STRING -- the CSP-safe
                  Alpine build has no `JSON` global. --}}
             coverColorsJson: @js(json_encode($track->hasCoverColors() ? $track->cover_colors : [])),
+            {{-- TWO COLOURS: the PLAYED part of the waveform wears
+                 the site's rose accent (the same colour the default,
+                 cover-less waveform uses for its progress), so the
+                 listener can SEE the progress as the track plays.
+                 The track page's hero keeps one uniform colour --
+                 there the playhead cursor says where the track
+                 stands. --}}
+            twoTone: true,
         })"
     >
 

@@ -108,6 +108,9 @@
                     trackId: {{ $article->track->id }},
                     peaksUrl: @js($article->track->peaksUrl()),
                     duration: {{ (int) ($article->track->duration_ms ?? 0) / 1000 }},
+                    {{-- The played part of the waveform wears the
+                         rose accent, like on the track card. --}}
+                    twoTone: true,
                 })"
                 class="space-y-2"
                 wire:ignore
