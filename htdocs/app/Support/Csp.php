@@ -68,8 +68,10 @@ class Csp
      * (via `App\Support\Reverb`) this method reads, so the directive
      * and the connection can never disagree.
      *
-     * Read by config/app.php at config load; tests can also call it
-     * after setting the broadcast config directly.
+     * Read by `SecurityHeaders` at REQUEST time (never from
+     * config/app.php, which is loaded before broadcasting.php and
+     * reverb.php); tests can also call it after setting the
+     * broadcast config directly.
      */
     public static function broadcastConnectSrc(): string
     {
@@ -91,5 +93,35 @@ class Csp
         return $config['port'] > 0 && $config['port'] !== 80
             ? 'ws://'.$host.':'.$config['port']
             : 'ws://'.$host;
+    }
+
+    /**
+     * The origins an administrator allows explicitly through
+     * `CSP_CONNECT_SRC` (a space or comma separated list, e.g.
+     * `wss://ws.paxianism.com`).
+     *
+     * This is the deployment-level escape hatch: it is read from the
+     * environment, so it works whatever the broadcasting config
+     * looks like (and with a cached config).
+     *
+     * @return list<string>
+     */
+    public static function extraConnectSrc(): array
+    {
+        $raw = (string) config('app.csp.connect_src_extra', '');
+
+        if (trim($raw) === '') {
+            return [];
+        }
+
+        $sources = preg_split('/[\s,]+/', trim($raw)) ?: [];
+
+        // Only origins an XHR / WebSocket can actually talk to; a
+        // typo or a `javascript:` in the environment never reaches
+        // the header.
+        return array_values(array_filter(
+            $sources,
+            fn (string $source): bool => (bool) preg_match('#^(https?|wss?)://#i', $source),
+        ));
     }
 }

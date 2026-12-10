@@ -139,6 +139,21 @@ class SecurityHeaders
             (string) ($directives['script-src'] ?? "'self'"),
         );
 
+        // The WebSocket origin of the broadcaster is added HERE, at
+        // REQUEST time, and NOT in config/app.php: the config files
+        // are loaded in ALPHABETICAL order, so `app.php` is read
+        // before `broadcasting.php` and `reverb.php` -- a
+        // `Csp::broadcastConnectSrc()` call inside it always saw an
+        // empty broadcasting config and returned '' (the same trap
+        // config/scout.php documents). With `config:cache` that
+        // empty value is frozen into the cached config, so the
+        // header stayed `connect-src 'self'` and the browser blocked
+        // the Reverb socket with
+        // "violates the following Content Security Policy directive".
+        $directives['connect-src'] = $this->connectSource(
+            (string) ($directives['connect-src'] ?? "'self'"),
+        );
+
         $parts = [];
 
         foreach ($directives as $name => $value) {
@@ -165,6 +180,36 @@ class SecurityHeaders
 
         if (! in_array($nonce, $sources, true)) {
             $sources[] = $nonce;
+        }
+
+        return implode(' ', $sources);
+    }
+
+    /**
+     * The `connect-src` sources, with the broadcaster's WebSocket
+     * origin (when Reverb is configured) and the origins an
+     * administrator allowed through `CSP_CONNECT_SRC` appended.
+     *
+     * The head partial injects `window.BroadcastConfig` from the SAME
+     * configuration (`App\Support\Reverb`), so the directive and the
+     * socket can never disagree.
+     */
+    private function connectSource(string $configured): string
+    {
+        $sources = array_values(array_filter(
+            preg_split('/\s+/', trim($configured)) ?: [],
+            fn (string $source): bool => $source !== '',
+        ));
+
+        $extra = array_filter(
+            array_merge([Csp::broadcastConnectSrc()], Csp::extraConnectSrc()),
+            fn (string $source): bool => $source !== '',
+        );
+
+        foreach ($extra as $source) {
+            if (! in_array($source, $sources, true)) {
+                $sources[] = $source;
+            }
         }
 
         return implode(' ', $sources);

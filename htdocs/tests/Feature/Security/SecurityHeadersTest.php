@@ -108,4 +108,42 @@ class SecurityHeadersTest extends TestCase
         $this->assertStringContainsString('frame-ancestors https://example.com', $policy);
         $this->assertStringNotContainsString("frame-ancestors 'self'", $policy);
     }
+
+    public function test_the_header_names_the_reverb_socket_when_broadcasting_is_configured(): void
+    {
+        // The origin has to be in the HEADER, not only in the builder:
+        // it used to be computed inside config/app.php, which is read
+        // BEFORE broadcasting.php / reverb.php (alphabetical order), so
+        // it was always '' -- and frozen that way by `config:cache`.
+        config([
+            'broadcasting.default' => 'reverb',
+            'reverb.apps.apps.0.key' => 'test-key',
+            'reverb.apps.apps.0.options.host' => 'ws.paxianism.com',
+            'reverb.apps.apps.0.options.port' => 443,
+            'reverb.apps.apps.0.options.scheme' => 'https',
+        ]);
+
+        $policy = (string) $this->get('/')->headers->get('Content-Security-Policy');
+
+        $this->assertStringContainsString("connect-src 'self' wss://ws.paxianism.com", $policy);
+    }
+
+    public function test_the_header_allows_the_origins_named_in_the_environment(): void
+    {
+        config(['app.csp.connect_src_extra' => 'wss://ws.paxianism.com, https://cdn.example.com']);
+
+        $policy = (string) $this->get('/')->headers->get('Content-Security-Policy');
+
+        $this->assertStringContainsString('wss://ws.paxianism.com', $policy);
+        $this->assertStringContainsString('https://cdn.example.com', $policy);
+    }
+
+    public function test_the_connect_src_stays_tight_without_broadcasting_or_an_allow_list(): void
+    {
+        config(['broadcasting.default' => 'null', 'app.csp.connect_src_extra' => '']);
+
+        $policy = (string) $this->get('/')->headers->get('Content-Security-Policy');
+
+        $this->assertStringContainsString("connect-src 'self';", $policy);
+    }
 }

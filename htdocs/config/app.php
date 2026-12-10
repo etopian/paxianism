@@ -1,7 +1,5 @@
 <?php
 
-use App\Support\Csp;
-
 return [
 
     /*
@@ -106,6 +104,12 @@ return [
     'csp' => [
         'enabled' => env('CSP_ENABLED', true),
 
+        // Extra origins allowed in `connect-src`, on top of the
+        // broadcaster's own socket (which `SecurityHeaders` adds at
+        // request time). Space or comma separated, e.g.
+        // `CSP_CONNECT_SRC="wss://ws.paxianism.com"`.
+        'connect_src_extra' => env('CSP_CONNECT_SRC', ''),
+
         'directives' => [
             'default-src' => "'self'",
             // The nonce of the request is added by the
@@ -121,10 +125,12 @@ return [
             'img-src' => "'self' data: blob: https:",
             'media-src' => "'self' blob:",
             'font-src' => "'self' data:",
-            // The WebSocket origin of the broadcaster (Laravel Reverb):
-            // '' when broadcasting is off, so the directive stays tight
-            // ('self') on deployments that do not run the server.
-            'connect-src' => "'self'".Csp::broadcastConnectSrc(),
+            // The WebSocket origin of the broadcaster (Laravel Reverb)
+            // is appended by `SecurityHeaders` at REQUEST time -- see
+            // the note there: this file is loaded before
+            // broadcasting.php / reverb.php (alphabetical order), so
+            // computing it here would always yield 'self' alone.
+            'connect-src' => "'self'",
             'frame-src' => "'self'",
             'object-src' => "'none'",
             'base-uri' => "'self'",
