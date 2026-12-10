@@ -2794,6 +2794,25 @@ Coverage: `tests/Feature/Music/ProcessingTracksTest.php`.
     (`App\Support\Throttle::hit('related-tracks:<id>', 60, 60)`);
   - both actions take a **nullable** actor and refuse a guest with
     an `AuthorizationException` -- they are safe to call with one.
+- **INSIDE ONE ARTIST'S CATALOGUE THE RELATION GOES BOTH WAYS.**
+  When the host and the related track belong to the SAME persona,
+  `AddRelatedTrack` writes the mirror row as well (each of the two
+  tracks lists the other) -- an artist who calls two of their own
+  tracks related does not have to do it twice. `RemoveRelatedTrack`
+  removes the mirror with it, so the pair never points at each other
+  one way only. Between two DIFFERENT personas the relation stays
+  oriented: the other artist decides what their own sidebar shows.
+- **THE OTHER ARTIST IS TOLD.** The artist of the related track
+  learns that their track now sits in somebody else's "Related
+  tracks" block -- `App\Notifications\TrackRelated` (type
+  `track_related`), delivered to the accounts behind the related
+  track's persona (`Persona::notifyManagers()`). The account that
+  made the relation is never told about its own action, and a
+  relation inside one catalogue notifies nobody.
+  - The text lives in the shared
+    `resources/views/components/notification-text.blade.php` (the
+    `track_related` case): the actor's persona, the host track and
+    the recipient's own track.
 - The relation still carries the model's global scopes
   (`processed`, `persona_not_blocked`), so a track that is still
   being processed or that belongs to a blocked persona never shows
@@ -2824,7 +2843,8 @@ Coverage: `tests/Feature/Music/ProcessingTracksTest.php`.
     resolve `window`).
 - Coverage: `tests/Feature/Music/RelatedTracksTest.php`,
   `tests/Feature/Music/RelatedTrackModalTest.php`,
-  `tests/Feature/Music/RelatedTracksSidebarTest.php`.
+  `tests/Feature/Music/RelatedTracksSidebarTest.php`,
+  `tests/Feature/Music/RelatedTracksNotificationTest.php`.
 
 ### Music polish (Phase 5)
 

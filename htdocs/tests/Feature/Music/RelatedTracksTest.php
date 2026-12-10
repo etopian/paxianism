@@ -188,7 +188,9 @@ class RelatedTracksTest extends TestCase
         try {
             (new RemoveRelatedTrack)->remove($stranger, $host, $related);
         } finally {
-            $this->assertDatabaseCount('related_tracks', 1);
+            // Two rows: the relation between two tracks of the SAME
+            // persona goes both ways.
+            $this->assertDatabaseCount('related_tracks', 2);
         }
     }
 

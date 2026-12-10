@@ -114,6 +114,27 @@
             @endif
         </p>
         @break
+    @case('track_related')
+        <p>
+            @if ($actorSlug !== null)
+                <a href="/p/{{ $actorSlug }}" wire:navigate class="font-medium hover:underline">{{ $data['actor_name'] }}</a>
+            @else
+                <span class="font-medium">{{ $data['actor_name'] }}</span>
+            @endif
+            {{ __('related') }}
+            <a
+                href="/p/{{ $data['host_persona_slug'] }}/track/{{ $data['host_track_slug'] }}"
+                wire:navigate
+                class="font-medium hover:underline"
+            >{{ $data['host_track_title'] }}</a>
+            {{ __('to your track') }}
+            @if ($trackUrl !== null)
+                <a href="{{ $trackUrl }}" wire:navigate class="font-medium hover:underline">{{ $data['track_title'] }}</a>
+            @else
+                <span class="font-medium text-zinc-500 line-through">{{ $data['track_title'] }}</span>
+            @endif
+        </p>
+        @break
     @case('event_announced')
         <p>
             @if ($actorSlug !== null)

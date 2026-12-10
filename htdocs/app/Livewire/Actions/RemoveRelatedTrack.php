@@ -15,6 +15,10 @@ use Illuminate\Support\Facades\Gate;
  * relation belongs to the artist).
  *
  * Idempotent: detaching a pair that does not exist is a no-op.
+ *
+ * Within ONE artist's catalogue the relation goes both ways, so
+ * detaching it detaches the mirror row as well (the two tracks of
+ * the same persona never point at each other one way only).
  */
 class RemoveRelatedTrack
 {
@@ -40,6 +44,14 @@ class RemoveRelatedTrack
             return false;
         }
 
-        return $host->relatedTracks()->detach($related->id) > 0;
+        $removed = $host->relatedTracks()->detach($related->id) > 0;
+
+        // The mirror row of a relation between two tracks of the
+        // SAME persona goes with it.
+        if ($removed && (int) $host->persona_id === (int) $related->persona_id) {
+            $related->relatedTracks()->detach($host->id);
+        }
+
+        return $removed;
     }
 }
