@@ -2540,13 +2540,20 @@ Coverage: `tests/Feature/Music/ProcessingTracksTest.php`.
 - The playlist page mirrors SoundCloud's playlist layout:
   - **Header**: the title + "By <owner> · N tracks" on the left,
     and a toolbar of ICON buttons on the right --
-    **Share** (a dropdown with the per-network targets for the
-    playlist itself), **Copy link**, **Edit** (owner), **Add to
-    play queue** (rose), **Delete playlist** (owner). There is NO
-    "Add track" button and NO standalone add-track modal: the
-    tracklist is managed in ONE place -- the edit modal's Tracks
-    tab, which carries the picker (search + results + "Add")
-    above the drag & drop list.
+    **Copy link**, **Edit** (owner), **Add to play queue** (rose),
+    **Delete playlist** (owner) and LAST **Share** (a dropdown
+    with the per-network targets for the playlist itself). There
+    is NO "Add track" button and NO standalone add-track modal:
+    the tracklist is managed in ONE place -- the edit modal's
+    Tracks tab, which carries the picker (search + results +
+    "Add") above the drag & drop list.
+  - **The share drop-down picks its DIRECTION automatically**
+    (down while there is room below the button, up when the
+    toolbar sits too close to the bottom of the viewport). The
+    measurement lives in `resources/js/share-dropdown.js` (the
+    CSP-safe build of Alpine cannot read a browser global in an
+    inline expression), and the view binds the placement with
+    `:class="up ? 'bottom-full mb-1' : 'top-full mt-1'"`.
   - **Body**: a narrow LEFT column with the owner's avatar
     (120px), name and follower count (hidden below `md`), and a
     wide RIGHT column with the description and the track list.

@@ -24,6 +24,7 @@ import { registerCropperPreview } from './cropper-preview.js';
 import { registerTrackEditForm } from './track-cover-upload.js';
 import { registerStreamHero } from './stream-hero.js';
 import { registerShareModal } from './share-modal.js';
+import { registerShareDropdown } from './share-dropdown.js';
 import { registerMessages } from './messages.js';
 import { registerModals } from './modals.js';
 import { registerCoverTint } from './cover-tint.js';
@@ -228,6 +229,7 @@ document.addEventListener('alpine:init', () => {
         registerTrackEditForm(window.Alpine);
         registerStreamHero(window.Alpine);
         registerShareModal(window.Alpine);
+        registerShareDropdown(window.Alpine);
         registerMessages(window.Alpine);
         registerModals(window.Alpine);
         registerCoverTint(window.Alpine);

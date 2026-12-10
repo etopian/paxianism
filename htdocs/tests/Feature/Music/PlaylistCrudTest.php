@@ -389,6 +389,125 @@ class PlaylistCrudTest extends TestCase
         }
     }
 
+    public function test_the_share_dropdown_opens_in_the_direction_that_fits(): void
+    {
+        // The share drop-down of the ALBUM / PLAYLIST header has
+        // an "auto" direction: it opens BELOW the button while
+        // there is room for it and ABOVE it when the toolbar
+        // sits too close to the bottom of the viewport.
+        //
+        // The measurement lives in a bundled module (the
+        // CSP-safe build of Alpine cannot read a browser
+        // global in an inline expression), so the view only
+        // carries the scope and the class binding.
+        $owner = User::factory()->create();
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => true]);
+
+        $html = Livewire::actingAs($owner)
+            ->test(PlaylistShow::class, ['persona' => $playlist->persona, 'playlist' => $playlist])
+            ->assertOk()
+            ->html();
+
+        // The scope of the module.
+        $this->assertStringContainsString('x-data="shareDropdown"', $html);
+
+        // The trigger and the menu are measured.
+        $this->assertStringContainsString('x-ref="trigger"', $html);
+        $this->assertStringContainsString('x-ref="menu"', $html);
+
+        // The direction itself: down by default, up when there
+        // is no room below.
+        $this->assertStringContainsString(
+            ":class=\"up ? 'bottom-full mb-1' : 'top-full mt-1'\"",
+            $html,
+            'The share drop-down must pick its direction automatically (up when there is no room below)',
+        );
+
+        // The menu is shown by the scope, not by an inline
+        // `x-show` of its own.
+        $this->assertStringContainsString('x-show="open"', $html);
+        $this->assertStringNotContainsString('x-show="shareOpen"', $html);
+    }
+
+    public function test_the_share_button_sits_last_in_the_toolbar(): void
+    {
+        // The share control is the LAST button of the header
+        // toolbar -- on the other side of the delete button.
+        $owner = User::factory()->create();
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => true]);
+        (new ManagePlaylistTracks)->add($playlist, Track::factory()->for(PersonaTest::personaOf($owner))->create());
+
+        $html = Livewire::actingAs($owner)
+            ->test(PlaylistShow::class, ['persona' => $playlist->persona, 'playlist' => $playlist])
+            ->assertOk()
+            ->html();
+
+        // The owner sees: copy link, edit, add to queue, delete,
+        // share.
+        $this->assertSame(
+            ['playlist-toolbar-copy-link', 'playlist-toolbar-edit', 'playlist-add-to-player', 'playlist-toolbar-delete', 'playlist-toolbar-share'],
+            $this->toolbarOf($html),
+            'The share button must be the LAST control of the toolbar',
+        );
+    }
+
+    /**
+     * The `data-test` markers of the header toolbar, in the
+     * order they appear in the markup.
+     *
+     * The markers are unique on the page, so their positions
+     * ARE the order. (The drop-down's own marker is
+     * `playlist-toolbar-share-menu` -- it does not match the
+     * share BUTTON's marker, which is searched with its
+     * closing quote.)
+     *
+     * @return list<string>
+     */
+    private function toolbarOf(string $html): array
+    {
+        $markers = [
+            'playlist-toolbar-copy-link',
+            'playlist-toolbar-edit',
+            'playlist-add-to-player',
+            'playlist-toolbar-delete',
+            'playlist-toolbar-share',
+        ];
+
+        $positions = [];
+        foreach ($markers as $marker) {
+            $position = strpos($html, 'data-test="'.$marker.'"');
+            $this->assertNotFalse($position, "The toolbar must carry the {$marker} control.");
+            $positions[$marker] = $position;
+        }
+
+        asort($positions);
+
+        return array_keys($positions);
+    }
+
+    public function test_the_album_page_carries_the_same_auto_share_dropdown(): void
+    {
+        // An album IS a playlist row (the `is_album` flag), so
+        // both pages are the SAME component -- and the same
+        // drop-down.
+        $owner = User::factory()->create();
+        $album = Playlist::factory()->for(PersonaTest::personaOf($owner))->create([
+            'is_public' => true,
+            'is_album' => true,
+        ]);
+
+        $html = Livewire::actingAs($owner)
+            ->test(PlaylistShow::class, ['persona' => $album->persona, 'playlist' => $album, 'album' => true])
+            ->assertOk()
+            ->html();
+
+        $this->assertStringContainsString('x-data="shareDropdown"', $html);
+        $this->assertStringContainsString(
+            ":class=\"up ? 'bottom-full mb-1' : 'top-full mt-1'\"",
+            $html,
+        );
+    }
+
     public function test_the_playlist_page_lists_the_tracks_as_soundcloud_style_rows(): void
     {
         $owner = User::factory()->create();

@@ -106,47 +106,8 @@
                  SoundCloud's `soundActions` toolbar. --}}
             <div
                 class="playlist-toolbar flex shrink-0 flex-wrap items-center gap-1"
-                x-data="{ shareOpen: false, copied: false }"
                 data-test="playlist-toolbar"
             >
-                {{-- Share: a dropdown with the per-network targets
-                     for the playlist itself. --}}
-                <div class="relative">
-                    <button
-                        type="button"
-                        x-on:click="shareOpen = ! shareOpen"
-                        x-on:click.outside="shareOpen = false"
-                        x-on:keydown.escape.window="shareOpen = false"
-                        class="inline-flex h-8 w-8 items-center justify-center rounded text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
-                        aria-label="{{ __('Share :noun', ['noun' => $noun]) }}"
-                        title="{{ __('Share') }}"
-                        data-test="playlist-toolbar-share"
-                    >
-                        <x-share-nodes-icon />
-                    </button>
-
-                    <div
-                        x-show="shareOpen"
-                        x-cloak
-                        x-transition
-                        class="absolute right-0 z-20 mt-1 w-44 rounded-lg border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
-                        data-test="playlist-toolbar-share-menu"
-                    >
-                        @foreach ($shareTargets as $target)
-                            <a
-                                href="{{ $target['url'] }}"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                class="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-zinc-700 transition hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                                data-test="playlist-toolbar-share-{{ $target['key'] }}"
-                            >
-                                <x-share-icon :name="$target['key']" />
-                                <span @class(['sr-only' => $target['key'] === 'x'])>{{ $target['label'] }}</span>
-                            </a>
-                        @endforeach
-                    </div>
-                </div>
-
                 {{-- Copy link --}}
                 <button
                     type="button"
@@ -218,6 +179,57 @@
                         <svg class="h-4 w-4" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M5.75 11.25V7.25H7.25V11.25H5.75Z"/><path d="M8.75 7.25V11.25H10.25V7.25H8.75Z"/><path d="M11.2388 3.5H14.5V5H13.25V12.25C13.25 13.7688 12.0188 15 10.5 15H5.5C3.98122 15 2.75 13.7688 2.75 12.25V5H1.5V3.5H4.76121C4.88752 2.09837 6.06549 1 7.5 1H8.5C9.93451 1 11.1125 2.09838 11.2388 3.5ZM4.25 5V12.25C4.25 12.9404 4.80964 13.5 5.5 13.5H10.5C11.1904 13.5 11.75 12.9404 11.75 12.25V5H4.25Z"/></svg>
                     </button>
                 @endif
+
+                {{-- Share: a dropdown with the per-network targets
+                     for the playlist itself. It sits LAST in the
+                     toolbar, on the other side of the delete
+                     button.
+
+                     Its DIRECTION is "auto": the menu opens below
+                     the button while there is room for it and above
+                     it when the toolbar sits too close to the
+                     bottom of the viewport (the measurement lives
+                     in `resources/js/share-dropdown.js` -- the
+                     CSP-safe build of Alpine cannot read a
+                     browser global in an inline expression). --}}
+                <div class="relative" x-data="shareDropdown">
+                    <button
+                        type="button"
+                        x-ref="trigger"
+                        x-on:click="toggle()"
+                        x-on:click.outside="close()"
+                        x-on:keydown.escape.window="close()"
+                        class="inline-flex h-8 w-8 items-center justify-center rounded text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
+                        aria-label="{{ __('Share :noun', ['noun' => $noun]) }}"
+                        title="{{ __('Share') }}"
+                        data-test="playlist-toolbar-share"
+                    >
+                        <x-share-nodes-icon />
+                    </button>
+
+                    <div
+                        x-ref="menu"
+                        x-show="open"
+                        x-cloak
+                        x-transition
+                        :class="up ? 'bottom-full mb-1' : 'top-full mt-1'"
+                        class="absolute right-0 z-20 max-h-[70vh] w-44 overflow-y-auto rounded-lg border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
+                        data-test="playlist-toolbar-share-menu"
+                    >
+                        @foreach ($shareTargets as $target)
+                            <a
+                                href="{{ $target['url'] }}"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-zinc-700 transition hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                                data-test="playlist-toolbar-share-{{ $target['key'] }}"
+                            >
+                                <x-share-icon :name="$target['key']" />
+                                <span @class(['sr-only' => $target['key'] === 'x'])>{{ $target['label'] }}</span>
+                            </a>
+                        @endforeach
+                    </div>
+                </div>
             </div>
         </header>
     </div>

@@ -5777,4 +5777,88 @@ REGEX;
         $hero = (string) file_get_contents(base_path('resources/js/player/card-waveform.js'));
         $this->assertStringContainsString("+ secondary + '40 100%)'", $hero);
     }
+
+    #[Test]
+    public function test_the_share_dropdown_module_is_registered_and_measures_its_direction(): void
+    {
+        // The share drop-down of the ALBUM / PLAYLIST header
+        // picks its direction AUTOMATICALLY: below the button
+        // while there is room for it, above it when the toolbar
+        // sits too close to the bottom of the viewport.
+        //
+        // The measurement lives in a MODULE: the CSP-safe build
+        // of Alpine cannot parse a function body in an inline
+        // expression, and the browser globals it needs
+        // (`window.innerHeight`, `getBoundingClientRect`) are
+        // not part of the Alpine scope.
+        $appJs = (string) file_get_contents(base_path('resources/js/app.js'));
+
+        $this->assertStringContainsString(
+            "import { registerShareDropdown } from './share-dropdown.js'",
+            $appJs,
+            'resources/js/app.js must import the share-dropdown module',
+        );
+        $this->assertStringContainsString(
+            'registerShareDropdown(window.Alpine)',
+            $appJs,
+            'resources/js/app.js must register the shareDropdown factory with Alpine',
+        );
+
+        $module = (string) file_get_contents(base_path('resources/js/share-dropdown.js'));
+
+        $this->assertStringContainsString(
+            'export function registerShareDropdown(Alpine)',
+            $module,
+            'share-dropdown.js must export a registerShareDropdown function',
+        );
+        $this->assertStringContainsString(
+            "Alpine.data('shareDropdown'",
+            $module,
+            'share-dropdown.js must register an Alpine.data factory named "shareDropdown"',
+        );
+
+        // The measurement itself: the room below the button vs
+        // the room above it.
+        $this->assertStringContainsString(
+            'getBoundingClientRect()',
+            $module,
+            'the module must measure the button',
+        );
+        $this->assertStringContainsString(
+            'window.innerHeight',
+            $module,
+            'the module must measure the viewport',
+        );
+        $this->assertStringContainsString(
+            'below < needed && above > below',
+            $module,
+            'the drop-down must only flip UPWARD when there is genuinely more room above',
+        );
+
+        // The view binds the direction; the module owns the state.
+        $view = (string) file_get_contents(
+            base_path('resources/views/livewire/playlists/show.blade.php'),
+        );
+
+        $this->assertStringContainsString(
+            'x-data="shareDropdown"',
+            $view,
+            'the album / playlist header must mount the shareDropdown scope',
+        );
+        $this->assertStringContainsString(
+            ":class=\"up ? 'bottom-full mb-1' : 'top-full mt-1'\"",
+            $view,
+            'the menu must pick its placement from the scope',
+        );
+        $this->assertStringContainsString(
+            'x-ref="trigger"',
+            $view,
+            'the share button must be measurable',
+        );
+        $this->assertStringContainsString(
+            'x-ref="menu"',
+            $view,
+            'the menu must be measurable (its height decides the direction)',
+        );
+    }
 }
