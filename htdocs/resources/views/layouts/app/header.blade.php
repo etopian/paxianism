@@ -99,6 +99,14 @@
              it from anywhere. --}}
         <livewire:tracks.share-modal />
 
+        {{-- The "add to playlist" modal. Mounted at the layout
+             level so the kebab menu on any track card (Stream,
+             Profile, Library, a playlist, the search results,
+             ...) can open it. It listens for a
+             `show-track-playlist` window event dispatched by the
+             card's "Add to playlist" item. --}}
+        <livewire:playlists.add-track-modal />
+
         @persist('toast')
             <flux:toast.group>
                 <flux:toast />

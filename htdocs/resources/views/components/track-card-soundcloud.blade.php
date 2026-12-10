@@ -762,6 +762,42 @@
                         data-test="track-card-soundcloud-more-menu"
                         data-track-card-more-panel
                     >
+                        @auth
+                            {{-- "Add to playlist" opens the
+                                 top-level `AddTrackModal`
+                                 (mounted in the layout). The
+                                 modal listens for a
+                                 `show-track-playlist` window
+                                 event and shows itself; the
+                                 dispatch carries the track id.
+
+                                 The item is only rendered for a
+                                 signed-in account: a guest has
+                                 no playlist to add to, and the
+                                 menu would have to close itself
+                                 behind the "sign in to continue"
+                                 modal (the delegated auth
+                                 listener runs in the capture
+                                 phase, so the item's own
+                                 handler never runs).
+
+                                 `moreOpen = false` is set BEFORE
+                                 the dispatch so the dropdown
+                                 closes first, then the modal
+                                 animation runs on top of the
+                                 clean page. --}}
+                            <button
+                                type="button"
+                                x-on:click="addToPlaylist()"
+                                role="menuitem"
+                                class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                                data-test="track-card-soundcloud-add-to-playlist"
+                            >
+                                <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2 3a1 1 0 0 1 1-1h3a1 1 0 0 1 0 2H3v8h8V8a1 1 0 0 1 2 0v5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3Zm11.5.5a.75.75 0 0 1 .75.75v1.25h1.25a.75.75 0 0 1 0 1.5h-1.25v1.25a.75.75 0 0 1-1.5 0V7.5h-1.25a.75.75 0 0 1 0-1.5h1.25V4.25a.75.75 0 0 1 .75-.75Z"/></svg>
+                                <span>{{ __('Add to playlist') }}</span>
+                            </button>
+                        @endauth
+
                         @if ($track->is_downloadable)
                             <a
                                 href="{{ route('audio.stream', ['track' => $track->slug]) }}?download=1"

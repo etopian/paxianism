@@ -90,10 +90,10 @@ class GlobalPlayerMobileSizesTest extends TestCase
         // The play/pause toggle: h-7 (24.5 px) -> 2.275 rem (31.85 px).
         $this->assertSame(1, substr_count($html, 'h-[2.275rem] w-[2.275rem] lg:h-7 lg:w-7'));
 
-        // The 1.3x icon size: play + pause templates, the three
-        // shuffle/repeat icons, the two like hearts and the queue
-        // glyph -- eight in the bar.
-        $this->assertSame(8, substr_count($html, 'h-[1.1375rem] w-[1.1375rem] lg:h-3.5 lg:w-3.5'));
+        // The 1.3x icon size: the play + pause templates, the
+        // loading spinner, the three shuffle/repeat icons, the
+        // two like hearts and the queue glyph -- nine in the bar.
+        $this->assertSame(9, substr_count($html, 'h-[1.1375rem] w-[1.1375rem] lg:h-3.5 lg:w-3.5'));
 
         // The square h-6 buttons: previous, next, shuffle, repeat.
         $this->assertSame(4, substr_count($html, 'h-[1.95rem] w-[1.95rem] lg:h-6 lg:w-6'));

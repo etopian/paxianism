@@ -20,6 +20,8 @@
 # `docker compose up` runs.
 /.build-manifests/
 /storage/pail
+# The debug bar's own storage (its collected requests / queries).
+/storage/debugbar
 /vendor
 .env
 .env.backup

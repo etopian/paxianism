@@ -88,9 +88,21 @@ class PostTrackToCommunityModal extends Component
      * fields so a previously-typed title
      * or body doesn't bleed into the new
      * submission.
+     *
+     * The method is NOT called `open()`: the component has a public
+     * `$open` property (the modal's state), and `$wire.open` would
+     * be that bool -- calling it throws "Value is not a function".
+     *
+     * The card's menu item dispatches a PLAIN window event, so
+     * the listener that matters is the ALPINE one on the modal
+     * element (see the view): Livewire v4 only catches events
+     * that carry its own marker, so a
+     * `window.dispatchEvent(new CustomEvent(...))` would never
+     * reach `#[On]`. The attribute stays for the events that are
+     * dispatched THROUGH Livewire (`$dispatch(...)`).
      */
     #[On('post-track-to-community')]
-    public function open(int $trackId, ?string $trackTitle = null, ?string $trackUploaderSlug = null, ?string $trackCoverPath = null): void
+    public function openForTrack(int $trackId, ?string $trackTitle = null, ?string $trackUploaderSlug = null, ?string $trackCoverPath = null): void
     {
         $this->reset(['title', 'body', 'flair', 'selectedCommunityId']);
         $this->trackId = $trackId;

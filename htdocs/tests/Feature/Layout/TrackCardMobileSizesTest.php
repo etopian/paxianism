@@ -122,9 +122,10 @@ class TrackCardMobileSizesTest extends TestCase
         $this->assertSame(6, substr_count($html, 'h-[1.1375rem] w-[1.1375rem] lg:h-3.5 lg:w-3.5'));
 
         // The things that are NOT footer action buttons keep their
-        // size: the More-menu item icons and the comment composer's
+        // size: the More-menu item icons (Download, Add to
+        // playlist, Post to community) and the comment composer's
         // send icon.
-        $this->assertSame(4, substr_count($html, '"h-3.5 w-3.5'));
+        $this->assertSame(5, substr_count($html, '"h-3.5 w-3.5'));
     }
 
     public function test_the_add_to_queue_button_is_thirty_percent_bigger_on_mobile(): void

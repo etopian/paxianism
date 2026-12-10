@@ -32,6 +32,7 @@
     wire:model="open"
     focusable
     class="max-w-xl"
+    x-on:post-track-to-community.window="$wire.openForTrack($event.detail.trackId, $event.detail.trackTitle, $event.detail.trackUploaderSlug, $event.detail.trackCoverPath)"
     data-test="post-track-to-community-modal"
 >
     @if ($trackId)

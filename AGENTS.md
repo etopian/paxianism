@@ -2564,6 +2564,119 @@ Coverage: `tests/Feature/Music/ProcessingTracksTest.php`.
   (and `-play`, `-position`, `-title`, `-uploader`, `-like`,
   `-repost`, `-share`, `-copy-link`).
 
+### The "post to community" modal (the card's other menu item)
+
+- The three-dot menu of a track card carries a **"Post to
+  community"** item that opens the layout-level
+  `App\Livewire\Communities\PostTrackToCommunityModal`.
+- **THE MODAL NEVER OPENED.** The card dispatches a PLAIN window
+  event (`window.dispatchEvent(new CustomEvent('post-track-to-
+  community', ...))`) and the component listened with a Livewire
+  `#[On]` handler -- and Livewire v4's `#[On]` IGNORES every event
+  that does not carry its own marker
+  (`vendor/livewire/livewire/dist/livewire.js`: `if (! e.__livewire) return;`).
+  The modal now listens with ALPINE on the `<flux:modal>` element
+  (`x-on:post-track-to-community.window="$wire.openForTrack(...)"`);
+  the `#[On]` stays for the events dispatched THROUGH Livewire.
+- **A METHOD MAY NOT SHARE ITS NAME WITH A PUBLIC PROPERTY.**
+  The method was called `open()` and the component has a public
+  `$open` (the modal's state) -- so `$wire.open` is the BOOL and
+  `$wire.open(...)` throws "Value is not a function" in the
+  console. The method is now `openForTrack()`.
+- The same rules apply to every modal of this shape: the opener
+  dispatches a window event, the modal listens with Alpine, and
+  the method that Alpine calls is NOT named like a public
+  property of the component.
+
+### The "add to playlist" modal (from a track card)
+
+- The kebab ("more") menu of the SoundCloud track card carries an
+  **"Add to playlist"** item
+  (`data-test="track-card-soundcloud-add-to-playlist"`). It opens
+  a **layout-level** modal, so the item works on every card
+  (the stream, a profile, the library, a playlist, the search
+  results, a tag) -- the card itself knows nothing about it.
+- **The component is `App\Livewire\Playlists\AddTrackModal`**
+  (`resources/views/livewire/playlists/add-track-modal.blade.php`),
+  mounted in `layouts/app/header.blade.php` AND
+  `layouts/landing.blade.php`.
+- **The wire protocol is the lyrics/share one:** the card's item
+  dispatches a `show-track-playlist` window event with the track
+  id and the modal's view listens with Alpine
+  (`x-on:show-track-playlist.window="$wire.openForTrack($event.detail.id)"`).
+  It is NOT a Livewire `#[On]` listener: Livewire v4 only catches
+  events carrying its own marker, so a plain
+  `window.dispatchEvent(new CustomEvent(...))` would never reach
+  `#[On]`.
+  - The method the Alpine listener calls is `openForTrack()` --
+    NOT `open()`: the component has a public `$open` (the modal's
+    state), and `$wire.open` would be that bool ("Value is not a
+    function" in the console).
+  - The dispatch lives in `resources/js/track-card.js` (the
+    `trackCardMenu` scope) -- the CSP-safe Alpine build cannot
+    parse an inline function body.
+  - The menu is closed BEFORE the dispatch ✓ (the dropdown
+    disappears first, then the modal animates).
+- **The item is only rendered for a signed-in account**
+  (`@auth`): a guest has no playlist to add to, and the
+  delegated auth listener runs in the CAPTURE phase -- it stops
+  the click before the item's own handler runs, so the dropdown
+  would stay open behind the "sign in to continue" modal.
+- **The modal lists the ACTIVE persona's playlists AND its
+  albums** (`ActingPersona::id()`). An album is a playlist row
+  with the `is_album` flag, so it is listed too -- but an album
+  only holds its OWN persona's tracks (a release, not a
+  curation), and `ManagePlaylistTracks::add()` refuses the
+  others.
+- **The mutations go through the actions:**
+  `ManagePlaylistTracks::add()` (the track is appended, and
+  `tracks_count` is bumped) and `CreatePlaylist::create()` (the
+  new playlist goes to the active persona). The track is only
+  added when it is PUBLIC and the viewer may SEE it
+  (`Gate::allows('view', $track)`) -- a private track never
+  goes into a playlist.
+- The modal stays OPEN after an add (the row turns into an
+  "Added" mark), so the same track can go into several playlists
+  at once. A new playlist can be created FROM the modal: the
+  track lands in it straight away.
+- **A DYNAMIC COMPONENT NAME IS AN INFINITE LOOP.** The icon of
+  a playlist row was first written as
+  `<flux:icon.{{ $isAlbum ? 'rectangle-stack' : 'musical-note' }} />`
+  -- and the Blaze resolver resolves a dynamic Flux component
+  name to ITSELF, so the view recursed until Xdebug aborted the
+  script ("a possible infinite loop ... stack depth of 512
+  frames"). Pick the icon with an `@if` and two STATIC component
+  names.
+- **A FLUX BUTTON WITH A `wire:click` NEEDS THE `icon` PROP.**
+  Flux renders a loading indicator for a button that has a
+  `wire:click`, and it then wraps the WHOLE SLOT in a `<span>`
+  (`flux/button/index.blade.php`). An `<svg>` inside a span is
+  `display: block` (Tailwind's preflight), so an icon in the slot
+  stacks ABOVE the label: the "+" sat on top of the word "Add".
+  The `icon` prop renders the icon OUTSIDE that span, so the two
+  sit on one line:
+  ```blade
+  <flux:button icon="plus" wire:click="...">{{ __('Add') }}</flux:button>
+  ```
+  (A button with NO `wire:click` keeps its slot unwrapped, which
+  is why the share modal's copy button is fine.)
+- **THE LIST IS SEARCHABLE.** The account's playlists grow with
+  every playlist it makes, so the modal has a search field
+  (`wire:model.live.debounce.300ms="search"` ✓) that filters the
+  list by the title (server side ✓ -- the `playlists` computed
+  property reads the term ✓). The list is capped at `max-h-64`
+  and scrolls ✓.
+- `data-test` markers: `add-track-to-playlist-modal`,
+  `add-track-to-playlist-track-title`, `add-track-to-playlist-list`,
+  `add-track-to-playlist-row`, `add-track-to-playlist-title`,
+  `add-track-to-playlist-cover(-placeholder)`,
+  `add-track-to-playlist-add`, `add-track-to-playlist-added`,
+  `add-track-to-playlist-empty`,
+  `add-track-to-playlist-search`,
+  `add-track-to-playlist-new-title`,
+  `add-track-to-playlist-create`, `add-track-to-playlist-close`.
+- Coverage: `tests/Feature/Music/AddTrackToPlaylistModalTest.php`.
+
 ### Music polish (Phase 5)
 
 - **Profile updates via action.** `App\Livewire\Actions\UpdateProfile`
