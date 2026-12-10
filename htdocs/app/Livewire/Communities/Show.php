@@ -115,13 +115,10 @@ class Show extends Component
     public string $view = 'posts';
 
     /**
-     * Disable the URL `?page=N` query string
-     * for the page number. Sort and view are
-     * preserved in the URL (so `?sort=new`
-     * and `?view=tracks` are shareable), but
-     * the page number is transient -- reloading
-     * the page resets to page 1. This matches
-     * the existing Stream index behaviour.
+     * The sort and the view are preserved in the URL (so
+     * `?sort=new` and `?view=tracks` are shareable). The page
+     * number travels in the URL as well (`?page=N`) -- Livewire's
+     * pagination trait registers it next to these two.
      *
      * @var array<string, array<string, mixed>>
      */

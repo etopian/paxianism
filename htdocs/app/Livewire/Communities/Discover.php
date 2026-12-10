@@ -45,15 +45,12 @@ class Discover extends Component
     use WithPagination;
 
     /**
-     * Disable the URL `?page=N` query
-     * string. The discover page uses
-     * simple page numbers (`?page=2`,
-     * `?page=3`) for SEO and so shared
-     * links survive a refresh; Livewire's
-     * default URL state would otherwise
-     * prefix the page with the current
-     * Livewire component's snapshot,
-     * which is uglier.
+     * The page number travels in the URL
+     * (`?page=2`), so a page can be
+     * reloaded and its link shared. The
+     * component declares no query string
+     * of its own -- Livewire's pagination
+     * trait registers the page.
      *
      * @var array<string, mixed>
      */

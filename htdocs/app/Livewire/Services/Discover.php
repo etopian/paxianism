@@ -137,6 +137,16 @@ class Discover extends Component
         return $this->search()->services($q, self::RESULT_LIMIT);
     }
 
+    /**
+     * A NEW SEARCH starts at the first page: the
+     * results of the old search are gone, so
+     * page 7 of them would be an empty list.
+     */
+    public function updatedQuery(): void
+    {
+        $this->resetPage();
+    }
+
     public function render(): View
     {
         // The directory is one of the site's

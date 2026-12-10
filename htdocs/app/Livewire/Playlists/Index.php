@@ -13,7 +13,6 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
-use Livewire\WithoutUrlPagination;
 use Livewire\WithPagination;
 
 /**
@@ -27,7 +26,7 @@ use Livewire\WithPagination;
 #[Title('Your playlists')]
 class Index extends Component
 {
-    use WithoutUrlPagination, WithPagination;
+    use WithPagination;
 
     private const PER_PAGE = 12;
 

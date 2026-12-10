@@ -42,7 +42,6 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithFileUploads;
-use Livewire\WithoutUrlPagination;
 use Livewire\WithPagination;
 
 /**
@@ -107,15 +106,15 @@ use Livewire\WithPagination;
 #[Title('Profile')]
 class Show extends Component
 {
-    // `WithoutUrlPagination` + `WithPagination`: every paginated
-    // tab (tracks / popular-tracks / reposts) navigates through
-    // Livewire's `gotoPage` -- an AJAX round trip that re-renders
-    // the list in place, NOT a full page load back to `?page=N`
-    // (which also dropped the visitor back onto the landing tab).
-    // Tab switches are real navigations, so each one starts a fresh
-    // component on page 1.
+    // `WithPagination`: every paginated tab (tracks /
+    // popular-tracks / reposts) navigates through Livewire's
+    // `gotoPage` -- an AJAX round trip that re-renders the list in
+    // place instead of a full page load. The page number travels
+    // in the URL (`?page=N`), so the page can be reloaded and its
+    // link shared. Tab switches are real navigations, so each one
+    // starts a fresh component on page 1.
     use InteractsWithTrackPromotion, WithFileUploads;
-    use WithoutUrlPagination, WithPagination;
+    use WithPagination;
 
     #[Locked]
     public Persona $persona;

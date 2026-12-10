@@ -54,9 +54,10 @@ use Livewire\WithPagination;
  * Pagination: 12 items per page
  * (matching the existing profile
  * track tabs), via Livewire's
- * `WithPagination` + the
- * `WithoutUrlPagination` trait to
- * keep the URL clean.
+ * `WithPagination`. The page number
+ * travels in the URL (`?page=N`), so
+ * the page can be reloaded and its
+ * link shared.
  *
  * Filter: an optional `?filter=`
  * query param can switch between

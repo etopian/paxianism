@@ -44,19 +44,19 @@ $scrollIntoViewJsSnippet = ($scrollTo !== false)
                             {!! __('pagination.previous') !!}
                         </span>
                     @else
-                        <button type="button" wire:click="previousPage('{{ $paginator->getPageName() }}')" x-on:click="{{ $scrollIntoViewJsSnippet }}" wire:loading.attr="disabled" dusk="previousPage{{ $paginator->getPageName() == 'page' ? '' : '.' . $paginator->getPageName() }}.before" class="relative inline-flex items-center gap-1 px-4 py-2 text-sm font-medium text-zinc-700 bg-white border border-zinc-200 leading-5 rounded-md transition hover:text-zinc-900 hover:bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:border-rose-500 active:bg-zinc-100 dark:bg-zinc-900 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:hover:text-zinc-50 dark:focus:ring-rose-500 dark:focus:border-rose-500">
+                        <a href="{{ $paginator->previousPageUrl() }}" wire:click.prevent="previousPage('{{ $paginator->getPageName() }}')" x-on:click="{{ $scrollIntoViewJsSnippet }}" wire:loading.attr="disabled" dusk="previousPage{{ $paginator->getPageName() == 'page' ? '' : '.' . $paginator->getPageName() }}.before" class="relative inline-flex items-center gap-1 px-4 py-2 text-sm font-medium text-zinc-700 bg-white border border-zinc-200 leading-5 rounded-md transition hover:text-zinc-900 hover:bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:border-rose-500 active:bg-zinc-100 dark:bg-zinc-900 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:hover:text-zinc-50 dark:focus:ring-rose-500 dark:focus:border-rose-500">
                             <flux:icon.chevron-left class="h-4 w-4" />
                             {!! __('pagination.previous') !!}
-                        </button>
+                        </a>
                     @endif
                 </span>
 
                 <span>
                     @if ($paginator->hasMorePages())
-                        <button type="button" wire:click="nextPage('{{ $paginator->getPageName() }}')" x-on:click="{{ $scrollIntoViewJsSnippet }}" wire:loading.attr="disabled" dusk="nextPage{{ $paginator->getPageName() == 'page' ? '' : '.' . $paginator->getPageName() }}.before" class="relative inline-flex items-center gap-1 px-4 py-2 ml-3 text-sm font-medium text-zinc-700 bg-white border border-zinc-200 leading-5 rounded-md transition hover:text-zinc-900 hover:bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:border-rose-500 active:bg-zinc-100 dark:bg-zinc-900 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:hover:text-zinc-50 dark:focus:ring-rose-500 dark:focus:border-rose-500">
+                        <a href="{{ $paginator->nextPageUrl() }}" wire:click.prevent="nextPage('{{ $paginator->getPageName() }}')" x-on:click="{{ $scrollIntoViewJsSnippet }}" wire:loading.attr="disabled" dusk="nextPage{{ $paginator->getPageName() == 'page' ? '' : '.' . $paginator->getPageName() }}.before" class="relative inline-flex items-center gap-1 px-4 py-2 ml-3 text-sm font-medium text-zinc-700 bg-white border border-zinc-200 leading-5 rounded-md transition hover:text-zinc-900 hover:bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:border-rose-500 active:bg-zinc-100 dark:bg-zinc-900 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:hover:text-zinc-50 dark:focus:ring-rose-500 dark:focus:border-rose-500">
                             {!! __('pagination.next') !!}
                             <flux:icon.chevron-right class="h-4 w-4" />
-                        </button>
+                        </a>
                     @else
                         <span class="relative inline-flex items-center px-4 py-2 ml-3 text-sm font-medium text-zinc-400 bg-zinc-50 border border-zinc-200 cursor-default leading-5 rounded-md dark:bg-zinc-800/50 dark:border-zinc-700 dark:text-zinc-500">
                             {!! __('pagination.next') !!}
@@ -91,11 +91,11 @@ $scrollIntoViewJsSnippet = ($scrollTo !== false)
                                     </span>
                                 </span>
                             @else
-                                <button type="button" wire:click="previousPage('{{ $paginator->getPageName() }}')" x-on:click="{{ $scrollIntoViewJsSnippet }}" dusk="previousPage{{ $paginator->getPageName() == 'page' ? '' : '.' . $paginator->getPageName() }}.after" class="relative inline-flex items-center px-2 py-2 text-sm font-medium text-zinc-600 bg-white border border-zinc-200 rounded-l-md leading-5 transition hover:text-zinc-900 hover:bg-zinc-50 focus:z-10 focus:outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500 active:bg-zinc-100 dark:bg-zinc-900 dark:border-zinc-700 dark:text-zinc-300 dark:hover:text-zinc-50 dark:hover:bg-zinc-800 dark:focus:border-rose-500 dark:focus:ring-rose-500" aria-label="{{ __('pagination.previous') }}">
+                                <a href="{{ $paginator->previousPageUrl() }}" wire:click.prevent="previousPage('{{ $paginator->getPageName() }}')" x-on:click="{{ $scrollIntoViewJsSnippet }}" dusk="previousPage{{ $paginator->getPageName() == 'page' ? '' : '.' . $paginator->getPageName() }}.after" class="relative inline-flex items-center px-2 py-2 text-sm font-medium text-zinc-600 bg-white border border-zinc-200 rounded-l-md leading-5 transition hover:text-zinc-900 hover:bg-zinc-50 focus:z-10 focus:outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500 active:bg-zinc-100 dark:bg-zinc-900 dark:border-zinc-700 dark:text-zinc-300 dark:hover:text-zinc-50 dark:hover:bg-zinc-800 dark:focus:border-rose-500 dark:focus:ring-rose-500" aria-label="{{ __('pagination.previous') }}">
                                     <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
                                         <path fill-rule="evenodd" d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" clip-rule="evenodd" />
                                     </svg>
-                                </button>
+                                </a>
                             @endif
                         </span>
 
@@ -117,9 +117,22 @@ $scrollIntoViewJsSnippet = ($scrollTo !== false)
                                                 <span class="relative inline-flex items-center px-4 py-2 -ml-px text-sm font-medium text-white bg-rose-500 border border-rose-500 cursor-default leading-5 shadow-sm" data-test="pagination-current">{{ $page }}</span>
                                             </span>
                                         @else
-                                            <button type="button" wire:click="gotoPage({{ $page }}, '{{ $paginator->getPageName() }}')" x-on:click="{{ $scrollIntoViewJsSnippet }}" class="relative inline-flex items-center px-4 py-2 -ml-px text-sm font-medium text-zinc-600 bg-white border border-zinc-200 leading-5 transition hover:text-zinc-900 hover:bg-zinc-50 focus:z-10 focus:outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500 active:bg-zinc-100 dark:bg-zinc-900 dark:border-zinc-700 dark:text-zinc-300 dark:hover:text-zinc-50 dark:hover:bg-zinc-800 dark:active:bg-zinc-800 dark:focus:border-rose-500 dark:focus:ring-rose-500" aria-label="{{ __('Go to page :page', ['page' => $page]) }}">
+                                            {{-- A real link: the `href` carries the page
+                                                 (`?page=N`), so the link can be copied,
+                                                 opened in a new tab or reloaded -- and
+                                                 the click still navigates through
+                                                 Livewire (the `.prevent` stops the
+                                                 browser from following the href). --}}
+                                            <a
+                                                href="{{ $url }}"
+                                                wire:click.prevent="gotoPage({{ $page }}, '{{ $paginator->getPageName() }}')"
+                                                x-on:click="{{ $scrollIntoViewJsSnippet }}"
+                                                class="relative inline-flex items-center px-4 py-2 -ml-px text-sm font-medium text-zinc-600 bg-white border border-zinc-200 leading-5 transition hover:text-zinc-900 hover:bg-zinc-50 focus:z-10 focus:outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500 active:bg-zinc-100 dark:bg-zinc-900 dark:border-zinc-700 dark:text-zinc-300 dark:hover:text-zinc-50 dark:hover:bg-zinc-800 dark:active:bg-zinc-800 dark:focus:border-rose-500 dark:focus:ring-rose-500"
+                                                aria-label="{{ __('Go to page :page', ['page' => $page]) }}"
+                                                data-test="pagination-page-{{ $page }}"
+                                            >
                                                 {{ $page }}
-                                            </button>
+                                            </a>
                                         @endif
                                     </span>
                                 @endforeach
@@ -129,11 +142,11 @@ $scrollIntoViewJsSnippet = ($scrollTo !== false)
                         <span>
                             {{-- Next Page Link --}}
                             @if ($paginator->hasMorePages())
-                                <button type="button" wire:click="nextPage('{{ $paginator->getPageName() }}')" x-on:click="{{ $scrollIntoViewJsSnippet }}" dusk="nextPage{{ $paginator->getPageName() == 'page' ? '' : '.' . $paginator->getPageName() }}.after" class="relative inline-flex items-center px-2 py-2 -ml-px text-sm font-medium text-zinc-600 bg-white border border-zinc-200 rounded-r-md leading-5 transition hover:text-zinc-900 hover:bg-zinc-50 focus:z-10 focus:outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500 active:bg-zinc-100 dark:bg-zinc-900 dark:border-zinc-700 dark:text-zinc-300 dark:hover:text-zinc-50 dark:hover:bg-zinc-800 dark:focus:border-rose-500 dark:focus:ring-rose-500" aria-label="{{ __('pagination.next') }}">
+                                <a href="{{ $paginator->nextPageUrl() }}" wire:click.prevent="nextPage('{{ $paginator->getPageName() }}')" x-on:click="{{ $scrollIntoViewJsSnippet }}" dusk="nextPage{{ $paginator->getPageName() == 'page' ? '' : '.' . $paginator->getPageName() }}.after" class="relative inline-flex items-center px-2 py-2 -ml-px text-sm font-medium text-zinc-600 bg-white border border-zinc-200 rounded-r-md leading-5 transition hover:text-zinc-900 hover:bg-zinc-50 focus:z-10 focus:outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500 active:bg-zinc-100 dark:bg-zinc-900 dark:border-zinc-700 dark:text-zinc-300 dark:hover:text-zinc-50 dark:hover:bg-zinc-800 dark:focus:border-rose-500 dark:focus:ring-rose-500" aria-label="{{ __('pagination.next') }}">
                                     <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
                                         <path fill-rule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clip-rule="evenodd" />
                                     </svg>
-                                </button>
+                                </a>
                             @else
                                 <span aria-disabled="true" aria-label="{{ __('pagination.next') }}">
                                     <span class="relative inline-flex items-center px-2 py-2 -ml-px text-sm font-medium text-zinc-400 bg-zinc-50 border border-zinc-200 cursor-default rounded-r-md leading-5 dark:bg-zinc-800/50 dark:border-zinc-700 dark:text-zinc-500" aria-hidden="true">

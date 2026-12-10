@@ -15,7 +15,6 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
-use Livewire\WithoutUrlPagination;
 use Livewire\WithPagination;
 
 /**
@@ -48,7 +47,7 @@ use Livewire\WithPagination;
 class Index extends Component
 {
     use InteractsWithTrackLikesAndReposts, InteractsWithTrackPromotion;
-    use WithoutUrlPagination, WithPagination;
+    use WithPagination;
 
     /**
      * Number of tracks per page. 12 fits a 2-/3-column grid

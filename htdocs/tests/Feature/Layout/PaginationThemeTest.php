@@ -85,7 +85,10 @@ class PaginationThemeTest extends TestCase
     // dropped the visitor back onto the landing tab, because the
     // tab lives in the URL segment and `?page=N` drops it. The two
     // tests below pin that the tag facet and the profile tabs use
-    // the Livewire view (`wire:click="gotoPage"` buttons) instead.
+    // the Livewire view (`wire:click.prevent="gotoPage"` links)
+    // instead -- the page numbers are REAL links now (they carry the
+    // page in their href, so the URL can be shared), and Livewire
+    // still intercepts the click and paginates IN PLACE.
 
     public function test_the_tag_page_paginates_in_place(): void
     {
@@ -98,8 +101,9 @@ class PaginationThemeTest extends TestCase
         $component = Livewire::test(TagsShow::class, ['tag' => 'rock']);
         $html = (string) $component->html();
 
-        // The LIVEWIRE paginator: buttons, not links.
-        $this->assertStringContainsString('wire:click="gotoPage(2, \'page\')"', $html);
+        // The LIVEWIRE paginator: the page number is a link Livewire
+        // intercepts.
+        $this->assertStringContainsString('wire:click.prevent="gotoPage(2, \'page\')"', $html);
         $this->assertStringNotContainsString('rel="prev"', $html, 'The plain paginator (real links) must not render on the tag page');
 
         $component->call('gotoPage', 2)
@@ -130,7 +134,7 @@ class PaginationThemeTest extends TestCase
         $tracks = Livewire::test(ProfileShow::class, ['persona' => $ownerPersona, 'tab' => 'tracks']);
         $tracksHtml = (string) $tracks->html();
 
-        $this->assertStringContainsString('wire:click="gotoPage(2, \'page\')"', $tracksHtml);
+        $this->assertStringContainsString('wire:click.prevent="gotoPage(2, \'page\')"', $tracksHtml);
         $this->assertStringNotContainsString('rel="prev"', $tracksHtml, 'The plain paginator (real links) must not render on the profile tabs');
 
         $tracks->call('gotoPage', 2)
@@ -141,7 +145,7 @@ class PaginationThemeTest extends TestCase
         $reposts = Livewire::test(ProfileShow::class, ['persona' => $ownerPersona, 'tab' => 'reposts']);
         $repostsHtml = (string) $reposts->html();
 
-        $this->assertStringContainsString('wire:click="gotoPage(2, \'page\')"', $repostsHtml);
+        $this->assertStringContainsString('wire:click.prevent="gotoPage(2, \'page\')"', $repostsHtml);
         $this->assertStringNotContainsString('rel="prev"', $repostsHtml, 'The plain paginator (real links) must not render on the profile tabs');
 
         $reposts->call('gotoPage', 2)

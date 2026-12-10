@@ -1328,11 +1328,34 @@ docker compose up -d --build
   filled pill on the current page, `data-test="pagination-current"`).
   The stock `gray-*` / `blue-*` classes must not come back.
 - The overrides keep Livewire's markup contract: the
-  `wire:click="gotoPage(...)"` navigation, the `wire:key` on the page
-  buttons, the `dusk` hooks and the scroll-into-view snippet.
+  `wire:click.prevent="gotoPage(...)"` navigation, the `wire:key` on
+  the page links, the `dusk` hooks and the scroll-into-view snippet.
+- **EVERY paginated page has its OWN URL.** The page number travels
+  in the query string (`?page=N`), so a page can be reloaded,
+  bookmarked and shared, and the browser's back button walks the
+  pages again. This is Livewire's default (`WithPagination` registers
+  `paginators.page` as `?page=N` with `history: true`) -- the app
+  must NOT use `WithoutUrlPagination` anywhere (it would drop the
+  page from the URL and a reload would land on page 1).
+  - The page numbers in the paginator are therefore **real LINKS**
+    (`<a href="...?page=2" wire:click.prevent="gotoPage(2, 'page')">`):
+    the href carries the page (so it can be copied) and Livewire
+    still intercepts the click, so the list paginates IN PLACE.
+    The same holds for the previous / next controls.
+  - A page that lives behind a PATH segment keeps it: the profile's
+    tab (`/p/{slug}/reposts?page=2`) and the tag (`/tags/rock?page=2`)
+    do not fight the page number -- the segment stays, the page
+    rides along in the query string.
+  - A filter that changes the RESULT SET resets the page
+    (`$this->resetPage()` in an `updated...()` hook -- see
+    `Services\Discover::updatedQuery()`), otherwise a search on
+    page 7 would show an empty list.
 - Guard: `tests/Feature/Layout/PaginationThemeTest.php` asserts the
   views exist, contain no `gray-`/`blue-` classes, use the rose
   accent, and that the paginator still navigates.
+  `tests/Feature/Layout/PaginationUrlTest.php` asserts the URLs:
+  the page numbers are links that carry the page, the second page
+  has its own URL, and the profile keeps its tab.
 
 ### Music (SoundCloud MVP) data layer
 

@@ -13,7 +13,6 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
-use Livewire\WithoutUrlPagination;
 use Livewire\WithPagination;
 
 /**
@@ -28,14 +27,13 @@ use Livewire\WithPagination;
 #[Title('Tag')]
 class Show extends Component
 {
-    // `WithoutUrlPagination` + `WithPagination`: paging the tag's
-    // track list is a Livewire `gotoPage` round trip -- the list
-    // re-renders in place instead of following a plain
-    // `<a href="?page=N">` link and reloading the whole page
-    // (the old behaviour, which the tag facet shared with the
-    // old profile tabs).
+    // `WithPagination`: paging the tag's track list is a Livewire
+    // `gotoPage` round trip -- the list re-renders in place
+    // instead of reloading the whole page. The page number still
+    // travels in the URL (`?page=N`), so the page can be
+    // reloaded and its link shared.
     use InteractsWithTrackLikesAndReposts, InteractsWithTrackPromotion;
-    use WithoutUrlPagination, WithPagination;
+    use WithPagination;
 
     public string $tag;
 
