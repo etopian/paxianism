@@ -18,7 +18,7 @@ use Tests\TestCase;
 /**
  * The cover THUMBNAIL feature.
  *
- * Every cover now gets a small (512px) derivative generated at
+ * Every cover now gets a SQUARE 512x512 derivative generated at
  * write time (`App\Support\CoverThumbs`), and the small consumers
  * (the 64px preview in the edit modal, the track cards) read it
  * through `Track::coverThumbUrl()` -- falling back to the full
@@ -64,26 +64,27 @@ final class CoverThumbsTest extends TestCase
     }
 
     /**
-     * The thumbnail FITS WITHIN the configured 512x512 box but is
-     * never forced square and never scaled UP:
+     * The thumbnail is the SQUARE 512x512 variant.
      *
-     *   - a landscape cover is width-capped at 512, its height
-     *     follows the aspect ratio ("512x*");
-     *   - a source smaller than the box is kept at its own size.
+     * Every artwork surface is a square (the track card's cover,
+     * the playlist row, the community card), so the thumb is a
+     * square too: the artwork is scaled to FILL the box and
+     * cropped from the center. A thumb that kept the source's
+     * aspect ratio ("512x*") would be cropped again on the
+     * screen -- or stretched -- inside the square frame.
      */
-    public function test_the_thumb_is_limited_to_512_and_never_upscaled(): void
+    public function test_the_thumb_is_the_square_512_variant(): void
     {
         Storage::fake('public');
 
         $box = (int) config('media.cover_thumb.output_width');
         $this->assertSame(512, $box);
 
-        // Landscape 1024x512 -> the width is capped at 512 and the
-        // height follows the aspect ratio (512x256).
+        // A landscape cover is cropped to a square.
         $landscape = UploadedFile::fake()->image('landscape.jpg', 1024, 512)->store('covers', 'public');
         $landscapeThumb = CoverThumbs::generate($landscape);
         $this->assertNotNull($landscapeThumb);
-        $this->assertSame([512, 256], $this->thumbDimensions($landscapeThumb));
+        $this->assertSame([$box, $box], $this->thumbDimensions($landscapeThumb));
 
         // A square 1600x1600 source lands at exactly 512x512.
         $square = UploadedFile::fake()->image('square.jpg', 1600, 1600)->store('covers', 'public');
@@ -91,11 +92,12 @@ final class CoverThumbsTest extends TestCase
         $this->assertNotNull($squareThumb);
         $this->assertSame([$box, $box], $this->thumbDimensions($squareThumb));
 
-        // A source SMALLER than the box is never scaled up.
+        // A source SMALLER than the box is scaled up to the square
+        // too: the thumb is always the 512x512 variant.
         $small = UploadedFile::fake()->image('small.jpg', 200, 120)->store('covers', 'public');
         $smallThumb = CoverThumbs::generate($small);
         $this->assertNotNull($smallThumb);
-        $this->assertSame([200, 120], $this->thumbDimensions($smallThumb));
+        $this->assertSame([$box, $box], $this->thumbDimensions($smallThumb));
     }
 
     /**

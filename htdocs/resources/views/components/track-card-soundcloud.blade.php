@@ -88,17 +88,29 @@
     data-test="track-card-soundcloud"
     data-track-id="{{ $track->id }}"
 >
-    {{-- sound__artwork: the cover column, 112 px on sm+.
-         BELOW `sm` IT IS HIDDEN -- there the cover stands to
-         the LEFT of the play button, inside the header row
-         (see the second copy in `soundTitle`). The whole block
-         is a link to the track page so clicking the cover
-         (anywhere except the play button) navigates there;
-         wire:navigate is used so navigation feels like a SPA
-         transition rather than a full page reload. The cover
-         markup itself is the shared `x-track-card-cover`. --}}
+    {{-- sound__artwork: the cover column. On sm+ it is a
+         FIXED-WIDTH column (154 px -- the height the content
+         column gives the card) and the cover FILLS it as a
+         SQUARE (`sm:w-full sm:aspect-square`): the artwork is
+         therefore as large as the card's height, it is square
+         on every card, and the waveform and the actions stay to
+         its right in the content column.
+         The width has to be definite: a cover whose width is
+         derived from its HEIGHT (`aspect-ratio` + `h-full`)
+         would be measured before the card knows how tall it
+         is, so the column would collapse and the artwork
+         would overlap the text.
+         BELOW `sm` THE COLUMN IS HIDDEN -- there the cover
+         stands to the LEFT of the play button, inside the
+         header row (see the second copy in `soundTitle`), at
+         its old 80 px size. The whole block is a link to the
+         track page so clicking the cover (anywhere except the
+         play button) navigates there; wire:navigate is used so
+         navigation feels like a SPA transition rather than a
+         full page reload. The cover markup itself is the
+         shared `x-track-card-cover`. --}}
     <div
-        class="sound__artwork hidden shrink-0 items-center gap-3 sm:block"
+        class="sound__artwork hidden shrink-0 sm:block sm:w-44"
         data-test="track-card-soundcloud-artwork"
     >
         <x-track-card-cover :track="$track" :large="true" />

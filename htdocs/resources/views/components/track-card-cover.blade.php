@@ -10,7 +10,13 @@
 
      Props:
        $track      -- the track whose cover is shown
-       $large      -- true for the sm+ column copy (112 px there)
+       $large      -- true for the sm+ column copy. That copy
+                      FILLS the artwork column, which is a
+                      SQUARE (154 px -- the height the content
+                      column gives the card): the artwork is as
+                      large as the card's height, it is square on
+                      every card, and the waveform and the actions
+                      stay to its right.
        $focusable  -- false for the mobile copy, which sits
                       inside an `aria-hidden` wrapper: a
                       focusable element inside one is an
@@ -27,7 +33,7 @@
     wire:navigate
     draggable="true"
     @if (! $focusable) tabindex="-1" @endif
-    class="sound__coverArt relative block h-20 w-20 shrink-0 overflow-hidden rounded bg-zinc-200 {{ $large ? 'sm:h-28 sm:w-28' : '' }} dark:bg-zinc-800"
+    class="sound__coverArt relative block h-20 w-20 shrink-0 overflow-hidden rounded bg-zinc-200 {{ $large ? 'sm:h-auto sm:w-full sm:aspect-square' : '' }} dark:bg-zinc-800"
     aria-label="{{ __('Open :title', ['title' => $track->title]) }}"
     data-test="track-card-soundcloud-cover"
 >

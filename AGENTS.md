@@ -405,6 +405,39 @@ docker compose up -d --build
   through its `isQueued` getter (`resources/js/player/card-waveform.js`).
   The store is the only channel between the two.
 
+### The track card's ARTWORK (the square cover)
+
+- The SoundCloud card (`<x-track-card-soundcloud>`) shows the
+  artwork as a big **SQUARE** on the left -- as large as the card's
+  height -- with the waveform, the title and the actions to its
+  right in the content column.
+  - On `sm`+ the artwork column is a **fixed-width** column
+    (`sm:w-44` = 154 px at the app's 14 px root) and the cover
+    FILLS it as a square (`sm:h-auto sm:w-full sm:aspect-square`).
+    The column's width has to be DEFINITE: a cover whose width is
+    derived from its HEIGHT (`aspect-ratio` + `h-full`) is measured
+    before the card knows how tall it is, so the column collapses to
+    a couple of pixels and the artwork OVERLAPS the title and the
+    waveform.
+  - `sm:h-auto` is load-bearing: the base `h-20` would be a
+    definite height, and an aspect ratio only computes the height
+    when it is not.
+  - Below `sm` NOTHING changes: the artwork column is hidden and
+    the second copy of the cover -- the one inside the header row,
+    left of the play button -- keeps its 80 px size.
+- The artwork itself is the **square 512x512 thumbnail**
+  (`App\Support\CoverThumbs`): the artwork is scaled to FILL the
+  box and cropped from the center, so the thumb is ALWAYS a square
+  whatever the source's aspect ratio is. A "fitted" thumb (the
+  source's aspect ratio kept: "512x*") left a non-square picture in
+  the square frame of the card.
+  - The thumbnails written before that change are rebuilt with
+    `php artisan covers:regenerate-thumbs` (the cover is the source
+    of truth; the thumb's path is derived from the cover's path).
+- Guard: `tests/Feature/Layout/TrackCardArtworkSizeTest.php`,
+  `tests/Feature/Music/CoverThumbsTest.php`,
+  `tests/Feature/Music/RegenerateCoverThumbsTest.php`.
+
 ### The cover COLORS (the card's gradient) and the pickers
 
 - The four colors the card (and the waveform) are painted with live
@@ -2416,8 +2449,9 @@ Coverage: `tests/Feature/Music/ProcessingTracksTest.php`.
   tests, pass it explicitly: `render() => view(..., ['tracks' => $this->tracks])`.
   PHPStan can't see `#[Computed]` properties either — add a
   `@property-read` PHPDoc on the class so `$this->tracks` type-checks.
-- **Pagination on Livewire components** uses `WithPagination` +
-  `WithoutUrlPagination`. The paginator is built inside a `#[Computed]`
+- **Pagination on Livewire components** uses `WithPagination` (the
+  page number travels in the URL -- see "Pagination (themed
+  views)"). The paginator is built inside a `#[Computed]`
   method so it's cached per request. `paginate(12)` returns a
   `LengthAwarePaginator<int, Track>`. For the `Likes` page the items
   carry a `pivot` attribute (BelongsToMany), so the type narrows to

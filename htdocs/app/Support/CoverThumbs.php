@@ -14,17 +14,21 @@ use Throwable;
 /**
  * Track cover THUMBNAILS.
  *
- * A thumbnail is a fitted, re-encoded JPEG derived from the stored
+ * A thumbnail is a SQUARE, re-encoded JPEG derived from the stored
  * cover: same basename, one directory deeper (`covers/AbC12.jpg`
- * -> `covers/thumbs/AbC12.jpg`). "Fitted" means the image is scaled
- * to fit WITHIN the configured 512x512 box -- the width is capped
- * at 512 and the height follows the aspect ratio ("512x*") -- and
- * a source that is already SMALLER than the box is kept at its own
- * size: a thumbnail is never scaled up. The derivation is the whole
- * design: the thumb's lifetime is bound to the cover's, so
- * replacing or removing a cover finds the thumb from the cover path
- * ALONE -- the callers never have to remember a second column when
- * they delete files.
+ * -> `covers/thumbs/AbC12.jpg`). "Square" means the artwork is
+ * scaled to FILL the configured 512x512 box and cropped from the
+ * center -- the thumb is always exactly 512x512, whatever the
+ * source's aspect ratio is. Every artwork surface is a square
+ * (the track card's cover, the playlist row, the community card),
+ * so a square thumb is what they need: a square box around a
+ * non-square picture would crop it again on the screen, and a
+ * non-square thumb in a square box distorts it.
+ *
+ * The derivation is the whole design: the thumb's lifetime is bound
+ * to the cover's, so replacing or removing a cover finds the thumb
+ * from the cover path ALONE -- the callers never have to remember
+ * a second column when they delete files.
  *
  * Where it is used:
  *   - `App\Livewire\Tracks\Upload` (the initial upload) and
@@ -95,7 +99,13 @@ class CoverThumbs
             // resource, so the cover never has to be pulled into
             // a PHP string first.
             $image = $manager->decodeStream($disk->readStream($coverPath));
-            $image->scaleDown(
+            // `cover()` scales the artwork to FILL the box and
+            // crops the excess from the center, so the thumb is
+            // always exactly the configured square (512x512). The
+            // old `scaleDown()` kept the source's aspect ratio
+            // ("512x*"), which left a non-square picture in a
+            // square frame on every card.
+            $image->cover(
                 (int) config('media.cover_thumb.output_width', 512),
                 (int) config('media.cover_thumb.output_height', 512),
             );
