@@ -3171,6 +3171,15 @@ Coverage: `tests/Feature/Music/ProcessingTracksTest.php`.
   URL is only known on the client; the two copies carry the same
   size classes.
 
+### The track page's cover (full width on a phone)
+
+- The hero's cover is `aspect-square w-full`: it fills its
+  4-column cell on desktop AND the single column on a phone.
+  There is **no width cap** -- the artwork is the page's anchor,
+  and a 192px square in the corner of a phone screen looked lost.
+  The placeholder (a track without a cover) uses the same
+  treatment, so the hero does not jump when a cover appears.
+
 ### The like button on the global player
 
 - The **heart button** sits on the RIGHT of the player bar

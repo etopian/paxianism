@@ -648,13 +648,13 @@
                   The cover image is
                   `aspect-square w-full` so it
                   fills its 4-col cell on
-                  desktop, with a 12 rem
-                  (192 px) cap on mobile via
-                  `max-w-[12rem] mx-auto`
-                  (centered on the single
-                  column). The placeholder
-                  uses the same `aspect-square
-                  w-full max-w-[12rem] mx-auto`
+                  desktop AND the single column
+                  on mobile -- on a phone the
+                  cover is FULL WIDTH (the art
+                  is the page's anchor, a
+                  thumbnail-sized square in
+                  the corner looked lost). The
+                  placeholder uses the same
                   treatment for visual
                   consistency.
 
@@ -1502,12 +1502,12 @@
               cell.
 
               The cover is `aspect-square
-              w-full max-w-[12rem] sm:max-w-none`
-              so it fills the 4-col column on
-              desktop, capped at 192 px and
-              centered on mobile. The
-              placeholder uses the same
-              treatment.
+              w-full`, so it fills the 4-col
+              column on desktop and the
+              single column on mobile (the
+              cover is full width on a
+              phone). The placeholder uses
+              the same treatment.
 
               Why is the cover in its own
               right column (not the left
@@ -1556,7 +1556,7 @@
                         type="button"
                         x-lightbox="{ url: @js($track->coverLargeUrl()), alt: @js($track->title) }"
                         x-lightbox:group="covers"
-                        class="mx-auto block w-full max-w-[12rem] cursor-zoom-in rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 sm:mx-0 sm:max-w-none"
+                        class="mx-auto block w-full cursor-zoom-in rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 sm:mx-0"
                         aria-label="{{ __('See the cover of :title in full size', ['title' => $track->title]) }}"
                         title="{{ __('See the cover in full size') }}"
                         data-test="track-cover-lightbox"
@@ -1580,7 +1580,7 @@
                       the same palette when `cover_colors` is empty.
                     --}}
                     <div
-                        class="mx-auto flex aspect-square w-full max-w-[12rem] items-center justify-center rounded-lg bg-gradient-to-br from-violet-900 via-violet-800 to-rose-900 text-white/70 shadow-md sm:mx-0 sm:max-w-none"
+                        class="mx-auto flex aspect-square w-full items-center justify-center rounded-lg bg-gradient-to-br from-violet-900 via-violet-800 to-rose-900 text-white/70 shadow-md sm:mx-0"
                         data-test="track-cover-placeholder"
                     >
                         <flux:icon.musical-note class="h-1/2 w-1/2" />

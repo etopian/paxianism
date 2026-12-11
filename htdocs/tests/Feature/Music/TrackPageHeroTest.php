@@ -464,6 +464,39 @@ class TrackPageHeroTest extends TestCase
         $this->assertStringContainsString('data-test="track-page-hero"', $html);
     }
 
+    /**
+     * The cover is FULL WIDTH on a phone.
+     *
+     * The artwork is the page's anchor: a 192px square in the
+     * corner of a phone screen looked lost. On desktop it fills
+     * its 4-column cell, on mobile the single column.
+     */
+    public function test_the_cover_is_full_width_on_mobile(): void
+    {
+        $owner = User::factory()->create();
+        $persona = PersonaTest::personaOf($owner);
+        $track = Track::factory()->for($persona)->create([
+            'cover_image_path' => 'covers/full-width.jpg',
+        ]);
+
+        $html = (string) Livewire::actingAs($owner)
+            ->test(TracksShow::class, ['persona' => $persona, 'track' => $track])
+            ->assertOk()
+            ->html();
+
+        $this->assertStringNotContainsString(
+            'max-w-[12rem]',
+            $html,
+            'the cover must not be capped on a phone -- it is full width there',
+        );
+
+        $this->assertMatchesRegularExpression(
+            '/<button[^>]*class="[^"]*w-full[^"]*"[^>]*data-test="track-cover-lightbox"/',
+            $html,
+            'the cover button fills the width of its cell',
+        );
+    }
+
     public function test_track_page_hero_keeps_waveform_in_left_column(): void
     {
         // The user asked: "the cover
