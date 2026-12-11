@@ -32,6 +32,7 @@ import { registerMessages } from './messages.js';
 import { registerModals } from './modals.js';
 import { registerCoverTint } from './cover-tint.js';
 import { registerTrackUploadForm } from './track-upload-form.js';
+import { registerTurnstileGate } from './turnstile-gate.js';
 // The cover LIGHTBOX: `alpine-tailwind-lightbox`
 // (https://github.com/oli-laban/alpine-tailwind-lightbox, MIT)
 // with the focus plugin it needs for the focus trap.
@@ -285,5 +286,11 @@ document.addEventListener('alpine:init', () => {
         registerModals(window.Alpine);
         registerCoverTint(window.Alpine);
         registerTrackUploadForm(window.Alpine);
+
+        // The Turnstile gate of the global player (docs/TURNSTILE.md):
+        // the widget a guest solves before the server mints their
+        // first audio URL. Lives in a module -- the CSP-safe build
+        // cannot read the explicit-render calls it makes.
+        registerTurnstileGate(window.Alpine);
     }
 });

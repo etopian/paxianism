@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
+use App\Http\Controllers\Auth\SendPasswordResetLink;
 use App\Http\Responses\LoginResponse;
 use App\Http\Responses\PasskeyLoginResponse;
 use App\Http\Responses\RegisterResponse;
@@ -11,6 +12,7 @@ use App\Http\Responses\TwoFactorLoginResponse;
 use App\Http\Responses\VerifyEmailResponse;
 use App\Models\TeamInvitation;
 use App\Models\User;
+use App\Support\Turnstile;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -23,6 +25,7 @@ use Laravel\Fortify\Contracts\RegisterResponse as RegisterResponseContract;
 use Laravel\Fortify\Contracts\TwoFactorLoginResponse as TwoFactorLoginResponseContract;
 use Laravel\Fortify\Contracts\VerifyEmailResponse as VerifyEmailResponseContract;
 use Laravel\Fortify\Fortify;
+use Laravel\Fortify\Http\Controllers\PasswordResetLinkController;
 use Laravel\Passkeys\Contracts\PasskeyLoginResponse as PasskeyLoginResponseContract;
 use Laravel\Passkeys\Contracts\PasskeyUser;
 use Laravel\Passkeys\Passkey;
@@ -40,6 +43,16 @@ class FortifyServiceProvider extends ServiceProvider
         $this->app->singleton(RegisterResponseContract::class, RegisterResponse::class);
         $this->app->singleton(TwoFactorLoginResponseContract::class, TwoFactorLoginResponse::class);
         $this->app->singleton(VerifyEmailResponseContract::class, VerifyEmailResponse::class);
+
+        // The reset-link controller is subclassed so the human check
+        // runs BEFORE Cloudflare gets asked to send the email -- a
+        // bot must not be able to burn the mailer. Fortify's own
+        // routes resolve the controller through the container, so
+        // this binding is the whole swap.
+        $this->app->singleton(
+            PasswordResetLinkController::class,
+            SendPasswordResetLink::class,
+        );
     }
 
     /**
@@ -86,6 +99,25 @@ class FortifyServiceProvider extends ServiceProvider
     private function configureSuspendedAccountGuard(): void
     {
         Fortify::authenticateUsing(function (Request $request): ?User {
+            // The Turnstile gate (docs/TURNSTILE.md): the token rides
+            // the same POST as the credentials. The verdict is
+            // stashed in the SESSION on purpose -- Fortify calls
+            // this callback TWICE per login (the two-factor
+            // middleware, then the actual authentication) and the
+            // token is single-use, so the second call must read the
+            // flag instead of double-spending it. The error is keyed
+            // by the username field, which is what Flux's email
+            // input renders its own error for.
+            if (Turnstile::enabled() && ! Turnstile::sessionPassed()) {
+                if (! Turnstile::verifyRequest($request)) {
+                    throw ValidationException::withMessages([
+                        Fortify::username() => [__('The human check failed. Please try again.')],
+                    ]);
+                }
+
+                Turnstile::markSessionPassed();
+            }
+
             $guard = Auth::guard(config('fortify.guard', 'web'));
 
             $provider = $guard->getProvider();

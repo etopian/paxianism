@@ -5952,4 +5952,66 @@ REGEX;
             'a drop must send the whole new order to the server',
         );
     }
+
+    public function test_app_js_registers_the_turnstile_gate_module(): void
+    {
+        // The Turnstile gate (docs/TURNSTILE.md): the widget a guest
+        // solves before the server mints their first audio URL. It
+        // lives in a module -- the CSP-safe build of Alpine can
+        // neither parse the render calls it makes nor resolve
+        // `window.turnstile`.
+        $appJs = file_get_contents(base_path('resources/js/app.js'));
+
+        $this->assertStringContainsString("import { registerTurnstileGate } from './turnstile-gate.js'", $appJs);
+        $this->assertStringContainsString('registerTurnstileGate(window.Alpine)', $appJs);
+
+        $gate = file_get_contents(base_path('resources/js/turnstile-gate.js'));
+
+        $this->assertStringContainsString('export function registerTurnstileGate(Alpine)', $gate);
+        $this->assertStringContainsString("Alpine.data('turnstileGate'", $gate);
+        // The server is the judge: the token goes to $wire.verifyHuman,
+        // and the verdict is announced for the player to resume.
+        $this->assertStringContainsString('$wire.verifyHuman(token)', $gate);
+        $this->assertStringContainsString('$dispatch(\'turnstile-verified\')', $gate);
+    }
+
+    public function test_the_player_bar_carries_the_turnstile_gate_and_listens_for_the_verdict(): void
+    {
+        $view = file_get_contents(
+            base_path('resources/views/livewire/player/global-player.blade.php'),
+        );
+
+        // The gate is rendered SERVER-side only when it applies (a
+        // guest with the check on and no solved flag) -- a guest who
+        // only browses never loads the Cloudflare script.
+        $this->assertStringContainsString('turnstileGate', $view);
+        $this->assertStringContainsString('data-test="turnstile-gate"', $view);
+        $this->assertStringContainsString('x-on:turnstile-required.window="show()"', $view);
+        // The root retries whatever the gate interrupted once the
+        // visitor solved it.
+        $this->assertStringContainsString('x-on:turnstile-verified.window="_retryAfterGate()"', $view);
+    }
+
+    public function test_the_player_mints_the_card_download_behind_the_gate(): void
+    {
+        // Click-minted downloads (docs/TURNSTILE.md): the card
+        // dispatches, the player mints through the server.
+        $player = file_get_contents(base_path('resources/js/player/global-player.js'));
+
+        $this->assertStringContainsString('track-download-request', $player);
+        $this->assertStringContainsString('$wire.mintDownload(id)', $player);
+        $this->assertStringContainsString('$wire.turnstileGateRequired()', $player);
+        $this->assertStringContainsString('_retryAfterGate()', $player);
+
+        // The card no longer renders the signed href into the page
+        // -- the item is a button that dispatches.
+        $card = file_get_contents(
+            base_path('resources/views/components/track-card-soundcloud.blade.php'),
+        );
+        $this->assertStringContainsString('x-on:click="downloadTrack()"', $card);
+        $this->assertStringNotContainsString('AudioUrl::download', $card);
+
+        $trackCard = file_get_contents(base_path('resources/js/track-card.js'));
+        $this->assertStringContainsString("'track-download-request'", $trackCard);
+    }
 }

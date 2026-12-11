@@ -128,8 +128,9 @@ class AudioAntiScrapingTest extends TestCase
 
     public function test_the_download_flag_can_ride_on_a_signed_url(): void
     {
-        // `?download=1` is appended by the card AFTER the url was
-        // signed; the route's `signed:relative,download` middleware
+        // `?download=1` is appended by the click-minting action
+        // (`GlobalPlayer::mintDownload()`) AFTER the url was signed;
+        // the route's `signed:relative,download` middleware
         // ignores it, and the controller gates the flag itself.
         $track = $this->makeTrack();
 

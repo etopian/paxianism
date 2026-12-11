@@ -18,6 +18,13 @@
                 placeholder="email@example.com"
             />
 
+            {{-- The human check (docs/TURNSTILE.md): the token rides
+                 the POST as `cf-turnstile-response`; the failure is
+                 keyed to the email field (which Flux renders its own
+                 error for) so the visitor sees it where their eyes
+                 already are. --}}
+            <x-turnstile-widget />
+
             <flux:button icon="envelope" variant="primary" type="submit" class="w-full" data-test="email-password-reset-link-button">
                 {{ __('Email password reset link') }}
             </flux:button>

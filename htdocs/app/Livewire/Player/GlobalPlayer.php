@@ -18,6 +18,7 @@ use App\Support\ActingPersona;
 use App\Support\AudioUrl;
 use App\Support\Throttle;
 use App\Support\TrackUrl;
+use App\Support\Turnstile;
 use Flux\Flux;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
@@ -110,6 +111,15 @@ class GlobalPlayer extends Component
      */
     public function audioUrl(int $trackId): ?string
     {
+        // The human check (docs/TURNSTILE.md): an UNVERIFIED guest is
+        // told nothing -- the null makes the client ask
+        // `turnstileGateRequired()`, which is what distinguishes
+        // "the gate" from "the track is not visible". A signed-in
+        // account and a verified session pass straight through.
+        if (Turnstile::gated()) {
+            return null;
+        }
+
         $track = $this->visibleTrack($trackId);
 
         if ($track === null) {
@@ -117,6 +127,78 @@ class GlobalPlayer extends Component
         }
 
         return AudioUrl::stream($track);
+    }
+
+    /**
+     * Whether the CURRENT visitor owes the human check before any
+     * audio URL is minted to them.
+     *
+     * The client asks this when a mint returned null, because a null
+     * is ambiguous (the track may simply be invisible to the caller).
+     * Only the gate answers "put the widget up".
+     */
+    public function turnstileGateRequired(): bool
+    {
+        return Turnstile::gated();
+    }
+
+    /**
+     * The browser solved the challenge and hands the token over.
+     *
+     * The token is UNTRUSTED input -- it is the string the widget's
+     * callback produced, or anything a hostile client typed -- and
+     * Cloudflare's siteverify is the judge. The verdict is stored as
+     * the session flag (`Turnstile::markSessionPassed()`), which is
+     * what every later mint reads; the single-use token is never
+     * verified twice.
+     */
+    public function verifyHuman(mixed $token): bool
+    {
+        if (! Turnstile::enabled()) {
+            return true;
+        }
+
+        if (! Turnstile::verifyToken($token, request()->ip())) {
+            return false;
+        }
+
+        Turnstile::markSessionPassed();
+
+        return true;
+    }
+
+    /**
+     * Mint the DOWNLOAD url for the track card's download item.
+     *
+     * The card used to render the href into the page, where a
+     * scraper could harvest signed URLs for the whole feed without
+     * ever clicking -- so the download is now click-minted: the card
+     * dispatches `track-download-request`, the player mints here,
+     * and the gate applies exactly as it does for playback.
+     *
+     * The downloadability rule is the controller's (`canDownload`):
+     * the track's managers always may; everybody else only when the
+     * artist flagged the track downloadable.
+     */
+    public function mintDownload(int $trackId): ?string
+    {
+        if (Turnstile::gated()) {
+            return null;
+        }
+
+        $track = $this->visibleTrack($trackId);
+
+        if ($track === null) {
+            return null;
+        }
+
+        $viewer = Auth::user();
+
+        if (! $track->is_downloadable && ! ($viewer !== null && $track->persona->isManagedBy($viewer))) {
+            return null;
+        }
+
+        return AudioUrl::download($track);
     }
 
     /**

@@ -107,6 +107,13 @@ export function registerGlobalPlayer(Alpine) {
         // right answer for any number of toggles.
         _pendingToggleCount: 0,
 
+        // The Turnstile gate (docs/TURNSTILE.md): what the gate
+        // interrupted, so `turnstile-verified` can resume it. At
+        // most ONE thing is pending at a time -- a download click
+        // and a play press cannot both be waiting.
+        _gatePendingAutoPlay: false,
+        _gatePendingDownloadId: null,
+
         // Tracks in the user's "now playing" queue, ordered by
         // position. Sourced from the Livewire GlobalPlayer's
         // `$wire.queue` (read directly via `$wire.queue` in
@@ -397,6 +404,19 @@ export function registerGlobalPlayer(Alpine) {
                 const ids = e.detail && e.detail.ids;
                 if (! Array.isArray(ids) || ids.length === 0) return;
                 this.$wire.call('addTracksToQueue', ids);
+            });
+
+            // When a track card dispatches `track-download-request`
+            // (the kebab menu's "Download"), the URL is minted HERE
+            // (docs/TURNSTILE.md): the card used to render the href
+            // into the page, where a scraper could harvest the whole
+            // feed's signed URLs without clicking anything. The
+            // human check applies to a download exactly as it does
+            // to a play.
+            window.addEventListener('track-download-request', (e) => {
+                const id = e.detail && e.detail.id;
+                if (! id) return;
+                this._downloadTrack(id);
             });
 
             // Seek coordination: a comment-row timestamp pill on the
@@ -1614,7 +1634,7 @@ export function registerGlobalPlayer(Alpine) {
             let audioUrlPromise;
             audioUrlPromise = this.$wire.audioUrl(this.currentTrack.id);
 
-            audioUrlPromise.then((audioUrl) => {
+            audioUrlPromise.then(async (audioUrl) => {
                 // If the wavesurfer was destroyed between
                 // the create() above and the URL resolving
                 // (a rapid track switch, or a Livewire
@@ -1623,7 +1643,15 @@ export function registerGlobalPlayer(Alpine) {
                 // call's _setupWaveSurfer will have
                 // already created its own wavesurfer
                 // and started its own load().
-                if (! audioUrl) return;
+                if (! audioUrl) {
+                    // A null is ambiguous: the track may be
+                    // invisible to the caller, or the server may
+                    // be holding the URL back for the human check
+                    // (docs/TURNSTILE.md). _requireGate() asks and
+                    // puts the widget up only for the gate.
+                    await this._requireGate(autoPlay);
+                    return;
+                }
                 if (! this.wavesurfer || this.wavesurfer.isDestroyed) return;
                 this.wavesurfer.load(audioUrl).catch(() => {
                     // load() rejects if the wavesurfer is
@@ -1638,6 +1666,70 @@ export function registerGlobalPlayer(Alpine) {
                     // by destroy().
                 });
             });
+        },
+
+        // Ask the server whether a null audio URL was the human
+        // check; if it was, remember what to resume and surface the
+        // widget (resources/js/turnstile-gate.js listens for the
+        // window event and shows it).
+        async _requireGate(autoPlay) {
+            if (! this.$wire || ! this.$wire.turnstileGateRequired) return;
+
+            const required = await this.$wire.turnstileGateRequired();
+            if (! required) return;
+
+            this._gatePendingAutoPlay = autoPlay === true;
+            // The loading spinner must not spin forever under the
+            // gate strip.
+            this._publishLoadingState(null);
+            window.dispatchEvent(new CustomEvent('turnstile-required'));
+        },
+
+        // The gate was passed (`turnstile-verified` from the gate
+        // module): resume whatever it interrupted -- the pending
+        // download, or the play that never loaded. A play is
+        // retried through the SAME path a card's play button takes
+        // (a fresh _setupWaveSurfer), so the whole pipeline -- the
+        // signed URL, the resume position, the auto-play -- runs
+        // again with the gate open.
+        async _retryAfterGate() {
+            const downloadId = this._gatePendingDownloadId;
+            const autoPlay = this._gatePendingAutoPlay;
+            this._gatePendingDownloadId = null;
+            this._gatePendingAutoPlay = false;
+
+            if (downloadId !== null) {
+                await this._downloadTrack(downloadId);
+
+                return;
+            }
+
+            if (autoPlay && this.currentTrack) {
+                this._setupWaveSurfer(true);
+            }
+        },
+
+        // Mint the download URL for a track card's "Download" item
+        // and hand it to the browser (the URL carries ?download=1,
+        // so the controller answers with the attachment
+        // disposition). A gated guest gets the widget instead; the
+        // mint is retried from _retryAfterGate().
+        async _downloadTrack(id) {
+            if (! id || ! this.$wire || ! this.$wire.mintDownload) return;
+
+            const url = await this.$wire.mintDownload(id);
+            if (url) {
+                window.location.href = url;
+
+                return;
+            }
+
+            if (! this.$wire.turnstileGateRequired) return;
+            const required = await this.$wire.turnstileGateRequired();
+            if (! required) return;
+
+            this._gatePendingDownloadId = id;
+            window.dispatchEvent(new CustomEvent('turnstile-required'));
         },
 
         // Recompute progressPercent from the wavesurfer's

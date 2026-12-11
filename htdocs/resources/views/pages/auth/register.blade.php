@@ -103,7 +103,17 @@
                 </div>
 
                 <flux:error name="terms" />
+
+                {{-- The human check (docs/TURNSTILE.md): the widget
+                     injects the token as the hidden
+                     `cf-turnstile-response` input, and the rule on
+                     that attribute reports here (Flux renders the
+                     errors of its own inputs automatically; a plain
+                     input needs this). --}}
+                <flux:error name="cf-turnstile-response" />
             </div>
+
+            <x-turnstile-widget />
 
             <div class="flex items-center justify-end">
                 <flux:button icon="user-plus" type="submit" variant="primary" class="w-full" data-test="register-user-button">

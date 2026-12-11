@@ -4986,6 +4986,74 @@ catalogue EXPENSIVE and VISIBLE; they do not make it impossible.
   URL, the budgets and the shaping are the actual protection.
 - Coverage: `tests/Feature/Security/AudioAntiScrapingTest.php`.
 
+### The human check (Cloudflare Turnstile)
+
+The design lives in [`docs/TURNSTILE.md`](./docs/TURNSTILE.md); the
+mechanism in one line: the widget hands the browser a token, and the
+SERVER exchanges it with Cloudflare's siteverify. Tokens are
+single-use and expire after five minutes, so a bot needs a real
+browser per verification. The check is **OFF by default**
+(`TURNSTILE_ENABLED=false`) — the tests and a fresh clone never
+reach the network.
+
+- **Media requests cannot solve challenges.** An `<audio>` element
+  never executes JavaScript, so Turnstile can never sit ON the audio
+  endpoint or the embed. It gates the **mint** instead — the choke
+  point every signed URL comes from.
+- **`App\Support\Turnstile`** is the only place that talks to
+  Cloudflare and the only place that reads/writes the session flag:
+  `verifyToken()` / `verifyRequest()` (siteverify, **fails closed** —
+  a network error refuses, logged), `sessionPassed()` /
+  `markSessionPassed()` and `gated()` (enabled + guest + no flag — a
+  signed-in account is NEVER gated).
+- **The auth forms**: registration (`CreateNewUser` adds the rule on
+  the widget's `cf-turnstile-response` field), login
+  (`FortifyServiceProvider::authenticateUsing()` — the verdict is
+  STASHED in the session because Fortify calls the callback TWICE
+  per login and a double-verified token would lock the real user
+  out), and the reset-link request
+  (`App\Http\Controllers\Auth\SendPasswordResetLink`, swapped in
+  through the container — the human check runs BEFORE the mailer
+  gets burned; its error is remapped to the `email` key so Flux's
+  input renders it).
+- **The player's guest gate**: `GlobalPlayer::audioUrl()` returns
+  null for an unverified guest; the client asks
+  `turnstileGateRequired()` (a null is otherwise ambiguous — the
+  track may just be invisible) and, when the gate is the reason,
+  shows the widget (`resources/js/turnstile-gate.js`, registered in
+  `app.js`). The widget is rendered SERVER-side only when
+  `Turnstile::gated()` holds, and the Cloudflare script is injected
+  LAZILY — a guest who only browses never loads it. The solved token
+  goes to `GlobalPlayer::verifyHuman(token)` (the server asks
+  Cloudflare — the token is untrusted input), and
+  `turnstile-verified` resumes whatever the gate interrupted (the
+  pending play is retried through the same `_setupWaveSurfer(true)`
+  path a play click takes).
+- **The download is click-minted.** The card used to render the
+  signed download href into the page, where a scraper could harvest
+  the whole feed's URLs without clicking. The kebab item is now a
+  button dispatching `track-download-request`; the player mints via
+  `GlobalPlayer::mintDownload(id)` (gate + visibility + the SAME
+  downloadability rule as `AudioStreamController::canDownload()`).
+- **The CSP origins are unconditional** (`config/app.php`):
+  `https://challenges.cloudflare.com` sits in `script-src` AND
+  `frame-src` — the widget renders inside a Cloudflare-hosted
+  IFRAME. The form partial's script carries the request nonce; the
+  player gate loads `api.js` itself (`render=explicit`) and reuses
+  `window.turnstile` when a form widget already loaded it.
+- **The Http::fake gotcha**: the stubs of `Http::fake()` MERGE in
+  insertion order — a second call with a new pattern does not
+  displace an earlier `'*'` stub. `TurnstileTest` uses ONE
+  conditional judge-stub in `setUp()` (the token reads `good-token`
+  or it fails) and only ever re-fakes with the SAME `'*'` key.
+- Coverage: `tests/Feature/Security/TurnstileTest.php` (the support
+  class, the forms, the player gate, the CSP),
+  `tests/Feature/Music/TrackCardMoreMenuTest.php` (the download is
+  a button, and NO signed URL for the track appears in the page),
+  `tests/Unit/JsModulesTest.php` (the gate module + the click-mint
+  contract), `tests/Feature/Security/CspNonceTest.php` (the policy
+  strings now carry the Cloudflare origin).
+
 ### Response headers and framing
 
 - `App\Http\Middleware\SecurityHeaders` (appended to the `web`

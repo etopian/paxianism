@@ -115,6 +115,28 @@ export function registerTrackCard(Alpine) {
                 },
             }));
         },
+
+        // Ask for the track's DOWNLOAD.
+        //
+        // Click-minted (docs/TURNSTILE.md): the card no longer
+        // renders the signed URL -- a scraper could harvest every
+        // card's href straight out of the feed HTML. The dispatch
+        // is heard by the global player (mounted once per page),
+        // which mints the URL through `GlobalPlayer::mintDownload()`
+        // -- and, for an unverified guest, asks for the human
+        // check first.
+        //
+        // The menu is closed BEFORE the dispatch, for the same
+        // reason as `addToPlaylist()` above.
+        downloadTrack() {
+            this.closeMore();
+
+            window.dispatchEvent(new CustomEvent('track-download-request', {
+                detail: {
+                    id: this.trackId,
+                },
+            }));
+        },
     }));
 
     // The inline comment form of a track card.

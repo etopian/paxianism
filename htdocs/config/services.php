@@ -35,4 +35,15 @@ return [
         ],
     ],
 
+    // Cloudflare Turnstile (docs/TURNSTILE.md): the human check the
+    // auth forms and the guest's first audio-URL mint ask for. OFF
+    // by default -- the tests and a fresh clone never talk to
+    // Cloudflare; turning it on requires the site key, the server
+    // secret and the CSP origins that `config/app.php` lists.
+    'turnstile' => [
+        'enabled' => env('TURNSTILE_ENABLED', false),
+        'sitekey' => env('TURNSTILE_SITEKEY'),
+        'secret' => env('TURNSTILE_SECRET'),
+    ],
+
 ];

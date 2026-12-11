@@ -1,8 +1,14 @@
-# Cloudflare Turnstile (the design)
+# Cloudflare Turnstile
 
-How Turnstile would be used in this app to keep bots away from the
-things that should not be free for a script. **This document is a
-design, not a changelog -- nothing here is implemented yet.**
+How Turnstile keeps bots away from the things that should not be
+free for a script: the auth forms, and a guest's FIRST audio-URL
+mint (playback and download alike).
+
+> **Status: IMPLEMENTED** (disabled by default).
+> Everything below is in the codebase. The rollout order of §5 is
+> done; what is left for a deployment is only §5's last step — set
+> `TURNSTILE_ENABLED=true` and the key pair in the env, and watch
+> the logs before flipping anything to enforced.
 
 ---
 
@@ -235,12 +241,42 @@ string a scraper can harvest from the page.
 
 ## 5. Rollout order
 
-1. `Turnstile` support class + rule + widget partial + CSP additions,
-   everything disabled by default.
-2. Wire into registration / login / password reset (Fortify).
-3. The guest first-mint gate in `GlobalPlayer` (+ the widget in the
-   player bar, + the visible "verify to listen" state).
-4. The download item behind a click-minted action.
-5. Watch the logs (the bot guard's
+1. ~~`Turnstile` support class + rule + widget partial + CSP
+   additions, everything disabled by default.~~ — done.
+2. ~~Wire into registration / login / password reset (Fortify).~~ —
+   done.
+3. ~~The guest first-mint gate in `GlobalPlayer` (+ the widget in
+   the player bar, + the visible "verify to listen" state).~~ —
+   done.
+4. ~~The download item behind a click-minted action.~~ — done.
+5. **To turn it on for real**: put the site key and the secret in
+   the env (`TURNSTILE_ENABLED=true`), create a Turnstile widget
+   for the production hostname, and watch the logs (the bot guard's
    `Audio fetched without browser headers.` lines, the nginx audio
-   log) and tune before flipping anything to enforced.
+   log) before tightening anything else.
+
+---
+
+## 6. What landed (the map)
+
+The sketches above are indicative; the real API is this:
+
+| Piece | File |
+| --- | --- |
+| The only Cloudflare caller + the session flag | `htdocs/app/Support/Turnstile.php` (`verifyToken()`, `verifyRequest()`, `gated()`, `sessionPassed()`, `markSessionPassed()`) |
+| The validation rule | `htdocs/app/Rules/TurnstileToken.php` |
+| The form widget (implicit mode, nonce'd script) | `htdocs/resources/views/components/turnstile-widget.blade.php` |
+| Registration | `htdocs/app/Actions/Fortify/CreateNewUser.php` (rule on `cf-turnstile-response`, only while enabled) |
+| Login | `htdocs/app/Providers/FortifyServiceProvider.php` (`authenticateUsing()` gate + the session flag surviving the double call) |
+| Reset-link request | `htdocs/app/Http/Controllers/Auth/SendPasswordResetLink.php` (container-swapped for Fortify's controller) |
+| The guest first-mint gate | `htdocs/app/Livewire/Player/GlobalPlayer.php` (`audioUrl()` gate, `turnstileGateRequired()`, `verifyHuman()`, `mintDownload()`) |
+| The player's widget (explicit mode, lazy script) | `htdocs/resources/js/turnstile-gate.js` + the strip in `htdocs/resources/views/livewire/player/global-player.blade.php` |
+| The retry / download flow | `htdocs/resources/js/player/global-player.js` (`_requireGate`, `_retryAfterGate`, `_downloadTrack`) |
+| The click-minted card download | `htdocs/resources/views/components/track-card-soundcloud.blade.php` + `htdocs/resources/js/track-card.js` (`track-download-request`) |
+| CSP origins | `htdocs/config/app.php` (`script-src` + `frame-src`) |
+| Env knobs | `TURNSTILE_ENABLED` / `TURNSTILE_SITEKEY` / `TURNSTILE_SECRET` in both `.env.example` files |
+| Coverage | `htdocs/tests/Feature/Security/TurnstileTest.php`, `htdocs/tests/Feature/Music/TrackCardMoreMenuTest.php`, `htdocs/tests/Unit/JsModulesTest.php`, `htdocs/tests/Feature/Security/CspNonceTest.php` |
+
+The architecture notes for agents live in
+[`AGENTS.md`](../AGENTS.md) → "The human check (Cloudflare
+Turnstile)".

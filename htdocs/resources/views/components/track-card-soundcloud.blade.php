@@ -741,11 +741,17 @@
                      Currently the menu has only one item:
                      "Download", which appears iff the
                      track's `is_downloadable` flag is
-                     true. The link points at the audio
-                     stream route with `?download=1`,
-                     which flips the response from
-                     inline (browser plays the audio)
-                     to attachment (browser saves the
+                     true. The item is a BUTTON, not a
+                     link: the signed URL is minted on
+                     click by the global player
+                     (`GlobalPlayer::mintDownload()`),
+                     which also asks for the human check
+                     when the visitor is an unverified
+                     guest (docs/TURNSTILE.md). The URL
+                     itself carries `&download=1`, which
+                     flips the response from inline
+                     (browser plays the audio) to
+                     attachment (browser saves the
                      file to disk via
                      Content-Disposition: attachment).
                      Filename is `<slug>.<ext>` per
@@ -862,16 +868,25 @@
                         @endauth
 
                         @if ($track->is_downloadable)
-                            <a
-                                href="{{ \App\Support\AudioUrl::download($track) }}"
-                                x-on:click="moreOpen = false"
+                            {{-- Click-MINTED (docs/TURNSTILE.md): the
+                                 signed URL is no longer rendered into
+                                 the page -- a scraper could harvest
+                                 every card's href without clicking
+                                 anything. The button dispatches
+                                 `track-download-request`; the global
+                                 player mints (and asks for the human
+                                 check first, when the visitor is an
+                                 unverified guest). --}}
+                            <button
+                                type="button"
+                                x-on:click="downloadTrack()"
                                 role="menuitem"
-                                class="flex items-center gap-2 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-700"
+                                class="flex w-full items-center gap-2 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-700"
                                 data-test="track-card-soundcloud-download"
                             >
                                 <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 12.5 3.5 8l1.06-1.06L7 9.38V1h2v8.38l2.44-2.44L12.5 8 8 12.5ZM2 14h12v1.5H2V14Z"/></svg>
                                 <span>{{ __('Download') }}</span>
-                            </a>
+                            </button>
                         @endif
 
                         @auth

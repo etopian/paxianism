@@ -117,7 +117,7 @@ return [
             // of the page (the anti-flicker script, Flux's
             // appearance script, Livewire's bootstrap script) carry
             // it, so `'unsafe-inline'` is not needed.
-            'script-src' => "'self'",
+            'script-src' => "'self' https://challenges.cloudflare.com",
             // The inline STYLE attributes (Alpine's `x-bind:style`)
             // still need `'unsafe-inline'`: a nonce in this
             // directive would switch `'unsafe-inline'` off.
@@ -131,7 +131,11 @@ return [
             // broadcasting.php / reverb.php (alphabetical order), so
             // computing it here would always yield 'self' alone.
             'connect-src' => "'self'",
-            'frame-src' => "'self'",
+            // Cloudflare Turnstile (docs/TURNSTILE.md): the widget
+            // renders INSIDE a Cloudflare-hosted iframe, so its
+            // origin must be allowed here even though the page
+            // itself is never framed.
+            'frame-src' => "'self' https://challenges.cloudflare.com",
             'object-src' => "'none'",
             'base-uri' => "'self'",
             'form-action' => "'self'",

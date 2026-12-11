@@ -5,6 +5,7 @@
     x-init="init()"
     x-on:track-selected.window="playTrack($event.detail)"
     x-on:track-resumed.window="resume()"
+    x-on:turnstile-verified.window="_retryAfterGate()"
     data-test="global-player-root"
     class="fixed inset-x-0 bottom-0 z-40"
 >
@@ -327,6 +328,38 @@
             </div>
         </div>
     </template>
+
+    {{-- The Turnstile gate (docs/TURNSTILE.md). Rendered for
+         guests only, and only when the check is on -- the server
+         decides (`Turnstile::gated()`). It stays HIDDEN until the
+         player asks for it (`turnstile-required`, dispatched when
+         a play or a download was refused for an unverified
+         guest), so a guest who only browses never loads the
+         Cloudflare script. When the visitor solves the widget,
+         the gate module calls `$wire.verifyHuman(token)` and
+         dispatches `turnstile-verified` -- the listener on the
+         root above retries whatever the gate interrupted. --}}
+    @if (\App\Support\Turnstile::gated())
+        <div
+            x-data="turnstileGate"
+            x-show="active"
+            x-cloak
+            x-on:turnstile-required.window="show()"
+            class="pointer-events-auto fixed inset-x-0 bottom-[3.25rem] z-50 mx-auto flex max-w-md justify-center px-3 lg:bottom-12"
+            data-sitekey="{{ \App\Support\Turnstile::sitekey() }}"
+            data-test="turnstile-gate"
+        >
+            <div class="w-full rounded-xl border border-zinc-200 bg-white p-4 shadow-lg dark:border-zinc-700 dark:bg-zinc-900">
+                <p class="mb-2 text-sm font-medium text-zinc-800 dark:text-zinc-100">
+                    {{ __('One quick check before the music plays') }}
+                </p>
+                <p class="mb-3 text-xs text-zinc-500 dark:text-zinc-400">
+                    {{ __('This keeps the bots away from the artists\' music. It runs once; after it, playback and downloads start straight away.') }}
+                </p>
+                <div x-ref="box"></div>
+            </div>
+        </div>
+    @endif
 
     {{-- Queue panel. Bound to `$wire.showQueue` so the modal
          opens/closes via Livewire state. Reads the queue from

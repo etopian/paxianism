@@ -9,6 +9,8 @@ use App\Concerns\PasswordValidationRules;
 use App\Concerns\ProfileValidationRules;
 use App\Enums\UserRole;
 use App\Models\User;
+use App\Rules\TurnstileToken;
+use App\Support\Turnstile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Laravel\Fortify\Contracts\CreatesNewUsers;
@@ -32,7 +34,7 @@ class CreateNewUser implements CreatesNewUsers
      */
     public function create(array $input): User
     {
-        Validator::make($input, [
+        $rules = [
             ...$this->profileRules(),
             'password' => $this->passwordRules(),
             // The Terms of Service and the Privacy Policy are not
@@ -40,7 +42,17 @@ class CreateNewUser implements CreatesNewUsers
             // be ticked. `accepted` is the rule that knows about a
             // checkbox ("1", "on", "yes", "true").
             'terms' => ['accepted', 'required'],
-        ])->validate();
+        ];
+
+        // The human check (docs/TURNSTILE.md): the widget injects the
+        // token as the hidden `cf-turnstile-response` input of the
+        // form. Only required when the check is on -- the tests and
+        // a fresh clone never see the field.
+        if (Turnstile::enabled()) {
+            $rules['cf-turnstile-response'] = ['required', 'string', new TurnstileToken];
+        }
+
+        Validator::make($input, $rules)->validate();
 
         return DB::transaction(function () use ($input) {
             $user = User::create([

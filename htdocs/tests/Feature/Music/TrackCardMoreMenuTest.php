@@ -14,10 +14,15 @@ use Tests\TestCase;
  * Pin the contract that the track card's More
  * menu shows a "Download" entry when (and only
  * when) the track's `is_downloadable` flag is
- * true. The entry links to the audio stream
- * route with `?download=1` so the controller
- * sends `Content-Disposition: attachment` and
- * the browser saves the file.
+ * true. The entry is a BUTTON, not a link: the
+ * signed URL is click-minted by the global
+ * player (`GlobalPlayer::mintDownload()`), so a
+ * scraper cannot harvest the whole feed's hrefs
+ * out of the page HTML (docs/TURNSTILE.md). The
+ * minted URL carries `&download=1` so the
+ * controller sends
+ * `Content-Disposition: attachment` and the
+ * browser saves the file.
  */
 class TrackCardMoreMenuTest extends TestCase
 {
@@ -39,18 +44,22 @@ class TrackCardMoreMenuTest extends TestCase
 
         $this->assertStringContainsString('data-test="track-card-soundcloud-more"', $html);
         $this->assertStringContainsString('data-test="track-card-soundcloud-download"', $html);
-        // The href is the SIGNED stream URL (addressed by the opaque
-        // stream key) with `&download=1` appended. The slug is never
-        // in it, and the signature rides along: a crawler cannot
-        // derive the link from the track page.
-        $this->assertStringContainsString(
+        // The item is a BUTTON, not a link: the URL is minted on
+        // click (docs/TURNSTILE.md). No signed URL for THIS track
+        // may appear in the page -- a scraper could otherwise
+        // collect the whole feed's download hrefs without clicking
+        // anything.
+        $this->assertStringNotContainsString(
             '/audio/'.$track->stream_key,
             $html,
         );
-        $this->assertStringContainsString('download=1', $html);
-        $this->assertStringContainsString('signature=', $html);
+        $this->assertStringNotContainsString('download=1', $html);
+        $this->assertStringNotContainsString('signature=', $html);
+        // The card dispatches the window event the player listens
+        // for (the mint happens there).
+        $this->assertStringContainsString('downloadTrack()', $html);
         // The slug itself is still in the page (the peaks config uses
-        // `/audio/{slug}/peaks`), but the DOWNLOAD link never is.
+        // `/audio/{slug}/peaks`), but no download link ever is.
         $this->assertStringNotContainsString('/audio/'.$track->slug.'?download', $html);
         $this->assertStringNotContainsString('/audio/'.$track->slug.'&download', $html);
     }

@@ -30,7 +30,7 @@ class CspNonceTest extends TestCase
     {
         $policy = (string) $this->get('/')->headers->get('Content-Security-Policy');
 
-        $this->assertStringContainsString("script-src 'self' 'nonce-", $policy);
+        $this->assertStringContainsString("script-src 'self' https://challenges.cloudflare.com 'nonce-", $policy);
 
         // `'unsafe-inline'` would allow ANY inline script, which is
         // exactly what the nonce replaces.
@@ -47,7 +47,7 @@ class CspNonceTest extends TestCase
 
         $this->assertSame(
             1,
-            preg_match("/script-src 'self' 'nonce-([^']+)'/", $policy, $matches),
+            preg_match("#script-src 'self' https://challenges\.cloudflare\.com 'nonce-([^']+)'#", $policy, $matches),
             'The policy must name exactly one nonce.',
         );
 
@@ -99,7 +99,7 @@ class CspNonceTest extends TestCase
 
         $policy = (string) $response->headers->get('Content-Security-Policy');
 
-        $this->assertStringContainsString("script-src 'self' 'nonce-", $policy);
+        $this->assertStringContainsString("script-src 'self' https://challenges.cloudflare.com 'nonce-", $policy);
         $this->assertStringContainsString('frame-ancestors *', $policy);
 
         preg_match("/'nonce-([^']+)'/", $policy, $matches);

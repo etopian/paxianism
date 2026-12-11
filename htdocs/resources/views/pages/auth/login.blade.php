@@ -48,6 +48,13 @@
             <!-- Remember Me -->
             <flux:checkbox name="remember" :label="__('Remember me')" :checked="old('remember')" />
 
+            {{-- The human check (docs/TURNSTILE.md). Renders nothing
+                 unless TURNSTILE_ENABLED=true; when it renders, the
+                 token rides the POST as `cf-turnstile-response` and
+                 the failure shows under the email input (the
+                 `authenticateUsing` gate throws keyed by it). --}}
+            <x-turnstile-widget />
+
             <div class="flex items-center justify-end">
                 <flux:button icon="arrow-right" variant="primary" type="submit" class="w-full" data-test="login-button">
                     {{ __('Log in') }}
