@@ -4976,9 +4976,15 @@ catalogue EXPENSIVE and VISIBLE; they do not make it impossible.
     (`media.accel.download_prefix`), so an allowed download is not
     shaped. Point both prefixes at the same location if the stack
     only carries one.
-  - The audio access log STAYS ON: bytes served per client is the
-    signal that tells a scraper from a listener (`$request_uri` is
-    the original `/audio/...` request even on the internal redirect).
+  - The audio access log STAYS ON, in a dedicated `audio` log format
+    (one line per request starting with the literal token `audio`,
+    into `/dev/stdout`): `status`, `upstream=addr:status` (EMPTY
+    upstream on a 404 means NGINX answered it itself and the request
+    never reached PHP; `upstream_status=404` means Laravel's
+    visibility rule did), the bytes per client that tell a scraper
+    from a listener, and `$request_uri` -- the original
+    `/audio/...` request even on the internal redirect.
+    `docker compose logs nginx | grep '^audio '` is the whole story.
 - **robots.txt** (`SitemapController::robots()`) disallows `/audio/`
   and `/embed/` for `User-agent: *`, and blocks
   `ElevenlabsCrawler` / `ElevenlabsBot` entirely (they harvest audio
