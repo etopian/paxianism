@@ -8,6 +8,7 @@ use App\Livewire\Stream\Index as StreamIndex;
 use App\Livewire\Tracks\Show as TracksShow;
 use App\Models\Track;
 use App\Models\User;
+use App\Support\StorageUrl;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
@@ -85,6 +86,44 @@ class CoverLightboxTest extends TestCase
 
         $this->assertStringContainsString('data-test="track-cover-lightbox"', $html);
         $this->assertStringContainsString('x-lightbox:group="covers"', $html);
+    }
+
+    /**
+     * The lightbox opens the LARGE variant (1024x1024), not the
+     * 512px thumbnail the cards use -- the overlay blows the
+     * picture up to the size of the screen.
+     */
+    public function test_the_lightbox_opens_the_large_variant(): void
+    {
+        Storage::fake('public');
+
+        $user = User::factory()->create();
+        Track::factory()->for(PersonaTest::personaOf($user))->create([
+            'title' => 'A track with a large cover',
+            'is_public' => true,
+            'cover_image_path' => 'covers/original.jpg',
+            'cover_thumb_path' => 'covers/thumbs/original.jpg',
+            'cover_large_path' => 'covers/large/original.jpg',
+        ]);
+
+        $html = (string) Livewire::actingAs($user)
+            ->test(StreamIndex::class)
+            ->assertSee('A track with a large cover')
+            ->html();
+
+        // The URL travels inside the `x-lightbox` attribute (a JS
+        // string literal, so the slashes are escaped).
+        $this->assertSame(
+            1,
+            preg_match('/x-lightbox="\{ url: \'([^\']+)\'/', $html, $matches),
+            'the card must carry a lightbox trigger',
+        );
+
+        $this->assertSame(
+            StorageUrl::public('covers/large/original.jpg'),
+            str_replace('\/', '/', $matches[1]),
+            'the lightbox must open the large variant, not the card-size thumbnail',
+        );
     }
 
     public function test_the_layout_mounts_the_lightbox_once(): void

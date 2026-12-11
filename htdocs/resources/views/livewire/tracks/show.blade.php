@@ -1554,7 +1554,7 @@
                          The accessible name says what it does. --}}
                     <button
                         type="button"
-                        x-lightbox="{ url: @js($track->coverUrl()), alt: @js($track->title) }"
+                        x-lightbox="{ url: @js($track->coverLargeUrl()), alt: @js($track->title) }"
                         x-lightbox:group="covers"
                         class="mx-auto block w-full max-w-[12rem] cursor-zoom-in rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 sm:mx-0 sm:max-w-none"
                         aria-label="{{ __('See the cover of :title in full size', ['title' => $track->title]) }}"

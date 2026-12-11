@@ -553,6 +553,7 @@ class Upload extends Component
 
         $coverPath = null;
         $coverThumbPath = null;
+        $coverLargePath = null;
         if ($this->cover !== null) {
             $coverPath = $this->cover->store('covers', 'public');
             $this->verifyFilePersisted(
@@ -561,10 +562,12 @@ class Upload extends Component
                 'cover image',
                 'public',
             );
-            // The feed-size thumbnail for the card artwork. A
-            // failure here is logged by `CoverThumbs` and stores
-            // null -- the cards fall back to the full cover.
+            // The feed-size thumbnail for the card artwork and the
+            // large variant for the cover lightbox. A failure here
+            // is logged by `CoverThumbs` and stores null -- the
+            // cards fall back to the full cover.
             $coverThumbPath = CoverThumbs::generate($coverPath);
+            $coverLargePath = CoverThumbs::generateLarge($coverPath);
         }
 
         $tags = $this->normaliseTags($this->tags);
@@ -605,6 +608,7 @@ class Upload extends Component
             'size_bytes' => $this->audio->getSize(),
             'cover_image_path' => $coverPath,
             'cover_thumb_path' => $coverThumbPath,
+            'cover_large_path' => $coverLargePath,
             'is_public' => $isPublic,
             'tags' => $tags,
             'artists' => $artists !== [] ? $artists : null,

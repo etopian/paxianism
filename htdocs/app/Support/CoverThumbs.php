@@ -12,42 +12,46 @@ use Intervention\Image\ImageManager;
 use Throwable;
 
 /**
- * Track cover THUMBNAILS.
+ * The cover's DERIVATIVES: the thumbnail and the LARGE variant.
  *
- * A thumbnail is a SQUARE, re-encoded JPEG derived from the stored
- * cover: same basename, one directory deeper (`covers/AbC12.jpg`
- * -> `covers/thumbs/AbC12.jpg`). "Square" means the artwork is
- * scaled to FILL the configured 512x512 box and cropped from the
- * center -- the thumb is always exactly 512x512, whatever the
- * source's aspect ratio is. Every artwork surface is a square
- * (the track card's cover, the playlist row, the community card),
- * so a square thumb is what they need: a square box around a
- * non-square picture would crop it again on the screen, and a
- * non-square thumb in a square box distorts it.
+ * Both are SQUARE, re-encoded JPEGs derived from the stored cover:
+ * the same basename, one directory deeper (`covers/AbC12.jpg` ->
+ * `covers/thumbs/AbC12.jpg` and `covers/large/AbC12.jpg`).
+ * "Square" means the artwork is scaled to FILL the configured box
+ * and cropped from the center -- a derivative is always exactly
+ * its box, whatever the source's aspect ratio is. Every artwork
+ * surface is a square (the track card's cover, the playlist row,
+ * the community card, the lightbox), so a square derivative is
+ * what they need: a square box around a non-square picture would
+ * crop it again on the screen, and a non-square derivative in a
+ * square box distorts it.
  *
- * The derivation is the whole design: the thumb's lifetime is bound
- * to the cover's, so replacing or removing a cover finds the thumb
- * from the cover path ALONE -- the callers never have to remember
- * a second column when they delete files.
+ * The derivation is the whole design: a derivative's lifetime is
+ * bound to the cover's, so replacing or removing a cover finds the
+ * derivatives from the cover path ALONE -- the callers never have
+ * to remember a second column when they delete files.
  *
- * Where it is used:
+ * Where they are used:
  *   - `App\Livewire\Tracks\Upload` (the initial upload) and
  *     `App\Livewire\Actions\UpdateTrack` (the edit modal's cropper)
- *     both generate the thumb right after the cover lands on the
- *     public disk;
+ *     both generate the derivatives right after the cover lands on
+ *     the public disk;
  *   - `UpdateTrack` and `App\Livewire\Actions\DeleteTrack` delete
- *     the thumb with the cover (the old cover on a replacement, the
+ *     them with the cover (the old cover on a replacement, the
  *     current one on an explicit removal);
  *   - the card-sized Blade consumers (`x-track-card-cover`, the
- *     playlist row, the community track card) render the thumb via
- *     `Track::coverThumbUrl()` -- the track page hero and the
- *     og:image keep the FULL cover.
+ *     playlist row, the community track card) render the 512px
+ *     THUMBNAIL via `Track::coverThumbUrl()`; the cover LIGHTBOX
+ *     renders the 1024px LARGE variant via `Track::coverLargeUrl()`
+ *     (the overlay blows the picture up to the size of the screen,
+ *     so the card's thumbnail would be soft there); the track page
+ *     hero and the og:image keep the FULL cover.
  *
- * Failure handling mirrors `ImageProcessor`: a thumbnail that
+ * Failure handling mirrors `ImageProcessor`: a derivative that
  * cannot be generated is logged and skipped -- the track keeps
- * `cover_thumb_path = null` and every consumer falls back to the
- * full cover. A broken GD or a corrupt image must never block the
- * cover itself.
+ * `cover_thumb_path = null` (and `cover_large_path = null`) and
+ * every consumer falls back to the full cover. A broken GD or a
+ * corrupt image must never block the cover itself.
  */
 class CoverThumbs
 {
@@ -69,6 +73,23 @@ class CoverThumbs
     }
 
     /**
+     * The LARGE variant's path for a cover path (or null when there
+     * is no cover). The same derivation as the thumbnail's, in its
+     * own directory.
+     */
+    public static function largePathForCover(?string $coverPath): ?string
+    {
+        if ($coverPath === null || $coverPath === '') {
+            return null;
+        }
+
+        $basename = pathinfo($coverPath, PATHINFO_FILENAME);
+        $directory = (string) config('media.cover_large.directory', 'covers/large');
+
+        return $directory.'/'.$basename.'.jpg';
+    }
+
+    /**
      * Generate (or regenerate) the thumbnail for a stored cover.
      * Returns the thumbnail path, or null when generation failed
      * (logged; the caller stores null and the UI falls back to the
@@ -76,18 +97,50 @@ class CoverThumbs
      */
     public static function generate(string $coverPath): ?string
     {
+        return self::generateVariant($coverPath, 'cover_thumb', 512, 'thumbnail');
+    }
+
+    /**
+     * Generate (or regenerate) the LARGE variant (1024x1024) of a
+     * stored cover -- the one the cover LIGHTBOX shows.
+     *
+     * Returns the variant's path, or null when generation failed
+     * (logged; the caller stores null and the UI falls back to the
+     * full cover).
+     */
+    public static function generateLarge(string $coverPath): ?string
+    {
+        return self::generateVariant($coverPath, 'cover_large', 1024, 'large variant');
+    }
+
+    /**
+     * Generate one of the cover's derivatives.
+     *
+     * @param  string  $configKey  the `config/media.php` block that
+     *                             holds the variant's size, quality
+     *                             and directory (`cover_thumb` or
+     *                             `cover_large`).
+     * @param  int  $fallbackSize  the size used when the config
+     *                             block says nothing.
+     * @param  string  $label  the name used in the log messages.
+     */
+    private static function generateVariant(string $coverPath, string $configKey, int $fallbackSize, string $label): ?string
+    {
         $disk = Storage::disk('public');
 
         if (! $disk->exists($coverPath)) {
-            Log::warning('CoverThumbs: cover file missing, no thumbnail generated', [
+            Log::warning('CoverThumbs: cover file missing, no '.$label.' generated', [
                 'cover_path' => $coverPath,
             ]);
 
             return null;
         }
 
-        $thumbPath = self::pathForCover($coverPath);
-        if ($thumbPath === null) {
+        $path = $configKey === 'cover_large'
+            ? self::largePathForCover($coverPath)
+            : self::pathForCover($coverPath);
+
+        if ($path === null) {
             return null;
         }
 
@@ -106,19 +159,19 @@ class CoverThumbs
             // ("512x*"), which left a non-square picture in a
             // square frame on every card.
             $image->cover(
-                (int) config('media.cover_thumb.output_width', 512),
-                (int) config('media.cover_thumb.output_height', 512),
+                (int) config('media.'.$configKey.'.output_width', $fallbackSize),
+                (int) config('media.'.$configKey.'.output_height', $fallbackSize),
             );
 
             $encoded = $image->encode(new JpegEncoder(
-                quality: (int) config('media.cover_thumb.output_quality', 82),
+                quality: (int) config('media.'.$configKey.'.output_quality', 82),
             ));
 
-            $disk->put($thumbPath, $encoded->toString());
+            $disk->put($path, $encoded->toString());
 
-            return $thumbPath;
+            return $path;
         } catch (Throwable $e) {
-            Log::warning('CoverThumbs: failed to generate thumbnail, falling back to the full cover', [
+            Log::warning('CoverThumbs: failed to generate the '.$label.', falling back to the full cover', [
                 'cover_path' => $coverPath,
                 'error' => $e->getMessage(),
             ]);
@@ -128,20 +181,30 @@ class CoverThumbs
     }
 
     /**
-     * Delete the thumbnail that belongs to a cover path. Safe to
-     * call with a null / unknown path (a cover from before the
-     * feature has no thumb; a thumb that is already gone is fine).
+     * Delete the derivatives that belong to a cover path -- the
+     * thumbnail AND the large variant. Safe to call with a null /
+     * unknown path (a cover from before the feature has no
+     * derivative; a derivative that is already gone is fine).
      */
     public static function deleteForCover(?string $coverPath): void
     {
-        $thumbPath = self::pathForCover($coverPath);
-        if ($thumbPath === null) {
+        if ($coverPath === null || $coverPath === '') {
             return;
         }
 
         $disk = Storage::disk('public');
-        if ($disk->exists($thumbPath)) {
-            $disk->delete($thumbPath);
+
+        // BOTH derivatives die with the cover: their paths are
+        // derived from the cover's, so the cover is the only thing
+        // the caller has to know.
+        foreach ([self::pathForCover($coverPath), self::largePathForCover($coverPath)] as $path) {
+            if ($path === null) {
+                continue;
+            }
+
+            if ($disk->exists($path)) {
+                $disk->delete($path);
+            }
         }
     }
 }

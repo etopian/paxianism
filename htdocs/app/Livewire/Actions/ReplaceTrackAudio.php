@@ -271,8 +271,10 @@ class ReplaceTrackAudio
 
         $track->forceFill([
             'cover_image_path' => $path,
-            // The feed-size thumbnail for the card artwork.
+            // The feed-size thumbnail for the card artwork and the
+            // large variant for the cover lightbox.
             'cover_thumb_path' => CoverThumbs::generate($path),
+            'cover_large_path' => CoverThumbs::generateLarge($path),
         ])->save();
 
         // The colors the card's gradient is built from follow the

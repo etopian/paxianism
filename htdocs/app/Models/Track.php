@@ -35,6 +35,7 @@ use Laravel\Scout\Searchable;
  * @property string|null $waveform_path
  * @property string|null $cover_image_path
  * @property string|null $cover_thumb_path
+ * @property string|null $cover_large_path
  * @property array<string, string>|null $cover_colors
  * @property bool $is_public
  * @property bool $is_downloadable
@@ -89,6 +90,7 @@ use Laravel\Scout\Searchable;
     'waveform_path',
     'cover_image_path',
     'cover_thumb_path',
+    'cover_large_path',
     'cover_colors',
     'is_public',
     'is_downloadable',
@@ -313,6 +315,7 @@ class Track extends Model
             'artists' => 'array',
             'cover_colors' => 'array',
             'cover_thumb_path' => 'string',
+            'cover_large_path' => 'string',
             'license' => 'string',
             'release_date' => 'date',
             'scheduled_release_at' => 'datetime',
@@ -753,17 +756,39 @@ class Track extends Model
 
     /**
      * The URL of the track's FULL cover -- the original file, not
-     * the thumbnail.
+     * a derivative.
      *
-     * The track page's hero and the cover LIGHTBOX show it: the
-     * lightbox opens the picture as big as the screen allows, so
-     * the original is what it needs. Null when the track has no
-     * cover at all.
+     * The track page's hero and the og:image keep it. Null when
+     * the track has no cover at all.
      */
     public function coverUrl(): ?string
     {
         return $this->cover_image_path !== null && $this->cover_image_path !== ''
             ? StorageUrl::public($this->cover_image_path)
+            : null;
+    }
+
+    /**
+     * The URL of the track's LARGE cover -- the 1024px square
+     * derivative that `App\Support\CoverThumbs` generates whenever
+     * a cover is stored. Falls back to the FULL cover when the
+     * track has no large variant (covers uploaded before the
+     * variant existed, or a cover whose generation failed -- a
+     * broken GD must never blank the picture), and to null when the
+     * track has no cover at all.
+     *
+     * The cover LIGHTBOX reads it: the overlay blows the picture up
+     * to the size of the screen, so the cards' 512px thumbnail
+     * would be soft there.
+     */
+    public function coverLargeUrl(): ?string
+    {
+        $path = $this->cover_large_path !== null && $this->cover_large_path !== ''
+            ? $this->cover_large_path
+            : $this->cover_image_path;
+
+        return $path !== null && $path !== ''
+            ? StorageUrl::public($path)
             : null;
     }
 

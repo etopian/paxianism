@@ -62,10 +62,10 @@
      the `sm`+ copy (the mobile one is a 80 px thumbnail in a
      header row -- there is nothing to enlarge), and only when the
      track HAS a cover (there is nothing to show otherwise). --}}
-@if ($large && $track->coverUrl() !== null)
+@if ($large && $track->coverLargeUrl() !== null)
     <button
         type="button"
-        x-lightbox="{ url: @js($track->coverUrl()), alt: @js($track->title) }"
+        x-lightbox="{ url: @js($track->coverLargeUrl()), alt: @js($track->title) }"
         x-lightbox:group="covers"
         class="absolute right-2 top-2 rounded-md bg-black/50 p-1.5 text-white/80 opacity-70 transition hover:bg-black/70 hover:opacity-100 focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
         aria-label="{{ __('See the cover of :title in full size', ['title' => $track->title]) }}"

@@ -405,6 +405,36 @@ docker compose up -d --build
   through its `isQueued` getter (`resources/js/player/card-waveform.js`).
   The store is the only channel between the two.
 
+### The cover's DERIVATIVES (the thumbnail and the large variant)
+
+- Every cover gets TWO square derivatives when it is stored
+  (`App\Support\CoverThumbs`), each with the same basename as the
+  cover and its own directory:
+  - the **THUMBNAIL** (512x512, `covers/thumbs/`) -- what the
+    card-sized artwork surfaces render (`Track::coverThumbUrl()`);
+  - the **LARGE variant** (1024x1024, `covers/large/`) -- what the
+    cover LIGHTBOX opens (`Track::coverLargeUrl()`), because the
+    overlay blows the picture up to the size of the screen and the
+    512px thumbnail would be soft there. A cover that came from
+    somewhere else (the artwork embedded in an audio file, an old
+    upload) can be smaller than the screen to begin with, so the
+    variant is scaled up to its square as well.
+- The size, the quality and the directory live in `config/media.php`
+  (`cover_thumb` and `cover_large`).
+- **A derivative's path is DERIVED from the cover's path** -- so a
+  derivative dies with its cover and the callers never have to
+  remember a second column when they delete files
+  (`CoverThumbs::deleteForCover()` removes both).
+- The columns (`tracks.cover_thumb_path`, `tracks.cover_large_path`)
+  are NULLABLE on purpose: a track whose derivative could not be
+  generated (a broken GD must never block the cover) falls back to
+  the FULL cover, and the tracks that predate a variant get it from
+  `php artisan covers:regenerate-thumbs`.
+- The command re-derives both variants from the stored cover. Its
+  `--only` option has **no default value** on purpose: `--only=square`
+  in a Laravel signature means "the default value is square", and the
+  command would then skip every thumbnail it had just rebuilt.
+
 ### The cover LIGHTBOX
 
 - The **full cover** opens in an overlay -- from the track card

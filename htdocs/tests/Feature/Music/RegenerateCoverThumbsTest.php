@@ -56,6 +56,75 @@ final class RegenerateCoverThumbsTest extends TestCase
         $this->assertSame($thumbPath, $track->fresh()->cover_thumb_path);
     }
 
+    /**
+     * The command rebuilds EVERY thumbnail by default.
+     *
+     * The `--only=square` option used to be declared as
+     * `--only=square` in the signature -- which in Laravel means
+     * "the default value is square", so the command skipped every
+     * thumbnail it had just rebuilt and did nothing at all.
+     */
+    public function test_the_command_rebuilds_a_thumbnail_that_is_already_square(): void
+    {
+        Storage::fake('public');
+
+        $owner = User::factory()->create();
+
+        $coverPath = UploadedFile::fake()->image('cover.jpg', 900, 600)->store('covers', 'public');
+
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
+            'cover_image_path' => $coverPath,
+            'cover_thumb_path' => null,
+        ]);
+
+        // A square thumbnail of the WRONG size (the old 200x200
+        // one): it has to be rebuilt all the same.
+        $thumbPath = CoverThumbs::pathForCover($coverPath);
+        Storage::disk('public')->put($thumbPath, (string) UploadedFile::fake()->image('old-thumb.jpg', 200, 200)->get());
+
+        $this->artisan('covers:regenerate-thumbs')
+            ->assertSuccessful();
+
+        $size = getimagesizefromstring((string) Storage::disk('public')->get($thumbPath));
+        $this->assertNotFalse($size);
+        $this->assertSame(512, $size[0]);
+        $this->assertSame(512, $size[1]);
+        $this->assertSame($thumbPath, $track->fresh()->cover_thumb_path);
+    }
+
+    /**
+     * The command builds the LARGE variant too -- the lightbox's
+     * picture. The tracks whose covers were stored before it
+     * existed have no such file.
+     */
+    public function test_the_command_builds_the_large_variant(): void
+    {
+        Storage::fake('public');
+
+        $owner = User::factory()->create();
+
+        $coverPath = UploadedFile::fake()->image('cover.jpg', 1600, 900)->store('covers', 'public');
+
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
+            'cover_image_path' => $coverPath,
+            'cover_thumb_path' => null,
+            'cover_large_path' => null,
+        ]);
+
+        $this->artisan('covers:regenerate-thumbs')
+            ->assertSuccessful();
+
+        $largePath = CoverThumbs::largePathForCover($coverPath);
+        Storage::disk('public')->assertExists($largePath);
+
+        $size = getimagesizefromstring((string) Storage::disk('public')->get($largePath));
+        $this->assertNotFalse($size);
+        $this->assertSame(1024, $size[0]);
+        $this->assertSame(1024, $size[1]);
+
+        $this->assertSame($largePath, $track->fresh()->cover_large_path);
+    }
+
     public function test_a_dry_run_writes_nothing(): void
     {
         Storage::fake('public');

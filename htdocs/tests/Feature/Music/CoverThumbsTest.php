@@ -43,6 +43,77 @@ final class CoverThumbsTest extends TestCase
         );
     }
 
+    /**
+     * The LARGE variant is the lightbox's picture: its own
+     * directory, its own size (1024x1024), the same basename.
+     */
+    public function test_path_for_cover_derives_the_large_variant_path(): void
+    {
+        $this->assertSame(
+            'covers/large/abc123.jpg',
+            CoverThumbs::largePathForCover('covers/abc123.jpg'),
+        );
+        $this->assertSame(
+            'covers/large/abc123.jpg',
+            CoverThumbs::largePathForCover('covers/abc123.png'),
+            'the variant is always a JPEG, whatever the source format',
+        );
+        $this->assertNull(CoverThumbs::largePathForCover(null));
+    }
+
+    public function test_the_large_variant_is_the_square_1024_variant(): void
+    {
+        Storage::fake('public');
+
+        $box = (int) config('media.cover_large.output_width');
+        $this->assertSame(1024, $box);
+
+        $coverPath = UploadedFile::fake()->image('cover.jpg', 1600, 1600)->store('covers', 'public');
+        $largePath = CoverThumbs::generateLarge($coverPath);
+
+        $this->assertNotNull($largePath);
+        $this->assertSame('covers/large/'.pathinfo($coverPath, PATHINFO_FILENAME).'.jpg', $largePath);
+        Storage::disk('public')->assertExists($largePath);
+        $this->assertSame([$box, $box], $this->thumbDimensions($largePath));
+
+        // A landscape cover is cropped to a square, exactly like
+        // the thumbnail.
+        $landscape = UploadedFile::fake()->image('landscape.jpg', 1024, 512)->store('covers', 'public');
+        $landscapeLarge = CoverThumbs::generateLarge($landscape);
+        $this->assertNotNull($landscapeLarge);
+        $this->assertSame([$box, $box], $this->thumbDimensions($landscapeLarge));
+    }
+
+    public function test_generate_large_returns_null_when_the_cover_is_missing(): void
+    {
+        Storage::fake('public');
+
+        $this->assertNull(CoverThumbs::generateLarge('covers/does-not-exist.jpg'));
+    }
+
+    public function test_cover_large_url_falls_back_to_the_full_cover(): void
+    {
+        Storage::fake('public');
+
+        $track = Track::factory()->for(PersonaTest::personaOf(User::factory()->create()))->create([
+            'cover_image_path' => 'covers/fallback.jpg',
+        ]);
+
+        $this->assertSame(
+            StorageUrl::public('covers/fallback.jpg'),
+            $track->coverLargeUrl(),
+            'without a large variant the URL must be the full cover, never a broken image',
+        );
+
+        $track->forceFill(['cover_large_path' => 'covers/large/fallback.jpg'])->save();
+
+        $this->assertStringContainsString('covers/large/fallback.jpg', (string) $track->coverLargeUrl());
+
+        $track->forceFill(['cover_image_path' => null, 'cover_large_path' => null])->save();
+
+        $this->assertNull($track->coverLargeUrl(), 'no cover at all means no URL, not a broken one');
+    }
+
     public function test_generate_writes_a_smaller_derivative_of_the_cover(): void
     {
         Storage::fake('public');
@@ -165,6 +236,13 @@ final class CoverThumbsTest extends TestCase
             $track->cover_thumb_path,
         );
         Storage::disk('public')->assertExists((string) $track->cover_thumb_path);
+
+        $this->assertNotNull($track->cover_large_path, 'a new cover must come with the large variant too');
+        $this->assertSame(
+            CoverThumbs::largePathForCover((string) $track->cover_image_path),
+            $track->cover_large_path,
+        );
+        Storage::disk('public')->assertExists((string) $track->cover_large_path);
     }
 
     public function test_removing_the_cover_nulls_the_thumb(): void
@@ -185,6 +263,7 @@ final class CoverThumbsTest extends TestCase
 
         $this->assertNull($track->cover_image_path);
         $this->assertNull($track->cover_thumb_path, 'removing the cover must remove its thumbnail pointer too');
+        $this->assertNull($track->cover_large_path, 'removing the cover must remove its large variant pointer too');
         $this->assertNull($track->coverThumbUrl());
     }
 

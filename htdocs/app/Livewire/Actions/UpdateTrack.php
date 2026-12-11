@@ -150,6 +150,7 @@ class UpdateTrack
         if ($removeCover) {
             $track->cover_image_path = null;
             $track->cover_thumb_path = null;
+            $track->cover_large_path = null;
         } elseif ($cover !== null) {
             $newCoverPath = $cover->store('covers', 'public');
             // store() returns string|false; treat false as a
@@ -169,11 +170,13 @@ class UpdateTrack
                 'public',
             );
             $track->cover_image_path = $newCoverPath;
-            // The feed-size thumbnail for the card artwork. A
-            // failure here is logged by `CoverThumbs` and stores
-            // null -- the card falls back to the full cover, and
-            // the next cover edit tries again.
+            // The feed-size thumbnail for the card artwork and the
+            // large variant for the cover lightbox. A failure here
+            // is logged by `CoverThumbs` and stores null -- the
+            // card falls back to the full cover, and the next
+            // cover edit tries again.
             $track->cover_thumb_path = CoverThumbs::generate($newCoverPath);
+            $track->cover_large_path = CoverThumbs::generateLarge($newCoverPath);
         }
 
         // The artist's OWN colors (the edit modal's color pickers).
