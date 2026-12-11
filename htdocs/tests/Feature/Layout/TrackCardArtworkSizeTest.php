@@ -42,7 +42,7 @@ class TrackCardArtworkSizeTest extends TestCase
         $html = $this->renderCard();
 
         $this->assertMatchesRegularExpression(
-            '/sound__artwork hidden shrink-0[^"]*sm:block[^"]*sm:w-44/',
+            '/sound__artwork[^"]*hidden shrink-0[^"]*sm:block[^"]*sm:w-44/',
             $html,
             'The desktop artwork column must have a definite width (the app root is 14px, so `w-44` is 154px).',
         );

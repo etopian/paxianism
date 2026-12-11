@@ -32,6 +32,21 @@ import { registerMessages } from './messages.js';
 import { registerModals } from './modals.js';
 import { registerCoverTint } from './cover-tint.js';
 import { registerTrackUploadForm } from './track-upload-form.js';
+// The cover LIGHTBOX: `alpine-tailwind-lightbox`
+// (https://github.com/oli-laban/alpine-tailwind-lightbox, MIT)
+// with the focus plugin it needs for the focus trap.
+//
+// Both are registered on `alpine:init`, which fires right before
+// Alpine walks the DOM -- late enough for `window.Alpine` to
+// exist, early enough for the plugin's `x-lightbox` directive to
+// be picked up by the walk.
+//
+// The plugin's OWN template is not used: it is replaced by our own
+// markup (see `resources/views/components/lightbox.blade.php`),
+// because its expressions cannot be read by the CSP-safe build of
+// Alpine.
+import focus from '@alpinejs/focus';
+import lightbox from 'alpine-tailwind-lightbox';
 
 // Cropt is the image cropper used by the
 // profile edit modal. The library ships its
@@ -202,6 +217,34 @@ window.WaveSurfer = WaveSurfer;
 // and the head partial doesn't render @stack('head') anyway.
 document.addEventListener('alpine:init', () => {
     if (window.Alpine) {
+        // The lightbox plugin registers the `lightbox` store, the
+        // `$lightbox` magic and the `x-lightbox` directive; the
+        // focus plugin registers the `x-trap` directive the
+        // lightbox's template uses.
+        window.Alpine.plugin(focus);
+        window.Alpine.plugin(lightbox);
+
+        // The store gets ONE helper of our own: the POSITION of
+        // the image on screen ("2 / 5"). The plugin's own template
+        // used a template literal for it, which the CSP-safe build
+        // of Alpine cannot read.
+        const lightboxStore = window.Alpine.store('lightbox');
+
+        // The group is created HERE, not when the first trigger is
+        // initialised: the template reads `items[group].length`
+        // before anybody opened a lightbox, and a missing group is
+        // a null the Alpine scope would trip over.
+        lightboxStore.items.covers = lightboxStore.items.covers || [];
+        lightboxStore.show.covers = lightboxStore.show.covers || null;
+
+        lightboxStore.position = function (group) {
+            const items = this.items[group] || [];
+            const current = this.show[group];
+            const index = items.findIndex((item) => current && item.id === current.id);
+
+            return index + 1;
+        };
+
         // Order matters: the player store must exist before the
         // global / inline player factories start writing to it
         // on `timeupdate`.

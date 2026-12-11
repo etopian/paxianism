@@ -1546,12 +1546,28 @@
             --}}
             <div class="min-w-0 sm:col-span-4" data-test="track-cover-cell">
                 @if ($track->cover_image_path)
-                    <img
-                        src="{{ \App\Support\StorageUrl::public($track->cover_image_path) }}"
-                        alt="{{ $track->title }}"
-                        class="mx-auto aspect-square w-full max-w-[12rem] rounded-lg object-cover shadow-md sm:mx-0 sm:max-w-none"
-                        data-test="track-cover"
-                    />
+                    {{-- The cover opens in the LIGHTBOX (the full
+                         picture, as big as the screen allows). The
+                         button IS the image: a separate "expand"
+                         control would be one more thing to aim
+                         at, and the image is the obvious target.
+                         The accessible name says what it does. --}}
+                    <button
+                        type="button"
+                        x-lightbox="{ url: @js($track->coverUrl()), alt: @js($track->title) }"
+                        x-lightbox:group="covers"
+                        class="mx-auto block w-full max-w-[12rem] cursor-zoom-in rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 sm:mx-0 sm:max-w-none"
+                        aria-label="{{ __('See the cover of :title in full size', ['title' => $track->title]) }}"
+                        title="{{ __('See the cover in full size') }}"
+                        data-test="track-cover-lightbox"
+                    >
+                        <img
+                            src="{{ $track->coverUrl() }}"
+                            alt="{{ $track->title }}"
+                            class="aspect-square w-full rounded-lg object-cover shadow-md"
+                            data-test="track-cover"
+                        />
+                    </button>
                 @else
                     {{--
                       No cover uploaded: the DEFAULT BRAND GRADIENT

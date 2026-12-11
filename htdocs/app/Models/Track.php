@@ -752,6 +752,22 @@ class Track extends Model
     }
 
     /**
+     * The URL of the track's FULL cover -- the original file, not
+     * the thumbnail.
+     *
+     * The track page's hero and the cover LIGHTBOX show it: the
+     * lightbox opens the picture as big as the screen allows, so
+     * the original is what it needs. Null when the track has no
+     * cover at all.
+     */
+    public function coverUrl(): ?string
+    {
+        return $this->cover_image_path !== null && $this->cover_image_path !== ''
+            ? StorageUrl::public($this->cover_image_path)
+            : null;
+    }
+
+    /**
      * True when the cover has been processed and
      * the four cover-color columns are populated.
      * The Blade view's `:style` binding reads

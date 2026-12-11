@@ -81,7 +81,7 @@ class TrackCardMobileSizesTest extends TestCase
         // column shows.
         $this->assertStringContainsString('data-test="track-card-soundcloud-artwork-mobile"', $html);
         $this->assertMatchesRegularExpression(
-            '/sound__artwork hidden shrink-0[^\"]*sm:block/',
+            '/sound__artwork[^\"]*hidden shrink-0[^\"]*sm:block/',
             $html,
             'The desktop artwork column must be hidden below sm.',
         );

@@ -126,6 +126,13 @@
              window event the copy helper dispatches. --}}
         <x-copy-toast />
 
+        {{-- The cover LIGHTBOX: the track card's cover and the
+             track page's hero open the full cover in it. It is
+             ONE per page -- the plugin uses the element with the
+             id `lightbox-covers` instead of injecting its own
+             markup (see the component for why). --}}
+        <x-lightbox />
+
         @fluxScripts
     </body>
 </html>

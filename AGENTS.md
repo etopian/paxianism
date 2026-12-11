@@ -405,6 +405,50 @@ docker compose up -d --build
   through its `isQueued` getter (`resources/js/player/card-waveform.js`).
   The store is the only channel between the two.
 
+### The cover LIGHTBOX
+
+- The **full cover** opens in an overlay -- from the track card
+  (the small button in the corner of the artwork) and from the
+  track page's hero (the hero's cover IS the button). The arrows
+  page through the covers of the page.
+- It is the **`alpine-tailwind-lightbox`** plugin
+  (https://github.com/oli-laban/alpine-tailwind-lightbox, MIT)
+  plus `@alpinejs/focus` (the `x-trap` directive the overlay uses
+  to keep the focus inside it). Both are registered on
+  `alpine:init` in `resources/js/app.js` -- that event fires
+  right before Alpine walks the DOM, which is late enough for
+  `window.Alpine` to exist and early enough for the plugin's
+  `x-lightbox` directive to be picked up by the walk.
+- **THE APP SHIPS ITS OWN TEMPLATE**
+  (`resources/views/components/lightbox.blade.php`), mounted once
+  per page by the two layouts. The plugin injects ITS markup when
+  no element with the id `#lightbox-{group}` exists -- so the
+  component (the id `lightbox-covers`, the group `covers`) takes
+  its place.
+  - The reason is the CSP-safe build of Alpine: the plugin's
+    markup uses three expressions it cannot read -- an arrow
+    function inside an `x-effect`, a template literal in an
+    `aria-label` and optional chaining in an `x-show`. One
+    unreadable expression throws in the browser, and the browser
+    smoke tests fail on ANY console output.
+  - Our template drops the `x-effect` (it only paused videos),
+    replaces the optional chaining with `&&` and renders the
+    position of the image as text instead of a template literal.
+    The store gets one helper of our own for it
+    (`$store.lightbox.position(group)` -- see `resources/js/app.js`).
+  - The group is CREATED in the JS (`items.covers = []`): the
+    template reads `items[group].length` before anybody opened a
+    lightbox, and a missing group is a null the Alpine scope would
+    trip over.
+- **The card's trigger is a SIBLING of the cover link**, not a
+  child of it (a button inside a link is not valid HTML): it sits
+  over the artwork, so the artwork column carries `relative`. The
+  cover LINK still opens the track page.
+- The track page's hero cover is a `<button>` (the image is its
+  content), so it is exempt from the "every button carries an
+  icon" rule -- like the media manager's pick button.
+- Coverage: `tests/Feature/Layout/CoverLightboxTest.php`.
+
 ### The track card's ARTWORK (the square cover)
 
 - The SoundCloud card (`<x-track-card-soundcloud>`) shows the

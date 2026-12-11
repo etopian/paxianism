@@ -110,7 +110,7 @@
          full page reload. The cover markup itself is the
          shared `x-track-card-cover`. --}}
     <div
-        class="sound__artwork hidden shrink-0 sm:block sm:w-44"
+        class="sound__artwork relative hidden shrink-0 sm:block sm:w-44"
         data-test="track-card-soundcloud-artwork"
     >
         <x-track-card-cover :track="$track" :large="true" />

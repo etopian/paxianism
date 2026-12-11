@@ -46,6 +46,10 @@ class ButtonIconsTest extends TestCase
         // THUMBNAIL -- the same class of exception as the avatar:
         // the content it displays is a better visual than any icon.
         'data-test="service-media-pick"',
+        // The track page's cover opens the LIGHTBOX: the button IS
+        // the cover, so the picture is the content (an icon on top
+        // of it would be noise).
+        'data-test="track-cover-lightbox"',
     ];
 
     public function test_every_button_carries_an_icon(): void

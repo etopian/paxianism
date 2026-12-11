@@ -86,6 +86,12 @@
              in-app layout). --}}
         <x-copy-toast />
 
+        {{-- The cover LIGHTBOX (see the in-app layout). It is one
+             per page -- the plugin looks for the element with the
+             id `lightbox-covers` and uses it instead of injecting
+             its own markup. --}}
+        <x-lightbox />
+
         @fluxScripts
     </body>
 </html>
