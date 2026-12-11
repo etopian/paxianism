@@ -674,12 +674,21 @@
                             >{{ $this->durationLabel($item['duration_ms']) }}</span>
                         </span>
 
-                        <div class="flex shrink-0 cursor-pointer items-center gap-0.5 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
+                        {{-- The row's actions are ALWAYS visible:
+                             they used to fade in on hover, which
+                             meant they were invisible until the
+                             pointer happened to be on the row --
+                             and never visible at all on a touch
+                             screen. Each of the three is a CIRCLE
+                             (a round button), so they read as
+                             three controls and not as loose
+                             glyphs. --}}
+                        <div class="flex shrink-0 items-center gap-1">
                             <button
                                 type="button"
                                 wire:click="moveQueueItemUp({{ $item['queue_item_id'] ?? $item['id'] }})"
                                 @disabled($index === 0)
-                                class="flex h-7 w-7 items-center justify-center rounded text-zinc-600 hover:bg-zinc-200 disabled:opacity-30 disabled:hover:bg-transparent dark:text-zinc-400 dark:hover:bg-zinc-700"
+                                class="flex h-7 w-7 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-600 transition hover:bg-zinc-100 disabled:opacity-30 disabled:hover:bg-white dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:disabled:hover:bg-zinc-800"
                                 aria-label="{{ __('Move up') }}"
                                 title="{{ __('Move up') }}"
                                 data-test="queue-panel-item-up"
@@ -693,7 +702,7 @@
                                 type="button"
                                 wire:click="moveQueueItemDown({{ $item['queue_item_id'] ?? $item['id'] }})"
                                 @disabled($index === count($queue) - 1)
-                                class="flex h-7 w-7 items-center justify-center rounded text-zinc-600 hover:bg-zinc-200 disabled:opacity-30 disabled:hover:bg-transparent dark:text-zinc-400 dark:hover:bg-zinc-700"
+                                class="flex h-7 w-7 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-600 transition hover:bg-zinc-100 disabled:opacity-30 disabled:hover:bg-white dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:disabled:hover:bg-zinc-800"
                                 aria-label="{{ __('Move down') }}"
                                 title="{{ __('Move down') }}"
                                 data-test="queue-panel-item-down"
@@ -706,7 +715,7 @@
                             <button
                                 type="button"
                                 wire:click="removeFromQueue({{ $item['queue_item_id'] ?? $item['id'] }})"
-                                class="flex h-7 w-7 items-center justify-center rounded text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/30"
+                                class="flex h-7 w-7 items-center justify-center rounded-full border border-rose-200 bg-white text-rose-600 transition hover:bg-rose-50 dark:border-rose-900/60 dark:bg-zinc-800 dark:text-rose-400 dark:hover:bg-rose-950/30"
                                 aria-label="{{ __('Remove from queue') }}"
                                 title="{{ __('Remove from queue') }}"
                                 data-test="queue-panel-item-remove"

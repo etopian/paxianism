@@ -970,4 +970,81 @@ class PlayQueueTest extends TestCase
 
         $this->assertStringNotContainsString('data-test="queue-panel-save-as-playlist"', $html);
     }
+
+    /**
+     * The queue row's actions are ALWAYS visible.
+     *
+     * They used to fade in on hover, so they were invisible until
+     * the pointer happened to be on the row -- and never visible
+     * at all on a touch screen. The same reasoning as the progress
+     * bar's handle: a control the user cannot see is a control
+     * they do not know about.
+     */
+    public function test_the_queue_row_actions_are_always_visible(): void
+    {
+        $user = User::factory()->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
+
+        (new AddToQueue)->execute($user->id, $track);
+
+        $html = Livewire::actingAs($user)
+            ->test(GlobalPlayer::class)
+            ->call('openQueue')
+            ->html();
+
+        $this->assertSame(
+            1,
+            preg_match(
+                '/<div class="([^"]*)">\s*<button[^>]*data-test="queue-panel-item-up"/',
+                $html,
+                $matches,
+            ),
+            'the row actions must be found',
+        );
+
+        $this->assertStringNotContainsString(
+            'opacity-0',
+            $matches[1],
+            'the actions must not be hidden until the row is hovered',
+        );
+        $this->assertStringNotContainsString(
+            'group-hover:opacity-100',
+            $matches[1],
+            'the actions must not fade in on hover',
+        );
+    }
+
+    /**
+     * Each of the three row actions is a CIRCLE.
+     */
+    public function test_the_queue_row_actions_are_circles(): void
+    {
+        $user = User::factory()->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
+
+        (new AddToQueue)->execute($user->id, $track);
+
+        $html = Livewire::actingAs($user)
+            ->test(GlobalPlayer::class)
+            ->call('openQueue')
+            ->html();
+
+        foreach (['up', 'down', 'remove'] as $action) {
+            $this->assertSame(
+                1,
+                preg_match(
+                    '/<button[^>]*class="([^"]*)"[^>]*data-test="queue-panel-item-'.$action.'"/',
+                    $html,
+                    $matches,
+                ),
+                'the '.$action.' button must be found',
+            );
+
+            $this->assertStringContainsString(
+                'rounded-full',
+                $matches[1],
+                'the '.$action.' button must be a circle',
+            );
+        }
+    }
 }

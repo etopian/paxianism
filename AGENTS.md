@@ -1846,6 +1846,14 @@ the system has no code that can wipe user files on its own:
     track over (`onQueueItemPlay(trackId)` in the player,
     `togglePlay()` for the current track, `$wire.call('playFromQueue',
     trackId)` for another one -- a SCALAR id, not an array).
+  - **The row's actions are ALWAYS visible**: "move up", "move
+    down" and "remove from the queue" sit in the row as three
+    CIRCLES (`rounded-full` + a hairline border). They used to
+    fade in on hover (`opacity-0 group-hover:opacity-100`), so
+    they were invisible until the pointer happened to be on the
+    row -- and never visible at all on a touch screen. A control
+    the user cannot see is a control they do not know about (the
+    same reasoning as the progress bar's handle).
   - **The list items carry a margin** (`mx-2 my-1`). The list is a
     scroll container (`overflow-y-auto` makes the horizontal
     overflow `auto` too), so an item that sits flush against the
