@@ -491,6 +491,8 @@
                                 artist: @js($track->persona->name),
                                 duration_ms: @js($track->duration_ms),
                                 cover_url: @js($track->coverThumbUrl()),
+                                stream_key: @js($track->stream_key),
+                                is_public: @js($track->is_public),
                             })"
                             class="mt-1 flex h-[4.667rem] w-[4.667rem] shrink-0 items-center justify-center rounded-full bg-zinc-900 text-white shadow-md transition hover:bg-zinc-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 focus-visible:ring-offset-2 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
                             :aria-label="isLoading ? @js(__('Loading :title', ['title' => $track->title])) : (showPauseIcon ? @js(__('Pause :title', ['title' => $track->title])) : @js(__('Play :title', ['title' => $track->title])))"

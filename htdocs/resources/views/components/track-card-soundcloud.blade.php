@@ -244,6 +244,13 @@
                         artist: @js($track->persona->name),
                         duration_ms: @js($track->duration_ms),
                         cover_url: @js($track->coverThumbUrl()),
+                        {{-- The opaque stream address: the player builds
+                             the audio URL from it and starts playing
+                             without a server round trip. A Blade comment,
+                             NOT a JS one -- the CSP-safe Alpine build
+                             cannot parse a comment inside an attribute. --}}
+                        stream_key: @js($track->stream_key),
+                        is_public: @js($track->is_public),
                     })"
                     class="soundTitle__playButton flex h-[3.25rem] w-[3.25rem] lg:h-10 lg:w-10 shrink-0 items-center justify-center rounded-full bg-rose-500 text-white shadow-md transition hover:bg-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-800"
                     :aria-label="isLoading ? @js(__('Loading :title', ['title' => $track->title])) : (showPauseIcon ? @js(__('Pause :title', ['title' => $track->title])) : @js(__('Play :title', ['title' => $track->title])))"

@@ -63,10 +63,16 @@ use Symfony\Component\HttpFoundation\Response;
  *    anything we don't recognize keeps the header valid.
  *
  * Anti-scraping:
- *  - the URL is addressed by the track's opaque `stream_key` and
- *    carries a short-lived RELATIVE signature (the route's
- *    `signed:relative,download` middleware, `App\Support\AudioUrl`
- *    mints them), so it can neither be guessed nor kept forever;
+ *  - the URL is addressed by the track's opaque `stream_key`, so the
+ *    catalogue cannot be walked by guessing names (a slug is derived
+ *    from the title, a key is 40 random hex characters); the player
+ *    builds `/audio/<key>` client side and this controller authorizes
+ *    EVERY request against the visibility rule below -- the session
+ *    cookie is the visitor's credential, validated once per request
+ *    without any per-track token. A key that leaks stops working the
+ *    moment `Track::rotateStreamKey()` runs (a persona block, or the
+ *    track flipping private) -- which is what keeps a leaked key from
+ *    being forever;
  *  - `throttle:audio-stream` / `throttle:audio-peaks` cap the requests
  *    per IP (or per account) and `FlagSuspectAudioFetch` flags fetches
  *    without browser headers;

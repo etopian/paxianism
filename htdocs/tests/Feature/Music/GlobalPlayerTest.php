@@ -42,11 +42,27 @@ class GlobalPlayerTest extends TestCase
         $this->assertStringStartsWith('/audio/'.$track->stream_key, $url);
         $this->assertStringNotContainsString('://', $url);
 
-        // Signed and expiring: a scraper cannot keep the url, and it
-        // cannot derive it from the slug.
+        // The mint keeps its signature (an inert decoration since the
+        // stream route dropped the signed middleware -- the mint is
+        // now only the fallback for payloads without a stream key).
         $this->assertStringContainsString('signature=', $url);
         $this->assertStringContainsString('expires=', $url);
         $this->assertStringNotContainsString($track->slug, $url);
+    }
+
+    public function test_track_summary_carries_the_stream_key_for_client_side_urls(): void
+    {
+        // The player builds `/audio/<stream key>` from the payload --
+        // that is what makes play start without a mint round trip.
+        // The summary is what a restored session reads.
+        $user = User::factory()->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
+
+        $component = new GlobalPlayer;
+        $summary = $component->trackSummary($track->id);
+
+        $this->assertSame($track->stream_key, $summary['stream_key']);
+        $this->assertTrue($summary['is_public']);
     }
 
     public function test_audio_url_returns_null_for_missing_track(): void

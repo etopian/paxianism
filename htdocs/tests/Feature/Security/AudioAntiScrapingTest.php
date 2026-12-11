@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Security;
 
+use App\Enums\UserRole;
+use App\Livewire\Actions\UpdateTrack;
+use App\Livewire\Admin\Actions\SetPersonaBlocked;
 use App\Models\Track;
 use App\Models\User;
 use App\Support\AudioUrl;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\AudioFixture;
@@ -21,12 +25,17 @@ use Tests\TestCase;
  * from the title, so the whole catalogue could be walked by guessing
  * names. It is now
  *
- *   /audio/{stream key}?expires=...&signature=...
+ *   /audio/{stream key}
  *
- * (see `App\Support\AudioUrl`), on top of per-IP budgets, a download
- * budget and the bot guard. None of this makes a public track
- * undownloadable -- a browser can play it, so a bot can ask for the
- * same bytes -- it makes doing it in bulk slow and visible.
+ * -- opaque, unguessable, and UNSIGNED: the authorization is the
+ * controller's per-request visibility rule (session + DB), so the
+ * player can build the URL client side and start playing without a
+ * mint round trip. A key that leaks dies when `Track::rotateStreamKey()`
+ * runs (persona block, public-to-private flip). On top of that:
+ * per-IP budgets, a download budget and the bot guard. None of this
+ * makes a public track undownloadable -- a browser can play it, so a
+ * bot can ask for the same bytes -- it makes doing it in bulk slow
+ * and visible.
  *
  * The nginx half of the story (the `limit_rate` shaping and the
  * `limit_req` zone) lives in `docker/resources/nginx/laravel.conf`
@@ -83,35 +92,42 @@ class AudioAntiScrapingTest extends TestCase
         $this->get('/audio/'.$track->slug)->assertNotFound();
     }
 
-    public function test_a_request_without_a_signature_is_refused(): void
+    public function test_an_unsigned_url_is_authorized_by_visibility(): void
     {
-        $track = $this->makeTrack();
+        // The signature middleware is GONE: the stream URL is plain
+        // `/audio/<stream key>`, so the player can build it client
+        // side. The gate is the controller's visibility rule, not the
+        // query string: a public track streams for a guest, a private
+        // one 404s.
+        $public = $this->makeTrack();
+        $private = $this->makeTrack(isPublic: false);
 
-        $this->get('/audio/'.$track->stream_key)->assertForbidden();
+        $this->get('/audio/'.$public->stream_key)->assertOk();
+        $this->get('/audio/'.$private->stream_key)->assertNotFound();
     }
 
-    public function test_a_tampered_signature_is_refused(): void
+    public function test_a_private_track_streams_unsigned_for_its_owner(): void
     {
-        $track = $this->makeTrack();
+        // The owner needs no mint either: their session is the
+        // credential, checked on every request.
+        $track = $this->makeTrack(isPublic: false);
 
-        $url = AudioUrl::stream($track).'&signature=tampered';
-
-        $this->get($url)->assertForbidden();
+        $this->actingAs($track->persona->owner())
+            ->get('/audio/'.$track->stream_key)
+            ->assertOk();
     }
 
-    public function test_an_expired_signature_is_refused(): void
+    public function test_the_signature_is_inert_on_the_stream_route(): void
     {
-        config(['media.stream.url_ttl_minutes' => 5]);
-
+        // A minted URL keeps working with its signature stripped or
+        // tampered with: the signature was the gate of the OLD model
+        // and is deliberately inert now. What guards the endpoint is
+        // key opacity + the visibility rule + the budgets, and what
+        // kills a leaked key is rotation -- not a query parameter.
         $track = $this->makeTrack();
-        $url = AudioUrl::stream($track);
 
-        $this->travel(6)->minutes(function () use ($url): void {
-            $this->get($url)->assertForbidden();
-        });
-
-        // Inside the window the same URL still works.
-        $this->get(AudioUrl::stream($track))->assertOk();
+        $this->get('/audio/'.$track->stream_key.'?expires=100&signature=tampered')
+            ->assertOk();
     }
 
     public function test_the_signed_url_carries_the_stream_key_and_not_the_slug(): void
@@ -126,15 +142,14 @@ class AudioAntiScrapingTest extends TestCase
         $this->assertStringNotContainsString($track->slug, $url);
     }
 
-    public function test_the_download_flag_can_ride_on_a_signed_url(): void
+    public function test_the_download_flag_can_ride_on_the_stream_url(): void
     {
         // `?download=1` is appended by the click-minting action
-        // (`GlobalPlayer::mintDownload()`) AFTER the url was signed;
-        // the route's `signed:relative,download` middleware
-        // ignores it, and the controller gates the flag itself.
+        // (`GlobalPlayer::mintDownload()`); the controller gates the
+        // flag itself (downloadability + the hourly budget).
         $track = $this->makeTrack();
 
-        $this->get(AudioUrl::download($track))
+        $this->get('/audio/'.$track->stream_key.'?download=1')
             ->assertOk()
             ->assertHeader('Content-Disposition', 'attachment; filename="'.$track->slug.'.wav"');
     }
@@ -271,6 +286,99 @@ class AudioAntiScrapingTest extends TestCase
         // A browser always sends one of them.
         $this->withHeader('Sec-Fetch-Dest', 'audio')->get(AudioUrl::stream($track))->assertOk();
         $this->withHeader('Referer', config('app.url'))->get(AudioUrl::stream($track))->assertOk();
+    }
+
+    // -----------------------------------------------------------------
+    // The rotation (instant revocation)
+    // -----------------------------------------------------------------
+
+    private function makeOwnedTrack(User $owner, bool $isPublic = true): Track
+    {
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
+            'audio_path' => 'audio/rotate-'.$owner->id.'-'.random_int(1000, 9999).'.wav',
+            'mime_type' => 'audio/wav',
+            'is_public' => $isPublic,
+        ]);
+
+        Storage::disk('tracks')->makeDirectory(dirname($track->audio_path));
+        AudioFixture::sineWav(Storage::disk('tracks')->path($track->audio_path), durationSeconds: 1);
+
+        return $track;
+    }
+
+    public function test_a_public_to_private_flip_rotates_the_stream_key(): void
+    {
+        // The stream URL has no expiry -- the KEY is the address -- so
+        // narrowing the audience must rotate it: everyone who harvested
+        // the key while the track was public loses access NOW. The old
+        // address 404s (the binding misses) and the fresh one serves
+        // the owner.
+        $owner = User::factory()->create();
+        $track = $this->makeOwnedTrack($owner);
+        $oldKey = (string) $track->stream_key;
+
+        $this->actingAs($owner);
+
+        (new UpdateTrack)->update($track, [
+            'title' => $track->title,
+            'description' => $track->description,
+            'lyrics' => null,
+            'tags' => [],
+            'slug' => $track->slug,
+            'is_public' => false,
+            'is_downloadable' => true,
+        ]);
+
+        $track->refresh();
+        $this->assertNotSame($oldKey, (string) $track->stream_key);
+
+        $this->get('/audio/'.$oldKey)->assertNotFound();
+        $this->actingAs($owner)->get('/audio/'.$track->stream_key)->assertOk();
+    }
+
+    public function test_blocking_a_persona_rotates_its_tracks_stream_keys(): void
+    {
+        // A blocked persona's tracks go dark for the public. A key
+        // harvested before the block would keep serving bytes until
+        // the next page render -- so the block rotates every key of
+        // the persona, which kills every URL minted anywhere,
+        // instantly.
+        $artist = User::factory()->create();
+        $persona = PersonaTest::personaOf($artist);
+        $track = $this->makeOwnedTrack($artist);
+        $oldKey = (string) $track->stream_key;
+
+        $admin = User::factory()->create();
+        $admin->addRole(UserRole::Admin->value);
+        Auth::login($admin);
+
+        (new SetPersonaBlocked)->handle($persona, true);
+
+        $track->refresh();
+        $this->assertNotSame($oldKey, (string) $track->stream_key);
+        $this->get('/audio/'.$oldKey)->assertNotFound();
+    }
+
+    public function test_unblocking_does_not_rotate_the_stream_key(): void
+    {
+        // Unblocking WIDENS the audience, which is always safe -- the
+        // keys stay as they are.
+        $artist = User::factory()->create();
+        $persona = PersonaTest::personaOf($artist);
+        $track = $this->makeOwnedTrack($artist);
+
+        $admin = User::factory()->create();
+        $admin->addRole(UserRole::Admin->value);
+        Auth::login($admin);
+
+        (new SetPersonaBlocked)->handle($persona, true);
+        $track->refresh();
+        $blockedKey = (string) $track->stream_key;
+
+        (new SetPersonaBlocked)->handle($persona, false);
+        $track->refresh();
+
+        $this->assertSame($blockedKey, (string) $track->stream_key);
     }
 
     // -----------------------------------------------------------------

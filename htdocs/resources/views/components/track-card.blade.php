@@ -85,6 +85,8 @@
                 artist: @js($track->persona->name),
                 duration_ms: @js($track->duration_ms),
                 cover_url: @js($track->coverThumbUrl()),
+                stream_key: @js($track->stream_key),
+                is_public: @js($track->is_public),
             })"
             class="inline-flex h-7 w-7 items-center justify-center rounded-full bg-zinc-900 text-white opacity-0 transition group-hover:opacity-100 focus:opacity-100 dark:bg-white dark:text-zinc-900"
             :aria-label="$store.playerPosition.loadingTrackId === @js($track->id) ? @js(__('Loading track')) : @js(__('Play track'))"

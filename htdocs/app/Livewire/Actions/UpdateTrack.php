@@ -82,6 +82,13 @@ class UpdateTrack
 
         $oldCoverPath = $track->cover_image_path;
 
+        // The audience the track had BEFORE this edit. Narrowing it
+        // (public -> private) rotates the stream key below, which
+        // kills every `/audio/<key>` URL minted anywhere -- the
+        // unsigned stream model needs this to keep revocation
+        // instant.
+        $wasPublic = (bool) $track->is_public;
+
         $track->fill([
             'title' => $data['title'],
             'description' => $data['description'] !== null && $data['description'] !== ''
@@ -195,6 +202,15 @@ class UpdateTrack
         }
 
         $track->save();
+
+        // The track went private: everyone who harvested the key while
+        // it was public loses access NOW, not "when their URL
+        // expires" (there is no expiry any more -- the key is the
+        // address). The owner's own URLs keep working: their next page
+        // render carries the fresh key.
+        if ($wasPublic && ! $track->is_public) {
+            $track->rotateStreamKey();
+        }
 
         // The genre pivot mirrors the primary genre, so the
         // "tracks in this genre" queries work without a join on

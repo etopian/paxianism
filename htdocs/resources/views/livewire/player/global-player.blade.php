@@ -2,6 +2,12 @@
     x-data="globalPlayer()"
     data-like-label="{{ __('Like') }}"
     data-unlike-label="{{ __('Unlike') }}"
+    {{-- The human-check gate marker: "1" while THIS session still owes
+         the Turnstile check (enabled + guest + no session flag). The
+         Alpine player reads it in init() and holds playback back until
+         the gate is passed -- the server only gates the MINT, so the
+         client is what keeps an unverified guest from fetching audio. --}}
+    data-audio-gate="{{ \App\Support\Turnstile::gated() ? '1' : '0' }}"
     x-init="init()"
     x-on:track-selected.window="playTrack($event.detail)"
     x-on:track-resumed.window="resume()"

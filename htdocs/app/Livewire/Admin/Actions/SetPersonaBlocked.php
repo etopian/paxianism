@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Livewire\Admin\Actions;
 
 use App\Models\Persona;
+use App\Models\Track;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
@@ -56,6 +57,29 @@ class SetPersonaBlocked
 
         $persona->save();
         $persona->refresh();
+
+        // A BLOCK rotates the stream keys of the persona's tracks:
+        // the stream URL is `/audio/<key>` with no signature (the key
+        // is the address, the visibility rule is checked per
+        // request), so a key harvested before the block would keep
+        // serving bytes until the next page render. Rotating kills
+        // every URL minted anywhere, instantly. The persona's
+        // managers keep access -- their next page render carries the
+        // fresh keys. Unblocking needs no rotation (broader audience
+        // is always safe), and the rotation is QUIET (no model
+        // events) and walks the rows without the global scopes (a
+        // blocked persona's tracks are hidden from the default
+        // queries).
+        if ($blocked) {
+            Track::withoutGlobalScopes()
+                ->where('persona_id', $persona->id)
+                ->whereNotNull('stream_key')
+                ->chunkById(200, function ($tracks): void {
+                    foreach ($tracks as $track) {
+                        $track->rotateStreamKey();
+                    }
+                });
+        }
 
         // The search index follows the moderation decision: a
         // blocked persona must not be findable, and an unblocked one

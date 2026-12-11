@@ -565,6 +565,24 @@ class Track extends Model
      * produced a waveform peaks JSON. While still null, the audio plays
      * but the waveform visualisation in Phase 3 will be unavailable.
      */
+    /**
+     * Invalidate the track's stream address and mint a fresh one.
+     *
+     * The stream URL is `/audio/<stream key>` and carries no
+     * signature -- the key ITSELF is the address, so rotating it
+     * instantly kills every URL minted anywhere: old signed embeds,
+     * cards rendered before the change, a scraper's harvested list.
+     * It is called when the track's AUDIENCE narrows without the
+     * owner re-consenting: a public-to-private flip (`UpdateTrack`)
+     * and a persona block (`SetPersonaBlocked`). The write is QUIET
+     * (no model events) -- rotating a key is not an event a counter
+     * cache or a notification should hear about.
+     */
+    public function rotateStreamKey(): void
+    {
+        $this->forceFill(['stream_key' => bin2hex(random_bytes(20))])->saveQuietly();
+    }
+
     public function isProcessed(): bool
     {
         return $this->waveform_path !== null;

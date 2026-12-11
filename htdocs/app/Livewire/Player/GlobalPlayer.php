@@ -65,6 +65,7 @@ class GlobalPlayer extends Component
      *     cover_url: ?string,
      *     duration_ms: ?int,
      *     is_public: bool,
+     *     stream_key: ?string,
      * }>
      */
     public array $queue = [];
@@ -92,22 +93,29 @@ class GlobalPlayer extends Component
     public bool $playlistIsPublic = false;
 
     /**
-     * The audio stream URL of the given track.
-     * Kept as a Livewire method (not a computed property) so it can be
-     * invoked directly from Alpine: `$wire.call('audioUrl', trackId)`.
+     * The audio stream URL of the given track -- the MINT FALLBACK.
      *
-     * The URL is SIGNED, short-lived and addressed by the track's
-     * opaque `stream_key` (`App\Support\AudioUrl`), and it is
-     * path-relative so the browser resolves it against the current
-     * page's origin. That avoids CORS failures when `APP_URL` (which
-     * `route()` uses to build absolute URLs) disagrees with the host
-     * the user is actually browsing on — a common local-dev gotcha
-     * when switching between `http://localhost:8000` and
-     * `http://127.0.0.1:8000`.
+     * The player builds `/audio/<stream key>` client side from the
+     * payload (that is what makes play start without a round trip);
+     * this method is only called when a payload carries no key (a
+     * stale cached card, a restored session) or on the error-retry
+     * path. Kept as a Livewire method (not a computed property) so it
+     * can be invoked directly from Alpine:
+     * `$wire.call('audioUrl', trackId)`.
      *
-     * It is minted HERE, on the server, on purpose: the client used to
-     * build `/audio/{slug}` itself to skip this round trip, which is
-     * exactly what a signed, unguessable URL cannot allow.
+     * The returned URL is addressed by the track's opaque `stream_key`
+     * and path-relative so the browser resolves it against the current
+     * page's origin -- a mismatched `APP_URL` (localhost vs 127.0.0.1)
+     * cannot turn the audio into a cross-origin request.
+     *
+     * It is also the GATE CHECKPOINT for the human check
+     * (docs/TURNSTILE.md): an UNVERIFIED guest is told nothing -- the
+     * null makes the client ask `turnstileGateRequired()`, which is
+     * what distinguishes "the gate" from "the track is not visible".
+     * A signed-in account and a verified session pass straight
+     * through. (In the normal flow the client never gets here: the
+     * gate is checked BEFORE the URL is built, from the server-rendered
+     * `data-audio-gate` marker.)
      */
     public function audioUrl(int $trackId): ?string
     {
@@ -289,7 +297,7 @@ class GlobalPlayer extends Component
      * artist name, duration_ms, cover_url). Returns null if the track
      * is gone.
      *
-     * @return array{id:int,slug:string,title:string,artist:string,duration_ms:?int,cover_url:?string,liked:bool,likes_count:int}|null
+     * @return array{id:int,slug:string,title:string,artist:string,duration_ms:?int,cover_url:?string,liked:bool,likes_count:int,stream_key:?string,is_public:bool}|null
      */
     public function trackSummary(int $trackId): ?array
     {
@@ -310,6 +318,10 @@ class GlobalPlayer extends Component
             // The player's heart button.
             'liked' => $like['liked'],
             'likes_count' => $like['count'],
+            // The opaque stream address -- the player builds the
+            // audio URL client side (no mint round trip).
+            'stream_key' => $track->stream_key,
+            'is_public' => (bool) $track->is_public,
             // The queue panel renders the cover of the
             // currently playing track from this summary,
             // so the URL is built here (path-relative, like
@@ -896,6 +908,10 @@ class GlobalPlayer extends Component
             'artist' => $item['artist'],
             'duration_ms' => $item['duration_ms'],
             'cover_url' => $item['cover_url'],
+            // The opaque stream address -- the player builds the
+            // URL client side (no mint round trip).
+            'stream_key' => $item['stream_key'] ?? null,
+            'is_public' => (bool) $item['is_public'],
             // The player's heart button.
             'liked' => $like['liked'],
             'likes_count' => $like['count'],

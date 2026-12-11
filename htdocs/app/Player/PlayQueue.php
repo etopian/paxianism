@@ -111,6 +111,7 @@ class PlayQueue
      *     cover_url: ?string,
      *     duration_ms: ?int,
      *     is_public: bool,
+     *     stream_key: ?string,
      * }>
      */
     public function rows(): array
@@ -388,6 +389,7 @@ class PlayQueue
      *     cover_url: ?string,
      *     duration_ms: ?int,
      *     is_public: bool,
+     *     stream_key: ?string,
      * }
      */
     private function row(Track $track, int $queueItemId): array
@@ -412,6 +414,11 @@ class PlayQueue
             // The "save as playlist" form needs to know, because a
             // public playlist would leak them.
             'is_public' => (bool) $track->is_public,
+            // The opaque stream address: the player builds
+            // `/audio/<key>` client side and plays without a mint
+            // round trip. Only reaches rows the viewer may see
+            // (the queue is filtered through the visibility rule).
+            'stream_key' => $track->stream_key,
         ];
     }
 }

@@ -114,6 +114,17 @@ export function registerGlobalPlayer(Alpine) {
         _gatePendingAutoPlay: false,
         _gatePendingDownloadId: null,
 
+        // Whether THIS session still owes the human check before any
+        // audio may flow (docs/TURNSTILE.md). The server only gates
+        // the mint -- media requests can never solve a challenge --
+        // so the CLIENT must hold playback back until the gate is
+        // passed. The value is read from the server-rendered
+        // `data-audio-gate` marker in `init()` and flipped locally
+        // when verification succeeds (`_retryAfterGate`): the page
+        // marker would otherwise stay stale and re-gate every play
+        // until a reload.
+        audioGateRequired: false,
+
         // Tracks in the user's "now playing" queue, ordered by
         // position. Sourced from the Livewire GlobalPlayer's
         // `$wire.queue` (read directly via `$wire.queue` in
@@ -257,6 +268,13 @@ export function registerGlobalPlayer(Alpine) {
         _listeningSince: null,
 
         init() {
+            // Read the human-check gate marker the server rendered
+            // onto the root element (`data-audio-gate`). A signed-in
+            // account, a verified session, and a deployment without
+            // Turnstile all render "0", so the overwhelming majority
+            // of plays never think about the gate at all.
+            this.audioGateRequired = this.$el?.dataset?.audioGate === '1';
+
             // Restore the playback preferences. A missing (or
             // corrupted) value means "off", which is the default
             // behaviour.
@@ -1259,13 +1277,29 @@ export function registerGlobalPlayer(Alpine) {
             }
             if (! this.currentTrack) return;
 
-            // The audio URL comes from the SERVER
-            // (`$wire.audioUrl(id)`): it is signed, it expires,
-            // and it addresses the track by an opaque stream key
-            // rather than by the slug -- none of which the client
-            // could build. (This used to be `/audio/{slug}` built
-            // here to skip the round trip; that shortcut is
-            // exactly what a signed URL cannot allow.)
+            // THE GATE COMES FIRST. The server only gates the MINT --
+            // a media request can never solve a challenge -- so an
+            // unverified guest must not fetch the audio at all before
+            // the session passed. The flag was rendered by the server
+            // (`data-audio-gate`) and is flipped locally when the
+            // verification succeeds, so a verified visitor pays ZERO
+            // round trips here.
+            if (this.audioGateRequired) {
+                this._requireGate(autoPlay);
+                return;
+            }
+
+            // THE URL IS BUILT CLIENT SIDE. The stream endpoint is
+            // plain `/audio/<stream key>`: the key is opaque (40 hex
+            // characters) and the server authorizes EVERY request
+            // against the visibility rule (session + DB), so the URL
+            // needs no signature and the player needs no mint round
+            // trip -- pressing play goes straight to the audio
+            // fetch. A payload without a key (a stale cached card,
+            // a restored session) falls back to the server mint.
+            // (This used to be `/audio/{slug}` built here, which a
+            // signed URL could not allow -- the slug-based shortcut
+            // is safe AGAIN only because the address is opaque.)
             //
             // The wavesurfer is created SYNCHRONOUSLY here
             // (before the audioUrl promise resolves) and the
@@ -1511,15 +1545,36 @@ export function registerGlobalPlayer(Alpine) {
                 this._publishLoadingState(null);
 
                 // The most likely cause of an error on a track that
-                // played fine earlier is an EXPIRED signature. Ask the
-                // server for a fresh url and load it once; the 'ready'
-                // handler above restores the position from
-                // localStorage, so playback continues where it
-                // stopped.
+                // played fine earlier is a transient network failure
+                // (a dropped connection, a server restart). Reload
+                // the SAME url once; the 'ready' handler above
+                // restores the position from localStorage, so
+                // playback continues where it stopped. A payload
+                // without a stream key (the mint fallback) asks the
+                // server for a FRESH url instead -- its minted URL
+                // carries an expiry.
                 if (retriedFreshUrl) return;
                 retriedFreshUrl = true;
 
                 const wasPlaying = this.isPlaying;
+
+                const clientUrl = this._streamUrlFor(this.currentTrack);
+
+                if (clientUrl !== null) {
+                    if (! isCurrent()) return;
+                    if (this.wavesurfer.isDestroyed) return;
+
+                    if (! wasPlaying) {
+                        this.wavesurfer.once('ready', () => {
+                            if (! isCurrent()) return;
+                            this.wavesurfer.pause();
+                        });
+                    }
+
+                    this.wavesurfer.load(clientUrl).catch(() => {});
+
+                    return;
+                }
 
                 this.$wire.audioUrl(trackId).then((freshUrl) => {
                     if (! freshUrl) return;
@@ -1632,7 +1687,10 @@ export function registerGlobalPlayer(Alpine) {
             });
 
             let audioUrlPromise;
-            audioUrlPromise = this.$wire.audioUrl(this.currentTrack.id);
+            const streamUrl = this._streamUrlFor(this.currentTrack);
+            audioUrlPromise = streamUrl !== null
+                ? Promise.resolve(streamUrl)
+                : this.$wire.audioUrl(this.currentTrack.id);
 
             audioUrlPromise.then(async (audioUrl) => {
                 // If the wavesurfer was destroyed between
@@ -1644,9 +1702,10 @@ export function registerGlobalPlayer(Alpine) {
                 // already created its own wavesurfer
                 // and started its own load().
                 if (! audioUrl) {
-                    // A null is ambiguous: the track may be
-                    // invisible to the caller, or the server may
-                    // be holding the URL back for the human check
+                    // A null is only possible on the MINT fallback
+                    // path (the payload had no stream key): the track
+                    // may be invisible to the caller, or the server
+                    // may be holding the URL back for the human check
                     // (docs/TURNSTILE.md). _requireGate() asks and
                     // puts the widget up only for the gate.
                     await this._requireGate(autoPlay);
@@ -1666,6 +1725,21 @@ export function registerGlobalPlayer(Alpine) {
                     // by destroy().
                 });
             });
+        },
+
+        // The stream URL for a track payload, or null when the
+        // payload carries no stream key (a stale cached card, or a
+        // session restored before its track summary arrived -- the
+        // mint path covers those). The URL is path-relative: it
+        // resolves against the page's origin, like every other URL
+        // the app hands to the browser, so a mismatched APP_URL can
+        // never turn the audio into a cross-origin request.
+        _streamUrlFor(track) {
+            if (! track || typeof track.stream_key !== 'string' || track.stream_key === '') {
+                return null;
+            }
+
+            return '/audio/' + track.stream_key;
         },
 
         // Ask the server whether a null audio URL was the human
@@ -1693,6 +1767,12 @@ export function registerGlobalPlayer(Alpine) {
         // signed URL, the resume position, the auto-play -- runs
         // again with the gate open.
         async _retryAfterGate() {
+            // The session passed the check on the server
+            // (`verifyHuman()` marked it); the page-rendered marker is
+            // now stale -- clear it so this retry and every later
+            // play skip the gate without a round trip.
+            this.audioGateRequired = false;
+
             const downloadId = this._gatePendingDownloadId;
             const autoPlay = this._gatePendingAutoPlay;
             this._gatePendingDownloadId = null;

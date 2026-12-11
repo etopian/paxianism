@@ -4145,21 +4145,38 @@ class JsModulesTest extends TestCase
         $this->assertStringNotContainsString('peaksUrl(this.currentTrack.id)', $module);
     }
 
-    public function test_setup_wave_surfer_never_builds_the_audio_url_on_the_client(): void
+    public function test_setup_wave_surfer_builds_the_stream_url_client_side_from_the_opaque_key(): void
     {
-        // The audio URL used to be built on the client as
-        // `/audio/{slug}` to skip the $wire.audioUrl() round-trip.
-        // The URL is now SIGNED and addressed by an opaque stream
-        // key, so the client can neither derive nor keep it: the
-        // url must come from the server ($wire.audioUrl). Pin that
-        // the slug shortcut cannot quietly come back.
+        // The stream endpoint is plain `/audio/<stream key>`: the key
+        // is opaque (40 random hex characters, not derived from the
+        // title) and the server authorizes EVERY request against the
+        // visibility rule -- so the player builds the URL from the
+        // payload and starts playing without a mint round trip. That
+        // zero-round-trip play is the whole point; pin it.
+        //
+        // What is still forbidden: a SLUG-based URL. A slug is derived
+        // from the title, so building `/audio/{slug}` client side
+        // would let a scraper walk the catalogue. The URL is built
+        // ONLY from `track.stream_key`, via `_streamUrlFor`.
         $module = file_get_contents(
             base_path('resources/js/player/global-player.js'),
         );
 
+        $this->assertStringContainsString(
+            "'/audio/' + track.stream_key",
+            $module,
+            'the player must build the stream URL from the opaque stream key (_streamUrlFor) -- that is what makes play start without a server round trip',
+        );
+
+        // A slug-based URL must not come back, in any shape.
         $this->assertStringNotContainsString(
             '/audio/${',
             $module,
+        );
+        $this->assertStringNotContainsString(
+            "'/audio/' + track.slug",
+            $module,
+            'the stream URL must be built from the stream key, NEVER from the slug -- a slug can be guessed, a key cannot',
         );
         $this->assertStringNotContainsString(
             'audio.stream',
@@ -4167,12 +4184,11 @@ class JsModulesTest extends TestCase
         );
     }
 
-    public function test_setup_wave_surfer_asks_the_server_for_the_audio_url(): void
+    public function test_setup_wave_surfer_keeps_the_server_mint_as_the_fallback(): void
     {
-        // The signed URL is minted by GlobalPlayer::audioUrl() on the
-        // server. The player asks for it on every track load (and the
-        // 'error' handler asks again for a fresh one when a signature
-        // expired mid-session).
+        // A payload without a stream key (a stale cached card, a
+        // restored session) falls back to the server mint
+        // (`$wire.audioUrl`) instead of silently not playing.
         $module = file_get_contents(
             base_path('resources/js/player/global-player.js'),
         );

@@ -397,18 +397,25 @@ Route::prefix('{current_team}')
 // without an auth cookie for public tracks.
 //
 // The track is addressed by its opaque `stream_key`, not by its slug,
-// and the URL must carry a valid RELATIVE signature
-// (`App\Support\AudioUrl` mints them). `download` is ignored by the
-// signature so the card can append `?download=1` to a stream URL; the
-// flag only changes the disposition and is gated by `is_downloadable`
-// plus its own hourly budget in the controller.
+// so the URL can be built CLIENT SIDE (that is what makes playback
+// start without a server round trip -- the player constructs
+// `/audio/<stream key>` from the payload the cards carry). The URL
+// carries NO signature: authorization is the controller's per-request
+// visibility rule (`canAccess()`, session + DB), exactly the "validate
+// the visitor once, then let them listen" model. What keeps a leaked
+// key from being forever: `Track::rotateStreamKey()` is called when a
+// persona is blocked and when a track flips private, which invalidates
+// every URL minted anywhere, instantly.
+//
+// `?download=1` changes the disposition and is gated by
+// `is_downloadable` plus its own hourly budget in the controller.
 //
 // `throttle:audio-stream` / `throttle:audio-peaks` are the per-IP (or
 // per-account) budgets defined in `AppServiceProvider::configureAudioRateLimits()`,
 // and `FlagSuspectAudioFetch` logs (and optionally refuses) fetches that
 // carry neither `Sec-Fetch-Dest` nor `Referer`.
 Route::get('/audio/{track:stream_key}', [AudioStreamController::class, 'show'])
-    ->middleware(['throttle:audio-stream', 'signed:relative,download', FlagSuspectAudioFetch::class])
+    ->middleware(['throttle:audio-stream', FlagSuspectAudioFetch::class])
     ->name('audio.stream');
 
 // The waveform peaks JSON. The peaks are derived from the audio and

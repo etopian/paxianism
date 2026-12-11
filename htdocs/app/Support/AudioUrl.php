@@ -10,30 +10,34 @@ use Illuminate\Support\Facades\URL;
 /**
  * Mints the URLs of the audio endpoints.
  *
- * Every audio URL is SIGNED and short-lived, and it addresses the
- * track by its opaque `stream_key` rather than by its slug:
+ * The STREAM url of a track is `/audio/<stream key>` and needs NO
+ * signature: the track is addressed by its opaque 40-hex `stream_key`
+ * (unguessable, unlike the slug), and the authorization is the
+ * controller's per-request visibility rule -- the session cookie is
+ * the visitor's credential, checked on every request. That is what
+ * lets the PLAYER build the URL client side and start playing without
+ * a server round trip.
  *
- *   /audio/<stream key>?expires=<ts>&signature=<hmac>
- *
- * What that buys, and what it does not:
+ * What a leaked key costs, and how it is contained:
  *
  *  - a scraper can no longer walk the catalogue by guessing slugs (or
  *    by deriving the audio URL from the sitemap's track pages) -- it
- *    has to load a page per track and use the URL within its window;
- *  - a URL that leaked (a log, a referrer, a pasted link) stops
- *    working after `media.stream.url_ttl_minutes`;
+ *    has to load a page per track to harvest keys;
+ *  - a key that leaks stops working as soon as
+ *    `Track::rotateStreamKey()` runs -- a persona block and a
+ *    public-to-private flip both rotate, which invalidates every URL
+ *    minted anywhere, instantly;
  *  - it is NOT an authorization check: the visibility rule still lives
- *    in `AudioStreamController::canAccess()`, and a signed URL for a
- *    private track is refused for everybody but its managers.
+ *    in `AudioStreamController::canAccess()`, and a key for a private
+ *    track is refused for everybody but its managers.
  *
- * The signature is RELATIVE (path + query, no scheme and host) on
- * purpose: the app is often browsed on a host that differs from
- * `APP_URL` (`localhost` vs `127.0.0.1`, a staging alias), and an
- * absolute signature would be rejected there. The route validates it
- * with `signed:relative,download` -- `download` is ignored so the
- * card's `?download=1` can be appended to a stream URL without
- * invalidating it (the flag only changes the disposition, and the
- * download itself is gated by `is_downloadable` and its own budget).
+ * `stream()` still appends a RELATIVE signature (path + query, no
+ * scheme and host). It is accepted, not required: the middleware that
+ * validated it is gone, so the signature is inert on `audio.stream` --
+ * it only distinguishes a deliberately minted URL (the download and
+ * the embed, which mint with their own longer TTLs) from one the
+ * client built. The relative shape stays because the app is often
+ * browsed on a host that differs from `APP_URL`.
  *
  * The URLs are path-relative for the same reason `StorageUrl` returns
  * path-relative URLs: the browser resolves them against the page it is
