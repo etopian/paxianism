@@ -17,7 +17,8 @@ use Tests\TestCase;
 /**
  * Tests for the "Follow" button on the global player.
  *
- * The button sits next to the artist name in the player bar and
+ * The button sits RIGHT of the like heart in the player bar (the
+ * actions of the track that is playing belong together) and it
  * follows the UPLOADER of the track that is playing.
  *
  * Like the heart's state, the follow state is read from the
@@ -158,6 +159,47 @@ class GlobalPlayerArtistFollowTest extends TestCase
 
         Livewire::test(GlobalPlayer::class)
             ->assertSee('global-player-follow', escape: false);
+    }
+
+    /**
+     * The follow button sits RIGHT of the like heart, in the
+     * action zone of the bar -- the actions of the track that is
+     * playing belong together.
+     */
+    public function test_the_follow_button_sits_to_the_right_of_the_like_button(): void
+    {
+        $html = Livewire::test(GlobalPlayer::class)->html();
+
+        $like = strpos($html, 'data-test="global-player-like"');
+        $follow = strpos($html, 'data-test="global-player-follow"');
+        $queue = strpos($html, 'data-test="global-player-queue-button"');
+
+        $this->assertIsInt($like);
+        $this->assertIsInt($follow);
+        $this->assertIsInt($queue);
+
+        $this->assertLessThan($follow, $like, 'the heart comes first');
+        $this->assertLessThan($queue, $follow, 'the follow button sits between the heart and the queue');
+    }
+
+    /**
+     * The follow button is a DESKTOP control: on a phone the bar
+     * is transport controls only.
+     */
+    public function test_the_follow_button_is_hidden_below_the_large_breakpoint(): void
+    {
+        $html = Livewire::test(GlobalPlayer::class)->html();
+
+        $this->assertMatchesRegularExpression(
+            '/data-test="global-player-follow"/',
+            $html,
+        );
+
+        $this->assertStringContainsString(
+            'hidden lg:inline-flex',
+            $html,
+            'the follow button must not show on a phone',
+        );
     }
 
     public function test_the_follow_button_asks_a_guest_to_sign_in(): void

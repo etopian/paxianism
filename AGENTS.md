@@ -3128,8 +3128,11 @@ Coverage: `tests/Feature/Music/ProcessingTracksTest.php`.
 
 ### Following the artist of the playing track
 
-- The player bar carries a **"Follow"** button next to the artist
-  name of the track that is playing (it follows the UPLOADER).
+- The player bar carries a **"Follow"** button RIGHT of the like
+  heart -- the actions of the track that is playing belong
+  together (it follows the UPLOADER). It is a DESKTOP control: on
+  a phone the bar is transport controls only, so the button is
+  `hidden lg:inline-flex`.
 - The state comes from the **SERVER**, like the heart's:
   `GlobalPlayer::artistState(int $trackId)` returns
   `['artist_id', 'following', 'followers_count', 'is_self']` and is
