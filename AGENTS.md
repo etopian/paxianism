@@ -3150,6 +3150,27 @@ Coverage: `tests/Feature/Music/ProcessingTracksTest.php`.
 - `data-test="global-player-follow"`.
 - Coverage: `tests/Feature/Music/GlobalPlayerArtistFollowTest.php`.
 
+### The title of the playing track links to its page
+
+- The **title** in the player bar is a link to the track's page
+  (`/p/{persona}/track/{slug}`), so a listener can open the track
+  they are hearing.
+- The URL comes from the **SERVER**
+  (`GlobalPlayer::trackUrl(int $trackId)` -> `App\Support\TrackUrl`),
+  for the same reason as the heart's state: the `track-selected`
+  event has MANY producers and not every one of them carries a
+  URL -- and a URL that is built by hand goes stale the moment the
+  artist renames their track or their persona.
+  - The player asks for it whenever the current track changes
+    (`_syncTrackUrl()` in `resources/js/player/global-player.js`),
+    like the heart's and the follow button's state.
+  - A track the viewer may **not** see (a private track of
+    somebody else) has no URL -- the title then renders as plain
+    text instead of a broken link.
+- The title is rendered TWICE (a link and a plain span) because the
+  URL is only known on the client; the two copies carry the same
+  size classes.
+
 ### The like button on the global player
 
 - The **heart button** sits on the RIGHT of the player bar

@@ -132,7 +132,24 @@
                      the bar can hug them. Desktop keeps everything. --}}
                 <div class="min-w-0 hidden lg:block flex-1">
                     <div class="flex items-baseline gap-2 truncate">
-                        <span class="truncate text-[1.1375rem] leading-5 lg:text-sm font-medium text-white" x-text="currentTrack.title"></span>
+                        {{-- The title links to the track page. The URL
+                             comes from the SERVER (`trackUrl()`), so
+                             it is right even when the track was
+                             picked on another page -- and a track
+                             the viewer may not see keeps a plain
+                             title instead of a broken link. --}}
+                        <template x-if="trackUrl">
+                            <a
+                                :href="trackUrl"
+                                wire:navigate
+                                class="truncate text-[1.1375rem] leading-5 lg:text-sm font-medium text-white hover:underline"
+                                x-text="currentTrack.title"
+                                data-test="global-player-title-link"
+                            ></a>
+                        </template>
+                        <template x-if="! trackUrl">
+                            <span class="truncate text-[1.1375rem] leading-5 lg:text-sm font-medium text-white" x-text="currentTrack.title"></span>
+                        </template>
                         <span class="truncate text-[0.975rem] leading-4 lg:text-xs text-rose-100" x-text="currentTrack.artist"></span>
                     </div>
 

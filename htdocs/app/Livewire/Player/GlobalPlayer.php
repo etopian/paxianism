@@ -16,6 +16,7 @@ use App\Models\Track;
 use App\Player\PlayQueue;
 use App\Support\ActingPersona;
 use App\Support\Throttle;
+use App\Support\TrackUrl;
 use Flux\Flux;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
@@ -233,6 +234,31 @@ class GlobalPlayer extends Component
             // for tracks without a thumb.
             'cover_url' => $track->coverThumbUrl(),
         ];
+    }
+
+    /**
+     * The URL of the TRACK PAGE of the track that is playing, so
+     * the title in the bar can link to it.
+     *
+     * The URL comes from the SERVER, for the same reason as the
+     * heart's state: the `track-selected` event has many
+     * producers and not every one of them carries a URL (and a
+     * URL that is built by hand goes stale the moment the artist
+     * renames their track or their persona).
+     *
+     * Null when the track is not visible to the viewer (a private
+     * track of somebody else) -- the title then renders as plain
+     * text instead of a broken link.
+     */
+    public function trackUrl(int $trackId): ?string
+    {
+        $track = $this->visibleTrack($trackId);
+
+        if ($track === null) {
+            return null;
+        }
+
+        return app(TrackUrl::class)->for($track->id);
     }
 
     /**

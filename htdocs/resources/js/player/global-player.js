@@ -175,6 +175,14 @@ export function registerGlobalPlayer(Alpine) {
         artistId: 0,
         artistIsSelf: false,
         artistFollowersCount: 0,
+        // The URL of the TRACK PAGE of the track that is playing.
+        // The title in the bar is a link to it.
+        //
+        // The URL comes from the SERVER (one call per track
+        // change), for the same reason as the heart's state: the
+        // `track-selected` event has MANY producers and not every
+        // one of them carries a URL.
+        trackUrl: null,
 
         // True after the "previous" button has already sent the
         // playhead back to the beginning of the track that is
@@ -303,6 +311,8 @@ export function registerGlobalPlayer(Alpine) {
                     this._syncLikeState();
                     // ...and so does the artist's follow button.
                     this._syncArtistState();
+                    // ...and the title links to the track page.
+                    this._syncTrackUrl();
                 } else {
                     document.body.style.setProperty('--player-height', '0px');
                     if (this._resizeObserver) {
@@ -2044,6 +2054,22 @@ export function registerGlobalPlayer(Alpine) {
 
             this.liked = Boolean(state?.liked);
             this.likesCount = Number(state?.count ?? this.likesCount);
+        },
+
+        // Read the URL of the track page of the track that is
+        // playing, so the title in the bar can link to it. The
+        // request is guarded: the track may have changed while it
+        // was in flight.
+        _syncTrackUrl() {
+            const id = this.currentTrack?.id;
+
+            if (! id) return;
+
+            this.$wire.call('trackUrl', id).then((url) => {
+                if (this.currentTrack?.id !== id) return;
+
+                this.trackUrl = url ? String(url) : null;
+            });
         },
 
         // Read the follow state on the artist of the track that is

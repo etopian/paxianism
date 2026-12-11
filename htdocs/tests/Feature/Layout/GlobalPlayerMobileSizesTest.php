@@ -104,7 +104,12 @@ class GlobalPlayerMobileSizesTest extends TestCase
 
         // Text follows the same factor, with an explicit leading
         // (an arbitrary font size carries no line-height pair).
-        $this->assertSame(1, substr_count($html, 'text-[1.1375rem] leading-5 lg:text-sm'));
+        //
+        // The title is rendered TWICE: once as the link to the
+        // track page and once as the plain text (a track the
+        // viewer may not see has no page to link to). The two
+        // copies carry the same size.
+        $this->assertSame(2, substr_count($html, 'text-[1.1375rem] leading-5 lg:text-sm'));
         $this->assertSame(5, substr_count($html, 'text-[0.975rem] leading-4 lg:text-xs'));
         $this->assertSame(1, substr_count($html, 'text-[14.3px] leading-4 lg:text-[11px]'));
         $this->assertSame(1, substr_count($html, 'text-[13px] lg:text-[10px]'));
