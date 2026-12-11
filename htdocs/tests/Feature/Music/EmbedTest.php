@@ -7,6 +7,7 @@ namespace Tests\Feature\Music;
 use App\Livewire\Tracks\ShareModal;
 use App\Models\Track;
 use App\Models\User;
+use App\Support\AudioUrl;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\Support\PersonaTest;
@@ -42,7 +43,11 @@ class EmbedTest extends TestCase
         $html = $response->getContent();
 
         $this->assertStringContainsString('Midnight Drive', (string) $html);
-        $this->assertStringContainsString(route('audio.stream', ['track' => $track->slug]), (string) $html);
+        // The audio src is a SIGNED url addressed by the opaque stream
+        // key (the embed gets its own, longer-lived signature, so the
+        // exact url is not the one `AudioUrl::stream()` mints).
+        $this->assertStringContainsString('/audio/'.$track->stream_key, (string) $html);
+        $this->assertStringContainsString('signature=', (string) $html);
         $this->assertStringContainsString('<audio', (string) $html);
     }
 

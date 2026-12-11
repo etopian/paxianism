@@ -57,11 +57,28 @@ class SitemapController extends Controller
      * absolute -- which is why this is a route and not a static
      * file in `public/` (a static file would have to hard-code
      * the host).
+     *
+     * `/audio/` and `/embed/` are disallowed for everybody: the audio
+     * is not a page to index (the track page is) and the embed is a
+     * fragment meant to be framed, not crawled. This only stops
+     * POLITE crawlers -- the actual protection is the signed URL, the
+     * per-IP budgets and the nginx shaping.
+     *
+     * The two ElevenLabs agents are named explicitly: they harvest
+     * audio for model training, which is not what an artist who
+     * uploaded a track here agreed to.
      */
     public function robots(): Response
     {
         $body = "User-agent: *\n"
-            ."Disallow:\n"
+            ."Disallow: /audio/\n"
+            ."Disallow: /embed/\n"
+            ."\n"
+            ."User-agent: ElevenlabsCrawler\n"
+            ."Disallow: /\n"
+            ."\n"
+            ."User-agent: ElevenlabsBot\n"
+            ."Disallow: /\n"
             ."\n"
             .'Sitemap: '.route('sitemap.index')."\n";
 

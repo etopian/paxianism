@@ -4145,37 +4145,34 @@ class JsModulesTest extends TestCase
         $this->assertStringNotContainsString('peaksUrl(this.currentTrack.id)', $module);
     }
 
-    public function test_setup_wave_surfer_uses_slug_based_audio_url(): void
+    public function test_setup_wave_surfer_never_builds_the_audio_url_on_the_client(): void
     {
-        // _setupWaveSurfer used to call $wire.audioUrl(id)
-        // for every track load, which hit Track::find + route()
-        // on the server. The track card already sends the slug
-        // in the track-selected event, so we build the URL
-        // on the client as `/audio/{slug}` and skip the
-        // round-trip. Pin that path so a future refactor
-        // can't silently put the Livewire call back.
+        // The audio URL used to be built on the client as
+        // `/audio/{slug}` to skip the $wire.audioUrl() round-trip.
+        // The URL is now SIGNED and addressed by an opaque stream
+        // key, so the client can neither derive nor keep it: the
+        // url must come from the server ($wire.audioUrl). Pin that
+        // the slug shortcut cannot quietly come back.
         $module = file_get_contents(
             base_path('resources/js/player/global-player.js'),
         );
 
-        $this->assertStringContainsString(
-            'this.currentTrack.slug',
+        $this->assertStringNotContainsString(
+            '/audio/${',
             $module,
         );
-        $this->assertStringContainsString(
-            '`/audio/${encodeURIComponent(this.currentTrack.slug)}`',
+        $this->assertStringNotContainsString(
+            'audio.stream',
             $module,
         );
     }
 
-    public function test_setup_wave_surfer_falls_back_to_livewire_for_missing_slug(): void
+    public function test_setup_wave_surfer_asks_the_server_for_the_audio_url(): void
     {
-        // The slug-based path is the fast path, but we still
-        // want the Livewire fallback if a future caller passes
-        // a track summary that doesn't have a slug (e.g. an
-        // older localStorage payload). Pin the fallback so
-        // the Livewire call is still available as a safety
-        // net rather than being deleted entirely.
+        // The signed URL is minted by GlobalPlayer::audioUrl() on the
+        // server. The player asks for it on every track load (and the
+        // 'error' handler asks again for a fresh one when a signature
+        // expired mid-session).
         $module = file_get_contents(
             base_path('resources/js/player/global-player.js'),
         );

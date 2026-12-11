@@ -6,6 +6,7 @@ namespace Tests\Feature\Security;
 
 use App\Models\Track;
 use App\Models\User;
+use App\Support\AudioUrl;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\PersonaTest;
@@ -61,7 +62,7 @@ class PrivateAudioStorageTest extends TestCase
 
         Storage::disk('tracks')->put($track->audio_path, 'audio-bytes');
 
-        $this->get('/audio/'.$track->slug)
+        $this->get(AudioUrl::stream($track))
             ->assertOk()
             ->assertHeader('Accept-Ranges', 'bytes');
     }
@@ -79,7 +80,7 @@ class PrivateAudioStorageTest extends TestCase
 
         Storage::disk('tracks')->put($track->audio_path, 'audio-bytes');
 
-        $this->get('/audio/'.$track->slug)->assertNotFound();
+        $this->get(AudioUrl::stream($track))->assertNotFound();
     }
 
     public function test_the_owner_can_stream_their_own_private_track(): void
@@ -96,7 +97,7 @@ class PrivateAudioStorageTest extends TestCase
         Storage::disk('tracks')->put($track->audio_path, 'audio-bytes');
 
         $this->actingAs($owner)
-            ->get('/audio/'.$track->slug)
+            ->get(AudioUrl::stream($track))
             ->assertOk();
     }
 

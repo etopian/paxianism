@@ -7,6 +7,7 @@ namespace App\Http\Controllers;
 use App\Models\Persona;
 use App\Models\Track;
 use App\Models\User;
+use App\Support\AudioUrl;
 use App\Support\StorageUrl;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
@@ -78,7 +79,11 @@ class EmbedController extends Controller
 
         return view('embed.track', [
             'track' => $track,
-            'audioUrl' => route('audio.stream', ['track' => $track->slug]),
+            // A SIGNED, short-lived stream URL, minted here because
+            // the embed is a standalone page with no Livewire to ask
+            // for a fresh one later -- `AudioUrl::embed()` therefore
+            // gives it a longer life than the in-app player's.
+            'audioUrl' => AudioUrl::embed($track),
             'coverUrl' => $track->cover_image_path !== null
                 ? StorageUrl::public($track->cover_image_path, $track->updated_at?->getTimestamp())
                 : null,

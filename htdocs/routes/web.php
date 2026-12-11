@@ -8,6 +8,7 @@ use App\Http\Controllers\SitemapController;
 use App\Http\Middleware\AllowEmbedding;
 use App\Http\Middleware\EnsureTeamMembership;
 use App\Http\Middleware\EnsureUserCanAccessAdmin;
+use App\Http\Middleware\FlagSuspectAudioFetch;
 use App\Livewire\About;
 use App\Livewire\Admin\Dashboard as AdminDashboard;
 use App\Livewire\Admin\Personas as AdminPersonas;
@@ -394,14 +395,31 @@ Route::prefix('{current_team}')
 // stream to anyone, private tracks 404 to non-owners). Keeping it
 // middleware-free lets `Range:` clients (browsers, WaveSurfer.js) hit it
 // without an auth cookie for public tracks.
-Route::get('/audio/{track:slug}', [AudioStreamController::class, 'show'])
+//
+// The track is addressed by its opaque `stream_key`, not by its slug,
+// and the URL must carry a valid RELATIVE signature
+// (`App\Support\AudioUrl` mints them). `download` is ignored by the
+// signature so the card can append `?download=1` to a stream URL; the
+// flag only changes the disposition and is gated by `is_downloadable`
+// plus its own hourly budget in the controller.
+//
+// `throttle:audio-stream` / `throttle:audio-peaks` are the per-IP (or
+// per-account) budgets defined in `AppServiceProvider::configureAudioRateLimits()`,
+// and `FlagSuspectAudioFetch` logs (and optionally refuses) fetches that
+// carry neither `Sec-Fetch-Dest` nor `Referer`.
+Route::get('/audio/{track:stream_key}', [AudioStreamController::class, 'show'])
+    ->middleware(['throttle:audio-stream', 'signed:relative,download', FlagSuspectAudioFetch::class])
     ->name('audio.stream');
 
 // The waveform peaks JSON. The peaks are derived from the audio and
 // live on the same PRIVATE disk, so they are streamed through the
 // controller (with the same visibility rule) instead of being
 // served as a static file from the public disk.
+//
+// They stay on the slug and are NOT signed: they are a few KB of
+// derived data and every waveform on a page is one request.
 Route::get('/audio/{track:slug}/peaks', [AudioStreamController::class, 'peaks'])
+    ->middleware(['throttle:audio-peaks', FlagSuspectAudioFetch::class])
     ->name('audio.peaks');
 
 // Communities. Public discovery at `/communities` is the

@@ -15,12 +15,14 @@ use App\Support\SeoContext;
 use App\Support\Vite as ResilientVite;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Middleware\RedirectIfAuthenticated;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Vite as BaseVite;
 use Illuminate\Http\Request;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use Livewire\Livewire;
@@ -90,6 +92,52 @@ class AppServiceProvider extends ServiceProvider
         $this->configurePolicies();
         $this->configureLivewireMiddleware();
         $this->configureNotificationBroadcasts();
+        $this->configureAudioRateLimits();
+    }
+
+    /**
+     * The per-IP budgets of the audio endpoints.
+     *
+     * `GET /audio/{stream_key}` and `GET /audio/{slug}/peaks` are HTTP
+     * routes, so the `throttle` middleware finally applies to them --
+     * unlike the Livewire actions, which need `App\Support\Throttle`
+     * inside the action itself.
+     *
+     * The key is the account when there is one and the IP otherwise:
+     * a scraper that stays anonymous is limited per address, a signed
+     * in listener per account (so one office behind a NAT does not
+     * share a bucket).
+     *
+     * The limits live in `config/media.php` (`media.stream.*`) so the
+     * deployment can loosen them without touching code. The download
+     * budget (`?download=1`) is NOT a route middleware: the flag
+     * travels in the query string of the same route, so
+     * `AudioStreamController::show()` enforces it.
+     */
+    protected function configureAudioRateLimits(): void
+    {
+        RateLimiter::for('audio-stream', function (Request $request): Limit {
+            return Limit::perMinute((int) config('media.stream.stream_per_minute', 120))
+                ->by($this->audioRateLimitKey($request));
+        });
+
+        RateLimiter::for('audio-peaks', function (Request $request): Limit {
+            return Limit::perMinute((int) config('media.stream.peaks_per_minute', 300))
+                ->by($this->audioRateLimitKey($request));
+        });
+    }
+
+    /**
+     * The bucket key of an audio request: the account id, or the
+     * client address for a guest.
+     */
+    private function audioRateLimitKey(Request $request): string
+    {
+        $user = $request->user();
+
+        return $user !== null
+            ? 'user:'.$user->getAuthIdentifier()
+            : 'ip:'.$request->ip();
     }
 
     /**

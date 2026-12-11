@@ -15,6 +15,7 @@ use App\Models\Playlist;
 use App\Models\Track;
 use App\Player\PlayQueue;
 use App\Support\ActingPersona;
+use App\Support\AudioUrl;
 use App\Support\Throttle;
 use App\Support\TrackUrl;
 use Flux\Flux;
@@ -90,16 +91,22 @@ class GlobalPlayer extends Component
     public bool $playlistIsPublic = false;
 
     /**
-     * Public URL of the audio stream endpoint for the given track.
+     * The audio stream URL of the given track.
      * Kept as a Livewire method (not a computed property) so it can be
      * invoked directly from Alpine: `$wire.call('audioUrl', trackId)`.
      *
-     * Returns a path-relative URL (e.g. `/audio/my-track`) so the
-     * browser resolves it against the current page's origin. This
-     * avoids CORS failures when `APP_URL` (which `route()` uses to
-     * build absolute URLs) disagrees with the host the user is
-     * actually browsing on — a common local-dev gotcha when switching
-     * between `http://localhost:8000` and `http://127.0.0.1:8000`.
+     * The URL is SIGNED, short-lived and addressed by the track's
+     * opaque `stream_key` (`App\Support\AudioUrl`), and it is
+     * path-relative so the browser resolves it against the current
+     * page's origin. That avoids CORS failures when `APP_URL` (which
+     * `route()` uses to build absolute URLs) disagrees with the host
+     * the user is actually browsing on — a common local-dev gotcha
+     * when switching between `http://localhost:8000` and
+     * `http://127.0.0.1:8000`.
+     *
+     * It is minted HERE, on the server, on purpose: the client used to
+     * build `/audio/{slug}` itself to skip this round trip, which is
+     * exactly what a signed, unguessable URL cannot allow.
      */
     public function audioUrl(int $trackId): ?string
     {
@@ -109,10 +116,7 @@ class GlobalPlayer extends Component
             return null;
         }
 
-        return parse_url(
-            route('audio.stream', ['track' => $track->slug]),
-            PHP_URL_PATH,
-        ) ?: null;
+        return AudioUrl::stream($track);
     }
 
     /**

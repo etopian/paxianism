@@ -6,6 +6,7 @@ namespace Tests\Feature\Music;
 
 use App\Models\Track;
 use App\Models\User;
+use App\Support\AudioUrl;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\AudioFixture;
@@ -59,7 +60,7 @@ class AudioAccelRedirectTest extends TestCase
 
         $track = $this->makeTrack();
 
-        $response = $this->get(route('audio.stream', ['track' => $track->slug]));
+        $response = $this->get(AudioUrl::stream($track));
 
         $response->assertOk();
         $response->assertHeader('X-Accel-Redirect', '/protected-audio/audio/accel-test.wav');
@@ -76,7 +77,7 @@ class AudioAccelRedirectTest extends TestCase
 
         $track = $this->makeTrack();
 
-        $response = $this->get(route('audio.stream', ['track' => $track->slug]));
+        $response = $this->get(AudioUrl::stream($track));
 
         $response->assertHeader('Cache-Control', 'immutable, max-age=86400, public');
     }
@@ -87,7 +88,7 @@ class AudioAccelRedirectTest extends TestCase
 
         $track = $this->makeTrack(isPublic: false);
 
-        $this->get(route('audio.stream', ['track' => $track->slug]))->assertNotFound();
+        $this->get(AudioUrl::stream($track))->assertNotFound();
     }
 
     public function test_a_private_track_is_handed_to_nginx_for_its_owner(): void
@@ -97,7 +98,7 @@ class AudioAccelRedirectTest extends TestCase
         $track = $this->makeTrack(isPublic: false);
 
         $response = $this->actingAs($track->persona->owner())
-            ->get(route('audio.stream', ['track' => $track->slug]));
+            ->get(AudioUrl::stream($track));
 
         $response->assertOk();
         $response->assertHeader('X-Accel-Redirect', '/protected-audio/audio/accel-test.wav');
@@ -110,10 +111,13 @@ class AudioAccelRedirectTest extends TestCase
 
         $track = $this->makeTrack();
 
-        $response = $this->get(route('audio.stream', ['track' => $track->slug], absolute: false).'?download=1');
+        $response = $this->get(AudioUrl::download($track));
 
         $response->assertOk();
-        $response->assertHeader('X-Accel-Redirect', '/protected-audio/audio/accel-test.wav');
+        // A download goes through the SECOND internal location: the
+        // stream one is shaped with `limit_rate`, and somebody who is
+        // allowed to save a track should get it at their line speed.
+        $response->assertHeader('X-Accel-Redirect', '/protected-audio-download/audio/accel-test.wav');
         $this->assertStringContainsString(
             'attachment;',
             $response->headers->get('Content-Disposition', ''),
@@ -130,7 +134,7 @@ class AudioAccelRedirectTest extends TestCase
 
         $track = $this->makeTrack(audioPath: 'audio/a file & more.wav');
 
-        $response = $this->get(route('audio.stream', ['track' => $track->slug]));
+        $response = $this->get(AudioUrl::stream($track));
 
         $response->assertOk();
         $response->assertHeader(
@@ -153,7 +157,7 @@ class AudioAccelRedirectTest extends TestCase
             'is_public' => true,
         ]);
 
-        $response = $this->get(route('audio.stream', ['track' => $track->slug]));
+        $response = $this->get(AudioUrl::stream($track));
 
         $response->assertNotFound();
         $this->assertFalse($response->headers->has('X-Accel-Redirect'));
@@ -173,7 +177,7 @@ class AudioAccelRedirectTest extends TestCase
         Storage::disk('public')->makeDirectory('audio');
         AudioFixture::sineWav(Storage::disk('public')->path('audio/legacy.wav'), durationSeconds: 1);
 
-        $response = $this->get(route('audio.stream', ['track' => $track->slug]));
+        $response = $this->get(AudioUrl::stream($track));
 
         // The internal location aliases the PRIVATE disk only, so a
         // track that has not been migrated yet keeps the PHP stream.
@@ -186,7 +190,7 @@ class AudioAccelRedirectTest extends TestCase
     {
         $track = $this->makeTrack();
 
-        $response = $this->get(route('audio.stream', ['track' => $track->slug]));
+        $response = $this->get(AudioUrl::stream($track));
 
         $response->assertOk();
         $this->assertFalse($response->headers->has('X-Accel-Redirect'));
@@ -202,7 +206,7 @@ class AudioAccelRedirectTest extends TestCase
 
         $track = $this->makeTrack();
 
-        $this->get(route('audio.stream', ['track' => $track->slug]))
+        $this->get(AudioUrl::stream($track))
             ->assertHeader('X-Accel-Redirect', '/internal-audio/audio/accel-test.wav');
     }
 
@@ -212,9 +216,25 @@ class AudioAccelRedirectTest extends TestCase
 
         $track = $this->makeTrack();
 
-        $response = $this->get(route('audio.stream', ['track' => $track->slug], absolute: false).'?download=1');
+        $response = $this->get(AudioUrl::download($track));
 
         $response->assertHeader('Cache-Control', 'no-store, private');
+    }
+
+    public function test_the_download_prefix_falls_back_to_the_stream_prefix(): void
+    {
+        // A stack that only carries ONE internal location can point
+        // both at it: the download is then shaped like the stream.
+        config([
+            'media.accel.enabled' => true,
+            'media.accel.prefix' => '/internal-audio/',
+            'media.accel.download_prefix' => '/internal-audio/',
+        ]);
+
+        $track = $this->makeTrack();
+
+        $this->get(AudioUrl::download($track))
+            ->assertHeader('X-Accel-Redirect', '/internal-audio/audio/accel-test.wav');
     }
 
     // -----------------------------------------------------------------

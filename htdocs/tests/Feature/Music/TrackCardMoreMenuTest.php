@@ -39,16 +39,20 @@ class TrackCardMoreMenuTest extends TestCase
 
         $this->assertStringContainsString('data-test="track-card-soundcloud-more"', $html);
         $this->assertStringContainsString('data-test="track-card-soundcloud-download"', $html);
-        // The href is the audio stream route with
-        // `?download=1` appended. The route uses
-        // `/audio/{slug}` (see routes/web.php), so
-        // the rendered href is `/audio/<slug>?download=1`
-        // (the test environment appends the host
-        // so we match the path-relative part).
+        // The href is the SIGNED stream URL (addressed by the opaque
+        // stream key) with `&download=1` appended. The slug is never
+        // in it, and the signature rides along: a crawler cannot
+        // derive the link from the track page.
         $this->assertStringContainsString(
-            '/audio/'.$track->slug.'?download=1',
+            '/audio/'.$track->stream_key,
             $html,
         );
+        $this->assertStringContainsString('download=1', $html);
+        $this->assertStringContainsString('signature=', $html);
+        // The slug itself is still in the page (the peaks config uses
+        // `/audio/{slug}/peaks`), but the DOWNLOAD link never is.
+        $this->assertStringNotContainsString('/audio/'.$track->slug.'?download', $html);
+        $this->assertStringNotContainsString('/audio/'.$track->slug.'&download', $html);
     }
 
     public function test_download_link_is_absent_from_more_menu_when_is_downloadable_is_false(): void

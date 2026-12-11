@@ -6,8 +6,10 @@ namespace Tests\Feature\Music;
 
 use App\Models\Track;
 use App\Models\User;
+use App\Support\AudioUrl;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 use Tests\Support\AudioFixture;
 use Tests\Support\PersonaTest;
 use Tests\TestCase;
@@ -63,7 +65,7 @@ class AudioStreamTest extends TestCase
     {
         $track = $this->makeTrack();
 
-        $response = $this->get(route('audio.stream', ['track' => $track->slug]));
+        $response = $this->get(AudioUrl::stream($track));
 
         $response->assertOk();
         $response->assertHeader('Content-Type', 'audio/wav');
@@ -76,7 +78,7 @@ class AudioStreamTest extends TestCase
         $size = filesize(Storage::disk('public')->path($track->audio_path));
 
         $response = $this->withHeader('Range', 'bytes=0-1023')
-            ->get(route('audio.stream', ['track' => $track->slug]));
+            ->get(AudioUrl::stream($track));
 
         $response->assertStatus(206);
         $response->assertHeader('Content-Range', "bytes 0-1023/{$size}");
@@ -89,7 +91,7 @@ class AudioStreamTest extends TestCase
     {
         $track = $this->makeTrack(isPublic: false);
 
-        $response = $this->get(route('audio.stream', ['track' => $track->slug]));
+        $response = $this->get(AudioUrl::stream($track));
 
         $response->assertNotFound();
     }
@@ -99,7 +101,7 @@ class AudioStreamTest extends TestCase
         $track = $this->makeTrack(isPublic: false);
 
         $response = $this->actingAs($track->persona->owner())
-            ->get(route('audio.stream', ['track' => $track->slug]));
+            ->get(AudioUrl::stream($track));
 
         $response->assertOk();
     }
@@ -111,16 +113,24 @@ class AudioStreamTest extends TestCase
             'mime_type' => 'audio/wav',
         ]);
 
-        $response = $this->get(route('audio.stream', ['track' => $track->slug]));
+        $response = $this->get(AudioUrl::stream($track));
 
         $response->assertNotFound();
     }
 
-    public function test_unknown_slug_returns_404(): void
+    public function test_unknown_stream_key_returns_404(): void
     {
-        $response = $this->get(route('audio.stream', ['track' => 'does-not-exist']));
+        // A SIGNED url for a key that does not exist: the signature
+        // is valid, so the request gets as far as the binding and is
+        // answered with a 404.
+        $url = URL::temporarySignedRoute(
+            'audio.stream',
+            now()->addMinutes(5),
+            ['track' => 'does-not-exist'],
+            absolute: false,
+        );
 
-        $response->assertNotFound();
+        $this->get($url)->assertNotFound();
     }
 
     public function test_public_track_sends_long_max_age_cache_control(): void
@@ -140,7 +150,7 @@ class AudioStreamTest extends TestCase
         // Browsers don't care about the order.
         $track = $this->makeTrack();
 
-        $response = $this->get(route('audio.stream', ['track' => $track->slug]));
+        $response = $this->get(AudioUrl::stream($track));
 
         $response->assertOk();
         $response->assertHeader('Cache-Control', 'immutable, max-age=86400, public');
@@ -160,7 +170,7 @@ class AudioStreamTest extends TestCase
         $track = $this->makeTrack(isPublic: false);
 
         $response = $this->actingAs($track->persona->owner())
-            ->get(route('audio.stream', ['track' => $track->slug]));
+            ->get(AudioUrl::stream($track));
 
         $response->assertOk();
         $response->assertHeader('Cache-Control', 'no-store, private');
@@ -170,7 +180,7 @@ class AudioStreamTest extends TestCase
     {
         $track = $this->makeTrack();
 
-        $response = $this->get(route('audio.stream', ['track' => $track->slug]));
+        $response = $this->get(AudioUrl::stream($track));
 
         $response->assertOk();
         // ETag is a strong validator (quoted) built from the
@@ -196,13 +206,13 @@ class AudioStreamTest extends TestCase
         // of transfer on every page reload.
         $track = $this->makeTrack();
 
-        $first = $this->get(route('audio.stream', ['track' => $track->slug]));
+        $first = $this->get(AudioUrl::stream($track));
         $first->assertOk();
         $etag = $first->headers->get('ETag');
         $this->assertNotNull($etag);
 
         $second = $this->withHeader('If-None-Match', $etag)
-            ->get(route('audio.stream', ['track' => $track->slug]));
+            ->get(AudioUrl::stream($track));
 
         $second->assertStatus(304);
         $this->assertSame('', $second->getContent());
@@ -216,13 +226,13 @@ class AudioStreamTest extends TestCase
         // path too, keyed on the file's mtime.
         $track = $this->makeTrack();
 
-        $first = $this->get(route('audio.stream', ['track' => $track->slug]));
+        $first = $this->get(AudioUrl::stream($track));
         $first->assertOk();
         $lastModified = $first->headers->get('Last-Modified');
         $this->assertNotNull($lastModified);
 
         $second = $this->withHeader('If-Modified-Since', $lastModified)
-            ->get(route('audio.stream', ['track' => $track->slug]));
+            ->get(AudioUrl::stream($track));
 
         $second->assertStatus(304);
     }
@@ -237,7 +247,7 @@ class AudioStreamTest extends TestCase
         $stale = gmdate('D, d M Y H:i:s', time() - 86400).' GMT';
 
         $response = $this->withHeader('If-Modified-Since', $stale)
-            ->get(route('audio.stream', ['track' => $track->slug]));
+            ->get(AudioUrl::stream($track));
 
         $response->assertOk();
     }
@@ -255,7 +265,7 @@ class AudioStreamTest extends TestCase
         // path's UUID-style name.
         $track = $this->makeTrack(isDownloadable: true);
 
-        $response = $this->get(route('audio.stream', ['track' => $track->slug], absolute: false).'?download=1');
+        $response = $this->get(AudioUrl::download($track));
 
         $response->assertOk();
         $this->assertStringContainsString(
@@ -285,7 +295,7 @@ class AudioStreamTest extends TestCase
         // without the `?download=1` query).
         $track = $this->makeTrack(isDownloadable: false);
 
-        $response = $this->get(route('audio.stream', ['track' => $track->slug], absolute: false).'?download=1');
+        $response = $this->get(AudioUrl::download($track));
 
         $response->assertNotFound();
     }
@@ -312,7 +322,7 @@ class AudioStreamTest extends TestCase
         AudioFixture::sineWav(Storage::disk('public')->path($track->audio_path), durationSeconds: 1);
 
         $response = $this->actingAs($owner)
-            ->get(route('audio.stream', ['track' => $track->slug], absolute: false).'?download=1');
+            ->get(AudioUrl::download($track));
 
         $response->assertOk();
         $this->assertStringContainsString(

@@ -69,6 +69,7 @@ use Laravel\Scout\Searchable;
  * @property Carbon|null $scheduled_release_at
  * @property int|null $clip_start_ms
  * @property int|null $clip_end_ms
+ * @property string|null $stream_key
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Persona $persona
@@ -153,6 +154,14 @@ class Track extends Model
 
             if (is_string($track->lyrics)) {
                 $track->lyrics = trim($track->lyrics);
+            }
+
+            // The audio stream is addressed by this opaque key, not by
+            // the slug. `saving` (rather than `creating`) so a row that
+            // predates the column gets one the first time it is
+            // touched, and `empty()` so an explicitly set key is kept.
+            if (empty($track->stream_key)) {
+                $track->stream_key = bin2hex(random_bytes(20));
             }
         });
 

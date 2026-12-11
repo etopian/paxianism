@@ -29,19 +29,24 @@ class GlobalPlayerTest extends TestCase
         Storage::fake('public');
     }
 
-    public function test_audio_url_resolves_to_a_path_relative_url(): void
+    public function test_audio_url_is_a_signed_path_relative_url(): void
     {
         $user = User::factory()->create();
         $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
 
         $component = new GlobalPlayer;
-        $url = $component->audioUrl($track->id);
+        $url = (string) $component->audioUrl($track->id);
 
         // Path-relative: no scheme, no host. The browser resolves it
         // against the page's origin, which is what we want.
-        $this->assertSame(parse_url(route('audio.stream', ['track' => $track->slug]), PHP_URL_PATH), $url);
-        $this->assertStringStartsWith('/', (string) $url);
-        $this->assertStringNotContainsString('://', (string) $url);
+        $this->assertStringStartsWith('/audio/'.$track->stream_key, $url);
+        $this->assertStringNotContainsString('://', $url);
+
+        // Signed and expiring: a scraper cannot keep the url, and it
+        // cannot derive it from the slug.
+        $this->assertStringContainsString('signature=', $url);
+        $this->assertStringContainsString('expires=', $url);
+        $this->assertStringNotContainsString($track->slug, $url);
     }
 
     public function test_audio_url_returns_null_for_missing_track(): void

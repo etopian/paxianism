@@ -1239,25 +1239,22 @@ export function registerGlobalPlayer(Alpine) {
             }
             if (! this.currentTrack) return;
 
-            // The track-selected event from a track card (and
-            // trackSummary from the Livewire component when
-            // restoring from localStorage) both carry the slug.
-            // The audio stream route is /audio/{track:slug}
-            // (see routes/web.php), so we can build the URL
-            // on the client and skip the $wire.audioUrl()
-            // round-trip that previously went Track::find +
-            // route() for every click. That round-trip is what
-            // made the bar feel like it took a beat to react
-            // to a play click. Fall back to the Livewire call
-            // for any path that doesn't have a slug yet (e.g.
-            // a future caller that only knows the id).
+            // The audio URL comes from the SERVER
+            // (`$wire.audioUrl(id)`): it is signed, it expires,
+            // and it addresses the track by an opaque stream key
+            // rather than by the slug -- none of which the client
+            // could build. (This used to be `/audio/{slug}` built
+            // here to skip the round trip; that shortcut is
+            // exactly what a signed URL cannot allow.)
             //
             // The wavesurfer is created SYNCHRONOUSLY here
             // (before the audioUrl promise resolves) and the
             // event listeners are attached to the SAME
             // instance. The audioUrl is then loaded via
-            // `load(url)` inside the `.then()` callback. This
-            // is the critical fix for the "pause doesn't
+            // `load(url)` inside the `.then()` callback, so the
+            // bar still shows the track and reacts to a click
+            // immediately -- only the audio waits for the URL.
+            // This is the critical fix for the "pause doesn't
             // work on every other card" bug:
             //
             //   - The old code created the wavesurfer AND
@@ -1339,6 +1336,13 @@ export function registerGlobalPlayer(Alpine) {
             // always stored under the track it belongs to.
             const trackId = this.currentTrack.id;
             const wavesurfer = this.wavesurfer;
+
+            // A signed stream URL EXPIRES. When one expires mid-session
+            // (a tab left open for hours), the next `Range:` request
+            // comes back 403 and WaveSurfer emits 'error' -- so the
+            // error handler below asks the server for a FRESH url and
+            // loads it, at most once per setup.
+            let retriedFreshUrl = false;
 
             // True when the event came from the wavesurfer that is
             // still playing THIS track. A torn-down wavesurfer keeps
@@ -1485,6 +1489,38 @@ export function registerGlobalPlayer(Alpine) {
                 // not stay stuck on the button -- clear
                 // it and leave the play icon showing.
                 this._publishLoadingState(null);
+
+                // The most likely cause of an error on a track that
+                // played fine earlier is an EXPIRED signature. Ask the
+                // server for a fresh url and load it once; the 'ready'
+                // handler above restores the position from
+                // localStorage, so playback continues where it
+                // stopped.
+                if (retriedFreshUrl) return;
+                retriedFreshUrl = true;
+
+                const wasPlaying = this.isPlaying;
+
+                this.$wire.audioUrl(trackId).then((freshUrl) => {
+                    if (! freshUrl) return;
+                    if (! isCurrent()) return;
+                    if (this.wavesurfer.isDestroyed) return;
+
+                    // The main 'ready' handler honours `autoPlay`,
+                    // which is true for a deliberate play. If the
+                    // listener had PAUSED before the error, the retry
+                    // must not start the music again on its own --
+                    // this one-shot listener runs after that handler
+                    // and pauses again.
+                    if (! wasPlaying) {
+                        this.wavesurfer.once('ready', () => {
+                            if (! isCurrent()) return;
+                            this.wavesurfer.pause();
+                        });
+                    }
+
+                    this.wavesurfer.load(freshUrl).catch(() => {});
+                });
             });
             this.wavesurfer.on('finish', () => {
                 if (! isCurrent()) return;
@@ -1576,13 +1612,7 @@ export function registerGlobalPlayer(Alpine) {
             });
 
             let audioUrlPromise;
-            if (this.currentTrack.slug) {
-                audioUrlPromise = Promise.resolve(
-                    `/audio/${encodeURIComponent(this.currentTrack.slug)}`,
-                );
-            } else {
-                audioUrlPromise = this.$wire.audioUrl(this.currentTrack.id);
-            }
+            audioUrlPromise = this.$wire.audioUrl(this.currentTrack.id);
 
             audioUrlPromise.then((audioUrl) => {
                 // If the wavesurfer was destroyed between

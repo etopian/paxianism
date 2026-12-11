@@ -399,6 +399,68 @@ return [
     'accel' => [
         'enabled' => (bool) env('AUDIO_ACCEL_REDIRECT', false),
         'prefix' => '/protected-audio/',
+        // The `?download=1` handoff. It is a SECOND internal location
+        // on purpose: the stream location is shaped with `limit_rate`
+        // (an anti-scraping measure), and a listener who is allowed to
+        // SAVE a track should get it at their line speed. Keep this
+        // equal to `prefix` if the web server only carries one
+        // location -- the download is then shaped too.
+        'download_prefix' => env('AUDIO_ACCEL_DOWNLOAD_PREFIX', '/protected-audio-download/'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | The audio stream's anti-scraping budgets
+    |--------------------------------------------------------------------------
+    |
+    | Everything in this block exists to make bulk-downloading the
+    | catalogue expensive. It does NOT make it impossible: a browser can
+    | play a public track, so a bot can ask for the same bytes.
+    |
+    | The layers, from the cheapest to the strongest:
+    |   - the URL is SIGNED and short-lived (`url_ttl_minutes`), and it
+    |     addresses the track by an opaque `stream_key` instead of the
+    |     slug, so a URL cannot be guessed or kept forever;
+    |   - the route is rate limited per IP / per account
+    |     (`stream_per_minute`, `peaks_per_minute`, and the separate
+    |     `downloads_per_hour` budget inside the controller);
+    |   - `bot_guard` flags (and optionally refuses) fetches that carry
+    |     neither `Sec-Fetch-Dest` nor `Referer` -- `curl` and most
+    |     scrapers send neither, every browser sends one of them;
+    |   - the web server shapes the stream (`limit_rate` in
+    |     docker/resources/nginx/laravel.conf).
+    |
+    */
+    'stream' => [
+        // How long a minted stream URL stays valid. A playback keeps
+        // using the SAME url for its `Range:` requests, so this has to
+        // outlive a listening session -- the global player re-asks the
+        // server for a fresh url when a load fails, but the embed is a
+        // static page and cannot. Two hours is the compromise.
+        'url_ttl_minutes' => (int) env('AUDIO_STREAM_URL_TTL_MINUTES', 120),
+
+        // The embed is rendered once and then left open for as long as
+        // the third-party page lives, so its url gets a longer life.
+        'embed_url_ttl_minutes' => (int) env('AUDIO_EMBED_URL_TTL_MINUTES', 720),
+
+        // A playback is a handful of Range requests; a page can hold
+        // twenty waveforms. Both budgets are per IP (per account when
+        // signed in), so a shared NAT has to be generous enough for a
+        // small office.
+        'stream_per_minute' => (int) env('AUDIO_STREAM_PER_MINUTE', 120),
+        'peaks_per_minute' => (int) env('AUDIO_PEAKS_PER_MINUTE', 300),
+
+        // `?download=1` hands out the ORIGINAL file, so it gets its own
+        // hourly budget (enforced in AudioStreamController::show()).
+        'downloads_per_hour' => (int) env('AUDIO_DOWNLOADS_PER_HOUR', 10),
+
+        'bot_guard' => [
+            // Log-only by default: a false positive on a privacy
+            // browser would silently break playback, so the refusal is
+            // opt-in.
+            'log' => (bool) env('AUDIO_BOT_GUARD_LOG', true),
+            'enforce' => (bool) env('AUDIO_BOT_GUARD_ENFORCE', false),
+        ],
     ],
 
     /*

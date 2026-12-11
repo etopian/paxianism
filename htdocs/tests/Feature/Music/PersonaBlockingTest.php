@@ -18,6 +18,7 @@ use App\Models\Playlist;
 use App\Models\Track;
 use App\Models\User;
 use App\Player\PlayQueue;
+use App\Support\AudioUrl;
 use App\Support\Sitemap;
 use Database\Seeders\LaratrustSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -185,11 +186,11 @@ class PersonaBlockingTest extends TestCase
         $this->blockPersona($persona);
 
         // The audio endpoint 404s before it ever touches the disk.
-        $this->get(route('audio.stream', ['track' => $track->slug]))->assertNotFound();
+        $this->get(AudioUrl::stream($track))->assertNotFound();
 
         // The manager keeps streaming their own content.
         $this->actingAs($owner)
-            ->get(route('audio.stream', ['track' => $track->slug]))
+            ->get(AudioUrl::stream($track))
             ->assertOk();
     }
 

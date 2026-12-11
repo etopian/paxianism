@@ -10,6 +10,7 @@ use App\Livewire\Profiles\Show as ProfileShow;
 use App\Livewire\Stream\Index as StreamIndex;
 use App\Models\Track;
 use App\Models\User;
+use App\Support\AudioUrl;
 use Database\Seeders\LaratrustSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -115,7 +116,7 @@ class ProcessingTracksTest extends TestCase
         Storage::disk('tracks')->put($track->audio_path, 'audio');
 
         $this->actingAs($visitor)
-            ->get(route('audio.stream', ['track' => $track->slug]))
+            ->get(AudioUrl::stream($track))
             ->assertNotFound();
     }
 

@@ -863,7 +863,7 @@
 
                         @if ($track->is_downloadable)
                             <a
-                                href="{{ route('audio.stream', ['track' => $track->slug]) }}?download=1"
+                                href="{{ \App\Support\AudioUrl::download($track) }}"
                                 x-on:click="moreOpen = false"
                                 role="menuitem"
                                 class="flex items-center gap-2 px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-700"

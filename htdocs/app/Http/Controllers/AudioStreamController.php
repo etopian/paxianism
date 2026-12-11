@@ -9,6 +9,7 @@ use App\Models\Track;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -52,11 +53,27 @@ use Symfony\Component\HttpFoundation\Response;
  *    owner can always download their own track (the flag is
  *    about the public-facing affordance, not the file
  *    itself — the audio is already reachable as a stream).
+ *    A download also consumes its OWN hourly budget
+ *    (`media.stream.downloads_per_hour`), because it hands out the
+ *    original file in one response.
  *  - The filename is `<slug>.<ext>` where ext is derived from
  *    the track's MIME type (audio/mpeg -> mp3, audio/mp4 ->
  *    m4a, audio/ogg -> ogg, audio/wav -> wav, audio/flac ->
  *    flac, audio/webm -> webm). Falling back to `mp3` for
  *    anything we don't recognize keeps the header valid.
+ *
+ * Anti-scraping:
+ *  - the URL is addressed by the track's opaque `stream_key` and
+ *    carries a short-lived RELATIVE signature (the route's
+ *    `signed:relative,download` middleware, `App\Support\AudioUrl`
+ *    mints them), so it can neither be guessed nor kept forever;
+ *  - `throttle:audio-stream` / `throttle:audio-peaks` cap the requests
+ *    per IP (or per account) and `FlagSuspectAudioFetch` flags fetches
+ *    without browser headers;
+ *  - the web server shapes the stream (`limit_rate` in
+ *    docker/resources/nginx/laravel.conf). None of this makes a public
+ *    track undownloadable — a browser can play it, so a bot can ask
+ *    for the same bytes — it makes doing it in bulk slow and visible.
  */
 class AudioStreamController
 {
@@ -68,6 +85,10 @@ class AudioStreamController
 
         if ($request->boolean('download') && ! $this->canDownload($track)) {
             abort(404);
+        }
+
+        if ($request->boolean('download')) {
+            $this->hitDownloadBudget($request);
         }
 
         $location = $this->audioLocation($track);
@@ -241,7 +262,14 @@ class AudioStreamController
             return null;
         }
 
-        $response = $this->accelRedirect($location['relative'], (string) $track->mime_type, $track);
+        // A download goes through the SECOND internal location (the
+        // stream one is shaped with `limit_rate`): somebody who is
+        // allowed to save a track should get it at their line speed.
+        $prefix = $request->boolean('download')
+            ? (string) config('media.accel.download_prefix', (string) config('media.accel.prefix', ''))
+            : null;
+
+        $response = $this->accelRedirect($location['relative'], (string) $track->mime_type, $track, $prefix);
 
         if ($response === null) {
             return null;
@@ -284,13 +312,13 @@ class AudioStreamController
      * it is about to serve (only the PRIVATE `tracks` disk is aliased
      * by the internal location); this method only builds it.
      */
-    private function accelRedirect(string $relativePath, string $contentType, Track $track): ?Response
+    private function accelRedirect(string $relativePath, string $contentType, Track $track, ?string $prefix = null): ?Response
     {
         if (! config('media.accel.enabled')) {
             return null;
         }
 
-        $uri = $this->accelUri($relativePath);
+        $uri = $this->accelUri($relativePath, $prefix ?? (string) config('media.accel.prefix', ''));
 
         if ($uri === null) {
             return null;
@@ -321,10 +349,8 @@ class AudioStreamController
      * internal location must never be talked into resolving outside the
      * private directory.
      */
-    private function accelUri(string $relativePath): ?string
+    private function accelUri(string $relativePath, string $prefix): ?string
     {
-        $prefix = (string) config('media.accel.prefix', '');
-
         if ($prefix === '' || ! str_starts_with($prefix, '/')) {
             return null;
         }
@@ -336,6 +362,28 @@ class AudioStreamController
         }
 
         return rtrim($prefix, '/').'/'.implode('/', array_map('rawurlencode', explode('/', $relative)));
+    }
+
+    /**
+     * Consume one download of the caller's hourly budget, or refuse
+     * with a 429.
+     *
+     * `?download=1` hands out the ORIGINAL file in a single response,
+     * so it gets a budget of its own (`media.stream.downloads_per_hour`,
+     * keyed per account or per IP) on top of the route's
+     * `throttle:audio-stream`. It is enforced HERE rather than as a
+     * route middleware because the flag travels in the query string of
+     * the same route as the stream.
+     */
+    private function hitDownloadBudget(Request $request): void
+    {
+        $key = 'audio-download:'.($request->user()?->getAuthIdentifier() ?? $request->ip());
+
+        if (RateLimiter::tooManyAttempts($key, (int) config('media.stream.downloads_per_hour', 10))) {
+            abort(429);
+        }
+
+        RateLimiter::hit($key, 3600);
     }
 
     /**
