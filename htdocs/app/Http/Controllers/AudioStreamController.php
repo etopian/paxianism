@@ -9,6 +9,7 @@ use App\Models\Track;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -79,11 +80,15 @@ class AudioStreamController
 {
     public function show(Request $request, Track $track): BinaryFileResponse|Response
     {
-        if (! $this->canAccess($track)) {
+        $denial = $this->visibilityDenial($track);
+
+        if ($denial !== null) {
+            self::logAudio404($request, 'visibility', self::trackContext($track) + ['denial' => $denial]);
             abort(404);
         }
 
         if ($request->boolean('download') && ! $this->canDownload($track)) {
+            self::logAudio404($request, 'download-flag-off', self::trackContext($track));
             abort(404);
         }
 
@@ -94,6 +99,7 @@ class AudioStreamController
         $location = $this->audioLocation($track);
 
         if ($location === null) {
+            $this->logMissingFile($request, $track, 'audio', (string) $track->audio_path);
             abort(404);
         }
 
@@ -115,6 +121,7 @@ class AudioStreamController
         // Race: file existed at the is_file() check but stat()
         // failed (concurrent delete, etc.). Treat as missing.
         if ($lastModifiedRaw === false) {
+            self::logAudio404($request, 'stat-failed', self::trackContext($track));
             abort(404);
         }
 
@@ -429,17 +436,22 @@ class AudioStreamController
      */
     public function peaks(Request $request, Track $track): Response
     {
-        if (! $this->canAccess($track)) {
+        $denial = $this->visibilityDenial($track);
+
+        if ($denial !== null) {
+            self::logAudio404($request, 'peaks-visibility', self::trackContext($track) + ['denial' => $denial]);
             abort(404);
         }
 
         if ($track->waveform_path === null || $track->waveform_path === '') {
+            self::logAudio404($request, 'peaks-no-waveform', self::trackContext($track));
             abort(404);
         }
 
         $location = $this->fileLocation($track->waveform_path);
 
         if ($location === null) {
+            $this->logMissingFile($request, $track, 'peaks', (string) $track->waveform_path);
             abort(404);
         }
 
@@ -513,7 +525,14 @@ class AudioStreamController
         }
     }
 
-    private function canAccess(Track $track): bool
+    /**
+     * WHY the track is not streamable by the current viewer, or null
+     * when it is. TEMPORARY DIAGNOSTIC (the production /audio/ 404
+     * hunt): the visibility rule with the failing condition NAMED, so
+     * the `audio404` log can tell "the track is private" from "still
+     * processing" from "persona blocked".
+     */
+    private function visibilityDenial(Track $track): ?string
     {
         $viewer = Auth::user();
         $isManager = $viewer !== null && $track->persona->isManagedBy($viewer);
@@ -527,7 +546,7 @@ class AudioStreamController
         // still stream it: the audio file is on disk as soon as
         // the upload finishes, only the waveform is missing.
         if (! $track->isProcessed() && ! $isManager) {
-            return false;
+            return 'not-processed';
         }
 
         // A BLOCKED persona's audio is public content gone dark:
@@ -535,14 +554,14 @@ class AudioStreamController
         // file for review. Everybody else is treated as if the
         // track were private.
         if ($track->persona->isBlocked()) {
-            return $isManager || $isModerator;
+            return $isManager || $isModerator ? null : 'persona-blocked';
         }
 
         if ($track->is_public) {
-            return true;
+            return null;
         }
 
-        return $isManager;
+        return $isManager ? null : 'private-track';
     }
 
     /**
@@ -561,5 +580,122 @@ class AudioStreamController
         }
 
         return (bool) $track->is_downloadable;
+    }
+
+    // ------------------------------------------------------------------
+    // TEMPORARY DIAGNOSTICS (the production /audio/ 404 hunt).
+    //
+    // Every point in the request that can answer 404 writes ONE
+    // structured `audio404` line to the log naming WHY: visibility,
+    // download-flag-off, file-missing, stat-failed, the peaks variants
+    // — and, through the routes' `missing()` callbacks, the BINDING
+    // failures that never reach this controller at all.
+    //
+    // A 404 with NO `audio404` line means the request never reached
+    // PHP (a web-server-level 404). Remove this block once explained.
+    // ------------------------------------------------------------------
+
+    /**
+     * One structured `audio404` log line.
+     *
+     * @param  array<string, mixed>  $context
+     */
+    private static function logAudio404(Request $request, string $reason, array $context = []): void
+    {
+        if (app()->environment('testing')) {
+            return;
+        }
+
+        Log::warning('audio404', $context + [
+            'reason' => $reason,
+            'viewer' => Auth::id() === null ? 'guest' : 'user:'.Auth::id(),
+            'ip' => $request->ip(),
+            'uri' => $request->getRequestUri(),
+        ]);
+    }
+
+    /**
+     * The track's state at a glance — everything the 404 hunt needs to
+     * tell "the track is private" from "the file is gone".
+     *
+     * @return array<string, mixed>
+     */
+    private static function trackContext(Track $track): array
+    {
+        return [
+            'track_id' => $track->id,
+            'slug' => $track->slug,
+            'stream_key' => $track->stream_key,
+            'is_public' => (bool) $track->is_public,
+            'processed' => $track->isProcessed(),
+            'persona_blocked' => $track->persona->isBlocked(),
+        ];
+    }
+
+    private function logMissingFile(Request $request, Track $track, string $kind, string $storedPath): void
+    {
+        $relative = $this->safeRelativePath($storedPath);
+
+        $context = $this->trackContext($track) + [
+            'kind' => $kind,
+            'stored_path' => $storedPath,
+        ];
+
+        if ($relative === null) {
+            self::logAudio404($request, 'unsafe-stored-path', $context);
+
+            return;
+        }
+
+        // The absolute paths both disks were probed at: one look at the
+        // log tells whether the file is simply not in the container.
+        self::logAudio404($request, 'file-missing', $context + [
+            'probed_tracks_disk' => Storage::disk('tracks')->path($relative),
+            'probed_public_disk' => Storage::disk('public')->path($relative),
+        ]);
+    }
+
+    /**
+     * The `audio.stream` route's `missing()` callback: the request
+     * carried a VALID signature (the `signed` middleware ran before the
+     * bindings) but the `stream_key` matched no row — this never
+     * reaches `show()`. Classified so the log names the case: a
+     * slug-shaped key is what the OLD bundle used to build client-side
+     * (a 404 here on a slug that exists is the stale-bundle tell), an
+     * unknown hex key is a bot's guess.
+     */
+    public static function streamKeyMissing(Request $request): never
+    {
+        $key = (string) $request->route('track');
+        $hex = preg_match('/^[0-9a-f]{40}$/', $key) === 1;
+        $known = Track::withoutGlobalScopes()->firstWhere('stream_key', $key);
+
+        $reason = match (true) {
+            $known !== null => 'key-exists-but-binding-missed',
+            ! $hex && Track::withoutGlobalScopes()->where('slug', $key)->exists() => 'slug-known',
+            ! $hex => 'slug-shaped-unknown',
+            default => 'unknown-key',
+        };
+
+        self::logAudio404($request, 'binding', ['requested_key' => $key, 'case' => $reason]);
+        abort(404);
+    }
+
+    /**
+     * The `audio.peaks` route's `missing()` callback. The peaks bind on
+     * the SLUG with both global scopes dropped, so a KNOWN slug always
+     * binds — this fires for slugs that match no row at all.
+     */
+    public static function slugMissing(Request $request): never
+    {
+        $slug = (string) $request->route('track');
+
+        self::logAudio404($request, 'binding', [
+            'requested_slug' => $slug,
+            'case' => Track::withoutGlobalScopes()->where('slug', $slug)->exists()
+                ? 'slug-exists-but-binding-missed'
+                : 'unknown-slug',
+        ]);
+        abort(404);
     }
 }

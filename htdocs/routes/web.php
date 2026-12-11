@@ -53,6 +53,7 @@ use App\Livewire\Tracks\Show as TrackShow;
 use App\Livewire\Tracks\Stats as TrackStats;
 use App\Livewire\Tracks\Upload;
 use App\Models\Playlist;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Route;
 
@@ -409,6 +410,9 @@ Route::prefix('{current_team}')
 // carry neither `Sec-Fetch-Dest` nor `Referer`.
 Route::get('/audio/{track:stream_key}', [AudioStreamController::class, 'show'])
     ->middleware(['throttle:audio-stream', 'signed:relative,download', FlagSuspectAudioFetch::class])
+    ->missing(function (Request $request): never {
+        AudioStreamController::streamKeyMissing($request);
+    })
     ->name('audio.stream');
 
 // The waveform peaks JSON. The peaks are derived from the audio and
@@ -420,6 +424,9 @@ Route::get('/audio/{track:stream_key}', [AudioStreamController::class, 'show'])
 // derived data and every waveform on a page is one request.
 Route::get('/audio/{track:slug}/peaks', [AudioStreamController::class, 'peaks'])
     ->middleware(['throttle:audio-peaks', FlagSuspectAudioFetch::class])
+    ->missing(function (Request $request): never {
+        AudioStreamController::slugMissing($request);
+    })
     ->name('audio.peaks');
 
 // Communities. Public discovery at `/communities` is the

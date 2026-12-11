@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Schema;
  * cannot be guessed, and it is not derivable from anything public.
  *
  * It is NOT a secret that authorizes anything: the visibility rule
- * still lives in `AudioStreamController::canAccess()`, and the URL
+ * still lives in `AudioStreamController::visibilityDenial()`, and the URL
  * itself is signed. It only removes the "guess the URL" step.
  *
  * The column stays NULLABLE in the database (a row that could not be
