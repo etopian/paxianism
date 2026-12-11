@@ -10,6 +10,11 @@
 // row on its own -- the whole new order travels to the server,
 // which persists it and re-renders the list.
 //
+// The current order is read from the MARKUP (the rows carry their
+// track id in `data-track-id`): the component's list is a computed
+// property, and a computed property is not a public property -- it
+// is not on the client.
+//
 // The scope lives in a bundled module: the CSP-safe build of
 // Alpine cannot parse a function body in an inline expression, and
 // the browser globals it needs (`window`) are not part of the
@@ -72,8 +77,14 @@ export function registerPromotedTracks(Alpine) {
                 return;
             }
 
-            // The track ids, in their current order.
-            const ids = (this.$wire.promotedTracks || []).map((track) => track.id);
+            // The track ids, in their current order. They are read
+            // from the MARKUP: the list is rendered by the server,
+            // so the rows ARE the current order. The component's
+            // list is a computed property, and a computed property
+            // is not a public property -- it is not on the client,
+            // and reading it would leave the drop with an empty
+            // list (and nothing would move).
+            const ids = this.orderOf(event.currentTarget);
             const fromIndex = ids.indexOf(from);
 
             if (fromIndex === -1) {
@@ -100,6 +111,24 @@ export function registerPromotedTracks(Alpine) {
             // re-rendered from the server's answer, so the rows move
             // with it.
             this.$wire.call('reorder', ids);
+        },
+
+        /**
+         * The ids of the rows, in the order the markup lists them.
+         *
+         * @param {Element|null} row  the row the event happened on.
+         * @returns {number[]}
+         */
+        orderOf(row) {
+            const list = row && row.closest ? row.closest('ul') : null;
+
+            if (!list) {
+                return [];
+            }
+
+            return Array.from(list.querySelectorAll('[data-track-id]')).map((element) =>
+                Number(element.dataset.trackId),
+            );
         },
 
         onDragEnd() {

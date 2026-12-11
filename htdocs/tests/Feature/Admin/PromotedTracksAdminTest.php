@@ -80,6 +80,35 @@ class PromotedTracksAdminTest extends TestCase
         $this->assertSame(2, (int) $first->refresh()->promoted_position);
     }
 
+    /**
+     * A promoted track that is still being PROCESSING keeps its
+     * place in the order.
+     *
+     * The admin page drops the global scopes (a track that is
+     * still being processed is on the list), so the reordering has
+     * to drop them too. With the scopes in place such a track
+     * would keep its old position and jump around the list on
+     * every reordering.
+     */
+    public function test_a_processing_track_keeps_its_place_in_the_new_order(): void
+    {
+        $admin = $this->admin();
+        $uploader = User::factory()->create();
+        $persona = PersonaTest::personaOf($uploader);
+
+        $first = Track::factory()->for($persona)->promoted()->create(['promoted_position' => 1]);
+        $processing = Track::factory()->for($persona)->promoted()->processing()->create(['promoted_position' => 2]);
+        $second = Track::factory()->for($persona)->promoted()->create(['promoted_position' => 3]);
+
+        Livewire::actingAs($admin)
+            ->test(AdminPromotedTracks::class)
+            ->call('reorder', [$second->id, $processing->id, $first->id]);
+
+        $this->assertSame(1, (int) $second->refresh()->promoted_position);
+        $this->assertSame(2, (int) $processing->refresh()->promoted_position);
+        $this->assertSame(3, (int) $first->refresh()->promoted_position);
+    }
+
     public function test_a_track_can_be_moved_up_and_down(): void
     {
         // The fallback for the touch screens, where the native

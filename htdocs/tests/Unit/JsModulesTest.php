@@ -5916,4 +5916,43 @@ REGEX;
             'the menu must be measurable (its height decides the direction)',
         );
     }
+
+    /**
+     * The drag & drop of the "front page tracks" page reads the
+     * CURRENT ORDER from the markup.
+     *
+     * The list is rendered by the server, so the rows ARE the
+     * order. The component's list is a COMPUTED property, and a
+     * computed property is not a public property: it is not on the
+     * client, so a drop that read it worked with an empty list and
+     * nothing moved.
+     */
+    public function test_the_promoted_tracks_module_reads_the_order_from_the_markup(): void
+    {
+        $module = (string) file_get_contents(base_path('resources/js/promoted-tracks.js'));
+
+        $this->assertStringContainsString(
+            'export function registerPromotedTracks(Alpine)',
+            $module,
+            'promoted-tracks.js must export a registerPromotedTracks function',
+        );
+
+        $this->assertStringNotContainsString(
+            '$wire.promotedTracks',
+            $module,
+            'the module must not read the order from a computed property -- it is not on the client',
+        );
+
+        $this->assertStringContainsString(
+            "querySelectorAll('[data-track-id]')",
+            $module,
+            'the current order must be read from the rows of the list',
+        );
+
+        $this->assertStringContainsString(
+            'this.$wire.call(\'reorder\', ids)',
+            $module,
+            'a drop must send the whole new order to the server',
+        );
+    }
 }

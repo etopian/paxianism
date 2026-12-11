@@ -33,6 +33,13 @@ class ReorderPromotedTracks
      * that is promoted but missing from the list keeps its place at
      * the end (a partial list can never drop a track).
      *
+     * The global scopes are dropped on purpose -- the SAME reason
+     * the admin page drops them: a promoted track that is still
+     * being processed (or that belongs to a blocked persona) is on
+     * the list, so it has to be part of the order. With the scopes
+     * in place such a track would keep its old position and jump
+     * around the list on every reordering.
+     *
      * @param  list<int|string>  $trackIds
      */
     public function reorder(User $actor, array $trackIds): void
@@ -41,7 +48,8 @@ class ReorderPromotedTracks
         // the `promote-tracks` permission.
         Gate::forUser($actor)->authorize('reorderPromoted', Track::class);
 
-        $current = Track::query()
+        $current = Track::withoutGlobalScope('processed')
+            ->withoutGlobalScope('persona_not_blocked')
             ->where('is_promoted', true)
             ->pluck('id')
             ->map(fn ($id): int => (int) $id)
