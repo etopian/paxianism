@@ -23,7 +23,7 @@ use Illuminate\Support\Facades\URL;
  *  - a URL that leaked (a log, a referrer, a pasted link) stops
  *    working after `media.stream.url_ttl_minutes`;
  *  - it is NOT an authorization check: the visibility rule still lives
- *    in `AudioStreamController::visibilityDenial()`, and a signed URL for a
+ *    in `AudioStreamController::canAccess()`, and a signed URL for a
  *    private track is refused for everybody but its managers.
  *
  * The signature is RELATIVE (path + query, no scheme and host) on
