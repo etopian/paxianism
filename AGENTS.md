@@ -83,6 +83,7 @@ inside `htdocs/`, which the application container mounts):
 | [`docs/SECURITY_AUDIT.md`](./docs/SECURITY_AUDIT.md) | the point-in-time security audit -- read it before touching anything security-sensitive |
 | [`docs/SECURITY_TODO.md`](./docs/SECURITY_TODO.md) | what is still open from that audit |
 | [`docs/COMMUNITY-FEATURE.md`](./docs/COMMUNITY-FEATURE.md) | the communities feature |
+| [`docs/TURNSTILE.md`](./docs/TURNSTILE.md) | the design for gating the audio hand-out (and the auth forms) with Cloudflare Turnstile |
 
 **When you write a new document, put it in `docs/`** and link it from
 this table (and from `README.md` when a human needs it). `AGENTS.md`
