@@ -130,6 +130,23 @@ export function registerGlobalPlayer(Alpine) {
         // the moment the visitor became eligible.
         _directUrlCache: new Map(),
 
+        // ONE METHOD PER PLAY. The player delivers the audio through
+        // exactly ONE method -- nginx's `/audiofile/` when the server
+        // offers it, the PHP stream route `/audio/<stream key>`
+        // otherwise -- and never mixes the two inside one play.
+        //
+        // `_directDisabled` is the session-level switch: it is set
+        // only when a direct fetch failed TWICE (after the cookie was
+        // refreshed), which means the location does not answer for
+        // this browser at all. From then on every play goes straight
+        // to PHP, so a broken direct delivery costs one failed attempt
+        // per session instead of one per play.
+        _directDisabled: false,
+        // Whether the URL the wavesurfer is currently loading came
+        // from the direct method -- the error handler needs it to
+        // decide whether a retry may switch method.
+        _lastResolvedDirect: false,
+
         // Whether THIS session still owes the human check before any
         // audio may flow (docs/TURNSTILE.md). The server only gates
         // the mint -- media requests can never solve a challenge --
@@ -1407,12 +1424,13 @@ export function registerGlobalPlayer(Alpine) {
             const trackId = this.currentTrack.id;
             const wavesurfer = this.wavesurfer;
 
-            // A signed stream URL EXPIRES. When one expires mid-session
-            // (a tab left open for hours), the next `Range:` request
-            // comes back 403 and WaveSurfer emits 'error' -- so the
-            // error handler below asks the server for a FRESH url and
-            // loads it, at most once per setup.
-            let retriedFreshUrl = false;
+            // A failed load is retried AT MOST TWICE per setup, and
+            // the retry STAYS on the delivery method the play started
+            // with (see the 'error' handler): stage 1 refreshes the
+            // `audio_token` cookie and re-loads the DIRECT url, stage
+            // 2 -- only after a second failure -- switches the
+            // session to the PHP stream route for good.
+            let retryStage = 0;
 
             // True when the event came from the wavesurfer that is
             // still playing THIS track. A torn-down wavesurfer keeps
@@ -1560,54 +1578,32 @@ export function registerGlobalPlayer(Alpine) {
                 // it and leave the play icon showing.
                 this._publishLoadingState(null);
 
-                // The most likely cause of an error on a track that
-                // played fine earlier is a transient network failure
-                // (a dropped connection, a server restart, an expired
-                // audio_token cookie). Retry through the PHP stream
-                // route: it re-checks the visibility rule per request
-                // and always answers -- the direct nginx URL cannot
-                // be re-minted client side, so it is not retried. The
-                // 'ready' handler above restores the position from
+                // ONE METHOD PER PLAY. The retry STAYS on the method
+                // the play started with; the two are never mixed:
+                //
+                //  - a DIRECT (`/audiofile/...`) failure is almost
+                //    always the `audio_token` cookie (it is httpOnly,
+                //    so a 403/410 is the only client-visible expiry
+                //    signal). Ask the server for a fresh cookie on
+                //    THIS request and re-ask for the direct URL, then
+                //    load the SAME method again.
+                //  - only when the direct method fails a SECOND time
+                //    does the session switch to the PHP stream route
+                //    (`_directDisabled`), and it stays there -- so a
+                //    direct delivery that does not answer for this
+                //    browser costs one failed attempt per SESSION,
+                //    not one per play, and the network tab never
+                //    shows both methods for one play.
+                //
+                // The 'ready' handler restores the position from
                 // localStorage, so playback continues where it
-                // stopped. A payload without a stream key (the mint
-                // fallback) asks the server for a FRESH url instead
-                // -- its minted URL carries an expiry.
-                if (retriedFreshUrl) return;
-                retriedFreshUrl = true;
-
-                // THE EXPIRY SIGNAL. A direct fetch that 403s/410s is
-                // how the client learns the audio_token cookie has
-                // expired (it is httpOnly -- the browser cannot watch
-                // it itself). Ask the server for a fresh cookie on
-                // THIS very request: the direct URL never embeds the
-                // token, so the payloads already on the page work
-                // again on the next load. The server no-ops unless
-                // the cookie is actually stale and this visitor is
-                // one it mints for.
-                this.$wire.call('refreshAudioToken');
+                // stopped.
+                if (retryStage >= 2) return;
 
                 const wasPlaying = this.isPlaying;
 
-                const clientUrl = this._streamUrlFor(this.currentTrack, { direct: false });
-
-                if (clientUrl !== null) {
-                    if (! isCurrent()) return;
-                    if (this.wavesurfer.isDestroyed) return;
-
-                    if (! wasPlaying) {
-                        this.wavesurfer.once('ready', () => {
-                            if (! isCurrent()) return;
-                            this.wavesurfer.pause();
-                        });
-                    }
-
-                    this.wavesurfer.load(clientUrl).catch(() => {});
-
-                    return;
-                }
-
-                this.$wire.audioUrl(trackId).then((freshUrl) => {
-                    if (! freshUrl) return;
+                const load = (url) => {
+                    if (! url) return;
                     if (! isCurrent()) return;
                     if (this.wavesurfer.isDestroyed) return;
 
@@ -1624,8 +1620,59 @@ export function registerGlobalPlayer(Alpine) {
                         });
                     }
 
-                    this.wavesurfer.load(freshUrl).catch(() => {});
-                });
+                    this.wavesurfer.load(url).catch(() => {});
+                };
+
+                // Stage 1: the play started on the DIRECT method and
+                // it failed -- refresh the cookie and retry the SAME
+                // method with a freshly-asked URL.
+                if (this._lastResolvedDirect && retryStage === 0) {
+                    retryStage = 1;
+
+                    this.$wire.call('refreshAudioToken')
+                        .then(() => this._directUrlFor(this.currentTrack, { force: true }))
+                        .then((direct) => {
+                            if (direct) {
+                                load(direct);
+
+                                return;
+                            }
+
+                            // The server no longer offers a direct URL
+                            // for this track: switch method for good.
+                            this._directDisabled = true;
+                            this._lastResolvedDirect = false;
+                            load(this._streamUrlFor(this.currentTrack, { direct: false }));
+                        })
+                        .catch(() => {});
+
+                    return;
+                }
+
+                // Stage 2 (a second failure, or a play that started on
+                // the PHP route): the PHP stream route re-checks the
+                // visibility rule per request and always answers. A
+                // payload without a stream key asks the server for a
+                // FRESH url instead -- its minted URL carries an
+                // expiry.
+                retryStage = 2;
+
+                if (this._lastResolvedDirect) {
+                    this._directDisabled = true;
+                    this._lastResolvedDirect = false;
+                }
+
+                const phpUrl = this._streamUrlFor(this.currentTrack, { direct: false });
+
+                if (phpUrl !== null) {
+                    load(phpUrl);
+
+                    return;
+                }
+
+                this.$wire.audioUrl(trackId).then((freshUrl) => {
+                    load(freshUrl);
+                }).catch(() => {});
             });
             this.wavesurfer.on('finish', () => {
                 if (! isCurrent()) return;
@@ -1792,53 +1839,73 @@ export function registerGlobalPlayer(Alpine) {
 
         // The URL the wavesurfer loads for a track payload.
         //
-        // Three cases, cheapest first:
+        // EXACTLY ONE METHOD PER PLAY, and the DIRECT nginx method
+        // (`/audiofile/...`) is the preferred one:
         //
-        //  1. the payload carries no stream key at all -> the server
-        //     mints one (`audioUrl()`), the original fallback;
-        //  2. the payload carries the direct nginx URL -> use it, zero
-        //     round trips (a signed-in account, a verified session);
-        //  3. the payload carries a key but NO direct URL -> ask the
+        //  1. the payload carries the direct URL -> use it, zero round
+        //     trips (a signed-in account, a verified session);
+        //  2. the payload carries a key but NO direct URL -> ask the
         //     server ONCE per track whether one exists now. This is
         //     the guest who has just passed the human check (their
         //     payloads were rendered before they were eligible) and
         //     the legacy rows outside the stream-key layout. A null
-        //     answer is cached too, so the PHP stream route keeps
-        //     costing nothing extra on the next play.
+        //     answer is cached too;
+        //  3. only when there is NO direct URL at all (no secure_link
+        //     location on this deployment, a legacy file, or a
+        //     session whose direct delivery already failed) does the
+        //     play use the PHP stream route.
         async _resolveStreamUrl(track) {
-            const clientUrl = this._streamUrlFor(track);
+            const phpUrl = this._streamUrlFor(track, { direct: false });
 
-            if (clientUrl === null) {
-                return this.$wire.audioUrl(track.id);
+            // The session already proved the direct method does not
+            // answer here: go straight to PHP, no round trip.
+            if (this._directDisabled) {
+                this._lastResolvedDirect = false;
+
+                return phpUrl !== null ? phpUrl : this.$wire.audioUrl(track.id);
             }
 
-            // The payload already carries the direct nginx URL:
-            // nothing to upgrade, zero round trips.
-            if (typeof track.audio_file_url === 'string' && track.audio_file_url !== '') {
-                return clientUrl;
+            // The payload already carries the direct nginx URL.
+            if (typeof track?.audio_file_url === 'string' && track.audio_file_url !== '') {
+                this._lastResolvedDirect = true;
+
+                return track.audio_file_url;
             }
 
             // This deployment has no secure_link location at all
             // (`data-audio-direct="0"`): never spend a round trip.
             if (this.$el?.dataset?.audioDirect !== '1') {
-                return clientUrl;
+                this._lastResolvedDirect = false;
+
+                return phpUrl !== null ? phpUrl : this.$wire.audioUrl(track.id);
             }
 
             const direct = await this._directUrlFor(track);
 
-            return direct !== null ? direct : clientUrl;
+            if (direct !== null) {
+                this._lastResolvedDirect = true;
+
+                return direct;
+            }
+
+            this._lastResolvedDirect = false;
+
+            return phpUrl !== null ? phpUrl : this.$wire.audioUrl(track.id);
         },
 
         // Ask the server for the track's direct nginx URL, once per
         // track id. The answer is written back onto the payload, so
-        // the error-retry path and every later play of this track use
-        // it without asking again.
-        async _directUrlFor(track) {
+        // every later play of this track uses it without asking
+        // again. `options.force` bypasses the cache -- the error path
+        // uses it to re-ask after a failed fetch.
+        async _directUrlFor(track, options) {
             const id = track?.id;
 
             if (! id || ! this.$wire || ! this.$wire.audioFileUrl) return null;
 
-            if (this._directUrlCache.has(id)) {
+            const force = Boolean(options && options.force);
+
+            if (! force && this._directUrlCache.has(id)) {
                 return this._directUrlCache.get(id);
             }
 

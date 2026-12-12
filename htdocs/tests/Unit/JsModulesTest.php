@@ -6110,7 +6110,8 @@ REGEX;
         $this->assertStringContainsString('async _resolveStreamUrl(track)', $player);
         $this->assertStringContainsString("this.\$wire.call('audioFileUrl', id)", $player);
         $this->assertStringContainsString('_directUrlCache', $player);
-        $this->assertStringContainsString('return direct !== null ? direct : clientUrl;', $player);
+        $this->assertStringContainsString('const direct = await this._directUrlFor(track);', $player);
+        $this->assertStringContainsString('if (direct !== null) {', $player);
 
         // The answer (including a null one) is cached per track id, so
         // a legacy row outside the stream-key layout never costs a
@@ -6134,6 +6135,50 @@ REGEX;
             base_path('resources/views/livewire/player/global-player.blade.php'),
         );
         $this->assertStringContainsString('data-audio-direct="{{ \App\Support\AudioToken::enabled() ? \'1\' : \'0\' }}"', $view);
+    }
+
+    public function test_a_play_uses_exactly_one_delivery_method_and_prefers_the_direct_one(): void
+    {
+        // The player used to MIX the two methods inside one play: it
+        // loaded nginx's `/audiofile/...`, and the moment that fetch
+        // failed the error handler fell straight back to the PHP route
+        // `/audio/<stream key>` -- so the network tab showed BOTH for
+        // a single play, and a guest effectively stayed on the old
+        // method. A play must now use ONE method, with the direct one
+        // preferred.
+        $player = file_get_contents(base_path('resources/js/player/global-player.js'));
+
+        // The resolver records which method it chose...
+        $this->assertStringContainsString('_lastResolvedDirect', $player);
+        // ...and the direct method is the one it tries first, even
+        // when the payload carries no key at all.
+        $this->assertStringContainsString('async _resolveStreamUrl(track)', $player);
+        $this->assertMatchesRegularExpression(
+            '/_resolveStreamUrl\(track\) \{.*?const direct = await this\._directUrlFor\(track\);/s',
+            $player,
+        );
+
+        // The error handler RETRIES THE SAME METHOD: refresh the
+        // cookie, re-ask for the direct URL, load the direct URL again.
+        $this->assertStringContainsString("this.\$wire.call('refreshAudioToken')", $player);
+        $this->assertStringContainsString('this._directUrlFor(this.currentTrack, { force: true })', $player);
+        $this->assertStringContainsString('if (this._lastResolvedDirect && retryStage === 0) {', $player);
+
+        // Only a SECOND failure switches the session to PHP, and it
+        // stays there -- so a direct delivery that does not answer
+        // costs one failed attempt per SESSION, not per play.
+        $this->assertStringContainsString('_directDisabled', $player);
+        $this->assertStringContainsString('if (retryStage >= 2) return;', $player);
+        $this->assertStringContainsString('this._directDisabled = true;', $player);
+        $this->assertMatchesRegularExpression(
+            '/async _resolveStreamUrl\(track\) \{\s*const phpUrl = this\._streamUrlFor\(track, \{ direct: false \}\);\s*\/\/ The session already proved.*?if \(this\._directDisabled\)/s',
+            $player,
+            'a session that switched to PHP must not ask for a direct URL again',
+        );
+
+        // The old "fall straight back to PHP on any error" behaviour
+        // is gone.
+        $this->assertStringNotContainsString('retriedFreshUrl', $player);
     }
 
     public function test_the_player_mints_the_card_download_behind_the_gate(): void
