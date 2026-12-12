@@ -1546,19 +1546,22 @@ export function registerGlobalPlayer(Alpine) {
 
                 // The most likely cause of an error on a track that
                 // played fine earlier is a transient network failure
-                // (a dropped connection, a server restart). Reload
-                // the SAME url once; the 'ready' handler above
-                // restores the position from localStorage, so
-                // playback continues where it stopped. A payload
-                // without a stream key (the mint fallback) asks the
-                // server for a FRESH url instead -- its minted URL
-                // carries an expiry.
+                // (a dropped connection, a server restart, an expired
+                // audio_token cookie). Retry through the PHP stream
+                // route: it re-checks the visibility rule per request
+                // and always answers -- the direct nginx URL cannot
+                // be re-minted client side, so it is not retried. The
+                // 'ready' handler above restores the position from
+                // localStorage, so playback continues where it
+                // stopped. A payload without a stream key (the mint
+                // fallback) asks the server for a FRESH url instead
+                // -- its minted URL carries an expiry.
                 if (retriedFreshUrl) return;
                 retriedFreshUrl = true;
 
                 const wasPlaying = this.isPlaying;
 
-                const clientUrl = this._streamUrlFor(this.currentTrack);
+                const clientUrl = this._streamUrlFor(this.currentTrack, { direct: false });
 
                 if (clientUrl !== null) {
                     if (! isCurrent()) return;
@@ -1734,9 +1737,31 @@ export function registerGlobalPlayer(Alpine) {
         // resolves against the page's origin, like every other URL
         // the app hands to the browser, so a mismatched APP_URL can
         // never turn the audio into a cross-origin request.
-        _streamUrlFor(track) {
+        // The URL for a track's audio, built CLIENT SIDE -- zero round
+        // trips before the first byte.
+        //
+        // `audio_file_url` (when the payload carries one) is the nginx
+        // direct-delivery URL: nginx validates the visitor's
+        // audio_token cookie locally and serves the file itself, so
+        // neither a mint nor a range request ever reaches PHP. It is
+        // null on deployments without the secure_link location, and
+        // for legacy files not yet in the stream-key layout -- those
+        // fall back to the PHP stream route, which checks the same
+        // visibility rule per request.
+        //
+        // `options.direct === false` asks for the PHP route even when
+        // a direct URL exists: the error-retry path uses it after a
+        // failed direct fetch (an expired cookie mid-session) -- the
+        // PHP route is authoritative and always works.
+        _streamUrlFor(track, options) {
+            const useDirect = !options || options.direct !== false;
+
             if (! track || typeof track.stream_key !== 'string' || track.stream_key === '') {
                 return null;
+            }
+
+            if (useDirect && typeof track.audio_file_url === 'string' && track.audio_file_url !== '') {
+                return track.audio_file_url;
             }
 
             return '/audio/' + track.stream_key;

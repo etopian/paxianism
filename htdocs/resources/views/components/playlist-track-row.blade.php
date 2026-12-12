@@ -52,6 +52,7 @@
                 duration_ms: @js($track->duration_ms),
                 cover_url: @js($track->coverThumbUrl()),
                 stream_key: @js($track->stream_key),
+audio_file_url: @js($track->audioFileUrl()),
                 is_public: @js($track->is_public),
             })"
             class="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition group-hover:opacity-100 focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"

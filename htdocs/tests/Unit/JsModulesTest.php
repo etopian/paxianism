@@ -4184,6 +4184,34 @@ class JsModulesTest extends TestCase
         );
     }
 
+    public function test_setup_wave_surfer_prefers_the_direct_nginx_url_and_falls_back_to_php(): void
+    {
+        // When the payload carries a DIRECT nginx URL (`audio_file_url`,
+        // the secure_link delivery), the player uses it -- nginx
+        // validates the audio_token cookie locally, so neither the
+        // initial load nor a seek touches PHP. When the direct fetch
+        // FAILS (an expired cookie mid-session), the error-retry path
+        // re-asks `_streamUrlFor` with `direct: false` -- the PHP
+        // stream route, which re-checks the visibility rule and always
+        // answers. A direct URL cannot be re-minted client side, so
+        // it is never retried.
+        $module = file_get_contents(
+            base_path('resources/js/player/global-player.js'),
+        );
+
+        $this->assertStringContainsString(
+            "track.audio_file_url === 'string'",
+            $module,
+            'the direct nginx URL must be preferred when the payload carries one',
+        );
+
+        $this->assertStringContainsString(
+            '{ direct: false }',
+            $module,
+            'the error-retry path must fall back to the PHP stream route, not re-fetch a failed direct URL',
+        );
+    }
+
     public function test_setup_wave_surfer_keeps_the_server_mint_as_the_fallback(): void
     {
         // A payload without a stream key (a stale cached card, a

@@ -410,6 +410,49 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | The nginx direct delivery (secure_link cookie)
+    |--------------------------------------------------------------------------
+    |
+    | When `AUDIO_NGINX_SECRET` is set (shared with the web server, whose
+    | entrypoint substitutes it into its `secure_link` location), the
+    | player fetches the audio from `/audiofile/...` -- a location nginx
+    | serves DIRECTLY (sendfile, range requests) after validating the
+    | `audio_token` cookie locally. PHP then has nothing to do with the
+    | delivery of a stream; it only mints the cookie once per TTL and
+    | keeps the visibility rules for everything that still flows through
+    | it (the peaks, the downloads, the fallback stream, the embed).
+    |
+    | The cookie is a MAC over the expiry and the request path in
+    | nginx's own `secure_link_md5` format, so PHP and nginx agree
+    | without ever talking to each other.
+    |
+    | Leave the secret empty on deployments without that nginx location
+    | (php artisan serve, the test suite): the player then uses the PHP
+    | stream route as before, and nothing about the app changes.
+    |
+    */
+    'secure_link' => [
+        // Shared secret with the web server's `secure_link` location.
+        // Generate with `openssl rand -hex 32` (hex only -- the value is
+        // substituted into an nginx config with sed, which treats some
+        // characters as special).
+        'secret' => env('AUDIO_NGINX_SECRET', ''),
+        // The cookie lives this long; the middleware mints a fresh one
+        // when the current cookie is missing or close to expiring, so a
+        // listener never hits the expiry mid-session.
+        'ttl_minutes' => (int) env('AUDIO_TOKEN_TTL_MINUTES', 60),
+        // Mint a fresh cookie when the current one expires within this
+        // many minutes.
+        'refresh_within_minutes' => (int) env('AUDIO_TOKEN_REFRESH_WITHIN_MINUTES', 10),
+        'cookie' => env('AUDIO_TOKEN_COOKIE', 'audio_token'),
+        // The URI prefix of the nginx location (`location ^~
+        // /audiofile/`). The rest of the direct URL is the file's
+        // storage path on the private `tracks` disk.
+        'prefix' => env('AUDIO_FILE_PREFIX', '/audiofile/'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | The audio stream's anti-scraping budgets
     |--------------------------------------------------------------------------
     |

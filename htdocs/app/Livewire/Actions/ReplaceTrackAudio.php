@@ -114,10 +114,27 @@ class ReplaceTrackAudio
         // disk).
         $metadata = $useMetadata ? AudioMetadata::read($audio->getRealPath()) : null;
 
-        // The audio lives on the PRIVATE `tracks` disk: it is never
-        // served directly by the web server, only through
-        // `AudioStreamController`.
-        $newAudioPath = $audio->store('audio', 'tracks');
+        // The audio lives on the PRIVATE `tracks` disk, under the
+        // track's OWN stream key: `audio/<key>/audio.<ext>`. The key
+        // does NOT rotate (the artist is replacing the recording, not
+        // narrowing the audience -- every minted URL keeps working,
+        // it now serves the new bytes). The deterministic path is what
+        // lets the nginx `secure_link` location hand the file over
+        // without php-fpm in the delivery path.
+        $streamKey = (string) $track->stream_key;
+        if ($streamKey === '') {
+            // A row that predates the column (the migration backfilled
+            // it, but belt and braces): mint one. `rotateStreamKey` is
+            // a quiet write and the variable below is what actually
+            // names the file.
+            $track->rotateStreamKey();
+            $streamKey = (string) $track->stream_key;
+        }
+        $newAudioPath = $audio->storeAs(
+            'audio/'.$streamKey,
+            'audio.'.Track::extensionForMime((string) $audio->getMimeType()),
+            'tracks',
+        );
 
         if ($newAudioPath === false) {
             throw new RuntimeException(

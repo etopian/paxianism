@@ -483,15 +483,10 @@ class AudioStreamController
      */
     private function extensionFor(string $mimeType): string
     {
-        return match (strtolower($mimeType)) {
-            'audio/mpeg' => 'mp3',
-            'audio/mp4' => 'm4a',
-            'audio/ogg' => 'ogg',
-            'audio/wav', 'audio/x-wav', 'audio/wave' => 'wav',
-            'audio/flac', 'audio/x-flac' => 'flac',
-            'audio/webm' => 'webm',
-            default => 'mp3',
-        };
+        // One mapping for the whole app -- the storage layout stores
+        // the audio as `audio/<stream key>/audio.<ext>` with the same
+        // extension, so the download name and the on-disk name agree.
+        return Track::extensionForMime($mimeType);
     }
 
     /**

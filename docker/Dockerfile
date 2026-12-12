@@ -83,6 +83,18 @@ COPY resources/nginx/nginx.conf /etc/nginx/nginx.conf
 COPY resources/nginx/laravel.conf /etc/nginx/conf.d/laravel.conf
 RUN rm -f /etc/nginx/conf.d/default.conf
 
+# The direct audio delivery (`secure_link`). The TEMPLATE is baked in;
+# the entrypoint substitutes AUDIO_NGINX_SECRET into it at startup and
+# writes the live config next to it. The directory is world-writable
+# because the container runs as the host user (PUID/PGID) and nginx's
+# include reads it at reload. With no secret set, no file is written:
+# the location does not exist and `/audiofile/...` falls through to
+# PHP (there is deliberately no live location with a placeholder
+# secret -- a well-known MAC secret would let anyone read the private
+# disk without the visibility rule).
+COPY resources/nginx/audiofile.conf.template /etc/nginx/audiofile.d/audiofile.conf.template
+RUN chmod 0777 /etc/nginx/audiofile.d
+
 COPY resources/supervisor/ /etc/supervisor/
 # So `supervisorctl` works with no arguments inside the containers
 # (it defaults to /etc/supervisord.conf, and the socket / client

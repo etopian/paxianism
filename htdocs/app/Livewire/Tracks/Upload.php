@@ -534,12 +534,22 @@ class Upload extends Component
         // leave anything on the disk.
         $this->guardStorageQuota();
 
-        // The audio goes on the PRIVATE `tracks` disk: it is never
-        // served directly by the web server, only through
-        // `AudioStreamController` (which 404s for a private track
-        // viewed by a non-owner). The cover stays on the public
-        // disk -- it is meant to be shown in feeds.
-        $audioPath = $this->audio->store('audio', 'tracks');
+        // The audio goes on the PRIVATE `tracks` disk, under its OWN
+        // stream key: `audio/<key>/audio.<ext>`. The key is minted HERE
+        // (before the file is written, before the row exists) so the
+        // path is deterministic -- the nginx `secure_link` location
+        // maps `/audiofile/<key>/audio.<ext>` straight onto that file
+        // and php-fpm is out of the delivery path entirely. The
+        // Track's `saving` hook keeps an explicitly set key (it only
+        // fills an empty one), and the row below carries it.
+        // `storeAs` (not `store`) names the file ourselves; a random
+        // name would defeat the point of the directory.
+        $streamKey = bin2hex(random_bytes(20));
+        $audioPath = $this->audio->storeAs(
+            'audio/'.$streamKey,
+            'audio.'.$this->uploadExtension(),
+            'tracks',
+        );
         // `store()` returns a path even in pathological cases (disk
         // full, read-only filesystem, transient I/O error). Without
         // this verification, the DB row would point to nothing and
@@ -603,6 +613,9 @@ class Upload extends Component
             // Empty lyrics are stored as NULL, so "no lyrics" is
             // one state and not two.
             'lyrics' => trim($this->lyrics) !== '' ? $this->lyrics : null,
+            // The stream address (and the storage directory) minted
+            // above.
+            'stream_key' => $streamKey,
             'audio_path' => $audioPath,
             'mime_type' => $this->audio->getMimeType(),
             'size_bytes' => $this->audio->getSize(),
@@ -682,6 +695,27 @@ class Upload extends Component
         ], navigate: true);
 
         return null;
+    }
+
+    /**
+     * The extension the uploaded audio is STORED under.
+     *
+     * The original client extension when it is a sane token
+     * (letters/digits only), otherwise the one the server-detected
+     * MIME maps to (`Track::extensionForMime`). The storage layout
+     * needs the file to be NAMED (storeAs, not store), so "keep what
+     * the artist's file was called" needs this check -- an odd or
+     * crafted extension must not reach the disk.
+     */
+    private function uploadExtension(): string
+    {
+        $original = strtolower((string) $this->audio->getClientOriginalExtension());
+
+        if (preg_match('/^[a-z0-9]{1,8}$/', $original) === 1) {
+            return $original;
+        }
+
+        return Track::extensionForMime((string) $this->audio->getMimeType());
     }
 
     /**

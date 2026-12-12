@@ -15,6 +15,7 @@ use App\Models\Playlist;
 use App\Models\Track;
 use App\Player\PlayQueue;
 use App\Support\ActingPersona;
+use App\Support\AudioToken;
 use App\Support\AudioUrl;
 use App\Support\Throttle;
 use App\Support\TrackUrl;
@@ -66,6 +67,7 @@ class GlobalPlayer extends Component
      *     duration_ms: ?int,
      *     is_public: bool,
      *     stream_key: ?string,
+     *     audio_file_url: ?string,
      * }>
      */
     public array $queue = [];
@@ -171,6 +173,13 @@ class GlobalPlayer extends Component
         }
 
         Turnstile::markSessionPassed();
+
+        // The verified guest now earns the SAME direct-delivery cookie
+        // a signed-in account gets from the middleware: nginx serves
+        // the bytes from here on, without a PHP round trip. Without
+        // the secret configured this is a no-op (`AudioToken::mint`
+        // refuses) and the player keeps using the PHP stream route.
+        AudioToken::mint();
 
         return true;
     }
@@ -297,7 +306,7 @@ class GlobalPlayer extends Component
      * artist name, duration_ms, cover_url). Returns null if the track
      * is gone.
      *
-     * @return array{id:int,slug:string,title:string,artist:string,duration_ms:?int,cover_url:?string,liked:bool,likes_count:int,stream_key:?string,is_public:bool}|null
+     * @return array{id:int,slug:string,title:string,artist:string,duration_ms:?int,cover_url:?string,liked:bool,likes_count:int,stream_key:?string,audio_file_url:?string,is_public:bool}|null
      */
     public function trackSummary(int $trackId): ?array
     {
@@ -321,6 +330,9 @@ class GlobalPlayer extends Component
             // The opaque stream address -- the player builds the
             // audio URL client side (no mint round trip).
             'stream_key' => $track->stream_key,
+            // The DIRECT nginx URL (see `App\Support\AudioToken`),
+            // null when this deployment has no secure_link location.
+            'audio_file_url' => $track->audioFileUrl(),
             'is_public' => (bool) $track->is_public,
             // The queue panel renders the cover of the
             // currently playing track from this summary,
@@ -911,6 +923,8 @@ class GlobalPlayer extends Component
             // The opaque stream address -- the player builds the
             // URL client side (no mint round trip).
             'stream_key' => $item['stream_key'] ?? null,
+            // The DIRECT nginx URL (see `App\Support\AudioToken`).
+            'audio_file_url' => $item['audio_file_url'] ?? null,
             'is_public' => (bool) $item['is_public'],
             // The player's heart button.
             'liked' => $like['liked'],

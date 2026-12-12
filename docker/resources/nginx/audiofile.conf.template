@@ -1,0 +1,68 @@
+# The direct audio delivery (`secure_link`), substituted by the
+# container entrypoint from AUDIO_NGINX_SECRET.
+#
+# THIS FILE IS A TEMPLATE, NOT A LIVE CONFIG: it is baked into the
+# image at /etc/nginx/audiofile.d/audiofile.conf.template, and the
+# entrypoint writes the substituted copy to
+# /etc/nginx/audiofile.d/audiofile.conf ONLY when the environment
+# carries a secret. Without a secret the location simply does not
+# exist -- `/audiofile/...` falls through to PHP (which 404s it) and
+# every stream flows through `AudioStreamController` as before. There
+# is deliberately no live location with a placeholder secret: a
+# well-known MAC secret would let anyone mint a cookie and read the
+# private disk without the visibility rule.
+#
+# How it works (see `htdocs/app/Support/AudioToken.php`):
+#   - PHP queues an `audio_token` cookie for signed-in accounts
+#     (middleware) and Turnstile-verified guests; the value is
+#     `<base64url md5>,<expires>` with the MAC over
+#     `expires . '/audiofile/' . ' ' . secret` -- the SAME literal
+#     prefix and secret this location hashes in its expression.
+#   - nginx splits the cookie on the comma into MAC + expiry
+#     (`secure_link $cookie_audio_token`), recomputes the MAC and
+#     compares. "" = missing/bad MAC (403), "0" = expired (410),
+#     "1" = serve.
+#   - The URI after the prefix is the file's path on the private
+#     `tracks` disk (`audio/<stream key>/audio.<ext>` -- see
+#     `tracks:rekey-audio-dirs`), so the alias resolves the exact
+#     file with sendfile and full Range support. PHP is out of the
+#     delivery path entirely; it stays in charge of everything that
+#     needs a decision (private tracks, downloads, peaks, embeds).
+#
+# The MAC covers the PREFIX (not `$uri`) on purpose: one cookie
+# validates the visitor's whole session of /audiofile/ fetches, the
+# way the PHP session already authorizes the fallback route.
+location ^~ /audiofile/ {
+    secure_link $cookie_audio_token;
+    secure_link_md5 "$secure_link_expires/audiofile/ __AUDIO_NGINX_SECRET__";
+
+    # No cookie, or a MAC that does not match: refuse. A 410 means
+    # the cookie was valid but expired -- the player's error path
+    # falls back to the PHP stream route, which re-mints nothing and
+    # just serves (the middleware refreshes the cookie on the next
+    # page or Livewire request).
+    if ($secure_link = "") { return 403; }
+    if ($secure_link = "0") { return 410; }
+
+    alias /app/storage/app/tracks/;
+
+    # Compressing audio breaks Range requests. gzip_types already
+    # excludes every audio type; this makes it explicit for this
+    # location.
+    gzip off;
+
+    # The same bandwidth shaping as the X-Accel-Redirect location:
+    # the first 2 MB fill the player's buffer at full speed, the
+    # rest is throttled to roughly a 320 kbps stream.
+    limit_rate_after 2m;
+    limit_rate 320k;
+
+    # Per-client connection cap (the same zone the PHP locations
+    # use): one visitor cannot hold the server with open streams.
+    limit_conn audiodl 6;
+
+    # The log STAYS ON: bytes served per client is the signal that
+    # tells a scraper from a listener. The URI reads
+    # /audiofile/... in the log, which is what identifies this
+    # delivery path.
+}

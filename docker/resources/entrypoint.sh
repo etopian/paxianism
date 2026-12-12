@@ -115,4 +115,25 @@ if [ "${CACHE_CONFIG:-false}" = "true" ]; then
     php artisan view:cache --ansi
 fi
 
+# --- the nginx direct-delivery secret (app container only) ------------
+# When AUDIO_NGINX_SECRET is set, substitute it into the secure_link
+# template and write the live location. PHP mints the `audio_token`
+# cookie with the SAME secret, so nginx can validate it locally and
+# serve /audiofile/... straight from the private disk (see
+# resources/nginx/audiofile.conf.template and
+# htdocs/app/Support/AudioToken.php). Generate the value with
+# `openssl rand -hex 32` -- hex only, because the value is substituted
+# with sed (which treats `/` and `&` as special).
+#
+# No secret set: NO file is written, the location does not exist and
+# `/audiofile/...` falls through to PHP. There is deliberately no live
+# location with a placeholder secret -- a well-known MAC secret would
+# let anyone read the private disk without the visibility rule.
+if [ -n "${AUDIO_NGINX_SECRET:-}" ] && [ -f /etc/nginx/audiofile.d/audiofile.conf.template ]; then
+    sed "s|__AUDIO_NGINX_SECRET__|${AUDIO_NGINX_SECRET}|g" \
+        /etc/nginx/audiofile.d/audiofile.conf.template \
+        > /etc/nginx/audiofile.d/audiofile.conf \
+        && echo "entrypoint: wrote the nginx secure_link location (AUDIO_NGINX_SECRET set)." >&2
+fi
+
 exec "$@"

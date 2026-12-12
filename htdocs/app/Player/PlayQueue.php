@@ -112,6 +112,7 @@ class PlayQueue
      *     duration_ms: ?int,
      *     is_public: bool,
      *     stream_key: ?string,
+     *     audio_file_url: ?string,
      * }>
      */
     public function rows(): array
@@ -390,6 +391,7 @@ class PlayQueue
      *     duration_ms: ?int,
      *     is_public: bool,
      *     stream_key: ?string,
+     *     audio_file_url: ?string,
      * }
      */
     private function row(Track $track, int $queueItemId): array
@@ -419,6 +421,11 @@ class PlayQueue
             // round trip. Only reaches rows the viewer may see
             // (the queue is filtered through the visibility rule).
             'stream_key' => $track->stream_key,
+            // The DIRECT nginx URL when this deployment carries the
+            // `secure_link` location (null otherwise -- the player
+            // then uses `/audio/<key>`). The visitor's audio_token
+            // cookie unlocks the location; see `App\Support\AudioToken`.
+            'audio_file_url' => $track->audioFileUrl(),
         ];
     }
 }

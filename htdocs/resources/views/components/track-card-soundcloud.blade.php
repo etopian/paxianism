@@ -250,6 +250,7 @@
                              NOT a JS one -- the CSP-safe Alpine build
                              cannot parse a comment inside an attribute. --}}
                         stream_key: @js($track->stream_key),
+audio_file_url: @js($track->audioFileUrl()),
                         is_public: @js($track->is_public),
                     })"
                     class="soundTitle__playButton flex h-[3.25rem] w-[3.25rem] lg:h-10 lg:w-10 shrink-0 items-center justify-center rounded-full bg-rose-500 text-white shadow-md transition hover:bg-rose-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-zinc-800"

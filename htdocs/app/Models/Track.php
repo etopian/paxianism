@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Concerns\BuildsSearchPayload;
 use App\Concerns\GeneratesUniqueTrackSlugs;
 use App\Enums\TrackLicense;
+use App\Support\AudioToken;
 use App\Support\CoverColorExtractor;
 use App\Support\MarkdownRenderer;
 use App\Support\StorageUrl;
@@ -82,6 +83,12 @@ use Laravel\Scout\Searchable;
 #[Fillable([
     'persona_id',
     'slug',
+    // The stream address. Server-minted (the upload, the saving
+    // hook) -- it is fillable because the upload knows the key
+    // BEFORE the row exists (the storage directory is named after
+    // it) and the model's `saving` hook keeps an explicitly set
+    // value. No client surface names it.
+    'stream_key',
     'title',
     'description',
     'audio_path',
@@ -581,6 +588,46 @@ class Track extends Model
     public function rotateStreamKey(): void
     {
         $this->forceFill(['stream_key' => bin2hex(random_bytes(20))])->saveQuietly();
+    }
+
+    /**
+     * The file extension for a stored audio MIME type, `mp3` for
+     * anything unrecognized (a valid, honest suffix beats none).
+     *
+     * Shared by the DOWNLOAD filename (`AudioStreamController`), the
+     * deterministic storage layout (`audio/<stream key>/audio.<ext>`
+     * -- the web server maps that address straight to the file) and
+     * the rekey command. One mapping, so a stored file and the URL
+     * that serves it can never disagree.
+     */
+    public static function extensionForMime(string $mimeType): string
+    {
+        return match (strtolower($mimeType)) {
+            'audio/mpeg' => 'mp3',
+            'audio/mp4' => 'm4a',
+            'audio/ogg' => 'ogg',
+            'audio/wav', 'audio/x-wav', 'audio/wave' => 'wav',
+            'audio/flac', 'audio/x-flac' => 'flac',
+            'audio/webm' => 'webm',
+            default => 'mp3',
+        };
+    }
+
+    /**
+     * The DIRECT nginx URL for the audio file, or null.
+     *
+     * Null when this deployment has no nginx `secure_link` location
+     * (`AUDIO_NGINX_SECRET` unset -- php artisan serve, the tests) or
+     * the file predates the stream-key storage layout (a random name
+     * in the flat `audio/` directory has no deterministic nginx
+     * address). The payload builders carry the null and the player
+     * then uses the PHP stream route, exactly as before. See
+     * `App\Support\AudioToken` for the cookie that unlocks the
+     * location.
+     */
+    public function audioFileUrl(): ?string
+    {
+        return AudioToken::urlForTrack($this);
     }
 
     public function isProcessed(): bool

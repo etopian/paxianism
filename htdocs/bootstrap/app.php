@@ -1,9 +1,11 @@
 <?php
 
 use App\Http\Middleware\EnsureUserIsEnabled;
+use App\Http\Middleware\MintAudioToken;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetTeamUrlDefaults;
 use App\Support\Appearance;
+use App\Support\AudioToken;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -26,8 +28,12 @@ return Application::configure(basePath: dirname(__DIR__))
         // Livewire's `wire:navigate` swap from stripping the `dark`
         // class and flashing the page in light mode.
         // See `App\Support\Appearance`.
+        // The audio_token cookie is on the exception list too: nginx
+        // validates its value verbatim (`App\Support\AudioToken`),
+        // an encrypted blob would fail the secure_link MAC check.
         $middleware->encryptCookies(except: [
             Appearance::COOKIE,
+            AudioToken::COOKIE,
         ]);
 
         $middleware->web(append: [
@@ -38,6 +44,11 @@ return Application::configure(basePath: dirname(__DIR__))
             // out, so a suspended user cannot keep using a session
             // that was opened before the suspension.
             EnsureUserIsEnabled::class,
+            // Mints the `audio_token` cookie that lets nginx serve
+            // the audio bytes directly (`App\Support\AudioToken`).
+            // After `EnsureUserIsEnabled`: a suspended account is
+            // logged out before it can collect a fresh token.
+            MintAudioToken::class,
             // Adds the Content-Security-Policy and the other
             // hardening headers. It runs AFTER Laravel's
             // `FrameGuard` (which sets X-Frame-Options), and the

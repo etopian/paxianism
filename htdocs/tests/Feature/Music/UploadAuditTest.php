@@ -109,6 +109,14 @@ class UploadAuditTest extends TestCase
             // orphan track row it is about to delete -- one file per
             // row, path taken from the row itself.
             'app/Console/Commands/CheckAudioIntegrity.php',
+            // Audio rekey (`tracks:rekey-audio-dirs`): moves each
+            // track's audio into its stream-key directory. Deletes
+            // ONLY the ORIGINAL it just copied and size-verified
+            // (the new copy is the authoritative one, and the column
+            // already points at it) -- one file per track, path taken
+            // from the row itself, never a wildcard, never a
+            // directory. A failed copy leaves the original untouched.
+            'app/Console/Commands/RekeyAudioDirectories.php',
             // Profile / community / article image replacement:
             // each of these deletes ONLY the previous image of the
             // row it is updating (the path comes from the row
