@@ -139,6 +139,9 @@ class PersonaManagePageTest extends TestCase
             ->get(route('personas.manage', $persona))
             ->assertOk()
             ->assertSee('personas-member-row', false)
-            ->assertSee($member->name, false);
+            // The needle has to be escaped the same way the view
+            // escapes it: a factory name with an apostrophe ("Ms.
+            // Abigale O'Connell") is rendered as O&#039;Connell.
+            ->assertSee($member->name);
     }
 }

@@ -768,6 +768,79 @@ class PlayQueueTest extends TestCase
         );
     }
 
+    public function test_the_queue_can_be_replaced_with_a_playlists_tracks_and_starts_playing(): void
+    {
+        // The "replace" answer of the "Add to play queue" dialog:
+        // the playlist's tracks BECOME the queue (in the
+        // playlist's order) and the FIRST track starts playing.
+        $user = User::factory()->create();
+        $playing = Track::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'Playing']);
+        $first = Track::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'First']);
+        $second = Track::factory()->for(PersonaTest::personaOf($user))->create(['title' => 'Second']);
+
+        $component = Livewire::actingAs($user)->test(GlobalPlayer::class);
+        $component->call('addToQueue', $playing->id);
+
+        $component->call('playTracksAsQueue', [$first->id, $second->id])
+            ->assertDispatched('track-selected', id: $first->id)
+            ->assertDispatched('track-selected', keepQueue: true);
+
+        // The old queue is GONE: the playlist's tracks are the
+        // whole queue, in the playlist's order.
+        $this->assertSame(
+            [$first->id, $second->id],
+            $user->queueItems()->pluck('track_id')->map(fn ($id): int => (int) $id)->all(),
+            'The playlist must REPLACE the queue, in the playlist\'s order.',
+        );
+
+        // The event carries the full payload, so the bar shows
+        // the track that started playing.
+        $component->assertDispatched('track-selected', slug: $first->slug, title: 'First');
+    }
+
+    public function test_replacing_the_queue_drops_tracks_the_viewer_cannot_see(): void
+    {
+        // A stranger's PRIVATE track must never slip into the
+        // queue through the replace call -- the same rule as
+        // every other queue path.
+        $user = User::factory()->create();
+        $stranger = User::factory()->create();
+        $private = Track::factory()->for(PersonaTest::personaOf($stranger))->private()->create();
+        $public = Track::factory()->for(PersonaTest::personaOf($user))->create();
+
+        Livewire::actingAs($user)
+            ->test(GlobalPlayer::class)
+            ->call('playTracksAsQueue', [$private->id, $public->id]);
+
+        $this->assertSame(
+            [$public->id],
+            $user->queueItems()->pluck('track_id')->map(fn ($id): int => (int) $id)->all(),
+            'The private track must be dropped, the public one kept.',
+        );
+    }
+
+    public function test_replacing_the_queue_with_only_invisible_tracks_is_a_no_op(): void
+    {
+        // A playlist the user cannot hear must not THROWN AWAY
+        // the queue they are listening to.
+        $user = User::factory()->create();
+        $stranger = User::factory()->create();
+        $private = Track::factory()->for(PersonaTest::personaOf($stranger))->private()->create();
+        $kept = Track::factory()->for(PersonaTest::personaOf($user))->create();
+
+        $component = Livewire::actingAs($user)->test(GlobalPlayer::class);
+        $component->call('addToQueue', $kept->id);
+
+        $component->call('playTracksAsQueue', [$private->id])
+            ->assertNotDispatched('track-selected');
+
+        $this->assertSame(
+            [$kept->id],
+            $user->queueItems()->pluck('track_id')->map(fn ($id): int => (int) $id)->all(),
+            'The queue must survive a replace that has nothing to put in its place.',
+        );
+    }
+
     public function test_the_in_app_layout_mounts_exactly_one_global_player(): void
     {
         // The in-app layout used to mount the player TWICE
@@ -992,10 +1065,13 @@ class PlayQueueTest extends TestCase
             ->call('openQueue')
             ->html();
 
+        // The first control inside the actions container is the
+        // "open the track" link (it sits left of the move-up
+        // chevron), so the container is anchored on it.
         $this->assertSame(
             1,
             preg_match(
-                '/<div class="([^"]*)">\s*<button[^>]*data-test="queue-panel-item-up"/',
+                '/<div class="([^"]*)">\s*<a[^>]*data-test="queue-panel-item-link"/',
                 $html,
                 $matches,
             ),
@@ -1046,5 +1122,86 @@ class PlayQueueTest extends TestCase
                 'the '.$action.' button must be a circle',
             );
         }
+
+        // The link that opens the track's page is a circle too.
+        $this->assertSame(
+            1,
+            preg_match(
+                '/<a[^>]*class="([^"]*)"[^>]*data-test="queue-panel-item-link"/',
+                $html,
+                $matches,
+            ),
+            'the link must be found',
+        );
+
+        $this->assertStringContainsString(
+            'rounded-full',
+            $matches[1],
+            'the link must be a circle',
+        );
+    }
+
+    /**
+     * The row carries a LINK that opens the track's own page.
+     *
+     * It sits LEFT of the move-up chevron, it is an icon-only
+     * control (so it carries a tooltip) and its href is built by
+     * the SERVER from the LIVE track -- a renamed track or persona
+     * must never hand out a stale address. `wire:navigate` keeps
+     * the music playing: the global player is persisted.
+     */
+    public function test_the_queue_row_links_to_the_track_page(): void
+    {
+        $user = User::factory()->create();
+        $persona = PersonaTest::personaOf($user);
+        $track = Track::factory()->for($persona)->create();
+
+        (new AddToQueue)->execute($user->id, $track);
+
+        $html = Livewire::actingAs($user)
+            ->test(GlobalPlayer::class)
+            ->call('openQueue')
+            ->html();
+
+        $expected = route('tracks.show', ['persona' => $persona->slug, 'track' => $track->slug]);
+
+        $this->assertSame(
+            1,
+            preg_match(
+                '/<a[^>]*href="([^"]*)"[^>]*data-test="queue-panel-item-link"/',
+                $html,
+                $matches,
+            ),
+            'the row link must be found',
+        );
+
+        $this->assertSame($expected, html_entity_decode($matches[1]));
+
+        // An icon-only control carries a tooltip.
+        $this->assertStringContainsString('title="Open track"', $html);
+
+        // It sits LEFT of the move-up chevron.
+        $this->assertLessThan(
+            strpos($html, 'data-test="queue-panel-item-up"'),
+            strpos($html, 'data-test="queue-panel-item-link"'),
+            'the link must come before the move-up button',
+        );
+
+        // The click goes through the player's own handler (NOT a
+        // plain wire:navigate): the open modal has to be closed
+        // before the swap, or the persisted `<dialog>` would stop
+        // being modal and the panel could never be opened again.
+        $this->assertSame(
+            1,
+            preg_match(
+                '/<a([^>]*)data-test="queue-panel-item-link"/',
+                $html,
+                $anchor,
+            ),
+            'the row link must be found',
+        );
+
+        $this->assertStringContainsString('x-on:click="openTrackFromQueue($event)"', $anchor[1]);
+        $this->assertStringNotContainsString('wire:navigate', $anchor[1]);
     }
 }

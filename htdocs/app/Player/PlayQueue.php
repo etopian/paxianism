@@ -113,6 +113,7 @@ class PlayQueue
      *     is_public: bool,
      *     stream_key: ?string,
      *     audio_file_url: ?string,
+     *     url: string,
      * }>
      */
     public function rows(): array
@@ -392,6 +393,7 @@ class PlayQueue
      *     is_public: bool,
      *     stream_key: ?string,
      *     audio_file_url: ?string,
+     *     url: string,
      * }
      */
     private function row(Track $track, int $queueItemId): array
@@ -426,6 +428,18 @@ class PlayQueue
             // then uses `/audio/<key>`). The visitor's audio_token
             // cookie unlocks the location; see `App\Support\AudioToken`.
             'audio_file_url' => $track->audioFileUrl(),
+            // The TRACK PAGE of the row, for the "open the track"
+            // link in the queue panel. It is built from the LIVE
+            // track (and its loaded persona), so a renamed track
+            // or a renamed persona never hands out a stale link --
+            // and it costs no extra query, the persona is already
+            // loaded for the row. Only rows the viewer may see
+            // reach this point (the queue is filtered through the
+            // visibility rule above).
+            'url' => route('tracks.show', [
+                'persona' => $track->persona->slug,
+                'track' => $track->slug,
+            ]),
         ];
     }
 }

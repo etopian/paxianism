@@ -488,6 +488,49 @@ class JsModulesTest extends TestCase
         $this->assertStringContainsString("this.\$wire.call('addTracksToQueue', ids);", $module);
     }
 
+    public function test_global_player_listens_for_the_playlist_queue_replace_event(): void
+    {
+        // The OTHER answer of the "Add to play queue" dialog:
+        // replace the queue with the playlist's tracks and start
+        // playing the first one. The server swaps the queue and
+        // dispatches `track-selected` for the first track.
+        $module = (string) file_get_contents(base_path('resources/js/player/global-player.js'));
+
+        $this->assertStringContainsString(
+            "window.addEventListener('playlist-queue-replace'",
+            $module,
+            'The player must listen for the replace answer of the playlist queue dialog.',
+        );
+
+        $this->assertStringContainsString(
+            "this.\$wire.call('playTracksAsQueue', ids);",
+            $module,
+            'The replace answer must reach the server through playTracksAsQueue.',
+        );
+
+        // The button scope on the playlist page asks FIRST and
+        // answers through two events.
+        $scope = (string) file_get_contents(base_path('resources/js/playlist-editor.js'));
+
+        $this->assertStringContainsString(
+            'askReplace: false,',
+            $scope,
+            'The button must keep the dialog state.',
+        );
+
+        $this->assertStringContainsString(
+            "window.dispatchAppEvent('playlist-queue-replace'",
+            $scope,
+            'The "replace" answer must dispatch the replace event.',
+        );
+
+        $this->assertStringContainsString(
+            "window.dispatchAppEvent('playlist-queued'",
+            $scope,
+            'The "append" answer must keep dispatching the append event.',
+        );
+    }
+
     public function test_the_queue_button_lights_up_when_the_track_is_queued(): void
     {
         // The queue belongs to the global player, which lives in a

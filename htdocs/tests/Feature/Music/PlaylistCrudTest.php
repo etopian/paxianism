@@ -349,6 +349,67 @@ class PlaylistCrudTest extends TestCase
         $this->assertStringNotContainsString('Add to player', $html);
     }
 
+    public function test_the_add_to_player_button_asks_before_replacing_the_queue(): void
+    {
+        // The FIRST click opens the "replace the queue?"
+        // confirmation: the user decides between replacing the
+        // queue (and playing the first track) and appending the
+        // playlist at the END of it.
+        $user = User::factory()->create();
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($user))->create(['is_public' => true]);
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create();
+
+        (new ManagePlaylistTracks)->add($playlist, $track);
+
+        $html = Livewire::actingAs($user)
+            ->test(PlaylistShow::class, ['persona' => $playlist->persona, 'playlist' => $playlist])
+            ->assertOk()
+            ->html();
+
+        // The confirmation is in the markup, hidden until the
+        // button is clicked (Alpine `x-show`).
+        $this->assertStringContainsString(
+            'data-test="playlist-queue-replace-dialog"',
+            $html,
+            'The button must carry the confirmation dialog in its markup.',
+        );
+
+        // The two answers are real buttons: replace + play, or
+        // append at the end.
+        $this->assertStringContainsString('data-test="playlist-queue-replace-confirm"', $html);
+        $this->assertStringContainsString('data-test="playlist-queue-replace-append"', $html);
+
+        // The dialog wording names BOTH options, for a playlist
+        // AND for an album (the same page renders both).
+        $this->assertStringContainsString('Replace the queue?', $html);
+        $this->assertStringContainsString('Add to end', $html);
+
+        // The answers are scope methods, not inline function
+        // bodies (the CSP-safe Alpine build could not parse
+        // those).
+        $this->assertStringContainsString('x-on:click="replace()"', $html);
+        $this->assertStringContainsString('x-on:click="append()"', $html);
+
+        // The dialog is closed by default.
+        $this->assertStringContainsString('askReplace', $html);
+    }
+
+    public function test_the_empty_playlist_has_no_queue_dialog(): void
+    {
+        // The button (and with it the confirmation) is not
+        // rendered for an empty playlist.
+        $owner = User::factory()->create();
+        $playlist = Playlist::factory()->for(PersonaTest::personaOf($owner))->create(['is_public' => true]);
+
+        $html = Livewire::actingAs($owner)
+            ->test(PlaylistShow::class, ['persona' => $playlist->persona, 'playlist' => $playlist])
+            ->assertOk()
+            ->html();
+
+        $this->assertStringNotContainsString('data-test="playlist-add-to-player"', $html);
+        $this->assertStringNotContainsString('data-test="playlist-queue-replace-dialog"', $html);
+    }
+
     public function test_the_playlist_page_has_an_icon_toolbar(): void
     {
         $owner = User::factory()->create();

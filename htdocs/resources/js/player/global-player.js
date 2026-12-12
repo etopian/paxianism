@@ -208,6 +208,9 @@ export function registerGlobalPlayer(Alpine) {
         // server (`reorderQueue`), which persists it and re-renders
         // the list.
         queueDragId: null,
+        // Whether the `livewire:navigated` safety net (see
+        // `init()`) is already installed for this instance.
+        _navigatedGuardInstalled: false,
         queueDropTargetId: null,
         queueDropPosition: 'before',
 
@@ -369,6 +372,24 @@ export function registerGlobalPlayer(Alpine) {
                 }
             });
 
+            // SAFETY NET for the bug `openTrackFromQueue()`
+            // prevents: an OPEN modal that got MOVED by a
+            // `wire:navigate` swap is no longer modal (it dropped
+            // out of the top layer), and Flux still believes it is
+            // open. Close it, so a page can never be left with a
+            // stuck panel and a locked scroll.
+            if (! this._navigatedGuardInstalled) {
+                this._navigatedGuardInstalled = true;
+
+                document.addEventListener('livewire:navigated', () => {
+                    const dialog = this._queueDialog();
+
+                    if (dialog && dialog.open && ! dialog.matches(':modal')) {
+                        dialog.close();
+                    }
+                });
+            }
+
             // Keep the layout's bottom padding in sync with the
             // actual player height. The layouts use
             // `padding-bottom: calc(var(--player-height) + 1rem)`,
@@ -472,6 +493,17 @@ export function registerGlobalPlayer(Alpine) {
                 const ids = e.detail && e.detail.ids;
                 if (! Array.isArray(ids) || ids.length === 0) return;
                 this.$wire.call('addTracksToQueue', ids);
+            });
+
+            // The OTHER answer of the playlist page's "Add to play
+            // queue" dialog: REPLACE the queue with the playlist's
+            // tracks and start playing the first one. The server
+            // does the swap and dispatches `track-selected` for the
+            // first track, which this player picks up below.
+            window.addEventListener('playlist-queue-replace', (e) => {
+                const ids = e.detail && e.detail.ids;
+                if (! Array.isArray(ids) || ids.length === 0) return;
+                this.$wire.call('playTracksAsQueue', ids);
             });
 
             // When a track card dispatches `track-download-request`
@@ -2755,6 +2787,94 @@ export function registerGlobalPlayer(Alpine) {
         // plain `@click` handler.
         openQueue() {
             this.$wire.call('openQueue');
+        },
+
+        // The queue panel's Flux modal, as a DOM node.
+        //
+        // There is exactly ONE global player per page, and the
+        // modal carries `data-modal="queue-modal"`, so the lookup
+        // goes through the document (the panel may be rendered
+        // outside `this.$root` when the layout mounts it).
+        _queueDialog() {
+            return document.querySelector('dialog[data-modal="queue-modal"]');
+        },
+
+        // Close the queue panel on the CLIENT, synchronously.
+        //
+        // Flux's modal watches the `<dialog>`'s `open` attribute:
+        // `close()` makes it drop the state, unlock the page
+        // scroll and dispatch `input` / `change` (which is what
+        // `wire:model` listens to), so the client half of the
+        // close needs no Livewire round trip.
+        _closeQueueModal() {
+            const dialog = this._queueDialog();
+
+            if (dialog && dialog.open) {
+                dialog.close();
+            }
+        },
+
+        // The "open the track" link of a queue row.
+        //
+        // THE BUG THIS PREVENTS: navigating with `wire:navigate`
+        // FROM INSIDE the open modal. The player is `@persist`ed,
+        // so Livewire's swap MOVES the panel's `<dialog>` to the
+        // new page -- and an open native dialog that is moved in
+        // the DOM drops out of the top layer (it stops being
+        // modal) while Flux's state still says "open". The result
+        // is a panel that can never be opened again: the next
+        // "Queue" click sets `showQueue` to a value the server
+        // already holds, so nothing changes and nothing opens.
+        //
+        // So the modal is closed FIRST -- on the client right
+        // away, and on the SERVER before the navigation starts,
+        // so `showQueue` is really `false` on the other side --
+        // and only then does the in-app navigation run. The music
+        // keeps playing (the player is persisted) and the panel
+        // stays usable afterwards.
+        openTrackFromQueue(event) {
+            if (! event) return;
+
+            // A modified click (new tab / new window / download)
+            // is the BROWSER's business: leave the panel open and
+            // let the anchor do its native job.
+            const plainLeftClick = event.button === 0
+                && ! event.metaKey && ! event.ctrlKey && ! event.shiftKey && ! event.altKey;
+
+            const link = event.currentTarget;
+            const url = link ? link.getAttribute('href') : null;
+
+            if (! plainLeftClick || ! url) return;
+
+            event.preventDefault();
+
+            // 1. the client half, synchronously -- the panel
+            //    disappears before anything is swapped;
+            this._closeQueueModal();
+
+            // 2. the server half, then the navigation. The state
+            //    has to be false BEFORE the swap, otherwise the
+            //    persisted component would carry `showQueue: true`
+            //    into the new page and the panel could not be
+            //    opened again.
+            const navigate = () => {
+                if (window.Livewire && typeof window.Livewire.navigate === 'function') {
+                    window.Livewire.navigate(url);
+                } else {
+                    window.location.href = url;
+                }
+            };
+
+            if (this.$wire && typeof this.$wire.set === 'function') {
+                Promise.resolve(this.$wire.set('showQueue', false))
+                    // A failed round trip must never strand the
+                    // click: the panel is already closed on the
+                    // client, so navigate anyway.
+                    .catch(() => {})
+                    .then(navigate);
+            } else {
+                navigate();
+            }
         },
     }));
 }

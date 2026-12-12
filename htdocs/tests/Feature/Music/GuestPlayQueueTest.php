@@ -222,6 +222,30 @@ class GuestPlayQueueTest extends TestCase
             ->assertCount('queue', 0);
     }
 
+    public function test_a_guest_can_replace_the_queue_with_a_playlists_tracks(): void
+    {
+        // The guest's queue lives in the SESSION -- the replace
+        // answer of the playlist dialog works for them too.
+        $owner = User::factory()->create();
+        $first = Track::factory()->for(PersonaTest::personaOf($owner))->create();
+        $second = Track::factory()->for(PersonaTest::personaOf($owner))->create();
+        $third = Track::factory()->for(PersonaTest::personaOf($owner))->create();
+
+        $component = Livewire::test(GlobalPlayer::class);
+
+        // Something is already queued.
+        $component->call('addToQueue', $third->id);
+
+        $component->call('playTracksAsQueue', [$first->id, $second->id])
+            ->assertDispatched('track-selected', id: $first->id);
+
+        $this->assertSame(
+            [$first->id, $second->id],
+            session(PlayQueue::SESSION_KEY),
+            'The playlist must replace the guest\'s session queue, in order.',
+        );
+    }
+
     public function test_a_guest_cannot_save_the_queue_as_a_playlist(): void
     {
         $track = Track::factory()->create();

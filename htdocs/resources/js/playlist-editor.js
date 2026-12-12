@@ -28,9 +28,41 @@ export function registerPlaylistEditor(Alpine) {
         ids: config.ids ?? parseJson(config.idsJson) ?? [],
         // True while the button shows "Added".
         added: false,
+        // Whether the "replace the queue?" confirmation is open.
+        askReplace: false,
 
+        // The FIRST click: ask what to do with the current
+        // queue. (A playlist with no tracks never reaches this
+        // point -- the button is not rendered for one.)
         queue() {
+            if (this.ids.length === 0) return;
+
+            this.askReplace = true;
+        },
+
+        // "No" -- keep the queue, append the playlist at the END.
+        // The answer also closes the dialog and lights the button
+        // up, exactly like the append-only behaviour used to.
+        append() {
+            this.askReplace = false;
+
             window.dispatchAppEvent('playlist-queued', { ids: this.ids });
+
+            this.added = true;
+
+            setTimeout(() => {
+                this.added = false;
+            }, 2500);
+        },
+
+        // "Yes" -- throw the current queue away, put the
+        // playlist's tracks in its place and start playing the
+        // first one. The server (`playTracksAsQueue`) does the
+        // swap and dispatches `track-selected`.
+        replace() {
+            this.askReplace = false;
+
+            window.dispatchAppEvent('playlist-queue-replace', { ids: this.ids });
 
             this.added = true;
 

@@ -136,33 +136,90 @@
                 @endif
 
                 {{-- "Add to play queue": every track of the playlist
-                     joins the global player's queue, in the
-                     playlist's order, at the END of the queue
-                     (nothing that is already queued is thrown
-                     away).
+                     can join the global player's queue.
 
-                     Client-side only: the button dispatches a
-                     window event and the global player's Alpine
-                     layer does the server call -- the same
-                     pattern the track cards use for their "Add to
-                     queue" button.
+                     The FIRST click asks what to do with the
+                     queue: REPLACE it with the playlist's tracks
+                     (and start playing the first one), or ADD
+                     them to the END of it. The dialog is a plain
+                     Alpine popover on purpose -- NOT a Flux
+                     modal: a modal that is open while the user
+                     `wire:navigate`s away gets moved by the swap
+                     and breaks (the queue-panel lesson).
+
+                     Client-side only: the answers dispatch window
+                     events and the global player's Alpine layer
+                     does the server calls -- the same pattern the
+                     track cards use for their "Add to queue"
+                     button.
 
                      Guests can use it too: their queue lives in
                      the session, so it survives the navigation
                      just like a signed-in user's queue does. --}}
                 @if (! $this->tracks->isEmpty())
-                    <button
-                        type="button"
+                    <div
+                        class="relative"
                         x-data="playlistQueueButton({ idsJson: @js(json_encode($this->tracks->pluck('id')->all())) })"
-                        x-on:click="queue()"
-                        class="inline-flex items-center gap-1.5 rounded-md bg-rose-500 px-3 py-1.5 text-sm font-medium text-white shadow-sm transition hover:bg-rose-600 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:ring-offset-2 dark:focus:ring-offset-zinc-900"
-                        data-test="playlist-add-to-player"
+                        x-on:click.outside="askReplace = false"
+                        x-on:keydown.escape.window="askReplace = false"
                     >
-                        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                            <path d="M3 10h11v2H3zm0-4h11v2H3zm0 8h7v2H3zm14-1.5l5 3-5 3z"/>
-                        </svg>
-                        <span x-text="added ? @js(__('Added to queue')) : @js(__('Add to play queue'))">{{ __('Add to play queue') }}</span>
-                    </button>
+                        <button
+                            type="button"
+                            x-on:click="queue()"
+                            class="inline-flex items-center gap-1.5 rounded-md bg-rose-500 px-3 py-1.5 text-sm font-medium text-white shadow-sm transition hover:bg-rose-600 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:ring-offset-2 dark:focus:ring-offset-zinc-900"
+                            data-test="playlist-add-to-player"
+                        >
+                            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <path d="M3 10h11v2H3zm0-4h11v2H3zm0 8h7v2H3zm14-1.5l5 3-5 3z"/>
+                            </svg>
+                            <span x-text="added ? @js(__('Added to queue')) : @js(__('Add to play queue'))">{{ __('Add to play queue') }}</span>
+                        </button>
+
+                        {{-- The confirmation. Under the button
+                             (the same treatment as the share
+                             drop-down). --}}
+                        <div
+                            x-show="askReplace"
+                            x-cloak
+                            x-transition
+                            class="absolute left-0 top-full z-20 mt-2 w-64 rounded-lg border border-zinc-200 bg-white p-4 shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
+                            data-test="playlist-queue-replace-dialog"
+                        >
+                            <p class="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                                {{ __('Replace the queue?') }}
+                            </p>
+                            <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                                {{ __('Playing this :noun replaces the tracks you have queued. You can also add them to the end of the queue instead.', ['noun' => $noun]) }}
+                            </p>
+
+                            <div class="mt-3 flex items-center justify-end gap-2">
+                                {{-- "No" -- append at the END, keep
+                                     what is queued. --}}
+                                <button
+                                    type="button"
+                                    x-on:click="append()"
+                                    class="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                                    data-test="playlist-queue-replace-append"
+                                >
+                                    <flux:icon.plus class="h-3.5 w-3.5" />
+                                    {{ __('Add to end') }}
+                                </button>
+
+                                {{-- "Yes" -- clear the queue, put
+                                     the playlist's tracks in its
+                                     place and start the first one. --}}
+                                <button
+                                    type="button"
+                                    x-on:click="replace()"
+                                    class="inline-flex items-center gap-1.5 rounded-md bg-rose-500 px-2.5 py-1.5 text-xs font-medium text-white transition hover:bg-rose-600 focus:outline-none focus:ring-2 focus:ring-rose-500"
+                                    data-test="playlist-queue-replace-confirm"
+                                >
+                                    <flux:icon.play class="h-3.5 w-3.5" />
+                                    {{ __('Replace') }}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
                 @endif
 
                 {{-- Delete the playlist (owner only) --}}

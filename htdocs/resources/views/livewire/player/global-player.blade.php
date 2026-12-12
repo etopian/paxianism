@@ -746,11 +746,43 @@
                              meant they were invisible until the
                              pointer happened to be on the row --
                              and never visible at all on a touch
-                             screen. Each of the three is a CIRCLE
-                             (a round button), so they read as
-                             three controls and not as loose
-                             glyphs. --}}
+                             screen. Each of them is a CIRCLE
+                             (a round control), so they read as
+                             controls and not as loose glyphs. --}}
                         <div class="flex shrink-0 items-center gap-1">
+                            {{-- Open the track's own page. A LINK
+                                 (not a button): it carries the URL the
+                                 server built from the LIVE track, so a
+                                 renamed track or persona never hands
+                                 out a stale address. It sits LEFT of
+                                 the move-up chevron.
+
+                                 The click goes through
+                                 `openTrackFromQueue()` instead of a
+                                 plain `wire:navigate`: the modal has to
+                                 be CLOSED before the swap (an open
+                                 `<dialog>` that the `@persist`ed player
+                                 carries into the new page stops being
+                                 modal, and the panel can then never be
+                                 opened again). The method closes it,
+                                 sets `showQueue` to false and then
+                                 navigates in-app, so the music keeps
+                                 playing. A modified click (new tab)
+                                 is left to the browser. --}}
+                            <a
+                                href="{{ $item['url'] }}"
+                                x-on:click="openTrackFromQueue($event)"
+                                draggable="false"
+                                class="flex h-7 w-7 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-600 transition hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-700"
+                                aria-label="{{ __('Open :title', ['title' => $item['title']]) }}"
+                                title="{{ __('Open track') }}"
+                                data-test="queue-panel-item-link"
+                            >
+                                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/>
+                                </svg>
+                            </a>
+
                             <button
                                 type="button"
                                 wire:click="moveQueueItemUp({{ $item['queue_item_id'] ?? $item['id'] }})"

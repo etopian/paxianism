@@ -278,4 +278,90 @@ class GlobalPlayerQueueTest extends TestCase
             'The "now playing" strip must be hidden when the queue is empty -- after "Clear" the panel must show nothing but its empty state',
         );
     }
+
+    /**
+     * The "open the track" link of a queue row must CLOSE the
+     * panel before it navigates.
+     *
+     * The player is `@persist`ed, so a `wire:navigate` swap MOVES
+     * the panel's `<dialog>` into the new page -- and an OPEN
+     * native dialog that is moved drops out of the top layer
+     * (it stops being modal) while Flux still thinks it is open.
+     * The panel can then never be opened again.
+     */
+    public function test_the_queue_row_link_closes_the_panel_before_navigating(): void
+    {
+        $module = $this->module();
+
+        $this->assertStringContainsString(
+            'openTrackFromQueue(event) {',
+            $module,
+            'The player must expose the queue row link handler',
+        );
+
+        // The modal is found by its Flux name and closed on the
+        // client, synchronously.
+        $this->assertStringContainsString(
+            "document.querySelector('dialog[data-modal=\"queue-modal\"]')",
+            $module,
+            'The handler must find the queue panel dialog',
+        );
+
+        $this->assertStringContainsString(
+            'this._closeQueueModal();',
+            $module,
+            'The modal must be closed on the client before anything is swapped',
+        );
+
+        // ...and on the SERVER, before the navigation runs: a
+        // persisted `showQueue: true` would leave the panel
+        // un-openable on the next page.
+        $this->assertStringContainsString(
+            'this.$wire.set(\'showQueue\', false)',
+            $module,
+            'The server state must be set to false before the navigation',
+        );
+
+        // The navigation itself is the IN-APP one, so the music
+        // keeps playing (the player is persisted).
+        $this->assertStringContainsString(
+            'window.Livewire.navigate(url);',
+            $module,
+            'The handler must navigate in-app',
+        );
+
+        // A modified click (new tab / new window) stays the
+        // browser's business.
+        $this->assertStringContainsString(
+            '! event.metaKey && ! event.ctrlKey && ! event.shiftKey && ! event.altKey',
+            $module,
+            'A modified click must be left to the browser',
+        );
+
+        // The safety net for any OTHER navigation out of the open
+        // panel: a dialog that is open but no longer modal is
+        // closed after the swap.
+        $this->assertStringContainsString(
+            "document.addEventListener('livewire:navigated'",
+            $module,
+            'The player must watch for a stale, non-modal dialog after a swap',
+        );
+
+        $this->assertStringContainsString(
+            'dialog.open && ! dialog.matches(\':modal\')',
+            $module,
+            'A dialog that survived the swap without being modal must be closed',
+        );
+
+        // The row link must NOT carry wire:navigate any more.
+        $view = file_get_contents(resource_path('views/livewire/player/global-player.blade.php'));
+
+        $this->assertIsString($view, 'The global player view must be readable.');
+
+        $this->assertStringContainsString(
+            'x-on:click="openTrackFromQueue($event)"',
+            $view,
+            'The row link must go through the player handler',
+        );
+    }
 }

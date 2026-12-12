@@ -58,6 +58,39 @@
     ::file-selector-button {
         border-color: var(--color-gray-200, currentColor);
     }
+
+    /* EVERY BUTTON IS CLICKABLE: show the hand (pointer) cursor.
+
+       Browsers only give `<a href>` a pointer by default; a
+       `<button>` keeps the ARROW, which makes a perfectly
+       working control look inert. This one rule covers every
+       button shape the app renders: a plain `<button>`, a Flux
+       button (it renders a real `<button>`), a button-like
+       input, a `role="button"` element, a `<summary>` and any
+       element that carries a Livewire `wire:click`.
+
+       It lives in the BASE layer on purpose: a `cursor-*`
+       utility on a control still wins, so the deliberate
+       cursors keep working -- `cursor-grab` on a draggable
+       row, `cursor-zoom-in` on the cover lightbox,
+       `cursor-default` / `cursor-not-allowed` on a disabled
+       control. */
+    button:not(:disabled),
+    input[type='button']:not(:disabled),
+    input[type='submit']:not(:disabled),
+    input[type='reset']:not(:disabled),
+    [role='button']:not([aria-disabled='true']),
+    summary,
+    [wire\:click] {
+        cursor: pointer;
+    }
+
+    /* A control the user cannot use says so with the cursor. */
+    button:disabled,
+    input:disabled,
+    [role='button'][aria-disabled='true'] {
+        cursor: not-allowed;
+    }
 }
 
 [data-flux-field]:not(ui-radio, ui-checkbox) {

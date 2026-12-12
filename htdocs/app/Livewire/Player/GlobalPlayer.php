@@ -78,6 +78,7 @@ class GlobalPlayer extends Component
      *     is_public: bool,
      *     stream_key: ?string,
      *     audio_file_url: ?string,
+     *     url: string,
      * }>
      */
     public array $queue = [];
@@ -776,6 +777,53 @@ class GlobalPlayer extends Component
         }
 
         $this->refreshQueue();
+    }
+
+    /**
+     * REPLACE the queue with the given tracks and start playing
+     * the first one.
+     *
+     * The playlist page's "Add to play queue" button asks first
+     * (`Replace the queue` / `Add to the end`): this is the
+     * "replace" answer. Everything that was queued is gone, the
+     * playlist's tracks become the whole queue in the playlist's
+     * order, and playback starts on the FIRST track.
+     *
+     * The tracks the viewer may not see are dropped (the same
+     * visibility rule as every other queue path), and an empty
+     * result is a silent no-op -- there is nothing to replace the
+     * queue with, and the user's queue must survive a playlist
+     * they cannot hear.
+     *
+     * Guests are supported: their queue lives in the session.
+     *
+     * @param  list<int>  $trackIds
+     */
+    public function playTracksAsQueue(array $trackIds): void
+    {
+        $ids = array_values(array_unique(array_map('intval', $trackIds)));
+        $visible = $this->visibleTracks($ids);
+
+        // The caller's order is the queue's order (not the natural
+        // DB order) -- the playlist's tracklist is the point.
+        $orderedIds = array_values(array_filter(
+            $ids,
+            fn (int $id): bool => isset($visible[$id]),
+        ));
+
+        if ($orderedIds === []) {
+            return;
+        }
+
+        $this->playQueue()->replace($orderedIds);
+        $this->refreshQueue();
+
+        // Start playing the first track. `playFromQueue()` builds
+        // the FULL `track-selected` payload (id, slug, title,
+        // artist, duration, cover, stream key) and flags it with
+        // `keepQueue: true`, so the Alpine player leaves the queue
+        // we just wrote exactly as it is.
+        $this->playFromQueue($orderedIds[0]);
     }
 
     /**
