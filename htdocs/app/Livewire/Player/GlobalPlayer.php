@@ -219,6 +219,33 @@ class GlobalPlayer extends Component
     }
 
     /**
+     * Mint a fresh `audio_token` cookie NOW -- the player asks for
+     * this on the fetch-failure path, which is the only moment the
+     * CLIENT can detect an expiry: the cookie is httpOnly, so the
+     * browser cannot read its own expiry, and the trigger is
+     * per-browser TIME rather than a server EVENT, so neither a
+     * broadcast nor a proactive timer is used. Once the fresh cookie
+     * has landed, the direct URLs already sitting in the page's
+     * payloads work again on the next load -- the URL never embeds
+     * the token, only the cookie carries it.
+     *
+     * The checks mirror the minting rules everywhere else: the
+     * feature must be on, the visitor must be someone the cookie is
+     * minted for at all (a signed-in account or a Turnstile-verified
+     * guest -- availableToVisitor()), and `needsMint()` keeps a
+     * still-valid cookie from being churned. Anything else is a
+     * silent no-op.
+     */
+    public function refreshAudioToken(): void
+    {
+        if (AudioToken::enabled()
+            && AudioToken::availableToVisitor()
+            && AudioToken::needsMint()) {
+            AudioToken::mint();
+        }
+    }
+
+    /**
      * URL of the waveform peaks JSON for the given track.
      *
      * The peaks live on the PRIVATE `tracks` disk, so they are

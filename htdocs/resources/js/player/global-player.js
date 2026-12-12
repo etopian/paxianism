@@ -1559,6 +1559,17 @@ export function registerGlobalPlayer(Alpine) {
                 if (retriedFreshUrl) return;
                 retriedFreshUrl = true;
 
+                // THE EXPIRY SIGNAL. A direct fetch that 403s/410s is
+                // how the client learns the audio_token cookie has
+                // expired (it is httpOnly -- the browser cannot watch
+                // it itself). Ask the server for a fresh cookie on
+                // THIS very request: the direct URL never embeds the
+                // token, so the payloads already on the page work
+                // again on the next load. The server no-ops unless
+                // the cookie is actually stale and this visitor is
+                // one it mints for.
+                this.$wire.call('refreshAudioToken');
+
                 const wasPlaying = this.isPlaying;
 
                 const clientUrl = this._streamUrlFor(this.currentTrack, { direct: false });

@@ -4994,7 +4994,12 @@ catalogue EXPENSIVE and VISIBLE; they do not make it impossible.
   payload would only cost a round trip). The secret must be HEX ONLY
   (the entrypoint substitutes it with sed; PHP validates the same
   rule and falls back when it fails); the player prefers the direct
-  URL and falls back to the PHP route.
+  URL and falls back to the PHP route. When a direct fetch DOES
+  fail, the player asks `GlobalPlayer::refreshAudioToken()` for a
+  fresh cookie on that very request — the fetch failure is the only
+  client-visible expiry signal (the cookie is httpOnly), so no
+  broadcast and no timer: the trigger is per-browser TIME, not a
+  server event.
 - **The budgets** (all in `config/media.php` → `media.stream.*`,
   overridable per deployment):
   - `throttle:audio-stream` / `throttle:audio-peaks` — per IP (or per
