@@ -108,6 +108,28 @@ if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
     php artisan migrate --force --ansi
 fi
 
+# --- clear the application caches (opt in, boot time) -----------------
+# CLEAR_CACHES=true wipes every framework cache when the container
+# boots: routes, config, application cache, compiled views, events --
+# and finally `optimize:clear` for anything the first five missed
+# (it also drops the compiled service/provider files in
+# bootstrap/cache). Useful after a deploy, when the bootstrap/cache
+# files on the bind mount were built from a different code state.
+# It runs BEFORE the warm-up below, so CLEAR_CACHES=true together
+# with CACHE_CONFIG=true composes cleanly: wipe everything, then
+# rebuild. Remember the queue worker: it keeps the config it STARTED
+# with in memory, so after a CONFIG change also restart it
+# (`docker compose restart worker`, or `php artisan queue:restart`).
+if [ "${CLEAR_CACHES:-false}" = "true" ]; then
+    echo "entrypoint: clearing the application caches ..."
+    php artisan route:clear --ansi
+    php artisan config:clear --ansi
+    php artisan cache:clear --ansi
+    php artisan view:clear --ansi
+    php artisan event:clear --ansi
+    php artisan optimize:clear --ansi
+fi
+
 # --- optional warm-up -------------------------------------------------
 if [ "${CACHE_CONFIG:-false}" = "true" ]; then
     php artisan config:cache --ansi

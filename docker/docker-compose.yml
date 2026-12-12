@@ -101,6 +101,10 @@ services:
       LETSENCRYPT_EMAIL: ${LETSENCRYPT_EMAIL:-}
       WAIT_FOR_DB: "true"
       RUN_MIGRATIONS: ${RUN_MIGRATIONS:-false}
+      # Wipe every framework cache on boot (routes, config, cache,
+      # views, events, optimize) -- see resources/entrypoint.sh.
+      # Pair with CACHE_CONFIG to wipe and then rebuild.
+      CLEAR_CACHES: ${CLEAR_CACHES:-false}
       CACHE_CONFIG: ${CACHE_CONFIG:-false}
       XDG_CONFIG_HOME: "/tmp"
     networks:
