@@ -219,6 +219,38 @@ class GlobalPlayer extends Component
     }
 
     /**
+     * The DIRECT nginx URL (`/audiofile/...`) of a track's audio, or
+     * null when this visitor cannot use it.
+     *
+     * WHY THE PLAYER ASKS: a guest's payloads are rendered BEFORE
+     * they pass the human check, and `AudioToken::availableToVisitor()`
+     * withholds the direct URL from an unverified guest -- so every
+     * `audio_file_url` on the page is null at that moment. Passing
+     * the gate mints the cookie (`verifyHuman()`), but the payloads
+     * already sitting in the DOM stay stale, and the player would
+     * keep streaming through the PHP route for the rest of the page's
+     * life. This method is the upgrade path: the player asks for the
+     * current track's direct URL (once per track, cached) and switches
+     * to nginx's delivery without a reload.
+     *
+     * It answers null for the same reasons the model does: no
+     * secure_link location on this deployment, a legacy file outside
+     * the stream-key layout, a track the caller may not see, or a
+     * visitor who still cannot hold the cookie. The player then keeps
+     * the PHP stream route, which always works.
+     */
+    public function audioFileUrl(int $trackId): ?string
+    {
+        $track = $this->visibleTrack($trackId);
+
+        if ($track === null) {
+            return null;
+        }
+
+        return $track->audioFileUrl();
+    }
+
+    /**
      * Mint a fresh `audio_token` cookie NOW -- the player asks for
      * this on the fetch-failure path, which is the only moment the
      * CLIENT can detect an expiry: the cookie is httpOnly, so the

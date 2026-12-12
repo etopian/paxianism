@@ -12,6 +12,7 @@ use App\Support\Turnstile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Http;
+use Livewire\Livewire;
 use Tests\Support\PersonaTest;
 use Tests\TestCase;
 
@@ -194,6 +195,74 @@ class AudioTokenTest extends TestCase
             '/audiofile/audio/'.str_repeat('d', 40).'/audio.mp3',
             $track->audioFileUrl(),
         );
+    }
+
+    /**
+     * THE STALE-PAYLOAD GUARD. A guest's payloads are rendered
+     * BEFORE they pass the human check, so every `audio_file_url` on
+     * the page is null at that moment. Passing the gate mints the
+     * cookie, but the DOM does not re-render -- without an upgrade
+     * path the guest would keep streaming through the PHP route for
+     * the rest of the page's life. `GlobalPlayer::audioFileUrl()` is
+     * that path: the player asks for the CURRENT track's direct URL
+     * once, and switches to `/audiofile/...` without a reload.
+     */
+    public function test_the_player_hands_a_verified_guest_the_direct_url_without_a_reload(): void
+    {
+        $owner = User::factory()->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
+            'is_public' => true,
+            'audio_path' => 'audio/'.str_repeat('f', 40).'/audio.mp3',
+        ]);
+
+        $player = Livewire::test(GlobalPlayer::class)->instance();
+
+        // Before the gate: nothing (a 403-ing URL in the payload
+        // would only cost a round trip).
+        $this->assertNull($player->audioFileUrl($track->id));
+
+        // The moment the human check passes.
+        Turnstile::markSessionPassed();
+
+        $this->assertSame(
+            '/audiofile/audio/'.str_repeat('f', 40).'/audio.mp3',
+            $player->audioFileUrl($track->id),
+        );
+    }
+
+    public function test_the_player_withholds_the_direct_url_from_a_track_the_caller_cannot_see(): void
+    {
+        $owner = User::factory()->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
+            'is_public' => false,
+            'audio_path' => 'audio/'.str_repeat('9', 40).'/audio.mp3',
+        ]);
+
+        Turnstile::markSessionPassed();
+
+        $player = Livewire::test(GlobalPlayer::class)->instance();
+
+        $this->assertNull(
+            $player->audioFileUrl($track->id),
+            'A private track of a stranger must not leak its storage path.',
+        );
+    }
+
+    public function test_the_player_offers_no_direct_url_without_the_secret(): void
+    {
+        config()->set('media.secure_link.secret', '');
+
+        $owner = User::factory()->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
+            'is_public' => true,
+            'audio_path' => 'audio/'.str_repeat('8', 40).'/audio.mp3',
+        ]);
+
+        Turnstile::markSessionPassed();
+
+        $player = Livewire::test(GlobalPlayer::class)->instance();
+
+        $this->assertNull($player->audioFileUrl($track->id));
     }
 
     public function test_a_non_hex_secret_disables_the_feature(): void

@@ -6094,6 +6094,48 @@ REGEX;
         $this->assertStringNotContainsString('@if (\App\Support\Turnstile::gated())', $view);
     }
 
+    public function test_a_guest_upgrades_to_the_direct_audio_url_after_the_gate(): void
+    {
+        // A guest's payloads are rendered BEFORE the human check, and
+        // the server withholds `audio_file_url` from an unverified
+        // guest (it would 403 at nginx). Passing the gate mints the
+        // cookie but does NOT re-render the DOM, so without an
+        // upgrade path the guest kept streaming through the PHP route
+        // (`/audio/<stream key>`) until the next full page load --
+        // which is exactly what was observed in production.
+        $player = file_get_contents(base_path('resources/js/player/global-player.js'));
+
+        // The resolver prefers the direct URL, asks the server for one
+        // when the payload has none, and falls back to the PHP route.
+        $this->assertStringContainsString('async _resolveStreamUrl(track)', $player);
+        $this->assertStringContainsString("this.\$wire.call('audioFileUrl', id)", $player);
+        $this->assertStringContainsString('_directUrlCache', $player);
+        $this->assertStringContainsString('return direct !== null ? direct : clientUrl;', $player);
+
+        // The answer (including a null one) is cached per track id, so
+        // a legacy row outside the stream-key layout never costs a
+        // round trip on the next play.
+        $this->assertStringContainsString('this._directUrlCache.has(id)', $player);
+        $this->assertStringContainsString('this._directUrlCache.set(id, url)', $player);
+
+        // ... and the cache is EMPTIED the moment the visitor becomes
+        // eligible (the gate was just passed).
+        $this->assertMatchesRegularExpression(
+            '/_retryAfterGate\(\) \{.*?this\._directUrlCache = new Map\(\);/s',
+            $player,
+            'passing the gate must invalidate the cached nulls',
+        );
+
+        // No round trip at all on a deployment without the secure_link
+        // location: the marker is rendered by the server.
+        $this->assertStringContainsString("this.\$el?.dataset?.audioDirect !== '1'", $player);
+
+        $view = file_get_contents(
+            base_path('resources/views/livewire/player/global-player.blade.php'),
+        );
+        $this->assertStringContainsString('data-audio-direct="{{ \App\Support\AudioToken::enabled() ? \'1\' : \'0\' }}"', $view);
+    }
+
     public function test_the_player_mints_the_card_download_behind_the_gate(): void
     {
         // Click-minted downloads (docs/TURNSTILE.md): the card

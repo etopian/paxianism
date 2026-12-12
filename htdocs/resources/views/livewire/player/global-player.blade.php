@@ -8,6 +8,16 @@
          the gate is passed -- the server only gates the MINT, so the
          client is what keeps an unverified guest from fetching audio. --}}
     data-audio-gate="{{ \App\Support\Turnstile::gated() ? '1' : '0' }}"
+    {{-- Whether THIS deployment carries the nginx direct-delivery
+         location (`/audiofile/...`, the `audio_token` secure_link).
+         A payload rendered while the visitor was not eligible for the
+         cookie (a guest before the human check) carries no direct
+         URL; with this marker on, the player asks the server for one
+         when the payload lacks it (`GlobalPlayer::audioFileUrl()`),
+         so a guest who just passed the gate switches to nginx's
+         delivery WITHOUT a reload. "0" means the player never spends
+         a round trip on it. --}}
+    data-audio-direct="{{ \App\Support\AudioToken::enabled() ? '1' : '0' }}"
     x-init="init()"
     x-on:track-selected.window="playTrack($event.detail)"
     x-on:track-resumed.window="resume()"

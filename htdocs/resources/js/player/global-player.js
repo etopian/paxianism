@@ -114,6 +114,22 @@ export function registerGlobalPlayer(Alpine) {
         _gatePendingAutoPlay: false,
         _gatePendingDownloadId: null,
 
+        // The direct nginx URL (`/audiofile/...`) of a track the
+        // payload did NOT carry one for, cached per track id
+        // (including the negatives: a legacy file or a deployment
+        // without the secure_link location answers null forever, and
+        // a play must not pay a round trip for it every time).
+        //
+        // WHY IT EXISTS: a guest's payloads are rendered BEFORE they
+        // pass the human check, and the server withholds the direct
+        // URL from an unverified guest (they would 403 at nginx).
+        // `verifyHuman()` mints the cookie, but the payloads already
+        // in the DOM stay stale -- without this the guest would keep
+        // streaming through PHP until the next full page load. The
+        // cache is EMPTIED in `_retryAfterGate()`, which is exactly
+        // the moment the visitor became eligible.
+        _directUrlCache: new Map(),
+
         // Whether THIS session still owes the human check before any
         // audio may flow (docs/TURNSTILE.md). The server only gates
         // the mint -- media requests can never solve a challenge --
@@ -1700,11 +1716,7 @@ export function registerGlobalPlayer(Alpine) {
                 }
             });
 
-            let audioUrlPromise;
-            const streamUrl = this._streamUrlFor(this.currentTrack);
-            audioUrlPromise = streamUrl !== null
-                ? Promise.resolve(streamUrl)
-                : this.$wire.audioUrl(this.currentTrack.id);
+            const audioUrlPromise = this._resolveStreamUrl(this.currentTrack);
 
             audioUrlPromise.then(async (audioUrl) => {
                 // If the wavesurfer was destroyed between
@@ -1778,6 +1790,78 @@ export function registerGlobalPlayer(Alpine) {
             return '/audio/' + track.stream_key;
         },
 
+        // The URL the wavesurfer loads for a track payload.
+        //
+        // Three cases, cheapest first:
+        //
+        //  1. the payload carries no stream key at all -> the server
+        //     mints one (`audioUrl()`), the original fallback;
+        //  2. the payload carries the direct nginx URL -> use it, zero
+        //     round trips (a signed-in account, a verified session);
+        //  3. the payload carries a key but NO direct URL -> ask the
+        //     server ONCE per track whether one exists now. This is
+        //     the guest who has just passed the human check (their
+        //     payloads were rendered before they were eligible) and
+        //     the legacy rows outside the stream-key layout. A null
+        //     answer is cached too, so the PHP stream route keeps
+        //     costing nothing extra on the next play.
+        async _resolveStreamUrl(track) {
+            const clientUrl = this._streamUrlFor(track);
+
+            if (clientUrl === null) {
+                return this.$wire.audioUrl(track.id);
+            }
+
+            // The payload already carries the direct nginx URL:
+            // nothing to upgrade, zero round trips.
+            if (typeof track.audio_file_url === 'string' && track.audio_file_url !== '') {
+                return clientUrl;
+            }
+
+            // This deployment has no secure_link location at all
+            // (`data-audio-direct="0"`): never spend a round trip.
+            if (this.$el?.dataset?.audioDirect !== '1') {
+                return clientUrl;
+            }
+
+            const direct = await this._directUrlFor(track);
+
+            return direct !== null ? direct : clientUrl;
+        },
+
+        // Ask the server for the track's direct nginx URL, once per
+        // track id. The answer is written back onto the payload, so
+        // the error-retry path and every later play of this track use
+        // it without asking again.
+        async _directUrlFor(track) {
+            const id = track?.id;
+
+            if (! id || ! this.$wire || ! this.$wire.audioFileUrl) return null;
+
+            if (this._directUrlCache.has(id)) {
+                return this._directUrlCache.get(id);
+            }
+
+            let url = null;
+
+            try {
+                const answer = await this.$wire.call('audioFileUrl', id);
+                url = typeof answer === 'string' && answer !== '' ? answer : null;
+            } catch (error) {
+                // A failed round trip must never break playback: the
+                // PHP stream route is the fallback.
+                url = null;
+            }
+
+            this._directUrlCache.set(id, url);
+
+            if (url !== null && this.currentTrack && this.currentTrack.id === id) {
+                this.currentTrack.audio_file_url = url;
+            }
+
+            return url;
+        },
+
         // Ask the server whether a null audio URL was the human
         // check; if it was, remember what to resume and surface the
         // widget (resources/js/turnstile-gate.js listens for the
@@ -1808,6 +1892,11 @@ export function registerGlobalPlayer(Alpine) {
             // now stale -- clear it so this retry and every later
             // play skip the gate without a round trip.
             this.audioGateRequired = false;
+            // The visitor just became eligible for the direct nginx
+            // delivery: every payload on the page was rendered while
+            // they were not, so whatever the upgrade path cached
+            // (all nulls) must go.
+            this._directUrlCache = new Map();
 
             const downloadId = this._gatePendingDownloadId;
             const autoPlay = this._gatePendingAutoPlay;
