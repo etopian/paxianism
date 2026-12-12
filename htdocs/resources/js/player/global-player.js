@@ -1844,16 +1844,25 @@ export function registerGlobalPlayer(Alpine) {
         //
         //  1. the payload carries the direct URL -> use it, zero round
         //     trips (a signed-in account, a verified session);
-        //  2. the payload carries a key but NO direct URL -> ask the
-        //     server ONCE per track whether one exists now. This is
-        //     the guest who has just passed the human check (their
-        //     payloads were rendered before they were eligible) and
-        //     the legacy rows outside the stream-key layout. A null
-        //     answer is cached too;
-        //  3. only when there is NO direct URL at all (no secure_link
-        //     location on this deployment, a legacy file, or a
-        //     session whose direct delivery already failed) does the
-        //     play use the PHP stream route.
+        //  2. the payload carries a KEY but no direct URL -> THE PLAY
+        //     STARTS ON THE PHP ROUTE RIGHT AWAY, and the question
+        //     "does a direct URL exist now?" runs in the BACKGROUND
+        //     (`_directUrlFor`): it warms the cache and writes the
+        //     URL onto the payload, so the NEXT play of this track
+        //     (and the error retry) goes out through nginx with zero
+        //     round trips. Awaiting the answer here delayed every
+        //     first play of a track by a full Livewire round trip of
+        //     silence -- the guest whose payloads were rendered
+        //     before the human check paid it on EVERY track;
+        //  3. only when there is NO PHP url either (a stale cached
+        //     session without a stream key) does the resolver WAIT:
+        //     a direct answer may make the mint round trip
+        //     unnecessary altogether, and there is nothing to start
+        //     without one of them.
+        //
+        // A play that started on PHP records that in
+        // `_lastResolvedDirect`, so the error retry stays on the
+        // method the play started with (one method per play).
         async _resolveStreamUrl(track) {
             const phpUrl = this._streamUrlFor(track, { direct: false });
 
@@ -1880,6 +1889,20 @@ export function registerGlobalPlayer(Alpine) {
                 return phpUrl !== null ? phpUrl : this.$wire.audioUrl(track.id);
             }
 
+            // THE LOOKUP NEVER HOLDS THE PLAY BACK. The PHP route is
+            // already in the payload (the stream key), so this play
+            // starts on it NOW; the background lookup only prepares
+            // the direct method for later.
+            if (phpUrl !== null) {
+                this._directUrlFor(track);
+                this._lastResolvedDirect = false;
+
+                return phpUrl;
+            }
+
+            // No stream key in the payload (a stale cached session):
+            // nothing to start yet, so the lookup is worth waiting
+            // for -- it may spare the mint round trip entirely.
             const direct = await this._directUrlFor(track);
 
             if (direct !== null) {
@@ -1890,7 +1913,80 @@ export function registerGlobalPlayer(Alpine) {
 
             this._lastResolvedDirect = false;
 
-            return phpUrl !== null ? phpUrl : this.$wire.audioUrl(track.id);
+            return this.$wire.audioUrl(track.id);
+        },
+
+        // ONE round trip for the WHOLE PAGE. After the human check
+        // the page's payloads are stale (`audio_file_url: null` --
+        // they were rendered while the visitor was still gated), and
+        // asking per click would spend a lookup on every first play.
+        // This collects the ids the page can play and asks ONCE; the
+        // answers warm `_directUrlCache`, so every later play click
+        // on this page starts on the nginx delivery with zero round
+        // trips. The single lookup in `_resolveStreamUrl` stays as
+        // the fallback for tracks that appear or become visible
+        // later.
+        //
+        // A WEBSOCKET was considered for this and rejected: the URL
+        // is inert without the audio_token cookie (nginx checks it
+        // per request), the eligibility moment is already a
+        // synchronous Livewire call, a deployment without a
+        // broadcaster must not lose the upgrade path, and a fresh
+        // navigation re-renders the payloads with URLs anyway -- a
+        // plain batched call is the whole job.
+        _prefetchDirectUrls() {
+            if (this._directDisabled) return;
+            if (this.$el?.dataset?.audioDirect !== '1') return;
+            if (! this.$wire || ! this.$wire.audioFileUrls) return;
+
+            const ids = this._collectPageTrackIds();
+
+            if (ids.length === 0) return;
+
+            this.$wire.call('audioFileUrls', ids).then((map) => {
+                if (! map || typeof map !== 'object') return;
+
+                for (const key of Object.keys(map)) {
+                    const id = Number.parseInt(key, 10);
+
+                    if (! Number.isInteger(id)) continue;
+
+                    const url = map[key];
+                    this._directUrlCache.set(id, typeof url === 'string' && url !== '' ? url : null);
+                }
+
+                // The track that is playing right now (or pending):
+                // write the URL onto its payload too, so the error
+                // retry and the next play see it without asking.
+                const currentId = this.currentTrack?.id;
+
+                if (currentId !== undefined) {
+                    const currentUrl = map[String(currentId)];
+                    if (typeof currentUrl === 'string' && currentUrl !== '') {
+                        this.currentTrack.audio_file_url = currentUrl;
+                    }
+                }
+            }).catch(() => {});
+        },
+
+        // The track ids this page can play: every playable card
+        // carries a `data-track-id` marker (the SoundCloud card, the
+        // playlist row, the article embed), and the queue panel's
+        // rows are in `this.queue`. Deduped and capped to the limit
+        // the server enforces.
+        _collectPageTrackIds() {
+            const ids = new Set();
+
+            document.querySelectorAll('[data-track-id]').forEach((el) => {
+                const id = Number.parseInt(el.getAttribute('data-track-id'), 10);
+                if (Number.isInteger(id) && id > 0) ids.add(id);
+            });
+
+            for (const item of this.queue ?? []) {
+                if (item && Number.isInteger(item.id) && item.id > 0) ids.add(item.id);
+            }
+
+            return Array.from(ids).slice(0, 200);
         },
 
         // Ask the server for the track's direct nginx URL, once per
@@ -1964,6 +2060,12 @@ export function registerGlobalPlayer(Alpine) {
             // they were not, so whatever the upgrade path cached
             // (all nulls) must go.
             this._directUrlCache = new Map();
+            // ONE round trip for the WHOLE page: ask for every
+            // track's direct URL now, so the plays that follow start
+            // on the nginx delivery without a per-click lookup. This
+            // is fire-and-forget -- the pending play below starts on
+            // the PHP route immediately and never waits for it.
+            this._prefetchDirectUrls();
 
             const downloadId = this._gatePendingDownloadId;
             const autoPlay = this._gatePendingAutoPlay;

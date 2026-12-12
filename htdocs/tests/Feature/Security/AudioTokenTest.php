@@ -12,6 +12,7 @@ use App\Support\Turnstile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Http;
+use Livewire\Attributes\Renderless;
 use Livewire\Livewire;
 use Tests\Support\PersonaTest;
 use Tests\TestCase;
@@ -227,6 +228,103 @@ class AudioTokenTest extends TestCase
         $this->assertSame(
             '/audiofile/audio/'.str_repeat('f', 40).'/audio.mp3',
             $player->audioFileUrl($track->id),
+        );
+    }
+
+    /**
+     * THE BATCH BEHIND THE PREFETCH. After the gate the player asks
+     * for the WHOLE page's direct URLs once (`audioFileUrls`) instead
+     * of per click. Same visibility rule as the single lookup, same
+     * eligibility rules -- and a track without a direct URL is left
+     * OUT of the map entirely: an absent key is "no information",
+     * while a cached null would pin the absence on a track that may
+     * become eligible a moment later.
+     */
+    public function test_the_batch_lookup_answers_the_whole_page_in_one_call(): void
+    {
+        $owner = User::factory()->create();
+        $persona = PersonaTest::personaOf($owner);
+
+        $first = Track::factory()->for($persona)->create([
+            'is_public' => true,
+            'audio_path' => 'audio/'.str_repeat('a', 40).'/audio.mp3',
+        ]);
+        $second = Track::factory()->for($persona)->create([
+            'is_public' => true,
+            'audio_path' => 'audio/'.str_repeat('b', 40).'/audio.mp3',
+        ]);
+        $private = Track::factory()->for($persona)->create([
+            'is_public' => false,
+            'audio_path' => 'audio/'.str_repeat('c', 40).'/audio.mp3',
+        ]);
+        $foreign = Track::factory()->for(PersonaTest::personaOf(User::factory()->create()))->create([
+            'is_public' => false,
+            'audio_path' => 'audio/'.str_repeat('d', 40).'/audio.mp3',
+        ]);
+
+        $player = Livewire::test(GlobalPlayer::class)->instance();
+
+        // Before the gate: NOTHING -- a 403-ing URL in the map would
+        // only cost a failed fetch per track.
+        $this->assertSame([], $player->audioFileUrls([$first->id, $second->id]));
+
+        Turnstile::markSessionPassed();
+
+        // Untrusted input: garbage ids, duplicates and a zero are
+        // ignored; invisible tracks are left out of the map.
+        $map = $player->audioFileUrls([
+            $first->id,
+            (string) $first->id,
+            $second->id,
+            $private->id,
+            $foreign->id,
+            'not-an-id',
+            0,
+        ]);
+
+        $this->assertSame(
+            '/audiofile/audio/'.str_repeat('a', 40).'/audio.mp3',
+            $map[(string) $first->id],
+        );
+        $this->assertSame(
+            '/audiofile/audio/'.str_repeat('b', 40).'/audio.mp3',
+            $map[(string) $second->id],
+        );
+        $this->assertArrayNotHasKey((string) $private->id, $map, 'a guest cannot hear a private track, even its owner\'s.');
+        $this->assertArrayNotHasKey((string) $foreign->id, $map, 'a stranger\'s private track must not leak its storage path.');
+    }
+
+    public function test_the_batch_lookup_serves_a_manager_their_own_private_track(): void
+    {
+        $owner = User::factory()->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($owner))->create([
+            'is_public' => false,
+            'audio_path' => 'audio/'.str_repeat('e', 40).'/audio.mp3',
+        ]);
+
+        Turnstile::markSessionPassed();
+
+        $this->actingAs($owner);
+
+        $player = Livewire::test(GlobalPlayer::class)->instance();
+
+        $map = $player->audioFileUrls([$track->id]);
+
+        $this->assertSame(
+            '/audiofile/audio/'.str_repeat('e', 40).'/audio.mp3',
+            $map[(string) $track->id],
+            'the batch applies the SAME visibility rule as the single lookup',
+        );
+    }
+
+    public function test_the_batch_lookup_is_renderless(): void
+    {
+        $attributes = (new \ReflectionMethod(GlobalPlayer::class, 'audioFileUrls'))
+            ->getAttributes(Renderless::class);
+
+        $this->assertNotEmpty(
+            $attributes,
+            'a URL lookup must not re-render the player component mid-playback',
         );
     }
 

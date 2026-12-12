@@ -5032,24 +5032,56 @@ catalogue EXPENSIVE and VISIBLE; they do not make it impossible.
   client-visible expiry signal (the cookie is httpOnly), so no
   broadcast and no timer: the trigger is per-browser TIME, not a
   server event.
-  - **A GUEST'S PAYLOAD IS RENDERED BEFORE THEY ARE ELIGIBLE.** The
-    page a guest lands on is rendered while `Turnstile::sessionPassed()`
-    is still false, so EVERY `audio_file_url` on it is null — and
-    passing the gate mints the cookie without re-rendering the DOM.
-    Without an upgrade path the guest kept streaming through the PHP
-    route (`/audio/<stream key>`) for the whole life of the page. The
-    upgrade path is `GlobalPlayer::audioFileUrl(int $trackId)`: the
-    player's `_resolveStreamUrl()` asks for the current track's direct
-    URL **once per track id** (positives AND negatives cached in
-    `_directUrlCache`, so a legacy row outside the stream-key layout
-    never costs a second round trip), writes the answer back onto the
-    payload, and `_retryAfterGate()` EMPTIES the cache the moment the
-    visitor becomes eligible. A signed-in account never pays it: their
-    payloads already carry the URL. The `data-audio-direct` marker on
-    the player root (`AudioToken::enabled()`) keeps a deployment
-    without the secure_link location from spending a round trip at
-    all. Guards: `AudioTokenTest` (the server side),
-    `JsModulesTest::test_a_guest_upgrades_to_the_direct_audio_url_after_the_gate`.
+  - **A GUEST'S PAYLOAD IS RENDERED BEFORE THEY ARE ELIGIBLE** — and
+    the lookup NEVER HOLDS A PLAY BACK. The page a guest lands on is
+    rendered while `Turnstile::sessionPassed()` is still false, so
+    EVERY `audio_file_url` on it is null — and passing the gate mints
+    the cookie without re-rendering the DOM. Two mechanisms upgrade
+    the page, in order:
+
+    1. **THE BATCH PREFETCH (one round trip for the whole page).**
+       `_retryAfterGate()` calls `_prefetchDirectUrls()`, which
+       collects the ids the page can play (the cards'
+       `data-track-id` markers + the queue, deduped, capped at
+       `GlobalPlayer::DIRECT_URL_BATCH_LIMIT` = 200) and asks
+       `GlobalPlayer::audioFileUrls(array $ids): array` ONCE. The
+       answer warms `_directUrlCache` (absent key = no information —
+       a track left out is NOT cached as null), so every later play
+       click on this page starts on the nginx delivery with zero
+       round trips. The method is `#[Renderless]` (a URL lookup must
+       not re-render the player mid-playback), applies the SAME
+       visibility rule as the single lookup
+       (`visibleTracks()` → `TrackPolicy::view`), and is fire-and-
+       forget — the pending play starts before it answers.
+    2. **THE PER-TRACK FALLBACK.** `_resolveStreamUrl()` asks for a
+       missing direct URL **once per track id** (positives AND
+       negatives cached in `_directUrlCache`, so a legacy row outside
+       the stream-key layout never costs a second round trip) — but
+       FIRE-AND-FORGET when the payload has a stream key: the play
+       starts on the PHP route NOW and the background answer upgrades
+       the NEXT play. The blocking await only remains for a payload
+       with NO url at all (a stale cached session). The cache is
+       emptied by `_retryAfterGate()` the moment the visitor becomes
+       eligible.
+
+    A signed-in account never pays any of it: their payloads already
+    carry the URL. The `data-audio-direct` marker on the player root
+    (`AudioToken::enabled()`) keeps a deployment without the
+    secure_link location from spending a round trip at all.
+
+    **A websocket was considered for the prefetch and rejected:** the
+    URL is inert without the `audio_token` cookie (nginx validates it
+    per request), the eligibility moment is already a synchronous
+    Livewire call (the batch rides on ordinary requests), a
+    deployment without a broadcaster must not lose the upgrade path,
+    and a fresh navigation re-renders the payloads with URLs anyway
+    — the stale window is exactly ONE page, which one batched call
+    covers.
+
+    Guards: `AudioTokenTest` (the server side, incl. the Renderless
+    attribute),
+    `JsModulesTest::test_a_guest_upgrades_to_the_direct_audio_url_after_the_gate`
+    and `::test_a_play_uses_exactly_one_delivery_method_and_prefers_the_direct_one`.
 - **The budgets** (all in `config/media.php` → `media.stream.*`,
   overridable per deployment):
   - `throttle:audio-stream` / `throttle:audio-peaks` — per IP (or per

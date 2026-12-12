@@ -24,6 +24,7 @@ use Flux\Flux;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
+use Livewire\Attributes\Renderless;
 use Livewire\Component;
 
 /**
@@ -44,6 +45,15 @@ use Livewire\Component;
  */
 class GlobalPlayer extends Component
 {
+    /**
+     * How many direct URLs the batch lookup (`audioFileUrls`) will
+     * answer in one request. The player asks for the whole page at
+     * once (the cards' `data-track-id` markers + the queue); a feed
+     * holds dozens of cards, and an unbounded "give me every id"
+     * would let a crafted request walk the catalogue in one call.
+     */
+    public const DIRECT_URL_BATCH_LIMIT = 200;
+
     /**
      * Whether the queue panel is currently open. Bound to a
      * `<flux:modal wire:model="showQueue">` so the modal opens
@@ -248,6 +258,64 @@ class GlobalPlayer extends Component
         }
 
         return $track->audioFileUrl();
+    }
+
+    /**
+     * The DIRECT nginx URLs for a WHOLE PAGE of tracks, in ONE round
+     * trip.
+     *
+     * This is the batch behind the player's prefetch. A guest who has
+     * just passed the human check sits on a page whose payloads were
+     * rendered BEFORE they were eligible (`audio_file_url: null`),
+     * and asking per click would spend a lookup on every first play.
+     * The player collects the page's track ids (the cards'
+     * `data-track-id` markers + the queue) and asks ONCE instead; the
+     * answer warms the client-side cache, so every later play click
+     * on this page goes straight to the nginx delivery with zero
+     * round trips. The single lookup (`audioFileUrl()`) stays as the
+     * fallback for tracks that appear or become visible later.
+     *
+     * The ids are untrusted browser input: they are deduped, capped,
+     * and every track goes through the SAME visibility rule as the
+     * single lookup (`visibleTracks()` -> `TrackPolicy::view`). A
+     * track the visitor cannot see -- or one without a direct URL --
+     * is left OUT of the map entirely: an absent key tells the client
+     * nothing, while a cached null would needlessly pin "no direct
+     * url" on a track that may become eligible a moment later.
+     *
+     * The keys are INT ids -- PHP converts numeric-string keys to
+     * int, so `array<int, string>` is the truthful type. json_encode
+     * emits them as JSON-object string keys ("42": "..."), which is
+     * what the player's `Object.keys()` reads.
+     *
+     * Renderless on purpose: a URL lookup must not re-render the
+     * player component in the middle of a playback.
+     *
+     * @param  list<int|string>  $trackIds
+     * @return array<int, string>
+     */
+    #[Renderless]
+    public function audioFileUrls(array $trackIds): array
+    {
+        $ids = array_values(array_unique(array_map('intval', $trackIds)));
+
+        if ($ids === []) {
+            return [];
+        }
+
+        $ids = array_slice($ids, 0, self::DIRECT_URL_BATCH_LIMIT);
+
+        $urls = [];
+
+        foreach ($this->visibleTracks($ids) as $trackId => $track) {
+            $url = $track->audioFileUrl();
+
+            if (is_string($url) && $url !== '') {
+                $urls[$trackId] = $url;
+            }
+        }
+
+        return $urls;
     }
 
     /**

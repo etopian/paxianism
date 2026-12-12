@@ -6113,6 +6113,22 @@ REGEX;
         $this->assertStringContainsString('const direct = await this._directUrlFor(track);', $player);
         $this->assertStringContainsString('if (direct !== null) {', $player);
 
+        // The BATCH prefetch: ONE round trip for the whole page right
+        // after the gate, so the plays that follow never need a
+        // per-click lookup. (A websocket was considered and rejected:
+        // the URL is inert without the audio_token cookie, the
+        // eligibility moment is already a synchronous Livewire call,
+        // and a deployment without a broadcaster must not lose the
+        // upgrade path.)
+        $this->assertStringContainsString('_prefetchDirectUrls()', $player);
+        $this->assertStringContainsString("this.\$wire.call('audioFileUrls', ids)", $player);
+        $this->assertMatchesRegularExpression(
+            '/_retryAfterGate\(\) \{.*?this\._directUrlCache = new Map\(\);.*?this\._prefetchDirectUrls\(\);/s',
+            $player,
+            'the batch must fire the moment the visitor becomes eligible',
+        );
+        $this->assertStringContainsString('_collectPageTrackIds()', $player);
+
         // The answer (including a null one) is cached per track id, so
         // a legacy row outside the stream-key layout never costs a
         // round trip on the next play.
@@ -6179,6 +6195,23 @@ REGEX;
         // The old "fall straight back to PHP on any error" behaviour
         // is gone.
         $this->assertStringNotContainsString('retriedFreshUrl', $player);
+
+        // THE PLAY NEVER WAITS FOR THE LOOKUP. When the payload has a
+        // stream key, the play starts on the PHP route NOW and the
+        // direct-URL question runs in the background (fire-and-forget)
+        // -- awaiting it delayed every first play by a full round trip
+        // of silence. The blocking await only remains for the payload
+        // that has NO url to start with (a stale cached session).
+        $this->assertMatchesRegularExpression(
+            '/if \(phpUrl !== null\) \{\s*this\._directUrlFor\(track\);\s*this\._lastResolvedDirect = false;/s',
+            $player,
+            'the direct-URL lookup must be fire-and-forget when a PHP url can start the play',
+        );
+        $this->assertMatchesRegularExpression(
+            '/await this\._directUrlFor\(track\);\s*\n\s*\n\s*if \(direct !== null\) \{/s',
+            $player,
+            'the blocking await only remains for the no-stream-key path',
+        );
     }
 
     public function test_the_player_mints_the_card_download_behind_the_gate(): void

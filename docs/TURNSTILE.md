@@ -301,6 +301,7 @@ The sketches above are indicative; the real API is this:
 | Login | `htdocs/app/Providers/FortifyServiceProvider.php` (`authenticateUsing()` gate + the session flag surviving the double call) |
 | Reset-link request | `htdocs/app/Http/Controllers/Auth/SendPasswordResetLink.php` (container-swapped for Fortify's controller) |
 | The guest first-mint gate | `htdocs/app/Livewire/Player/GlobalPlayer.php` (`audioUrl()` gate, `turnstileGateRequired()`, `verifyHuman()`, `mintDownload()`) |
+| The whole-page URL prefetch (one round trip after the gate) | `GlobalPlayer::audioFileUrls(array $ids)` (`#[Renderless]`, visibility-checked, capped) + `global-player.js` (`_prefetchDirectUrls` / `_collectPageTrackIds`, fired by `_retryAfterGate`) |
 | The player's widget (explicit mode, lazy script) | `htdocs/resources/js/turnstile-gate.js` + the strip in `htdocs/resources/views/livewire/player/global-player.blade.php` |
 | The retry / download flow | `htdocs/resources/js/player/global-player.js` (`_requireGate`, `_retryAfterGate`, `_downloadTrack`) |
 | The click-minted card download | `htdocs/resources/views/components/track-card-soundcloud.blade.php` + `htdocs/resources/js/track-card.js` (`track-download-request`) |
