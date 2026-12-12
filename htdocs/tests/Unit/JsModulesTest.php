@@ -6036,6 +6036,64 @@ REGEX;
         $this->assertStringContainsString('x-on:turnstile-verified.window="_retryAfterGate()"', $view);
     }
 
+    public function test_the_turnstile_gate_loads_api_js_once_and_removes_its_widget(): void
+    {
+        // Regression: a production page logged BOTH
+        //   api.js?render=explicit: Failed to execute 'postMessage' on
+        //   'DOMWindow': The target origin provided
+        //   ('https://challenges.cloudflare.com') does not match the
+        //   recipient window's origin ('https://paxianism.com')
+        // and
+        //   [Cloudflare Turnstile] Cannot find Widget cf-chl-widget-…,
+        //   consider using turnstile.remove() to clean up a widget.
+        //
+        // Three causes, three guards:
+        $gate = file_get_contents(base_path('resources/js/turnstile-gate.js'));
+
+        // 1. api.js is loaded EXACTLY ONCE per page. The auth forms
+        //    already carry it in IMPLICIT mode, so the loader must
+        //    reuse `window.turnstile` / an existing script tag
+        //    instead of injecting a second API instance (the second
+        //    instance does not know the widget the first one owns).
+        $this->assertStringContainsString('function existingApiScript()', $gate);
+        $this->assertStringContainsString('if (window.turnstile) {', $gate);
+        $this->assertStringContainsString('const existing = existingApiScript();', $gate);
+        $this->assertStringContainsString('if (window[API_PROMISE_KEY]) {', $gate);
+
+        // 2. A widget is torn down with turnstile.remove(), NEVER with
+        //    reset() on a widget whose DOM may be gone.
+        $this->assertStringContainsString('turnstile.remove(id)', $gate);
+        $this->assertStringContainsString('_removeWidget()', $gate);
+        //    ... and the scope cleans up after itself when Alpine
+        //    tears the element down (a wire:navigate swap).
+        $this->assertStringContainsString('destroy() {', $gate);
+        //    A stale frame left in the box is what posts to the wrong
+        //    window, so the box is emptied as a safety net.
+        $this->assertStringContainsString('_clearBox()', $gate);
+
+        // 3. The strip must never be morphed by Livewire: the global
+        //    player re-renders on every queue / like / mint round
+        //    trip, and a morph that replaces the widget's DOM orphans
+        //    its iframe.
+        $view = file_get_contents(
+            base_path('resources/views/livewire/player/global-player.blade.php'),
+        );
+
+        $this->assertMatchesRegularExpression(
+            '/<div\s+wire:ignore\s+x-data="turnstileGate"/',
+            $view,
+            'the gate strip must be wire:ignore -- a morph destroys the widget',
+        );
+
+        //    ... and it must stay in the markup for every session
+        //    state (`enabled()`, not `gated()`): wire:ignore stops a
+        //    morph from UPDATING the strip, not from REMOVING it, so
+        //    a block that disappears once verifyHuman() marks the
+        //    session would take the widget down with it.
+        $this->assertStringContainsString('Turnstile::enabled()', $view);
+        $this->assertStringNotContainsString('@if (\App\Support\Turnstile::gated())', $view);
+    }
+
     public function test_the_player_mints_the_card_download_behind_the_gate(): void
     {
         // Click-minted downloads (docs/TURNSTILE.md): the card

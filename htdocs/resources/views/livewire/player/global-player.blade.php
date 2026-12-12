@@ -335,18 +335,36 @@
         </div>
     </template>
 
-    {{-- The Turnstile gate (docs/TURNSTILE.md). Rendered for
-         guests only, and only when the check is on -- the server
-         decides (`Turnstile::gated()`). It stays HIDDEN until the
-         player asks for it (`turnstile-required`, dispatched when
-         a play or a download was refused for an unverified
+    {{-- The Turnstile gate (docs/TURNSTILE.md). Rendered whenever
+         the check is ON (`Turnstile::enabled()`) and HIDDEN until
+         the player asks for it (`turnstile-required`, dispatched
+         when a play or a download was refused for an unverified
          guest), so a guest who only browses never loads the
-         Cloudflare script. When the visitor solves the widget,
-         the gate module calls `$wire.verifyHuman(token)` and
-         dispatches `turnstile-verified` -- the listener on the
-         root above retries whatever the gate interrupted. --}}
-    @if (\App\Support\Turnstile::gated())
+         Cloudflare script, and a signed-in account never sees it.
+         When the visitor solves the widget, the gate module calls
+         `$wire.verifyHuman(token)` and dispatches
+         `turnstile-verified` -- the listener on the root above
+         retries whatever the gate interrupted.
+
+         TWO THINGS KEEP THE WIDGET ALIVE:
+
+         - `wire:ignore`. This component re-renders on every queue /
+           like / mint round trip, and a morph that replaces the
+           widget's DOM behind Cloudflare's back orphans the
+           iframe: `Cannot find Widget cf-chl-widget-…` plus a
+           `postMessage … target origin does not match the
+           recipient window's origin` in the console. Livewire's
+           morph SKIPS a `wire:ignore` element entirely.
+         - The strip is rendered for every state of the session
+           (`enabled()`, not `gated()`). `wire:ignore` stops a
+           morph from UPDATING the strip, not from REMOVING it, so
+           a block that disappears from the server HTML the moment
+           `verifyHuman()` marks the session would take the widget
+           down with it. Hidden + `x-cloak` means it costs nothing
+           until the server says the visitor owes a check. --}}
+    @if (\App\Support\Turnstile::enabled())
         <div
+            wire:ignore
             x-data="turnstileGate"
             x-show="active"
             x-cloak

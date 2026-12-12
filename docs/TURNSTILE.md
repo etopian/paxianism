@@ -250,6 +250,23 @@ string a scraper can harvest from the page.
    better instrument for HTML pages -- but NEVER point one at
    `/audio/`, for the same "media cannot solve challenges" reason as
    §1.
+6. **The widget must not be orphaned.** Two console errors mean the
+   widget's iframe lost its parent:
+   `api.js?render=explicit: Failed to execute 'postMessage' on
+   'DOMWindow': The target origin provided
+   ('https://challenges.cloudflare.com') does not match the recipient
+   window's origin` and `[Cloudflare Turnstile] Cannot find Widget
+   cf-chl-widget-…, consider using turnstile.remove() to clean up a
+   widget`. Three rules keep that from happening (all three are
+   pinned by
+   `../htdocs/tests/Unit/JsModulesTest.php::test_the_turnstile_gate_loads_api_js_once_and_removes_its_widget`):
+   load `api.js` **once** per page (the auth forms already load it in
+   implicit mode, so the player's gate waits for / reuses it instead
+   of injecting a second `?render=explicit` copy), tear a widget down
+   with **`turnstile.remove(id)`** rather than `reset()`, and keep the
+   strip out of Livewire's morph (**`wire:ignore`**, rendered for
+   `Turnstile::enabled()` rather than `Turnstile::gated()` so it is
+   never removed from the markup).
 
 ---
 

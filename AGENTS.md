@@ -5117,6 +5117,35 @@ reach the network.
   (`GlobalPlayer::audioUrl()` → null for an unverified guest) and
   `turnstileGateRequired()` stay as the server-side half of the
   same gate.
+- **THREE RULES KEEP THE WIDGET ALIVE** (all three were real
+  production console errors: `api.js?render=explicit: Failed to
+  execute 'postMessage' on 'DOMWindow': The target origin provided
+  ('https://challenges.cloudflare.com') does not match the recipient
+  window's origin` and `[Cloudflare Turnstile] Cannot find Widget
+  cf-chl-widget-…, consider using turnstile.remove() to clean up a
+  widget`):
+  1. **`api.js` is loaded EXACTLY ONCE per page.** The auth forms
+     already carry it in IMPLICIT mode (`<x-turnstile-widget />`), so
+     the gate's loader reuses `window.turnstile`, keeps ONE promise
+     on `window.__paxianismTurnstileApi` and, when a script tag is
+     already on its way, WAITS for it instead of injecting a second
+     `?render=explicit` one. Two API instances mean one owns the
+     widget and the other does not know it.
+  2. **A widget is torn down with `turnstile.remove(id)`**, never
+     with `reset()` on a widget whose DOM may be gone — Cloudflare
+     says so itself in the `Cannot find Widget` message. The box is
+     emptied as a safety net, and the Alpine `destroy()` hook removes
+     the widget when the scope goes away (a `wire:navigate` swap).
+  3. **The strip is `wire:ignore`** and is rendered for
+     `Turnstile::enabled()`, NOT `Turnstile::gated()`. The global
+     player re-renders on every queue / like / mint round trip and a
+     morph that replaces the widget's DOM orphans its iframe;
+     `wire:ignore` stops a morph from UPDATING the strip but not from
+     REMOVING it, so the block must stay in the markup for every
+     session state (it is hidden + `x-cloak` until the server says
+     the visitor owes a check).
+  Guard: `tests/Unit/JsModulesTest.php`
+  (`test_the_turnstile_gate_loads_api_js_once_and_removes_its_widget`).
 - **The download is click-minted.** The card used to render the
   signed download href into the page, where a scraper could harvest
   the whole feed's URLs without clicking. The kebab item is now a
