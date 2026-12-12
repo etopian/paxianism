@@ -50,15 +50,23 @@ would break the embed promise the share modal makes.
 That is fine, because the audio is no longer addressed by a guessable
 URL. Since the anti-scraping work (see
 [`AGENTS.md`](../AGENTS.md) → "The audio's anti-scraping layers"),
-every audio URL is **signed, short-lived and minted on the server** by
-one class, [`../htdocs/app/Support/AudioUrl.php`](../htdocs/app/Support/AudioUrl.php):
+every address is **opaque and short-lived**. The player builds the
+stream URL ITSELF from the payload (`/audio/<stream key>`, zero round
+trips); what is still minted on the server by
+[`../htdocs/app/Support/AudioUrl.php`](../htdocs/app/Support/AudioUrl.php)
+is the signed pair -- the EMBED (`AudioUrl::embed()`) and the click-
+minted download (`AudioUrl::download()`):
 
-- `AudioUrl::stream()` -- the global player, via `$wire.audioUrl(id)`
-- `AudioUrl::download()` -- the track card's download item
-- `AudioUrl::embed()` -- the embed player's `<audio src>`
+- the stream route `/audio/{stream_key}` -- plain, authorized by the
+  controller's per-request visibility rule; the SESSION is the
+  visitor's credential
+- `AudioUrl::download()` -- the track card's click-minted download
+- `AudioUrl::embed()` -- the embed player's signed iframe URL
 
-**The mint is the chokepoint, and the chokepoint is where Turnstile
-goes. Gate the hand-out of the URL, not the delivery of the bytes.**
+**The session (and, since the nginx direct delivery, the
+`audio_token` cookie) is the chokepoint, and that is where Turnstile
+goes: gate the START of playback for a guest, not the delivery of
+the bytes.**
 
 ---
 
@@ -67,8 +75,8 @@ goes. Gate the hand-out of the URL, not the delivery of the bytes.**
 | Surface | Turnstile? | Why |
 | --- | --- | --- |
 | Register / login / password reset (Fortify) | **YES** -- the classic win | stops bot ACCOUNTS, which are what scrape at artist scale. The registration checkbox pattern already exists (`CreateNewUser` validates before creating anything) |
-| A guest's FIRST `audioUrl()` mint (`GlobalPlayer::audioUrl()`) | **YES** | one invisible solve per session, then a `session('human_verified')` flag covers every later mint -- playback stays instant for a verified guest |
-| The track card's download item | **YES, but with a change** | the href is currently rendered into the card's HTML (`AudioUrl::download($track)` in `track-card-soundcloud.blade.php`), so a page-scraper collects it for free. Move it behind a click → Livewire action → verify + mint |
+| A guest's FIRST play (the `data-audio-gate` marker + `GlobalPlayer::audioUrl()` mint fallback) | **YES** | one invisible solve per session, then a session flag covers every later play -- and `verifyHuman()` mints the `audio_token` cookie, so the verified guest gets the same nginx direct delivery a signed-in account has |
+| The track card's download item | **YES** | the download is click-minted (`track-download-request` → `GlobalPlayer::mintDownload()`), so the gate applies exactly as it does for playback |
 | Track pages, the peaks JSON, the sitemap | **no** | public by design. A challenge there kills SEO, link previews, the sitemap contract and the browser smoke tests |
 | `/embed/...` | **NO, never** | breaks the embed contract (see §1) |
 
@@ -171,24 +179,30 @@ like the three inline scripts the page already carries.
 `connect-src` needs nothing: the siteverify call is server-to-server
 (PHP outbound, no browser involved).
 
-### 3.6 The guest's first-mint gate
+### 3.6 The guest's first-play gate
 
-The flow in `App\Livewire\Player\GlobalPlayer`:
+The flow in `App\Livewire\Player\GlobalPlayer` (server side -- the
+CLIENT holds playback back while the `data-audio-gate` marker is
+rendered, so an unverified guest never fetches audio at all):
 
 ```php
+// the view: <div data-audio-gate="{{ Turnstile::gated() ? '1' : '0' }}">
 public function audioUrl(int $trackId): ?string
 {
-    if (auth()->guest() && ! session('human_verified')) {
+    if (Turnstile::gated()) {
         return null;               // the view shows the widget instead
     }
     // ... the existing mint (visibleTrack + AudioUrl::stream)
 }
 
-public function verifyHuman(): void   // called by the widget's callback
+public function verifyHuman(mixed $token): bool   // called by the widget's callback
 {
-    if (Turnstile::verify(request())) {
-        session(['human_verified' => true]);
+    if (! Turnstile::verifyToken($token, request()->ip())) {
+        return false;
     }
+    Turnstile::markSessionPassed();
+    AudioToken::mint();            // the direct-delivery cookie
+    return true;
 }
 ```
 
