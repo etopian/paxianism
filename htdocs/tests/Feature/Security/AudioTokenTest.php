@@ -216,6 +216,33 @@ class AudioTokenTest extends TestCase
         $this->assertNull($track->audioFileUrl());
     }
 
+    /**
+     * THE PRODUCTION 403 ROOT CAUSE. Symfony's Cookie::asString()
+     * runs a NON-raw value through rawurlencode(): the comma that
+     * separates the MAC from the expiry became %2C on the wire, the
+     * browser stored and sent the encoded form, nginx's secure_link
+     * found no comma to split on and every real-browser stream 403'd
+     * -- while every hand-built curl (a literal comma in the header)
+     * validated fine, which is exactly how this hid from the live
+     * proof. The mint goes out RAW; this test pins the WIRE format
+     * (the Set-Cookie header string, not the queued cookie object).
+     */
+    public function test_the_minted_cookie_keeps_a_literal_comma_on_the_wire(): void
+    {
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->get('/');
+
+        $headers = implode("\n", (array) $response->headers->all('set-cookie'));
+
+        $this->assertStringContainsString('audio_token=', $headers);
+        $this->assertStringNotContainsString('%2C', $headers);
+        $this->assertMatchesRegularExpression(
+            '/audio_token=[A-Za-z0-9_-]+,[0-9]{10}/',
+            $headers,
+        );
+    }
+
     public function test_the_turnstile_gate_mints_the_cookie_for_a_verified_guest(): void
     {
         // The one path a guest gets the cookie: the human check

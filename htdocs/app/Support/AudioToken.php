@@ -235,7 +235,17 @@ final class AudioToken
             null,
             (bool) config('session.secure_cookie'),
             true,
-            false,
+            // RAW, on purpose. Symfony's Cookie::asString() runs a
+            // non-raw value through rawurlencode(), which turns the
+            // comma separating the MAC from the expiry into %2C -- the
+            // browser then stores and sends the encoded form, nginx's
+            // secure_link finds no comma to split on and every real-
+            // browser stream 403s (while a hand-built curl with a
+            // literal comma validates fine -- exactly how this bug
+            // hid from the live proof). Raw keeps the comma literal
+            // on the wire; the value carries only base64url chars,
+            // digits and that comma, all header-safe.
+            true,
             'Lax',
         ));
     }
