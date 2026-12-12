@@ -20,6 +20,8 @@
 // render @stack('head') and (b) an inline script in the head can
 // run after Alpine has already booted.
 
+import { markUnsavedOnUnload, clearUnsavedOnUnload } from '../navigate-away.js';
+
 // Debounce windows for the USER-initiated transport actions.
 //
 // A flappy double-click on play would fire `track-selected`
@@ -350,6 +352,21 @@ export function registerGlobalPlayer(Alpine) {
                 // playing. Keep it that way -- see
                 // _restoreQueueInvariant().
                 this._restoreQueueInvariant();
+            });
+
+            // THE NAVIGATE-AWAY GUARD: closing / refreshing the tab
+            // while a track plays would cut the music off. The
+            // token is checked on REAL unloads only -- in-app
+            // wire:navigate is deliberately NOT warned about: the
+            // player is `@persist`-ed, so the music keeps playing
+            // across pages and a dialog on every link click would
+            // be maddening (see resources/js/navigate-away.js).
+            this.$watch('isPlaying', (playing) => {
+                if (playing) {
+                    markUnsavedOnUnload('playback');
+                } else {
+                    clearUnsavedOnUnload('playback');
+                }
             });
 
             // Keep the layout's bottom padding in sync with the

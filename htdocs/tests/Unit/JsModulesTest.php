@@ -6236,4 +6236,125 @@ REGEX;
         $trackCard = file_get_contents(base_path('resources/js/track-card.js'));
         $this->assertStringContainsString("'track-download-request'", $trackCard);
     }
+
+    public function test_the_navigate_away_guard_is_installed_site_wide(): void
+    {
+        // ONE site-wide pair of listeners (resources/js/navigate-away.js)
+        // warns before the visitor loses in-progress work. The guard
+        // must be installed EARLY (before any wire:navigate link can
+        // be clicked), idempotently, from app.js.
+        $appJs = file_get_contents(base_path('resources/js/app.js'));
+
+        $this->assertStringContainsString(
+            "import { installNavigateAwayGuard } from './navigate-away.js'",
+            $appJs,
+        );
+        $this->assertStringContainsString('installNavigateAwayGuard();', $appJs);
+
+        $guard = file_get_contents(base_path('resources/js/navigate-away.js'));
+
+        // The two surfaces: a REAL unload and the cancelable in-app
+        // wire:navigate.
+        $this->assertStringContainsString("window.addEventListener('beforeunload', guardUnload)", $guard);
+        $this->assertStringContainsString("document.addEventListener('livewire:navigate', guardWireNavigate)", $guard);
+
+        // The legacy Chrome/Edge signal must sit next to the
+        // standard preventDefault -- without the returnValue the
+        // dialog does not appear there at all.
+        $this->assertMatchesRegularExpression(
+            '/event\.preventDefault\(\);\s*\n[^}]*event\.returnValue = \'\';/s',
+            $guard,
+        );
+
+        // The wire:navigate path asks (confirm()) and only cancels
+        // a DECLINED confirm -- a silently swallowed click would
+        // have no feedback.
+        $this->assertMatchesRegularExpression(
+            '/if \(window\.confirm\(leaveMessage\(\)\)\) \{\s*\n\s*return;\s*\n\s*\}\s*\n\s*event\.preventDefault\(\);/s',
+            $guard,
+        );
+
+        // Idempotent install: no second pair of listeners on a
+        // double import.
+        $this->assertStringContainsString('__paxianismNavigateAwayInstalled', $guard);
+    }
+
+    public function test_the_navigate_away_guard_tracks_every_wire_model_upload_site_wide(): void
+    {
+        // The core listens for Livewire's own element events (they
+        // bubble to the window from EVERY `wire:model` file input:
+        // the replace-audio modal, the avatar field, ...), one
+        // token per component+property so concurrent uploads never
+        // clear each other's guard.
+        $guard = file_get_contents(base_path('resources/js/navigate-away.js'));
+
+        foreach (
+            [
+                "window.addEventListener('livewire-upload-start', trackLivewireUploadStart)",
+                "window.addEventListener('livewire-upload-finish', trackLivewireUploadEnd)",
+                "window.addEventListener('livewire-upload-error', trackLivewireUploadEnd)",
+                "window.addEventListener('livewire-upload-cancel', trackLivewireUploadEnd)",
+            ] as $listener
+        ) {
+            $this->assertStringContainsString($listener, $guard);
+        }
+
+        $this->assertStringContainsString("markUnsavedOnNavigate(detail.id + ':' + detail.property)", $guard);
+        $this->assertStringContainsString("clearUnsavedOnNavigate(detail.id + ':' + detail.property)", $guard);
+    }
+
+    public function test_playback_warns_on_real_unloads_only(): void
+    {
+        // In-app wire:navigate must NOT be warned about while music
+        // plays: the player is @persist-ed and the music keeps
+        // playing across pages -- a dialog on every link click
+        // would be maddening. The player therefore uses the
+        // unload-only token pair, driven by the isPlaying state.
+        $player = file_get_contents(base_path('resources/js/player/global-player.js'));
+
+        $this->assertStringContainsString(
+            "import { markUnsavedOnUnload, clearUnsavedOnUnload } from '../navigate-away.js'",
+            $player,
+        );
+        $this->assertMatchesRegularExpression(
+            '/\$watch\(\'isPlaying\', \(playing\) => \{\s*\n\s*if \(playing\) \{\s*\n\s*markUnsavedOnUnload\(\'playback\'\);/s',
+            $player,
+        );
+        $this->assertStringNotContainsString('markUnsavedOnNavigate', $player);
+    }
+
+    public function test_the_manual_uploads_mark_the_navigate_guard(): void
+    {
+        // The two MANUAL `$wire.upload` flows bypass Livewire's
+        // `livewire-upload-*` events, so they mark and clear their
+        // own tokens. Uploads DIE with a wire:navigate (the
+        // component is torn down mid-flight), so they use the
+        // navigate-token pair -- the guard asks on BOTH surfaces.
+        $upload = file_get_contents(base_path('resources/js/track-upload-form.js'));
+        $this->assertStringContainsString(
+            "import { markUnsavedOnNavigate, clearUnsavedOnNavigate } from './navigate-away.js'",
+            $upload,
+        );
+        $this->assertStringContainsString("markUnsavedOnNavigate('track-upload-' + channel)", $upload);
+        $this->assertStringContainsString("clearUnsavedOnNavigate('track-upload-' + channel)", $upload);
+
+        $cropper = file_get_contents(base_path('resources/js/player/image-cropper.js'));
+        $this->assertStringContainsString(
+            "import { markUnsavedOnNavigate, clearUnsavedOnNavigate } from '../navigate-away.js'",
+            $cropper,
+        );
+        $this->assertStringContainsString("markUnsavedOnNavigate('cropper:' + this.property)", $cropper);
+        $this->assertStringContainsString("clearUnsavedOnNavigate('cropper:' + this.property)", $cropper);
+    }
+
+    public function test_the_head_carries_the_translated_leave_message(): void
+    {
+        // The confirm() text of the in-app guard travels in a meta
+        // tag the head partial renders (a module cannot call
+        // Blade's __()).
+        $head = file_get_contents(base_path('resources/views/partials/head.blade.php'));
+
+        $this->assertStringContainsString('name="unsaved-navigation"', $head);
+        $this->assertStringContainsString("__('An upload is still in progress. Leaving this page will lose it. Leave anyway?')", $head);
+    }
 }

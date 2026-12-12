@@ -3189,6 +3189,65 @@ Coverage: `tests/Feature/Music/ProcessingTracksTest.php`.
   The placeholder (a track without a cover) uses the same
   treatment, so the hero does not jump when a cover appears.
 
+### The navigate-away warning (site-wide)
+
+- **ONE module guards the whole site** (`resources/js/navigate-away.js`,
+  installed from `resources/js/app.js` next to the auth-required
+  listener -- EARLY, so the `livewire:navigate` listener exists
+  before any wire:navigate link can be clicked; the install is
+  idempotent via `window.__paxianismNavigateAwayInstalled`).
+  Features register in-progress work with token pairs, and the
+  module warns before the visitor loses it:
+  - `markUnsavedOnUnload(token)` / `clearUnsavedOnUnload(token)` --
+    lost by a REAL unload only (tab close, refresh, a plain
+    external link).
+  - `markUnsavedOnNavigate(token)` / `clearUnsavedOnNavigate(token)` --
+    lost by a real unload AND by an in-app `wire:navigate` (an
+    upload dies with the page: the swap tears the Livewire
+    component -- and its in-flight file upload -- down mid-flight).
+  - Tokens are deduped in a Set, so two concurrent uploads use two
+    distinct tokens and finishing one never lifts the other's
+    guard.
+- **The two surfaces need two listeners:**
+  - `beforeunload` (window) -- the browser shows its own GENERIC
+    dialog; the text cannot be customised (an anti-scam measure).
+    Both signals are needed: `event.preventDefault()` AND the
+    legacy `event.returnValue = ''` (Chrome/Edge ignore
+    preventDefault alone).
+  - `livewire:navigate` (document) -- the IN-APP navigation does
+    NOT unload the document, so `beforeunload` never fires for it.
+    This event is CANCELABLE (Livewire forwards Alpine's
+    pre-navigation event and propagates `defaultPrevented` back);
+    the guard runs `confirm()` FIRST and only a DECLINED confirm
+    cancels the navigation -- the dialog is the feedback a
+    silently swallowed click would lack. The message is translated
+    by the server and carried in the
+    `<meta name="unsaved-navigation">` tag the head partial
+    renders (a module cannot call Blade's `__()`).
+- **PLAYBACK warns on real unloads ONLY.** In-app navigation must
+  NOT be warned about while music plays: the global player is
+  `@persist`-ed and the music keeps playing across pages -- a
+  dialog on every link click would be maddening. The player
+  registers `'playback'` through a `$watch('isPlaying', ...)` hook
+  in its `init()`.
+- **`wire:model` file uploads are covered with NO per-feature
+  wiring**: the core listens for Livewire's element events
+  (`livewire-upload-start` / `-finish` / `-error` / `-cancel`,
+  which bubble to the window from every `wire:model` file input --
+  the replace-audio modal, the avatar field, ...) and tracks each
+  upload under its own `componentId:property` token.
+- **The two MANUAL `$wire.upload()` flows bypass those events**, so
+  they mark and clear their own tokens: the upload form
+  (`track-upload-form.js`, `'track-upload-' + channel`) and the
+  image cropper (`player/image-cropper.js`,
+  `'cropper:' + property` -- one token per cropper, so the avatar,
+  the track cover and the playlist banner never clear each
+  other's guard).
+- Coverage: `tests/Unit/JsModulesTest.php` (the install, the two
+  listeners, the returnValue pair, the confirm-then-cancel shape,
+  the upload-event wiring, the playback-only-unload rule and the
+  head partial's meta tag).
+
 ### The like button on the global player
 
 - The **heart button** sits on the RIGHT of the player bar

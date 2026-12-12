@@ -27,6 +27,8 @@
 // Alpine (the one Livewire ships when `livewire.csp_safe` is on) has
 // no `URL` global and cannot parse an inline object with methods.
 
+import { markUnsavedOnNavigate, clearUnsavedOnNavigate } from './navigate-away.js';
+
 export function registerTrackUploadForm(Alpine) {
     Alpine.data('trackUploadForm', (config = {}) => ({
         // The local object URL of the picked cover (the file the
@@ -101,15 +103,29 @@ export function registerTrackUploadForm(Alpine) {
             this[channel + 'Uploading'] = true;
             this[channel + 'Progress'] = 0;
 
+            // THE NAVIGATE-AWAY GUARD: this is a MANUAL
+            // `$wire.upload` -- it bypasses Livewire's own
+            // `livewire-upload-*` events, so the site-wide guard
+            // would never see it. The token is per-channel so two
+            // concurrent uploads never clear each other's guard
+            // (see resources/js/navigate-away.js).
+            markUnsavedOnNavigate('track-upload-' + channel);
+
+            const onSettled = () => {
+                clearUnsavedOnNavigate('track-upload-' + channel);
+            };
+
             this.$wire.upload(
                 property,
                 file,
                 () => {
                     this[channel + 'Uploading'] = false;
                     this[channel + 'Progress'] = 100;
+                    onSettled();
                 },
                 () => {
                     this[channel + 'Uploading'] = false;
+                    onSettled();
                 },
                 (event) => {
                     this[channel + 'Progress'] = event && event.detail

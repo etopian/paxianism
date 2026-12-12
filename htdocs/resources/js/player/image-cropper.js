@@ -14,7 +14,9 @@
 // for the happy path the file is already in the target
 // dimensions and format.
 //
-// The "expected size" is explicit in the Blade props:
+import { markUnsavedOnNavigate, clearUnsavedOnNavigate } from '../navigate-away.js';
+
+//// The "expected size" is explicit in the Blade props:
 //   - `viewportWidth` / `viewportHeight`: the on-screen
 //     crop box dimensions in pixels (the ratio of these
 //     is the aspect ratio the user is locked to)
@@ -543,6 +545,19 @@ export function registerImageCropper(Alpine) {
                 ));
             };
 
+            // THE NAVIGATE-AWAY GUARD: this is a MANUAL `$wire.upload`
+            // -- it bypasses Livewire's own `livewire-upload-*`
+            // events, so the site-wide guard would never see it. One
+            // token per cropper property (the avatar, the track
+            // cover, the playlist banner each carry their own), so
+            // two croppers in flight never clear each other's guard
+            // (see resources/js/navigate-away.js).
+            markUnsavedOnNavigate('cropper:' + this.property);
+
+            const settled = () => {
+                clearUnsavedOnNavigate('cropper:' + this.property);
+            };
+
             try {
                 await this.$wire.upload(
                     this.property,
@@ -550,11 +565,13 @@ export function registerImageCropper(Alpine) {
                     () => {
                         broadcastFinished(true);
                         this.reset();
+                        settled();
                     },
                     (error) => {
                         broadcastFinished(false);
                         this.state = 'editing';
                         this.errorMessage = error || 'Upload failed.';
+                        settled();
                     },
                     (event) => {
                         broadcastProgress(event && event.detail
@@ -566,6 +583,7 @@ export function registerImageCropper(Alpine) {
                 broadcastFinished(false);
                 this.state = 'editing';
                 this.errorMessage = e && e.message ? e.message : 'Upload failed.';
+                settled();
             }
         },
 

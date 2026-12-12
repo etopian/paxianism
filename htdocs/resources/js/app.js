@@ -33,6 +33,7 @@ import { registerModals } from './modals.js';
 import { registerCoverTint } from './cover-tint.js';
 import { registerTrackUploadForm } from './track-upload-form.js';
 import { registerTurnstileGate } from './turnstile-gate.js';
+import { installNavigateAwayGuard } from './navigate-away.js';
 // The cover LIGHTBOX: `alpine-tailwind-lightbox`
 // (https://github.com/oli-laban/alpine-tailwind-lightbox, MIT)
 // with the focus plugin it needs for the focus trap.
@@ -193,6 +194,14 @@ window.initials = (name) => {
 // delegated listener handles every such control -- see
 // resources/js/auth-required.js.
 registerAuthRequiredListener();
+
+// The navigate-away guard: ONE site-wide pair of listeners warns
+// the visitor before they close / refresh the tab while music
+// plays, or before they navigate away while an upload is still in
+// flight -- see resources/js/navigate-away.js. Installed EARLY so
+// the `livewire:navigate` listener exists before the visitor can
+// click a wire:navigate link.
+installNavigateAwayGuard();
 
 // Broadcasting (Laravel Reverb): opens the WebSocket only when the
 // server injected a BroadcastConfig (signed-in + reverb connection --

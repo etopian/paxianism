@@ -1,6 +1,15 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
+{{-- The navigate-away guard's confirm() text (in-app wire:navigate
+     while an upload is still in flight). The JS module
+     (resources/js/navigate-away.js) reads this tag -- a module
+     cannot call Blade's __(). The real-unload dialog (tab close,
+     refresh) is the browser's own generic one and cannot be
+     customised, so this message only ever shows for in-app
+     navigation. --}}
+<meta name="unsaved-navigation" content="{{ __('An upload is still in progress. Leaving this page will lose it. Leave anyway?') }}" />
+
 {{-- Anti-flicker script for dark / light mode.
 
      THIS SCRIPT MUST BE THE FIRST THING IN <HEAD> --
