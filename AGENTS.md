@@ -4987,8 +4987,14 @@ catalogue EXPENSIVE and VISIBLE; they do not make it impossible.
   falls through to PHP; the feature is invisible. The cookie is on
   the EncryptCookies exception list (nginx validates the value
   verbatim). The payload carries the direct URL as `audio_file_url`
-  (`Track::audioFileUrl()` — null without the secret or for legacy
-  files); the player prefers it and falls back to the PHP route.
+  (`Track::audioFileUrl()` — null without the secret, for legacy
+  files, or when the VISITOR cannot hold the cookie: it is minted
+  only for signed-in accounts and Turnstile-verified guests, so a
+  guest without the flag gets the PHP route — a 403-ing URL in their
+  payload would only cost a round trip). The secret must be HEX ONLY
+  (the entrypoint substitutes it with sed; PHP validates the same
+  rule and falls back when it fails); the player prefers the direct
+  URL and falls back to the PHP route.
 - **The budgets** (all in `config/media.php` → `media.stream.*`,
   overridable per deployment):
   - `throttle:audio-stream` / `throttle:audio-peaks` — per IP (or per

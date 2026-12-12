@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Support;
 
 use App\Models\Track;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Request;
 
@@ -82,22 +83,55 @@ final class AudioToken
      * Whether this deployment carries the nginx direct-delivery
      * location. False everywhere else: the player then uses the PHP
      * stream route and the app behaves exactly as before.
+     *
+     * The secret must be HEX ONLY: the entrypoint substitutes it into
+     * the nginx location with sed (which treats `/` and `&` as
+     * special), and a secret outside the substitution alphabet would
+     * corrupt the location's md5 expression -- every stream would 403
+     * while PHP computed MACs over the pristine value. Rejecting a
+     * non-hex secret here makes such a deployment FALL BACK to the
+     * PHP stream route (which always answers) instead of handing out
+     * direct URLs nothing can open. Generate the value with
+     * `openssl rand -hex 32`.
      */
     public static function enabled(): bool
     {
-        return config('media.secure_link.secret') !== ''
-            && config('media.secure_link.secret') !== null;
+        $secret = config('media.secure_link.secret');
+
+        return is_string($secret) && $secret !== ''
+            && preg_match('/^[0-9a-fA-F]+$/', $secret) === 1;
+    }
+
+    /**
+     * Whether THIS visitor will actually hold a valid `audio_token`
+     * cookie when the browser fetches the direct URL. The cookie is
+     * minted for exactly two audiences -- signed-in accounts (the
+     * `MintAudioToken` middleware) and Turnstile-verified guests
+     * (`GlobalPlayer::verifyHuman()`) -- so a payload must offer a
+     * direct URL to NOBODY ELSE: a guest without the flag never gets
+     * a mint (the middleware skips guests; with Turnstile disabled
+     * `verifyHuman()` is never called either), and a direct URL in
+     * their payload would 403 at nginx on every play before the
+     * player's fallback retried through PHP. Withholding the URL is
+     * not a loss: the PHP stream route answers them as it always did.
+     */
+    public static function availableToVisitor(): bool
+    {
+        return Auth::check() || Turnstile::sessionPassed();
     }
 
     /**
      * The direct URL for a track's audio file, or null when this
-     * deployment has no nginx location or the file is not in the
-     * stream-key layout. The caller (the payload builders) falls
-     * back to the PHP stream route on null.
+     * deployment has no nginx location, the file is not in the
+     * stream-key layout, or the visitor would not hold the cookie
+     * (`availableToVisitor()` -- a guest without the Turnstile flag
+     * can never receive one, and a 403-ing URL in their payload
+     * would only cost a round trip). The caller (the payload
+     * builders) falls back to the PHP stream route on null.
      */
     public static function urlForTrack(Track $track): ?string
     {
-        if (! self::enabled()) {
+        if (! self::enabled() || ! self::availableToVisitor()) {
             return null;
         }
 

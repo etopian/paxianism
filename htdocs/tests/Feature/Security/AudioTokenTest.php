@@ -8,6 +8,7 @@ use App\Livewire\Player\GlobalPlayer;
 use App\Models\Track;
 use App\Models\User;
 use App\Support\AudioToken;
+use App\Support\Turnstile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Http;
@@ -58,6 +59,7 @@ class AudioTokenTest extends TestCase
     public function test_the_direct_url_only_for_the_stream_key_layout(): void
     {
         $user = User::factory()->create();
+        $this->actingAs($user);
 
         $layout = Track::factory()->for(PersonaTest::personaOf($user))->create([
             'audio_path' => 'audio/'.str_repeat('b', 40).'/audio.mp3',
@@ -151,6 +153,67 @@ class AudioTokenTest extends TestCase
         $cookie = collect($response->headers->getCookies())->first(fn (\Symfony\Component\HttpFoundation\Cookie $c) => $c->getName() === (string) config('media.secure_link.cookie'));
 
         $this->assertNotNull($cookie, 'An audio_token inside the refresh window must be renewed.');
+    }
+
+    /**
+     * THE PRODUCTION 403 GUARD. A guest without the Turnstile flag
+     * never receives the audio_token cookie (the middleware skips
+     * guests; with Turnstile disabled verifyHuman() is never called
+     * either), so a direct URL in their payload would 403 at nginx on
+     * every play before the player's fallback retried through PHP.
+     * The payload must withhold the URL instead -- the PHP stream
+     * route answers the guest as it always did.
+     */
+    public function test_a_guest_without_the_turnstile_flag_gets_no_direct_url(): void
+    {
+        // Turnstile is OFF (the default): a guest can never earn the
+        // cookie, so the direct URL must not be offered at all.
+        $user = User::factory()->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
+            'audio_path' => 'audio/'.str_repeat('c', 40).'/audio.mp3',
+        ]);
+
+        $this->assertFalse(AudioToken::availableToVisitor());
+        $this->assertNull($track->audioFileUrl());
+    }
+
+    public function test_a_turnstile_verified_guest_gets_the_direct_url(): void
+    {
+        $user = User::factory()->create();
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
+            'audio_path' => 'audio/'.str_repeat('d', 40).'/audio.mp3',
+        ]);
+
+        // The same mark verifyHuman() makes when siteverify passes:
+        // from this moment the guest holds (or receives on this very
+        // response) the cookie, and the direct URL is safe to hand out.
+        Turnstile::markSessionPassed();
+
+        $this->assertTrue(AudioToken::availableToVisitor());
+        $this->assertSame(
+            '/audiofile/audio/'.str_repeat('d', 40).'/audio.mp3',
+            $track->audioFileUrl(),
+        );
+    }
+
+    public function test_a_non_hex_secret_disables_the_feature(): void
+    {
+        // A secret outside the substitution alphabet would be mangled
+        // by the entrypoint's sed (which treats `/` and `&` as
+        // special): the MACs PHP computed and the expression nginx
+        // hashes would disagree, and every stream would 403. The
+        // feature must fall back to the PHP route instead.
+        config()->set('media.secure_link.secret', 'my/secret&with sed specials');
+
+        $this->assertFalse(AudioToken::enabled());
+
+        $user = User::factory()->create();
+        $this->actingAs($user);
+        $track = Track::factory()->for(PersonaTest::personaOf($user))->create([
+            'audio_path' => 'audio/'.str_repeat('e', 40).'/audio.mp3',
+        ]);
+
+        $this->assertNull($track->audioFileUrl());
     }
 
     public function test_the_turnstile_gate_mints_the_cookie_for_a_verified_guest(): void

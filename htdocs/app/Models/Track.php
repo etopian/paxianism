@@ -620,10 +620,13 @@ class Track extends Model
      * (`AUDIO_NGINX_SECRET` unset -- php artisan serve, the tests) or
      * the file predates the stream-key storage layout (a random name
      * in the flat `audio/` directory has no deterministic nginx
-     * address). The payload builders carry the null and the player
-     * then uses the PHP stream route, exactly as before. See
-     * `App\Support\AudioToken` for the cookie that unlocks the
-     * location.
+     * address) or the visitor cannot hold the `audio_token` cookie
+     * (a guest without the Turnstile flag -- they would collect a
+     * 403 from nginx and fall back anyway; see
+     * `AudioToken::availableToVisitor()`). The payload builders carry
+     * the null and the player then uses the PHP stream route, exactly
+     * as before. See `App\Support\AudioToken` for the cookie that
+     * unlocks the location.
      */
     public function audioFileUrl(): ?string
     {

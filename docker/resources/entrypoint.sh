@@ -152,10 +152,25 @@ fi
 # location with a placeholder secret -- a well-known MAC secret would
 # let anyone read the private disk without the visibility rule.
 if [ -n "${AUDIO_NGINX_SECRET:-}" ] && [ -f /etc/nginx/audiofile.d/audiofile.conf.template ]; then
-    sed "s|__AUDIO_NGINX_SECRET__|${AUDIO_NGINX_SECRET}|g" \
-        /etc/nginx/audiofile.d/audiofile.conf.template \
-        > /etc/nginx/audiofile.d/audiofile.conf \
-        && echo "entrypoint: wrote the nginx secure_link location (AUDIO_NGINX_SECRET set)." >&2
+    # The value travels through sed, which treats `/` and `&` as
+    # special -- a non-hex secret would corrupt the location's md5
+    # expression and 403 every stream while PHP computed MACs over the
+    # pristine value. Refuse anything else (and retire a location a
+    # previous boot may have written): PHP's own AudioToken::enabled()
+    # applies the same hex rule, so the whole feature falls back to
+    # the PHP stream route instead of failing on every play.
+    case "${AUDIO_NGINX_SECRET}" in
+        *[!0-9a-fA-F]*|[!0-9a-fA-F])
+            rm -f /etc/nginx/audiofile.d/audiofile.conf
+            echo "entrypoint: AUDIO_NGINX_SECRET is set but not hex-only -- the /audiofile/ location was NOT written; streams use the PHP route. Generate it with: openssl rand -hex 32" >&2
+            ;;
+        *)
+            sed "s|__AUDIO_NGINX_SECRET__|${AUDIO_NGINX_SECRET}|g" \
+                /etc/nginx/audiofile.d/audiofile.conf.template \
+                > /etc/nginx/audiofile.d/audiofile.conf \
+                && echo "entrypoint: wrote the nginx secure_link location (AUDIO_NGINX_SECRET set)." >&2
+            ;;
+    esac
 fi
 
 exec "$@"
