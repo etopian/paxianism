@@ -8,6 +8,7 @@ use App\Models\Persona;
 use App\Models\Track;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
@@ -37,8 +38,11 @@ use Symfony\Component\HttpFoundation\Response;
  *    php-fpm worker is free within milliseconds instead of being tied
  *    up for the whole playback. The visibility rules stay here -- nginx
  *    only ever serves a file this controller already authorised.
- *    Both endpoints under `/audio/` use it: the audio AND the waveform
- *    peaks JSON (every waveform on a page is one request).
+ *    Only the AUDIO uses the handoff. The waveform peaks JSON is
+ *    answered from the APPLICATION CACHE instead (see `peaks()`):
+ *    the first request reads the file once, every later one is
+ *    served from memory, and there is nothing left for nginx to
+ *    deliver.
  *  - Otherwise (and for the tracks whose audio is still on the PUBLIC
  *    disk, which the internal location does not cover) the file is
  *    streamed by PHP through `response()->file()`.
@@ -430,8 +434,18 @@ class AudioStreamController
      * (404 for everybody else, so the existence of the track isn't
      * leaked).
      *
-     * Like the audio, the file is handed to nginx when
-     * `media.accel.enabled` is on.
+     * The JSON is answered from the APPLICATION CACHE. A page can
+     * hold twenty waveforms and every one of them is a request, so
+     * the FIRST request reads the file once and every later one is
+     * served from memory -- no disk read, and no nginx handoff
+     * either (there is nothing left for nginx to deliver once the
+     * bytes are in the cache). The peaks are a few KB of immutable
+     * derived data, so this is the cheapest correct thing to do.
+     *
+     * The cache key is STABLE per track (`Track::peaksCacheKey()`),
+     * and the processing job -- the only writer of the peaks file --
+     * calls `Track::forgetPeaksCache()` when it rebuilds them, so a
+     * re-processed track never serves the OLD waveform.
      */
     public function peaks(Request $request, Track $track): Response
     {
@@ -443,34 +457,55 @@ class AudioStreamController
             abort(404);
         }
 
-        $location = $this->fileLocation($track->waveform_path);
+        $cacheKey = $this->peaksCacheKey($track);
+        $json = $cacheKey === null ? null : Cache::get($cacheKey);
 
-        if ($location === null) {
-            abort(404);
-        }
+        if (! is_string($json)) {
+            $location = $this->fileLocation($track->waveform_path);
 
-        // Same handoff as the audio: the peaks are small, but every
-        // waveform on a page is one request, and a php-fpm worker
-        // should not be reading a file nginx can send itself.
-        if ($location['disk'] === 'tracks') {
-            $accel = $this->accelRedirect($location['relative'], 'application/json', $track);
+            if ($location === null) {
+                abort(404);
+            }
 
-            if ($accel !== null) {
-                return $accel;
+            $contents = @file_get_contents($location['absolute']);
+
+            if ($contents === false) {
+                abort(404);
+            }
+
+            $json = $contents;
+
+            if ($cacheKey !== null) {
+                Cache::put($cacheKey, $json, now()->addSeconds($this->peaksCacheSeconds()));
             }
         }
 
-        $response = response()->file(
-            $location['absolute'],
-            [
-                'Content-Type' => 'application/json',
-                'Accept-Ranges' => 'bytes',
-            ],
-        );
+        $response = response($json, 200, [
+            'Content-Type' => 'application/json',
+        ]);
 
         $this->applyCacheControl($response, $track);
 
         return $response;
+    }
+
+    /**
+     * The cache key of a track's peaks, or null when caching is off
+     * (`media.peaks.cache_seconds` <= 0) -- then every request reads
+     * the file.
+     */
+    private function peaksCacheKey(Track $track): ?string
+    {
+        if ($this->peaksCacheSeconds() <= 0) {
+            return null;
+        }
+
+        return $track->peaksCacheKey();
+    }
+
+    private function peaksCacheSeconds(): int
+    {
+        return (int) config('media.peaks.cache_seconds', 0);
     }
 
     /**

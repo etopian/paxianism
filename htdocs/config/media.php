@@ -530,9 +530,18 @@ return [
     | configured sample rate, then bucketed into peaks_bucket_count peaks.
     | WaveSurfer.js renders these in the player.
     |
+    | `cache_seconds` is how long `AudioStreamController::peaks()` keeps
+    | the JSON in the application cache: a page can hold twenty
+    | waveforms, and every one of them is a request, so the first one
+    | reads the file and the rest are served from memory (no disk hit).
+    | The key carries the track's `updated_at`, so a re-processed track
+    | never serves the old waveform. `0` turns the cache off and every
+    | request reads the file again.
+    |
     */
     'peaks' => [
         'bucket_count' => 512,
         'sample_rate' => 8000,
+        'cache_seconds' => (int) env('AUDIO_PEAKS_CACHE_SECONDS', 604800),
     ],
 ];

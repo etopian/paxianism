@@ -258,8 +258,12 @@ class AudioAccelRedirectTest extends TestCase
         return $track;
     }
 
-    public function test_the_peaks_are_handed_to_nginx_too(): void
+    public function test_the_peaks_are_not_handed_to_nginx_any_more(): void
     {
+        // The peaks are answered from the APPLICATION CACHE (see
+        // `PeaksCacheTest`), so there is nothing left for nginx to
+        // deliver: the body travels with the response and the
+        // handoff header must be gone.
         config(['media.accel.enabled' => true]);
 
         $track = $this->makePeaksTrack();
@@ -267,10 +271,9 @@ class AudioAccelRedirectTest extends TestCase
         $response = $this->get(route('audio.peaks', ['track' => $track->slug]));
 
         $response->assertOk();
-        $response->assertHeader('X-Accel-Redirect', '/protected-audio/audio/7/peaks.json');
+        $this->assertFalse($response->headers->has('X-Accel-Redirect'));
         $response->assertHeader('Content-Type', 'application/json');
-        $this->assertSame('', $response->getContent());
-        $this->assertFalse($response->headers->has('Content-Length'));
+        $this->assertSame(['peaks' => [0.1, 0.2]], json_decode((string) $response->getContent(), true));
     }
 
     public function test_the_peaks_of_a_private_track_stay_404_for_a_stranger(): void
@@ -282,7 +285,7 @@ class AudioAccelRedirectTest extends TestCase
         $this->get(route('audio.peaks', ['track' => $track->slug]))->assertNotFound();
     }
 
-    public function test_the_peaks_are_streamed_from_php_when_the_handoff_is_off(): void
+    public function test_the_peaks_are_read_from_php_when_the_handoff_is_off(): void
     {
         $track = $this->makePeaksTrack();
 
@@ -290,10 +293,10 @@ class AudioAccelRedirectTest extends TestCase
 
         $response->assertOk();
         $this->assertFalse($response->headers->has('X-Accel-Redirect'));
-        $response->assertHeader('Accept-Ranges', 'bytes');
+        $response->assertHeader('Content-Type', 'application/json');
     }
 
-    public function test_peaks_on_the_public_disk_are_streamed_from_php(): void
+    public function test_peaks_on_the_public_disk_are_read_from_php(): void
     {
         config(['media.accel.enabled' => true]);
 

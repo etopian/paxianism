@@ -4873,12 +4873,13 @@ breaks one of them needs a matching test.
   php-fpm worker is free in milliseconds instead of being tied up for
   the whole playback. The visibility rules stay in PHP — nginx only
   ever serves a file the controller already authorised.
-- **BOTH endpoints under `/audio/` use it** — the audio
-  (`audio.stream`) AND the waveform peaks JSON (`audio.peaks`, one
-  request per waveform on a page). The peaks live next to the audio on
-  the same private disk (`audio/{track_id}/peaks.json`), so the SAME
-  internal location serves them. `accelRedirect()` builds the bare
-  handoff; `accelResponse()` adds the download disposition on top.
+- **Only the AUDIO uses the handoff.** The waveform peaks JSON
+  (`audio.peaks`, one request per waveform on a page) is answered
+  from the APPLICATION CACHE instead — see "The peaks are cached in
+  the application" below. There is nothing left for nginx to
+  deliver once the bytes are in the cache.
+- `accelRedirect()` builds the bare handoff; `accelResponse()` adds
+  the download disposition on top.
 - **The matching nginx location lives in the DOCKER stack**
   (`docker/resources/nginx/laravel.conf`):
   `location /protected-audio/ { internal; alias /app/storage/app/tracks/; gzip off; }`.
@@ -4910,6 +4911,37 @@ breaks one of them needs a matching test.
   `docker compose up -d --build`, not a reload.
 - Coverage: `tests/Feature/Music/AudioAccelRedirectTest.php`;
   `docs/SPEED_PRIVATE_DOWNLOADS.md` is the guide it follows.
+
+### The peaks are cached in the application
+
+- The waveform peaks endpoint (`audio.peaks`) is answered from the
+  **APPLICATION CACHE**, not from the disk and not through the nginx
+  handoff. A page can hold twenty waveforms and every one of them is
+  a request, so the FIRST request reads the peaks file once and every
+  later one is served from memory -- no disk read, no php-fpm file
+  I/O.
+- The cache key is STABLE per track: `Track::peaksCacheKey()` is
+  `peaks:<id>`. There is deliberately NO timestamp in it -- the peaks
+  live at one deterministic path (`audio/{id}/peaks.json`), and a
+  timestamp would be wrong in both directions (two writes inside one
+  second would share a key; an unrelated row edit would throw the
+  cached waveform away).
+- **The processing job invalidates.** `ProcessTrackAudio` -- the ONLY
+  writer of the peaks file -- calls `Track::forgetPeaksCache()` right
+  after it writes the new file, so a rebuilt waveform is served on
+  the next request. Any future writer of the file must do the same.
+- **The TTL is `media.peaks.cache_seconds`**
+  (`AUDIO_PEAKS_CACHE_SECONDS`, default 7 days -- the file only
+  changes when the job rewrites it, and then the key is dropped
+  explicitly). `0` turns the cache off and every request reads the
+  file.
+- **The visibility rule is checked on EVERY request** -- the cache
+  holds the bytes, never the permission. A private track's peaks are
+  404 for a stranger whether or not the owner has warmed the cache,
+  and the owner's request does not leak the JSON into a stranger's
+  response.
+- Cache misses that find no file answer **404** and cache nothing.
+- Coverage: `tests/Feature/Music/PeaksCacheTest.php`.
 
 ### The audio's anti-scraping layers
 

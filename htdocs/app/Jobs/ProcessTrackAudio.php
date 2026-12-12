@@ -118,6 +118,12 @@ class ProcessTrackAudio implements ShouldQueue
             'waveform_path' => $peaksRelativePath,
         ])->save();
 
+        // `AudioStreamController::peaks()` keeps the JSON in the
+        // application cache under a STABLE key, so a rebuilt
+        // waveform has to drop the old entry -- this job is the only
+        // writer of the file, and this is the only place it changes.
+        $track->forgetPeaksCache();
+
         // Tell the artist NOW: they are sitting on the track page the
         // upload redirected them to, which still shows the "still
         // processing" banner. The broadcast (the track's private

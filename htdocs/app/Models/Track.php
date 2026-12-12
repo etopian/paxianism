@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Laravel\Scout\Searchable;
 
@@ -550,6 +551,33 @@ class Track extends Model
         }
 
         return parse_url(route('audio.peaks', ['track' => $this->slug]), PHP_URL_PATH) ?: null;
+    }
+
+    /**
+     * The application-cache key `AudioStreamController::peaks()`
+     * keeps this track's waveform JSON under.
+     *
+     * The key is deliberately STABLE (no timestamp, no path): the
+     * peaks of a track live at one deterministic path, so the only
+     * thing that can change them is the processing job -- and it
+     * calls `forgetPeaksCache()` when it writes a new file. A
+     * timestamp in the key would be wrong in both directions: two
+     * writes inside the same second would share a key (stale
+     * peaks), and any unrelated edit of the row would throw the
+     * cached waveform away for nothing.
+     */
+    public function peaksCacheKey(): string
+    {
+        return 'peaks:'.$this->id;
+    }
+
+    /**
+     * Drop the cached waveform JSON. Called by the processing job,
+     * the only writer of the peaks file.
+     */
+    public function forgetPeaksCache(): void
+    {
+        Cache::forget($this->peaksCacheKey());
     }
 
     /**
