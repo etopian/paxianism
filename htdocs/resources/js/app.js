@@ -28,6 +28,7 @@ import { registerShareModal } from './share-modal.js';
 import { registerShareDropdown } from './share-dropdown.js';
 import { registerRelatedTracks } from './related-tracks.js';
 import { registerPromotedTracks } from './promoted-tracks.js';
+import { registerTrendingAlbums } from './trending-albums.js';
 import { registerMessages } from './messages.js';
 import { registerModals } from './modals.js';
 import { registerCoverTint } from './cover-tint.js';
@@ -291,6 +292,7 @@ document.addEventListener('alpine:init', () => {
         registerShareDropdown(window.Alpine);
         registerRelatedTracks(window.Alpine);
         registerPromotedTracks(window.Alpine);
+        registerTrendingAlbums(window.Alpine);
         registerMessages(window.Alpine);
         registerModals(window.Alpine);
         registerCoverTint(window.Alpine);

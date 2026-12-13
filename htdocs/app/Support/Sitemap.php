@@ -220,6 +220,7 @@ class Sitemap
         return [
             ['loc' => route('home'), 'lastmod' => $now],
             ['loc' => route('stream.index'), 'lastmod' => $now],
+            ['loc' => route('albums.index'), 'lastmod' => $now],
             ['loc' => route('communities.discover'), 'lastmod' => $now],
             ['loc' => route('services.index'), 'lastmod' => $now],
             ['loc' => route('about'), 'lastmod' => $now],

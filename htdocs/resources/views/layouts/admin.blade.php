@@ -109,6 +109,16 @@
                 >
                     {{ __('Front page tracks') }}
                 </flux:sidebar.item>
+
+                <flux:sidebar.item
+                    icon="fire"
+                    :href="route('admin.trending')"
+                    :current="request()->routeIs('admin.trending')"
+                    wire:navigate
+                    data-test="admin-nav-trending"
+                >
+                    {{ __('Trending albums') }}
+                </flux:sidebar.item>
             </flux:sidebar.group>
         </flux:sidebar.nav>
 

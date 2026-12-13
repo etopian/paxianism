@@ -24,6 +24,8 @@ use Laravel\Scout\Searchable;
  * @property string|null $banner_path
  * @property bool $is_public
  * @property bool $is_album
+ * @property bool $is_trending
+ * @property int|null $trending_position
  * @property \Carbon\Carbon|null $release_date
  * @property int $tracks_count
  * @property Carbon|null $created_at
@@ -31,7 +33,7 @@ use Laravel\Scout\Searchable;
  * @property-read Persona $persona
  * @property-read Collection<int, Track> $tracks
  */
-#[Fillable(['slug', 'persona_id', 'title', 'description', 'banner_path', 'is_public', 'is_album', 'release_date'])]
+#[Fillable(['slug', 'persona_id', 'title', 'description', 'banner_path', 'is_public', 'is_album', 'is_trending', 'trending_position', 'release_date'])]
 class Playlist extends Model
 {
     /** @use HasFactory<PlaylistFactory> */
@@ -61,6 +63,8 @@ class Playlist extends Model
         return [
             'is_public' => 'boolean',
             'is_album' => 'boolean',
+            'is_trending' => 'boolean',
+            'trending_position' => 'integer',
             'release_date' => 'date',
             'tracks_count' => 'integer',
         ];
@@ -133,12 +137,39 @@ class Playlist extends Model
     }
 
     /**
+     * The TRENDING albums: the curated row at the top of the front
+     * page ("Hear what's trending"), in the administrator's order.
+     *
+     * A row without a position sorts LAST (`trending_position IS
+     * NULL` first in the ORDER BY, so the ones that have a place
+     * come first), and the newest is the tie-breaker.
+     *
+     * @param  Builder<Playlist>  $query
+     * @return Builder<Playlist>
+     */
+    public function scopeTrending(Builder $query): Builder
+    {
+        return $query->where('is_trending', true)
+            ->orderByRaw('trending_position IS NULL')
+            ->orderBy('trending_position')
+            ->orderByDesc('created_at');
+    }
+
+    /**
      * Is this an album (a release) rather than a playlist (a
      * curation)?
      */
     public function isAlbum(): bool
     {
         return (bool) $this->is_album;
+    }
+
+    /**
+     * Is this album in the curated "Hear what's trending" row?
+     */
+    public function isTrending(): bool
+    {
+        return (bool) $this->is_trending;
     }
 
     /**

@@ -24,6 +24,12 @@ class PlaylistFactory extends Factory
             'description' => fake()->boolean(40) ? fake()->paragraph() : null,
             'is_public' => true,
             'is_album' => false,
+            // Eloquent does NOT read the column defaults back after
+            // an INSERT, so the factory mirrors them explicitly (a
+            // row created by the factory would otherwise report the
+            // flag as `null`).
+            'is_trending' => false,
+            'trending_position' => null,
             'release_date' => null,
             'tracks_count' => 0,
         ];
@@ -37,6 +43,21 @@ class PlaylistFactory extends Factory
         return $this->state(fn (): array => [
             'is_album' => true,
             'release_date' => fake()->dateTimeBetween('-2 years', 'now')->format('Y-m-d'),
+        ]);
+    }
+
+    /**
+     * An album in the curated "Hear what's trending" row.
+     *
+     * The position is the place in the list; the callers that need
+     * a specific order pass their own.
+     */
+    public function trending(?int $position = null): static
+    {
+        return $this->state(fn (): array => [
+            'is_album' => true,
+            'is_trending' => true,
+            'trending_position' => $position,
         ]);
     }
 

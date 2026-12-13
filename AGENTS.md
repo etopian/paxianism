@@ -3649,6 +3649,77 @@ Coverage: `tests/Feature/Music/ProcessingTracksTest.php`.
   per page -- not one per card.
 - Coverage: `tests/Feature/Music/TrackPromotionTest.php`.
 
+### The trending albums ("Hear what's trending")
+
+- The front page opens with a row of curated ALBUMS above every
+  other section -- SoundCloud's "Hear what's trending". An album
+  IS a playlist row (`is_album = true`, see "The albums" above),
+  so the trending state lives on `playlists` too:
+  `is_trending` (indexed) and `trending_position` (nullable)
+  (migration
+  `2026_12_29_000001_add_trending_to_playlists_table.php`).
+  `is_trending` controls MEMBERSHIP of the curated list,
+  `trending_position` its ORDER (`Playlist::scopeTrending()` --
+  ordered by position, albums without a place last), exactly the
+  shape of the promoted tracks.
+- **The front page shows at most TWENTY of them**
+  (`Home\Index::TRENDING_LIMIT`), in the administrator's order;
+  the whole curated list lives on the explore page.
+- **THE EXPLORE PAGE `/albums`** (`App\Livewire\Albums\Index`,
+  route `albums.index`, on the landing layout) has TWO tabs:
+  **Trending** (the default -- the whole curated list) and **All**
+  (every public album, newest first), 24 albums a page. The tab
+  rides in the query string (`?tab=all`) together with the page
+  number, and a tab switch resets the page. The page is in the
+  static part of the sitemap.
+- **ONLY PUBLIC ALBUMS OF UNBLOCKED PERSONAS ARE LISTED** -- the
+  home query, the explore query and the admin's "Add" picker all
+  filter `is_public = true` + `persona.blocked_at IS NULL`, and
+  the eager-loaded tracks are filtered through `Track`'s global
+  scopes (`processed`, `persona_not_blocked`). The tile renders
+  the album's artwork, title and artist, so a private album or a
+  blocked persona would leak exactly what it asks to hide.
+- **THE ADMIN PAGE `/admin/trending`** ("Trending albums",
+  `App\Livewire\Admin\TrendingAlbums`, the menu entry in
+  `resources/views/layouts/admin.blade.php`) curates the list:
+  search an album, add it, take one off, and REORDER.
+  - The drag & drop lives in `resources/js/trending-albums.js`
+    (the `trendingAlbums` Alpine factory; the CSP-safe build of
+    Alpine cannot parse a function body in an inline expression).
+    The current order is read from the MARKUP (`data-album-id`)
+    because the component's list is a computed property, which is
+    not on the client. The up / down chevrons are the touch
+    fallback.
+  - The actions are `App\Livewire\Actions\ToggleAlbumTrending`
+    (a new album joins at the END of the curated order; removing
+    clears its position) and
+    `App\Livewire\Admin\Actions\ReorderTrendingAlbums` (the ids
+    are untrusted input: cast, deduped, and an id left out of the
+    payload is APPENDED, never dropped; the positions are
+    persisted inside a transaction).
+  - **The permission is the `promote-tracks` one** (the same
+    permission as the front-page tracks -- no second curation
+    permission). The policy abilities are
+    `PlaylistPolicy::promote` / `promoteRefusal` /
+    `reorderTrending`, and the toggle REFUSES a PRIVATE album for
+    the same reason the track toggle refuses a private track.
+- **THE TILE** (`<x-trending-album-tile>`, shared by the front
+  page row (`<x-trending-albums>`) and the explore grid via its
+  `fluid` mode) is PLAY-ONLY: the cover and the title link to the
+  album page, the artist to the persona, and the play button
+  REPLACES the play queue with the album's public tracks and
+  starts the first one.
+  - The play button dispatches the `playlist-queue-replace`
+    window event; the global player answers with
+    `GlobalPlayer::playTracksAsQueue()` -- the server re-checks
+    the visibility of every id, and the album's order is kept.
+  - The payload travels as a **JSON STRING** (`idsJson: @js(json_encode($ids))`):
+    the CSP-safe build of Alpine has no `JSON` global, so an array
+    would need `JSON.parse` in an expression and kill the scope.
+  - An album without a PUBLIC track renders NO play button (there
+    is nothing to play).
+- Coverage: `tests/Feature/Music/TrendingAlbumsTest.php`.
+
 ### Impersonation ("sign in as")
 
 - The **`lab404/laravel-impersonate`** package (the GitHub repo

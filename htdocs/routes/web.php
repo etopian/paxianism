@@ -15,7 +15,9 @@ use App\Livewire\Admin\Personas as AdminPersonas;
 use App\Livewire\Admin\ProcessingTracks as AdminProcessingTracks;
 use App\Livewire\Admin\PromotedTracks as AdminPromotedTracks;
 use App\Livewire\Admin\Roles as AdminRoles;
+use App\Livewire\Admin\TrendingAlbums as AdminTrendingAlbums;
 use App\Livewire\Admin\Users as AdminUsers;
+use App\Livewire\Albums\Index as AlbumsIndex;
 use App\Livewire\Articles\Editor as ArticleEditor;
 use App\Livewire\Articles\Show as ArticleShow;
 use App\Livewire\Communities\Banned as CommunityBanned;
@@ -76,6 +78,12 @@ Broadcast::routes();
 // links keep working, `stream.index` is the canonical paginated URL.
 Route::get('/', HomeIndex::class)->name('home');
 Route::get('/stream', StreamIndex::class)->name('stream.index');
+
+// The EXPLORE ALBUMS page: the whole curated "Hear what's trending"
+// list (the front page shows the first twenty of it) and, on its
+// second tab, every public album. A PUBLIC page on the landing
+// layout, listed in the static part of the sitemap.
+Route::get('/albums', AlbumsIndex::class)->name('albums.index');
 
 // The mission statement of the platform ("/about"). It is a PUBLIC
 // page on the landing layout -- a visitor who has never signed in
@@ -346,6 +354,11 @@ Route::middleware(['auth', 'verified', EnsureUserCanAccessAdmin::class])
         // tracks the visitors see before they sign in, in the
         // order the administrator set.
         Route::get('/promoted', AdminPromotedTracks::class)->name('promoted');
+
+        // The curated "Hear what's trending" row at the TOP of the
+        // front page -- the albums an administrator put there, in
+        // the order they set.
+        Route::get('/trending', AdminTrendingAlbums::class)->name('trending');
 
         // The uploads that are stuck waiting for their waveform --
         // the diagnostic view for the admin panel.

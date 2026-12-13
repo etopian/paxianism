@@ -9,6 +9,12 @@
      stream page uses it too). --}}
 
 <div>
+    {{-- The "Hear what's trending" row -- the FIRST thing on the
+         page, above the mission hero and above the featured
+         tracks. It is curated on `/admin/trending` and renders
+         nothing while no album is trending. --}}
+    <x-trending-albums :albums="$trendingAlbums" />
+
     @guest
         {{-- The HERO of the logged-out front page.
 
