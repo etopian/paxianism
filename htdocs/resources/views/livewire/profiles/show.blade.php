@@ -347,6 +347,17 @@
                     @endif
                 @endauth
             </div>
+
+            {{-- The profile's own track search. Rendered for BOTH
+                 heroes (they are always in the markup and only one
+                 is visible at a time); on a phone it is its own
+                 full-width row at the bottom of the hero, from `sm:`
+                 up a fixed field pinned to the right edge. --}}
+            <x-profile-track-search
+                variant="banner"
+                :search="trim($trackSearch)"
+                :name="$persona->name"
+            />
         </header>
     </div>
 
@@ -555,6 +566,16 @@
                     </p>
                 @endif
             </div>
+
+            {{-- The search box, stacked-hero palette. Full width
+                 below the hero rows on a phone; from `sm:` up a
+                 fixed field pushed to the right edge by
+                 `sm:ml-auto`. --}}
+            <x-profile-track-search
+                variant="stacked"
+                :search="trim($trackSearch)"
+                :name="$persona->name"
+            />
         </header>
 
     {{-- The standalone bio block is GONE: the
@@ -1018,7 +1039,20 @@
                  would be redundant and would crowd
                  the title row. --}}
             @php $paginator = $this->tabContent; @endphp
-            @if ($paginator->isEmpty())
+            @if ($paginator->isEmpty() && trim($trackSearch) !== '')
+                {{-- A search that matches nothing says so -- for
+                     the owner too. The button-only empty state is
+                     for a list that is genuinely empty; "Upload
+                     track" alone under a box that found nothing
+                     would read as if the upload button were the
+                     search's answer. --}}
+                <p
+                    class="rounded-lg border border-dashed border-zinc-300 p-8 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400"
+                    data-test="profile-tracks-search-empty"
+                >
+                    {{ __('No tracks match ":term".', ['term' => trim($trackSearch)]) }}
+                </p>
+            @elseif ($paginator->isEmpty())
                 @if ($canManageContent)
                     {{-- An owner with no tracks sees ONLY the upload
                          button -- no "you haven't uploaded anything"

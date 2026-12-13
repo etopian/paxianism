@@ -40,6 +40,7 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
@@ -159,6 +160,23 @@ class Show extends Component
     ];
 
     private const PER_PAGE = 12;
+
+    /**
+     * The tabs that list the persona's OWN tracks. The profile
+     * search filters exactly these; the box takes the visitor to
+     * the Tracks tab when they type on any other one.
+     */
+    private const TRACK_TABS = ['all', 'popular-tracks', 'tracks'];
+
+    /**
+     * The profile's own TRACK search. It travels in the URL
+     * (`?q=...`), so a filtered list can be reloaded and shared
+     * like a paginated one. It is therefore untrusted input --
+     * it only ever reaches a LIKE on `tracks.title`, never
+     * anything that decides visibility (see `ownTracks()`).
+     */
+    #[Url(as: 'q', except: '')]
+    public string $trackSearch = '';
 
     public function mount(Persona $persona, ?string $tab = null, ?Service $service = null): void
     {
@@ -387,6 +405,16 @@ class Show extends Component
                 ->withoutGlobalScope('persona_not_blocked');
         }
 
+        // The profile's own track search (the box in the header).
+        // It narrows the SAME visibility-filtered query, so a
+        // private track can never be conjured into the results by
+        // typing its title.
+        $like = $this->searchLike();
+
+        if ($like !== null) {
+            $query->whereRaw('LOWER(tracks.title) LIKE ?', [mb_strtolower($like)]);
+        }
+
         return $query->latest('created_at')->paginate(self::PER_PAGE);
     }
 
@@ -412,6 +440,15 @@ class Show extends Component
             // page, so their own tracks must not vanish here
             // either (same as in `ownTracks()`).
             $query->withoutGlobalScope('persona_not_blocked');
+        }
+
+        // The search narrows this tab too, so the box keeps its
+        // answer when the visitor hops from "Tracks" to "Popular
+        // tracks" (the same term, the same visibility rules).
+        $like = $this->searchLike();
+
+        if ($like !== null) {
+            $query->whereRaw('LOWER(tracks.title) LIKE ?', [mb_strtolower($like)]);
         }
 
         return $query
@@ -1551,6 +1588,48 @@ class Show extends Component
         }
 
         return Gate::forUser($user)->allows('editProfile', $this->persona);
+    }
+
+    /**
+     * A new search term resets the page (a filter that changes
+     * the RESULT SET must not land on page 7 of the old one), and
+     * typing on a tab that does not list the persona's own tracks
+     * takes the visitor to the Tracks tab -- the box is in the
+     * header, on every tab, so it must never sit there doing
+     * nothing. CLEARING the box leaves the visitor where they
+     * are: they were browsing that tab on purpose.
+     */
+    public function updatedTrackSearch(): void
+    {
+        $this->resetPage();
+
+        if ($this->searchTerm() !== '' && ! in_array($this->activeTab, self::TRACK_TABS, true)) {
+            $this->redirectRoute('persona.show', [
+                'persona' => $this->persona,
+                'tab' => 'tracks',
+                'q' => $this->searchTerm(),
+            ], navigate: true);
+        }
+    }
+
+    /**
+     * The trimmed search term (an empty string when the box only
+     * holds whitespace).
+     */
+    private function searchTerm(): string
+    {
+        return trim($this->trackSearch);
+    }
+
+    /**
+     * The LIKE pattern the track tabs filter on. Empty when the
+     * search is inactive.
+     */
+    private function searchLike(): ?string
+    {
+        $term = $this->searchTerm();
+
+        return $term === '' ? null : "%{$term}%";
     }
 
     /**

@@ -2189,6 +2189,34 @@ Coverage: `tests/Feature/Music/ProcessingTracksTest.php`.
     tab on the account's profile settings page (it edits the
     **default persona**). Both share the
     `<x-profile-sections-editor>` component.
+- **The profile's own TRACK search** -- a search box IN the
+  profile header (`<x-profile-track-search>`, rendered in BOTH
+  heroes -- they are always in the markup and only one is visible;
+  the same shape as the "Add event" button), on every tab.
+  - It searches ONLY the persona whose profile is open -- never
+    the rest of the site -- and it narrows the SAME
+    visibility-filtered query the tabs already run
+    (`ownTracks()` / `popularTracks()` take the same `$isManager`
+    flag), so a guest can never conjure a private track into the
+    results by typing its title.
+  - It filters the three track tabs (All / Popular tracks /
+    Tracks); typed on any other tab, `updatedTrackSearch()`
+    REDIRECTS to the Tracks tab with the term (`navigate: true`)
+    -- the box is on every tab, so it must never sit there doing
+    nothing. CLEARING the box (or a whitespace-only term) leaves
+    the visitor where they are.
+  - The term travels in the URL (`?q=...`, `#[Url(as: 'q')]`),
+    so a filtered list can be reloaded and shared like a
+    paginated one; a new term resets the page (`resetPage()`).
+  - The clear button renders only while a term is active (server
+    side -- no Alpine state, nothing for the CSP-safe build to
+    trip over).
+  - A search that matches nothing says so
+    (`profile-tracks-search-empty`) -- for the owner too; the
+    button-only empty state is for a list that is genuinely
+    empty.
+  - Coverage:
+    `tests/Feature/Music/ProfileTrackSearchTest.php`.
 
 ### The personas in the admin panel
 
@@ -4306,6 +4334,14 @@ When making changes, follow this order:
 2. **Make the smallest viable edit that solves it, without over-engineering.**
 3. **Run gates locally** — at minimum `composer lint` then `composer
    types:check` then `php artisan test` (or just `composer test`).
+   **Never run the FINAL full test suite (`php artisan test` /
+   `composer test`) until the user tells you to commit.** Targeted
+   runs (`php artisan test tests/Feature/Music/SomeTest.php`, a
+   single class or group) are always fine while you work -- it is
+   the whole-suite run (2,000+ tests, several minutes) that waits
+   for the explicit go-ahead. The user decides when the change is
+   ready to commit; the full suite runs then, just before the
+   commit.
 4. **Add or update tests** for any behavioural change. Bug fixes should
    include a regression test.
 5. **Never commit secrets.** `.env` is gitignored; the repo ships
