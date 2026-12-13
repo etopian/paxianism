@@ -2239,6 +2239,21 @@ Coverage: `tests/Feature/Music/ProcessingTracksTest.php`.
   - The link to the page wraps the cover and the title; the
     actions sit NEXT to it (a button inside a link is not valid
     HTML).
+- **A PRIVATE playlist hides from the tabs for a visitor.**
+  `Profiles\Show::ownedPlaylists()` / `ownedAlbums()` take the
+  same `$isManager` flag as the track tabs and filter
+  `is_public = true` for everybody who does not manage the
+  persona -- the row renders the title and the cover, so listing
+  a private row would leak exactly what it asks to hide, and its
+  page 404s for a non-manager anyway. The tab COUNTS
+  (`aboutCounts`) always counted public rows only -- without the
+  filter the tab said "Playlists 2" and listed three.
+- **A private playlist's page is a 404, never a blank page.**
+  `Playlists\Show::mount()` asks `PlaylistPolicy::view` and
+  aborts 404 for a guest and for another user (a private album
+  under `albums.show` too). The flat `/playlists/{slug}` URL
+  redirects to the persona-namespaced one, whose mount answers
+  the same 404. Only public playlists are indexed and sitemapped.
 - The **edit modal** (`<x-playlist-editor-modal>`) shows the
   current cover next to its heading (`{testPrefix}-cover`), so the
   editor shows what the page will look like.

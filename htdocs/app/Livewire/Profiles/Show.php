@@ -330,8 +330,8 @@ class Show extends Component
             'popular-tracks' => $this->popularTracks($isManager),
             'tracks' => $this->ownTracks($isManager),
             'reposts' => $this->repostedTracks($isManager),
-            'sets' => $this->ownedPlaylists(),
-            'albums' => $this->ownedAlbums(),
+            'sets' => $this->ownedPlaylists($isManager),
+            'albums' => $this->ownedAlbums($isManager),
             'events' => $this->ownedEvents(),
             // The default "All" is "all of the persona's tracks"
             // today and may merge in reposts in a future
@@ -480,9 +480,9 @@ class Show extends Component
      *
      * @return Collection<int, Playlist>
      */
-    private function ownedPlaylists(): Collection
+    private function ownedPlaylists(bool $isManager): Collection
     {
-        return Playlist::query()
+        $query = Playlist::query()
             ->where('persona_id', $this->persona->id)
             // The scope: a playlist is a curation, NOT an album.
             ->playlists()
@@ -490,9 +490,17 @@ class Show extends Component
             // The playlist URL carries the owner's slug, so the
             // view needs the relation -- eager-load it instead of
             // lazy-loading it once per row.
-            ->with('persona:id,name,slug,avatar_path')
-            ->latest('created_at')
-            ->get();
+            ->with('persona:id,name,slug,avatar_path');
+
+        // A PRIVATE playlist is the owner's business only: the row
+        // renders its title and cover, so listing it to a visitor
+        // would leak exactly what it asks to hide -- and its page
+        // 404s for them anyway (the same rule as `ownTracks`).
+        if (! $isManager) {
+            $query->where('is_public', true);
+        }
+
+        return $query->latest('created_at')->get();
     }
 
     /**
@@ -504,9 +512,9 @@ class Show extends Component
      *
      * @return Collection<int, Playlist>
      */
-    private function ownedAlbums(): Collection
+    private function ownedAlbums(bool $isManager): Collection
     {
-        return Playlist::query()
+        $query = Playlist::query()
             ->where('persona_id', $this->persona->id)
             // The scope: an album is a release.
             ->albums()
@@ -514,9 +522,15 @@ class Show extends Component
             // The album URL carries the owner's slug, so the
             // view needs the relation -- eager-load it instead of
             // lazy-loading it once per row.
-            ->with('persona:id,name,slug,avatar_path')
-            ->latest('created_at')
-            ->get();
+            ->with('persona:id,name,slug,avatar_path');
+
+        // A PRIVATE album is hidden the same way -- it is a
+        // playlist row, so the same visibility rule applies.
+        if (! $isManager) {
+            $query->where('is_public', true);
+        }
+
+        return $query->latest('created_at')->get();
     }
 
     /**
