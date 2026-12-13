@@ -59,8 +59,13 @@
 
      The payload travels as a JSON STRING: the CSP-safe build of
      Alpine has no `JSON` global, so `@js($array)` (which compiles
-     to `JSON.parse(...)`) would throw and kill the whole scope. --}}
-<li
+     to `JSON.parse(...)`) would throw and kill the whole scope.
+
+     The root is a DIV (not a `<li>`): the front page wraps every
+     tile in a `<flux:carousel.item>` (a `<li>` of the carousel's
+     viewport), and the explore page sits the tiles in a plain
+     grid div. --}}
+<div
     class="@if ($fluid) w-full @else w-40 shrink-0 sm:w-44 @endif"
     data-test="{{ $testPrefix }}-tile"
 >
@@ -124,4 +129,4 @@
         class="block truncate text-xs text-zinc-500 hover:underline dark:text-zinc-400"
         data-test="{{ $testPrefix }}-artist"
     >{{ $album->persona->name }}</a>
-</li>
+</div>

@@ -88,6 +88,44 @@ class TrendingAlbumsTest extends TestCase
         $this->assertStringNotContainsString('Ordinary One', $html);
     }
 
+    public function test_the_trending_row_is_a_carousel_with_arrows(): void
+    {
+        // The front page row is the app's OWN `<flux:carousel>`
+        // (the Flux Pro package is not installed): one row, the
+        // tiles as its slides, arrows on the sides.
+        $artist = User::factory()->create();
+
+        $this->album($artist, ['title' => 'Trending One', 'is_trending' => true, 'trending_position' => 1]);
+        $this->album($artist, ['title' => 'Trending Two', 'is_trending' => true, 'trending_position' => 2]);
+
+        $html = (string) $this->get('/')->assertOk()->getContent();
+
+        // The scroller and its Alpine scope are on the page, and
+        // the caller's class merged with the component's own.
+        $this->assertStringContainsString('x-data="fluxCarousel"', $html);
+        $this->assertStringContainsString('data-flux-carousel-viewport', $html);
+        $this->assertStringContainsString('class="relative pb-1"', $html);
+
+        // Both arrows render SERVER-DISABLED (nothing is clickable
+        // before Alpine boots) and carry their state bindings.
+        $this->assertSame(2, substr_count($html, 'data-flux-carousel-prev') + substr_count($html, 'data-flux-carousel-next'));
+        $this->assertStringContainsString(':disabled="! canPrev"', $html);
+        $this->assertStringContainsString(':disabled="! canNext"', $html);
+
+        // Every album sits in its own slide (`<li>` of the
+        // viewport), and the tile keeps its markers inside it.
+        $this->assertSame(
+            2,
+            substr_count($html, 'data-flux-carousel-item'),
+            'Every trending album is a slide of the carousel.',
+        );
+        $this->assertSame(
+            2,
+            substr_count($html, 'data-test="trending-album-tile"'),
+            'The tile renders inside the slide.',
+        );
+    }
+
     public function test_the_row_is_not_rendered_when_no_album_is_trending(): void
     {
         $artist = User::factory()->create();

@@ -3761,7 +3761,43 @@ Coverage: `tests/Feature/Music/ProcessingTracksTest.php`.
     would need `JSON.parse` in an expression and kill the scope.
   - An album without a PUBLIC track renders NO play button (there
     is nothing to play).
-- Coverage: `tests/Feature/Music/TrendingAlbumsTest.php`.
+- **THE FRONT-PAGE ROW IS THE APP'S OWN CAROUSEL.** The Flux Pro
+  package is not installed and the free Flux ships no carousel,
+  so `<flux:carousel>` + `<flux:carousel.item>` are OUR views
+  (`resources/views/flux/carousel.blade.php` +
+  `carousel/item.blade.php`): Flux registers
+  `resources/views/flux/` under the `flux` namespace BEFORE its
+  vendor stubs, so a component dropped there is resolved first.
+  - The row is ONE row of slides (the old two-row grid is gone):
+    a `<ul>` viewport with native scrolling (touch / trackpad
+    drag for free, scroll snap, the scrollbar hidden), plus PREV
+    / NEXT arrows that scroll ONE slide per press
+    (`resources/js/carousel.js`, the `fluxCarousel` Alpine
+    factory) and fade out at either end. On a phone the arrows
+    hide -- the swipe is the only affordance it needs.
+  - The arrows start **SERVER-DISABLED** (a literal `disabled`
+    attribute) so nothing is clickable in the window before
+    Alpine boots; the `:disabled="! canPrev"` bindings take over
+    when the scope initialises. All inline expressions are plain
+    property reads and method calls -- the CSP-safe grammar.
+  - The scroller is focusable; LEFT / RIGHT walk the slides
+    (the key handlers sit on the wrapper, where the keydown
+    bubbles to). Both arrows carry an icon, a `title` tooltip
+    and an `aria-label`.
+  - The slide (`<flux:carousel.item>` -- a `<li>` of the
+    viewport) owns the WIDTH (`w-40 sm:w-44`); the tile inside
+    it renders `fluid`. The TILE'S ROOT IS A DIV (not a `<li>`):
+    it must stay valid inside both the carousel item and the
+    explore grid, whose container is a plain `<div>` for the
+    same reason.
+  - The `/albums` explore grid is UNCHANGED by the carousel.
+- Coverage: `tests/Feature/Music/TrendingAlbumsTest.php` (the
+  carousel structure is pinned by
+  `test_the_trending_row_is_a_carousel_with_arrows`; the
+  registration and the server-disabled arrows by
+  `tests/Unit/JsModulesTest.php::
+test_app_js_registers_the_flux_carousel_module` and
+  `::test_the_flux_carousel_view_starts_with_server_disabled_arrows`).
 
 ### Impersonation ("sign in as")
 

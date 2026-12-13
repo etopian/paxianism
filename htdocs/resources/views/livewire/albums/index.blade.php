@@ -59,7 +59,10 @@
             @endif
         </p>
     @else
-        <ul
+        {{-- The tiles are DIVs (the tile's root must stay valid
+             inside both this grid and the front page's carousel
+             item), so the grid is a plain div and not a `<ul>`. --}}
+        <div
             class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6"
             data-test="albums-grid"
             wire:loading.class="opacity-60"
@@ -68,7 +71,7 @@
             @foreach ($albums as $album)
                 <x-trending-album-tile :album="$album" fluid testPrefix="albums-album" />
             @endforeach
-        </ul>
+        </div>
 
         <div class="mt-6">
             {{ $albums->links() }}

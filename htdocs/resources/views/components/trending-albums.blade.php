@@ -14,15 +14,21 @@
 {{-- The "Hear what's trending" row -- the first thing on the
      front page.
 
-     A horizontally scrolling row of square album tiles (two rows
-     from `md` up, one on a phone), each with a play button that
-     replaces the queue with the album's tracks, and the "Explore
-     trending albums" button that opens the page carrying them ALL
-     (the front page shows at most twenty).
+     A CAROUSEL of square album tiles -- ONE row, as many tiles
+     as the screen fits, arrows on the sides that scroll one tile
+     at a time (`resources/views/flux/carousel.blade.php`, the
+     app's own carousel). Touch screens scroll the row natively;
+     on a phone the arrows hide and the swipe is the only
+     affordance it needs.
 
-     The row renders NOTHING when no album is trending: the front
-     page then opens on the mission hero / the featured tracks, as
-     it did before. --}}
+     Each tile has a play button that replaces the queue with the
+     album's tracks; the "Explore trending albums" button opens
+     the page carrying them ALL (the front page shows at most
+     twenty).
+
+     The section renders NOTHING when no album is trending: the
+     front page then opens on the mission hero / the featured
+     tracks, as it did before. --}}
 @if ($albums->isNotEmpty())
     <section class="mb-8 space-y-4" data-test="{{ $testPrefix }}">
         <header class="flex flex-wrap items-center justify-between gap-3">
@@ -41,13 +47,19 @@
             </a>
         </header>
 
-        <ul
-            class="grid grid-flow-col grid-rows-1 auto-cols-[9.5rem] gap-4 overflow-x-auto pb-2 md:grid-rows-2 md:auto-cols-[11rem]"
+        {{-- The tiles carry `fluid` and the ITEM owns the width,
+             so the carousel's slides are a consistent size. --}}
+        @php($trendingLabel = __("Hear what's trending"))
+        <flux:carousel
+            :label="$trendingLabel"
+            class="pb-1"
             data-test="{{ $testPrefix }}-list"
         >
             @foreach ($albums as $album)
-                <x-trending-album-tile :album="$album" />
+                <flux:carousel.item class="w-40 sm:w-44">
+                    <x-trending-album-tile :album="$album" fluid />
+                </flux:carousel.item>
             @endforeach
-        </ul>
+        </flux:carousel>
     </section>
 @endif

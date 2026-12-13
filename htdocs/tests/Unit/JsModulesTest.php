@@ -6432,4 +6432,38 @@ REGEX;
         $this->assertStringContainsString('name="unsaved-navigation"', $head);
         $this->assertStringContainsString("__('An upload is still in progress. Leaving this page will lose it. Leave anyway?')", $head);
     }
+
+    public function test_app_js_registers_the_flux_carousel_module(): void
+    {
+        // The app's own `<flux:carousel>` (the Flux Pro package is
+        // not installed) keeps its scroll state in the bundled
+        // `fluxCarousel` factory: the CSP-safe build of Alpine
+        // cannot parse an inline function body, and the scroll
+        // arithmetic needs `window`.
+        $appJs = file_get_contents(base_path('resources/js/app.js'));
+
+        $this->assertStringContainsString("import { registerFluxCarousel } from './carousel.js'", $appJs);
+        $this->assertStringContainsString('registerFluxCarousel(window.Alpine)', $appJs);
+
+        $carousel = file_get_contents(base_path('resources/js/carousel.js'));
+
+        $this->assertStringContainsString("Alpine.data('fluxCarousel'", $carousel);
+        $this->assertStringContainsString('scrollBy', $carousel);
+    }
+
+    public function test_the_flux_carousel_view_starts_with_server_disabled_arrows(): void
+    {
+        // Nothing may be clickable in the window before Alpine
+        // boots, so both arrows carry a literal `disabled`
+        // attribute that the `:disabled` bindings take over. The
+        // inline expressions themselves must stay inside the
+        // CSP-safe grammar (property reads and method calls).
+        $view = file_get_contents(base_path('resources/views/flux/carousel.blade.php'));
+
+        $this->assertStringContainsString('x-data="fluxCarousel"', $view);
+        $this->assertSame(2, substr_count($view, "disabled\n"), 'Both arrows start disabled.');
+        $this->assertSame(2, substr_count($view, ':disabled="! can'), 'Both arrows bind their state.');
+        $this->assertStringContainsString('x-on:keydown.left.prevent="prev()"', $view);
+        $this->assertStringContainsString('x-on:keydown.right.prevent="next()"', $view);
+    }
 }
