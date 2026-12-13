@@ -211,6 +211,9 @@ export function registerGlobalPlayer(Alpine) {
         // Whether the `livewire:navigated` safety net (see
         // `init()`) is already installed for this instance.
         _navigatedGuardInstalled: false,
+        // Whether the tab-visibility token refresh (see `init()`) is
+        // already installed for this instance.
+        _tokenRefreshGuardInstalled: false,
         queueDropTargetId: null,
         queueDropPosition: 'before',
 
@@ -387,6 +390,43 @@ export function registerGlobalPlayer(Alpine) {
                     if (dialog && dialog.open && ! dialog.matches(':modal')) {
                         dialog.close();
                     }
+                });
+            }
+
+            // THE AUDIO TOKEN OUTLIVES THE TAB, NOT THE OTHER WAY
+            // ROUND. The `audio_token` cookie (nginx's secure_link
+            // credential for the direct `/audiofile/` delivery) has a
+            // TTL and it is httpOnly, so the client can neither read
+            // its expiry nor refresh it by itself -- the only
+            // client-visible expiry signal used to be a FAILED fetch,
+            // which costs the listener a broken play before the
+            // cookie is renewed (the error handler retries it, see
+            // `_setupWaveSurfer`).
+            //
+            // A backgrounded tab is exactly where that bites: the
+            // listener leaves the tab open, the cookie expires while
+            // it sleeps, and the next play 403s at nginx. Regaining
+            // visibility is a cheap, reliable moment to ask the
+            // server for a fresh cookie BEFORE any play needs it.
+            //
+            // The server decides everything (`needsMint()` keeps a
+            // still-valid cookie from being churned, and the visitor
+            // must be someone the cookie is minted for at all), so
+            // this only has to skip the round trip where the cookie
+            // cannot matter: a deployment without the secure_link
+            // location, or a session that already gave up on the
+            // direct delivery.
+            if (! this._tokenRefreshGuardInstalled) {
+                this._tokenRefreshGuardInstalled = true;
+
+                document.addEventListener('visibilitychange', () => {
+                    if (document.visibilityState !== 'visible') return;
+                    if (this._directDisabled) return;
+                    if (this.$el?.dataset?.audioDirect !== '1') return;
+                    if (! this.$wire || ! this.$wire.refreshAudioToken) return;
+
+                    Promise.resolve(this.$wire.call('refreshAudioToken'))
+                        .catch(() => {});
                 });
             }
 

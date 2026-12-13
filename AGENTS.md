@@ -5087,10 +5087,22 @@ catalogue EXPENSIVE and VISIBLE; they do not make it impossible.
   rule and falls back when it fails); the player prefers the direct
   URL and falls back to the PHP route. When a direct fetch DOES
   fail, the player asks `GlobalPlayer::refreshAudioToken()` for a
-  fresh cookie on that very request — the fetch failure is the only
-  client-visible expiry signal (the cookie is httpOnly), so no
-  broadcast and no timer: the trigger is per-browser TIME, not a
-  server event.
+  fresh cookie on that very request — the cookie is httpOnly, so the
+  browser cannot read its own expiry: no broadcast and no timer, the
+  trigger is per-browser TIME, not a server event.
+  - **THE TAB REGAINING VISIBILITY ALSO RENEWS THE COOKIE.** A tab
+    left in the background can sleep past the TTL, so the first play
+    afterwards used to 403 at nginx before the error path renewed it
+    (a broken play, then a retry). `init()` installs ONE
+    `visibilitychange` listener (`_tokenRefreshGuardInstalled`, so a
+    re-created instance never stacks listeners) that calls
+    `refreshAudioToken()` whenever the tab becomes visible again.
+    The server still decides (`needsMint()` keeps a valid cookie
+    from being churned), and the round trip is skipped where the
+    cookie cannot matter: a deployment without the secure_link
+    location (`data-audio-direct="0"`) or a session that already
+    switched to PHP (`_directDisabled`). The URLs themselves carry
+    no token, so nothing on the page has to be re-rendered.
   - **A GUEST'S PAYLOAD IS RENDERED BEFORE THEY ARE ELIGIBLE** — and
     the lookup NEVER HOLDS A PLAY BACK. The page a guest lands on is
     rendered while `Turnstile::sessionPassed()` is still false, so

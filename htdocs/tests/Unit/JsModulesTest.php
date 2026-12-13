@@ -6257,6 +6257,38 @@ REGEX;
         );
     }
 
+    public function test_the_player_refreshes_the_audio_token_when_the_tab_regains_visibility(): void
+    {
+        // The `audio_token` cookie has a TTL and is httpOnly, so the
+        // only client-visible expiry signal used to be a FAILED fetch
+        // -- a tab left in the background slept past the expiry and
+        // the next play 403'd at nginx before the error handler
+        // renewed the cookie. Regaining visibility is a cheap moment
+        // to renew it BEFORE a play needs it.
+        $player = file_get_contents(base_path('resources/js/player/global-player.js'));
+
+        $this->assertStringContainsString("document.addEventListener('visibilitychange'", $player);
+        $this->assertStringContainsString("document.visibilityState !== 'visible'", $player);
+        $this->assertMatchesRegularExpression(
+            "/visibilitychange'.*?this\.\\\$wire\.call\('refreshAudioToken'\)/s",
+            $player,
+            'the visibility listener must ask the server for a fresh cookie',
+        );
+
+        // Installed ONCE per instance (the player is persisted, but a
+        // re-created instance must not stack listeners).
+        $this->assertStringContainsString('_tokenRefreshGuardInstalled', $player);
+
+        // No round trip where the cookie cannot matter: a deployment
+        // without the secure_link location, or a session that already
+        // gave up on the direct delivery.
+        $this->assertMatchesRegularExpression(
+            "/visibilityState !== 'visible'\) return;\s*if \(this\._directDisabled\) return;\s*if \(this\.\\\$el\?\.dataset\?\.audioDirect !== '1'\) return;/s",
+            $player,
+            'the refresh must be skipped when the direct delivery is unavailable',
+        );
+    }
+
     public function test_the_player_mints_the_card_download_behind_the_gate(): void
     {
         // Click-minted downloads (docs/TURNSTILE.md): the card

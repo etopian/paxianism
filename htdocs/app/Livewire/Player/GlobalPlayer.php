@@ -321,9 +321,12 @@ class GlobalPlayer extends Component
 
     /**
      * Mint a fresh `audio_token` cookie NOW -- the player asks for
-     * this on the fetch-failure path, which is the only moment the
-     * CLIENT can detect an expiry: the cookie is httpOnly, so the
-     * browser cannot read its own expiry, and the trigger is
+     * this in TWO places: when a direct fetch FAILED (the only moment
+     * the CLIENT can detect an expiry -- the cookie is httpOnly, so
+     * the browser cannot read its own expiry), and when the TAB
+     * REGAINS VISIBILITY (a backgrounded tab can sleep past the TTL
+     * while the listener is away, and renewing it there means the
+     * next play does not 403 at nginx first). The trigger is
      * per-browser TIME rather than a server EVENT, so neither a
      * broadcast nor a proactive timer is used. Once the fresh cookie
      * has landed, the direct URLs already sitting in the page's
