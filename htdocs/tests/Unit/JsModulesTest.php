@@ -6137,6 +6137,30 @@ REGEX;
         $this->assertStringNotContainsString('@if (\App\Support\Turnstile::gated())', $view);
     }
 
+    public function test_the_turnstile_gate_solves_on_page_load(): void
+    {
+        // The token is solved ON PAGE LOAD, not at the first play:
+        // when the server rendered the page with the gate up (the
+        // `data-audio-gate="1"` marker on the player root), the
+        // gate module's init() shows the widget right away, so the
+        // check -- which usually passes without interaction -- is
+        // out of the way (and the audio_token cookie minted) before
+        // the visitor reaches for a play button.
+        $gate = file_get_contents(base_path('resources/js/turnstile-gate.js'));
+
+        $this->assertStringContainsString('this.$el.closest(\'[data-audio-gate]\')', $gate);
+        $this->assertStringContainsString("player.dataset.audioGate === '1'", $gate);
+        $this->assertStringContainsString('this.show();', $gate);
+
+        // The lazy path stays: a play that arrives before the
+        // widget was solved still raises the strip.
+        $view = file_get_contents(
+            base_path('resources/views/livewire/player/global-player.blade.php'),
+        );
+
+        $this->assertStringContainsString('x-on:turnstile-required.window="show()"', $view);
+    }
+
     public function test_a_guest_upgrades_to_the_direct_audio_url_after_the_gate(): void
     {
         // A guest's payloads are rendered BEFORE the human check, and

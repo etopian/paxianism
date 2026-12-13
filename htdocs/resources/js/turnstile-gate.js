@@ -9,14 +9,21 @@
  * announces `turnstile-verified`, which is what the player listens
  * for to retry the pending play or download.
  *
+ * THE TOKEN IS SOLVED ON PAGE LOAD, not on the first play: when
+ * the server rendered the page with the gate up (the
+ * `data-audio-gate="1"` marker on the player root), the scope's
+ * `init()` shows the widget right away, so the challenge -- which
+ * usually passes without interaction -- is out of the way (and
+ * the `audio_token` cookie minted) long before the visitor
+ * reaches for a play button. The `turnstile-required` event
+ * remains as the catch-up path for a play that arrives before
+ * the widget was solved.
+ *
  * It lives in a MODULE because the CSP-safe build of Alpine cannot
  * parse a function body in an inline expression, and because the
  * widget's explicit rendering needs the Cloudflare API object --
  * which, like every browser global, an inline expression cannot
  * resolve either.
- *
- * The api.js script is injected LAZILY: a guest who only browses
- * never loads it.
  *
  * THE THREE RULES THAT KEEP THE CONSOLE CLEAN (all three were real
  * production errors):
@@ -142,6 +149,24 @@ export function registerTurnstileGate(Alpine) {
         // (the API load is async, so two `show()` calls in a row
         // would otherwise render two widgets into the same box).
         rendering: false,
+
+        init() {
+            // THE TOKEN IS SOLVED ON PAGE LOAD. The server renders
+            // `data-audio-gate="1"` on the player root when THIS
+            // visitor (a guest, an unmarked session) still owes the
+            // human check -- so the widget comes up immediately,
+            // not at the first play. A fresh marker is accurate by
+            // construction: it was rendered for this request. A
+            // signed-in account, a verified session, and a
+            // deployment without Turnstile all render "0" (or no
+            // strip at all), so they never load the Cloudflare
+            // script.
+            const player = this.$el.closest('[data-audio-gate]');
+
+            if (player && player.dataset.audioGate === '1') {
+                this.show();
+            }
+        },
 
         show() {
             if (this.active) return;

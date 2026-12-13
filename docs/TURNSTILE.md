@@ -179,7 +179,7 @@ like the three inline scripts the page already carries.
 `connect-src` needs nothing: the siteverify call is server-to-server
 (PHP outbound, no browser involved).
 
-### 3.6 The guest's first-play gate
+### 3.6 The guest's playback gate
 
 The flow in `App\Livewire\Player\GlobalPlayer` (server side -- the
 CLIENT holds playback back while the `data-audio-gate` marker is
@@ -210,8 +210,20 @@ public function verifyHuman(mixed $token): bool   // called by the widget's call
   mint (audio, download, peaks config is unaffected) checks the flag.
 - A signed-in account skips the gate entirely -- the signed URL and
   the budgets already hold them accountable per account.
+- **The widget is solved ON PAGE LOAD, not at the first play.** The
+  gate module (`resources/js/turnstile-gate.js`) reads the same
+  `data-audio-gate` marker in its `init()` and shows the widget as
+  soon as the page is up -- so the challenge (which usually passes
+  without interaction) and the `audio_token` mint happen while the
+  visitor browses, and the first play is never interrupted.
+  `turnstile-verified` clears the player's local gate flag, empties
+  the direct-URL cache and fires the batch prefetch
+  (`_retryAfterGate()`), so the plays after it start on the nginx
+  delivery with zero round trips. The `turnstile-required` window
+  event remains the catch-up path for a play that arrives before
+  the widget was solved.
 - The view needs a visible state for "the widget is up" -- a guest
-  who presses play must see WHAT to do, not just silence. The player
+  must see WHAT is asked of them, not just silence. The player
   bar has the loading-state machinery (`_publishLoadingState`) the
   UI can hang this on.
 
@@ -302,7 +314,7 @@ The sketches above are indicative; the real API is this:
 | Reset-link request | `htdocs/app/Http/Controllers/Auth/SendPasswordResetLink.php` (container-swapped for Fortify's controller) |
 | The guest first-mint gate | `htdocs/app/Livewire/Player/GlobalPlayer.php` (`audioUrl()` gate, `turnstileGateRequired()`, `verifyHuman()`, `mintDownload()`) |
 | The whole-page URL prefetch (one round trip after the gate) | `GlobalPlayer::audioFileUrls(array $ids)` (`#[Renderless]`, visibility-checked, capped) + `global-player.js` (`_prefetchDirectUrls` / `_collectPageTrackIds`, fired by `_retryAfterGate`) |
-| The player's widget (explicit mode, lazy script) | `htdocs/resources/js/turnstile-gate.js` + the strip in `htdocs/resources/views/livewire/player/global-player.blade.php` |
+| The player's widget (explicit mode, solved on page load) | `htdocs/resources/js/turnstile-gate.js` + the strip in `htdocs/resources/views/livewire/player/global-player.blade.php` |
 | The retry / download flow | `htdocs/resources/js/player/global-player.js` (`_requireGate`, `_retryAfterGate`, `_downloadTrack`) |
 | The click-minted card download | `htdocs/resources/views/components/track-card-soundcloud.blade.php` + `htdocs/resources/js/track-card.js` (`track-download-request`) |
 | CSP origins | `htdocs/config/app.php` (`script-src` + `frame-src`) |

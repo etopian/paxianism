@@ -5414,20 +5414,29 @@ reach the network.
   `data-audio-gate` marker on the player element when
   `Turnstile::gated()` holds; the client reads it in `init()` and
   holds playback back (`_requireGate()` asks
-  `turnstileGateRequired()` for the authoritative verdict and shows
-  the widget — `resources/js/turnstile-gate.js`, registered in
-  `app.js`). The widget markup is rendered SERVER-side only when the
-  gate holds, and the Cloudflare script is injected LAZILY — a guest
-  who only browses never loads it. The solved token goes to
+  `turnstileGateRequired()` for the authoritative verdict and
+  raises the strip — `resources/js/turnstile-gate.js`, registered
+  in `app.js`). The widget markup is rendered SERVER-side only
+  when the check is enabled (`Turnstile::enabled()`), and the
+  Cloudflare script is loaded EAGERLY for a gated guest: the gate
+  module's own `init()` reads the same `data-audio-gate` marker
+  and shows the widget ON PAGE LOAD, so the challenge — which
+  usually passes without interaction — is out of the way (and the
+  `audio_token` cookie minted) before the visitor reaches for a
+  play button. The `turnstile-required` event remains the
+  catch-up path (a play that arrives before the widget was
+  solved). The solved token goes to
   `GlobalPlayer::verifyHuman(token)` (the server asks Cloudflare —
   the token is untrusted input), which clears the gate AND mints the
   `audio_token` cookie (see "The nginx direct delivery"), and
   `turnstile-verified` resumes whatever the gate interrupted (the
   pending play is retried through the same `_setupWaveSurfer(true)`
-  path a play click takes). The PHP mint fallback
-  (`GlobalPlayer::audioUrl()` → null for an unverified guest) and
-  `turnstileGateRequired()` stay as the server-side half of the
-  same gate.
+  path a play click takes) and warms the page's direct audio URLs
+  (`_prefetchDirectUrls()`, so the first play after the gate can
+  start on the nginx delivery with zero round trips). The PHP mint
+  fallback (`GlobalPlayer::audioUrl()` → null for an unverified
+  guest) and `turnstileGateRequired()` stay as the server-side
+  half of the same gate.
 - **THREE RULES KEEP THE WIDGET ALIVE** (all three were real
   production console errors: `api.js?render=explicit: Failed to
   execute 'postMessage' on 'DOMWindow': The target origin provided

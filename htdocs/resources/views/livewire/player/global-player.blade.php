@@ -346,15 +346,19 @@
     </template>
 
     {{-- The Turnstile gate (docs/TURNSTILE.md). Rendered whenever
-         the check is ON (`Turnstile::enabled()`) and HIDDEN until
-         the player asks for it (`turnstile-required`, dispatched
-         when a play or a download was refused for an unverified
-         guest), so a guest who only browses never loads the
-         Cloudflare script, and a signed-in account never sees it.
+         the check is ON (`Turnstile::enabled()`); SHOWN ON PAGE
+         LOAD when the server rendered this page with the gate up
+         (the `data-audio-gate="1"` marker on the root above -- the
+         gate module's init() reads it), so the guest solves the
+         check long before the first play instead of being stopped
+         by it. The `turnstile-required` event -- dispatched when a
+         play or download was refused for an unverified guest --
+         remains as the catch-up path (a play that arrives before
+         the widget was solved). A signed-in account never sees it.
          When the visitor solves the widget, the gate module calls
          `$wire.verifyHuman(token)` and dispatches
          `turnstile-verified` -- the listener on the root above
-         retries whatever the gate interrupted.
+         clears the gate and warms the page's direct audio URLs.
 
          TWO THINGS KEEP THE WIDGET ALIVE:
 
