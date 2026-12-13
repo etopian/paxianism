@@ -1,22 +1,20 @@
 {{-- The FRONT PAGE -- the curated list the visitors see
      before they sign in (`/`).
 
-     The hero (the mission statement) belongs HERE: it is written
-     for the visitor who has not signed in yet, so a signed-in
-     account goes straight to the list.
+     The hero (the mission statement) belongs HERE, at the very
+     top: it is written for the visitor who has not signed in
+     yet, so a signed-in account goes straight to the list. The
+     trending albums row sits BENEATH it, the featured tracks
+     beneath that.
 
      The list itself is the shared `<x-track-feed>` component (the
      stream page uses it too). --}}
 
 <div>
-    {{-- The "Hear what's trending" row -- the FIRST thing on the
-         page, above the mission hero and above the featured
-         tracks. It is curated on `/admin/trending` and renders
-         nothing while no album is trending. --}}
-    <x-trending-albums :albums="$trendingAlbums" />
-
     @guest
-        {{-- The HERO of the logged-out front page.
+        {{-- The HERO of the logged-out front page -- the FIRST
+             thing on the page, above the trending row and above
+             the featured tracks.
 
              It carries the mission of the platform (the same
              message as the About page), the brand mark and a way
@@ -133,6 +131,12 @@
             </section>
         </div>
     @endguest
+
+    {{-- The "Hear what's trending" row -- BENEATH the mission
+         hero (a signed-in account, which sees no hero, opens
+         straight on it). It is curated on `/admin/trending` and
+         renders nothing while no album is trending. --}}
+    <x-trending-albums :albums="$trendingAlbums" />
 
     <x-track-feed
         :tracks="$tracks"

@@ -1016,10 +1016,12 @@ docker compose up -d --build
 ### The hero of the logged-out front page
 
 - The front page (`/`) opens with a HERO for visitors who have not
-  signed in (`resources/views/livewire/home/index.blade.php`).
-  A signed-in user goes straight to the curated list -- there is no
-  hero for them. (The hero belongs to the FRONT PAGE only: the
-  stream `/stream` is the plain feed of the latest tracks.)
+  signed in (`resources/views/livewire/home/index.blade.php`) --
+  the FIRST thing on the page; the trending albums row sits
+  beneath it and the featured tracks beneath that. A signed-in
+  user goes straight to the curated list -- there is no hero for
+  them. (The hero belongs to the FRONT PAGE only: the stream
+  `/stream` is the plain feed of the latest tracks.)
 - The hero carries the **mission**, not a product slogan: the
   headline is the About page's tagline ("Music with a conscience.
   Culture with a purpose.") next to the brand mark
@@ -3694,8 +3696,9 @@ Coverage: `tests/Feature/Music/ProcessingTracksTest.php`.
 
 ### The trending albums ("Hear what's trending")
 
-- The front page opens with a row of curated ALBUMS above every
-  other section -- SoundCloud's "Hear what's trending". An album
+- The front page carries the row of curated ALBUMS BENEATH the
+  mission hero (a signed-in account, which sees no hero, opens
+  straight on it) -- SoundCloud's "Hear what's trending". An album
   IS a playlist row (`is_album = true`, see "The albums" above),
   so the trending state lives on `playlists` too:
   `is_trending` (indexed) and `trending_position` (nullable)

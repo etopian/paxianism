@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature\Music;
 
 use App\Livewire\Home\Index as HomeIndex;
+use App\Models\Playlist;
 use App\Models\Track;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -90,6 +91,51 @@ class HomeIndexTest extends TestCase
             ->assertSee('Music with a conscience.')
             ->assertSee('Culture with a purpose.')
             ->assertSee('Create account');
+    }
+
+    public function test_the_hero_comes_before_the_trending_row_and_the_feed(): void
+    {
+        // The page reads top-down: the mission hero first, the
+        // "Hear what's trending" carousel beneath it, the featured
+        // tracks beneath that.
+        $artist = User::factory()->create();
+        Playlist::factory()
+            ->for(PersonaTest::personaOf($artist))
+            ->album()
+            ->create(['title' => 'Trending One', 'is_public' => true, 'is_trending' => true, 'trending_position' => 1]);
+
+        $html = (string) $this->get('/')->assertOk()->getContent();
+
+        $hero = strpos($html, 'data-test="stream-hero"');
+        $trending = strpos($html, 'data-test="trending-albums"');
+        $feed = strpos($html, 'Featured tracks');
+
+        $this->assertNotFalse($hero);
+        $this->assertNotFalse($trending);
+        $this->assertNotFalse($feed);
+        $this->assertLessThan($trending, $hero, 'The hero opens the page.');
+        $this->assertLessThan($feed, $trending, 'The trending row sits between the hero and the feed.');
+    }
+
+    public function test_the_trending_row_opens_the_page_for_a_signed_in_user(): void
+    {
+        // A signed-in account sees no hero, so the trending row is
+        // the first thing on their page.
+        $artist = User::factory()->create();
+        $viewer = User::factory()->create();
+        Playlist::factory()
+            ->for(PersonaTest::personaOf($artist))
+            ->album()
+            ->create(['title' => 'Trending One', 'is_public' => true, 'is_trending' => true, 'trending_position' => 1]);
+
+        $html = (string) $this->actingAs($viewer)->get('/')->assertOk()->getContent();
+
+        $trending = strpos($html, 'data-test="trending-albums"');
+        $feed = strpos($html, 'Featured tracks');
+
+        $this->assertNotFalse($trending);
+        $this->assertLessThan($feed, $trending, 'Without a hero the trending row opens the page.');
+        $this->assertStringNotContainsString('data-test="stream-hero"', $html);
     }
 
     public function test_the_hero_carries_the_logo_the_mission_and_a_way_to_the_about_page(): void

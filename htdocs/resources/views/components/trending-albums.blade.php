@@ -11,8 +11,9 @@
     'testPrefix' => 'trending-albums',
 ])
 
-{{-- The "Hear what's trending" row -- the first thing on the
-     front page.
+{{-- The "Hear what's trending" row -- beneath the mission hero
+     on the front page (a signed-in account, which sees no hero,
+     opens straight on it).
 
      A CAROUSEL of square album tiles -- ONE row, as many tiles
      as the screen fits, arrows on the sides that scroll one tile
