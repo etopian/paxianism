@@ -83,6 +83,7 @@ inside `htdocs/`, which the application container mounts):
 | [`docs/SECURITY_AUDIT.md`](./docs/SECURITY_AUDIT.md) | the point-in-time security audit -- read it before touching anything security-sensitive |
 | [`docs/SECURITY_TODO.md`](./docs/SECURITY_TODO.md) | what is still open from that audit |
 | [`docs/COMMUNITY-FEATURE.md`](./docs/COMMUNITY-FEATURE.md) | the communities feature |
+| [`docs/FEATURES.md`](./docs/FEATURES.md) | the feature tour -- what the platform does, with the screenshots the `/features` page shows |
 | [`docs/TURNSTILE.md`](./docs/TURNSTILE.md) | the design for gating the audio hand-out (and the auth forms) with Cloudflare Turnstile |
 
 **When you write a new document, put it in `docs/`** and link it from
@@ -1272,6 +1273,44 @@ docker compose up -d --build
 - The section headings use `<x-section-heading>`; the CTA links
   back to `route('home')` (`install-open`).
 - Coverage: `tests/Feature/Layout/InstallPageTest.php`.
+
+### The "Features" page (`/features`)
+
+- The marketing page of the platform -- what Paxianism does,
+  shown with real screenshots. It is a PUBLIC page on the
+  **landing** layout: `App\Livewire\Features`
+  (`#[Layout('layouts.landing')]`, `#[Title('Features')]`) +
+  `resources/views/livewire/features.blade.php`, routed as
+  `Route::get('/features', Features::class)->name('features.show')`.
+- **The screenshots are real product shots**, cropped with
+  Playwright (deviceScaleFactor 2) into
+  `htdocs/public/images/features/*.png` (31 files). They are
+  shared with the repository's written-up tour,
+  **`docs/FEATURES.md`** in the repository root -- the doc embeds
+  the same files with `../htdocs/public/images/features/...`
+  paths. **When a feature changes in a way a screenshot shows,
+  re-shoot it** (and keep the copy in step in both places).
+- Every shot is rendered by the shared `<x-features-shot>`
+  component (`resources/views/components/features-shot.blade.php`):
+  a framed `<figure>` with the intrinsic `width`/`height`
+  attributes (no layout shift) and `loading="lazy"` -- the page
+  carries ~30 images and the visitor must not pay for the ones
+  below the fold. The shot IS the content, so the images are
+  exempt from icon rules (they are not buttons).
+- The highlight cards render their icons with `<flux:icon
+  :icon="...">` -- the PROP form. The dynamic component NAME
+  (`<flux:icon.{{ ... }}>` recurses into itself through the Blaze
+  resolver and aborts the request -- the documented trap).
+- The page has **no Alpine at all** (pure content); the light/dark
+  track-page pair is two static images, one per appearance.
+- The header reaches it on BOTH surfaces, exactly the About
+  contract: `features` (the bar, `guest => true`, marker
+  `header-nav-features`, right BEFORE `about` -- "what is this"
+  comes before "what do we believe") and `features.account` (the
+  popup, `authed => true`).
+- `/features` is listed in the **static** part of the sitemap (so
+  the browser smoke suite opens it automatically).
+- Coverage: `tests/Feature/Layout/FeaturesPageTest.php`.
 
 ### The "acting as" banner (the persona banner)
 

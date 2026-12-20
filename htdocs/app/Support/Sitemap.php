@@ -224,6 +224,8 @@ class Sitemap
             ['loc' => route('communities.discover'), 'lastmod' => $now],
             ['loc' => route('services.index'), 'lastmod' => $now],
             ['loc' => route('about'), 'lastmod' => $now],
+            ['loc' => route('features.show'), 'lastmod' => $now],
+            ['loc' => route('pricing.show'), 'lastmod' => $now],
             ['loc' => route('terms.show'), 'lastmod' => $now],
             ['loc' => route('policy.show'), 'lastmod' => $now],
             ['loc' => route('install.show'), 'lastmod' => $now],

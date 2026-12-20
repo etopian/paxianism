@@ -146,6 +146,31 @@ final class MainMenu
                 'routes' => ['services.index', 'services.show', 'services.create', 'services.edit'],
             ],
             [
+                'key' => 'features',
+                'label' => 'Features',
+                'icon' => 'bolt',
+                'route' => 'features.show',
+                // The feature tour is the marketing page: it is
+                // written for the visitor who is deciding whether
+                // to join, so it sits in the bar for GUESTS, right
+                // before About -- "what is this" comes before
+                // "what do we believe".
+                'placement' => self::PLACEMENT_PRIMARY,
+                'guest' => true,
+            ],
+            [
+                'key' => 'pricing',
+                'label' => 'Pricing',
+                'icon' => 'banknotes',
+                'route' => 'pricing.show',
+                // The plans answer "what does it cost" -- the
+                // question a visitor asks right after "what is
+                // this" (Features) and before the mission (About),
+                // so it sits in the bar between the two.
+                'placement' => self::PLACEMENT_PRIMARY,
+                'guest' => true,
+            ],
+            [
                 'key' => 'about',
                 'label' => 'About',
                 'icon' => 'information-circle',
@@ -233,6 +258,28 @@ final class MainMenu
                 // the "More" popup: the bar is for the
                 // destinations people use while they browse, and
                 // the About page is read once, not lived in.
+                'placement' => self::PLACEMENT_OVERFLOW,
+                'authed' => true,
+            ],
+            [
+                'key' => 'features.account',
+                'label' => 'Features',
+                'icon' => 'bolt',
+                'route' => 'features.show',
+                // The signed-in counterpart of the guest's bar
+                // entry: same page, second surface (the keys have
+                // to differ -- see the class docblock).
+                'placement' => self::PLACEMENT_OVERFLOW,
+                'authed' => true,
+            ],
+            [
+                'key' => 'pricing.account',
+                'label' => 'Pricing',
+                'icon' => 'banknotes',
+                'route' => 'pricing.show',
+                // The signed-in counterpart of the guest's bar
+                // entry: same page, second surface (the keys have
+                // to differ -- see the class docblock).
                 'placement' => self::PLACEMENT_OVERFLOW,
                 'authed' => true,
             ],

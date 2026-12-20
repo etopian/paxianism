@@ -32,7 +32,7 @@ class MainMenuTest extends TestCase
         $keys = array_column(MainMenu::appItems(), 'key');
 
         $this->assertSame(
-            ['stream', 'communities', 'services', 'about', 'install', 'upload', 'dashboard', 'library', 'about.account', 'install.account'],
+            ['stream', 'communities', 'services', 'features', 'pricing', 'about', 'install', 'upload', 'dashboard', 'library', 'about.account', 'features.account', 'pricing.account', 'install.account'],
             $keys,
         );
     }
@@ -107,13 +107,13 @@ class MainMenuTest extends TestCase
         // page is NOT in the bar any more -- the avatar popup
         // carries it ("View :persona").
         $this->assertSame(
-            ['stream', 'communities', 'services', 'about', 'install', 'upload'],
+            ['stream', 'communities', 'services', 'features', 'pricing', 'about', 'install', 'upload'],
             array_column(MainMenu::primaryItems(), 'key'),
         );
 
         // The long tail lives in the popup.
         $this->assertSame(
-            ['dashboard', 'library', 'about.account', 'install.account'],
+            ['dashboard', 'library', 'about.account', 'features.account', 'pricing.account', 'install.account'],
             array_column(MainMenu::overflowItems(), 'key'),
         );
     }

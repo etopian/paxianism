@@ -29,6 +29,7 @@ use App\Livewire\Communities\Posts\Show as CommunityPostShow;
 use App\Livewire\Communities\Settings as CommunitySettings;
 use App\Livewire\Communities\Show as CommunityShow;
 use App\Livewire\Communities\Submit as CommunitySubmit;
+use App\Livewire\Features;
 use App\Livewire\Home\Index as HomeIndex;
 use App\Livewire\Install;
 use App\Livewire\Legal\Policy as PrivacyPolicy;
@@ -45,6 +46,7 @@ use App\Livewire\Personas\Manage as PersonasManage;
 use App\Livewire\Playlists\Edit as PlaylistEdit;
 use App\Livewire\Playlists\Index as PlaylistIndex;
 use App\Livewire\Playlists\Show as PlaylistShow;
+use App\Livewire\Pricing;
 use App\Livewire\Profiles\Show as ProfileShow;
 use App\Livewire\Search\Index as SearchIndex;
 use App\Livewire\Services\Discover as ServicesDiscover;
@@ -89,6 +91,21 @@ Route::get('/albums', AlbumsIndex::class)->name('albums.index');
 // page on the landing layout -- a visitor who has never signed in
 // can read it, and the header links to it for everybody.
 Route::get('/about', About::class)->name('about');
+
+// The feature tour ("/features"): what the platform does, shown
+// with real screenshots. It is the MARKETING page -- the same copy
+// lives in `docs/FEATURES.md` in the repository root. A PUBLIC page
+// on the landing layout, like `/about`, with the same two header
+// entries (the bar for guests, the "More" popup for signed-in
+// users) -- see `App\Navigation\MainMenu`.
+Route::get('/features', Features::class)->name('features.show');
+
+// The plans ("/pricing"): the allowances of every tier -- audio
+// storage hours and persona limits -- and what every plan includes.
+// A PUBLIC page on the landing layout, like `/features`, with the
+// same two header entries (the bar for guests, the "More" popup
+// for signed-in users) -- see `App\Navigation\MainMenu`.
+Route::get('/pricing', Pricing::class)->name('pricing.show');
 
 // The legal pages: the Terms of Service and the Privacy Policy.
 // They are PUBLIC and live on the landing layout -- the

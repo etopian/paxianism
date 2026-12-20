@@ -44,6 +44,7 @@ final class BrowserSmoke
             '/stream',
             '/communities',
             '/about',
+            '/features',
             '/install',
             '/search?q=track',
             '/login',
