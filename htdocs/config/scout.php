@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Models\Persona;
 use App\Models\Playlist;
+use App\Models\ResearchManuscript;
 use App\Models\Service;
 use App\Models\Track;
 
@@ -221,6 +222,26 @@ return [
                 'search-parameters' => [
                     'query_by' => 'title,summary,body_text,persona_name,location',
                     'query_by_weights' => '5,4,2,2,2',
+                ],
+            ],
+
+            ResearchManuscript::class => [
+                'collection-schema' => [
+                    'fields' => [
+                        ['name' => 'id', 'type' => 'string'],
+                        ['name' => 'title', 'type' => 'string'],
+                        ['name' => 'abstract', 'type' => 'string'],
+                        ['name' => 'body_text', 'type' => 'string'],
+                        ['name' => 'authors', 'type' => 'string[]'],
+                        ['name' => 'keywords', 'type' => 'string[]'],
+                        ['name' => 'discipline', 'type' => 'string'],
+                        ['name' => 'published_at', 'type' => 'int64'],
+                    ],
+                    'default_sorting_field' => 'published_at',
+                ],
+                'search-parameters' => [
+                    'query_by' => 'title,abstract,body_text,authors,keywords,discipline',
+                    'query_by_weights' => '5,4,2,3,3,2',
                 ],
             ],
 

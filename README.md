@@ -16,7 +16,7 @@ paxianism/            the git repository
 │   └── artisan, composer.json, package.json, phpunit.xml, .env, ...
 ├── docs/             the project's documents (PLAN.md, EMBEDDING.md,
 │                     FEATURES.md, SECURITY_AUDIT.md, SECURITY_TODO.md,
-│                     COMMUNITY-FEATURE.md) -- new documents go here
+│                     COMMUNITY-FEATURE.md, IQRA.md) -- new documents go here
 ├── AGENTS.md         the guidance for AI coding agents
 └── README.md         this file
 ```

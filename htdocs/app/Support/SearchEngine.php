@@ -6,6 +6,7 @@ namespace App\Support;
 
 use App\Models\Persona;
 use App\Models\Playlist;
+use App\Models\ResearchManuscript;
 use App\Models\Service;
 use App\Models\Track;
 use Illuminate\Database\Eloquent\Builder;
@@ -141,6 +142,25 @@ class SearchEngine
     }
 
     /**
+     * The published articles that match the query.
+     *
+     * The query runs through the search engine (the Typesense
+     * index) and falls back to the database when the server is
+     * unreachable -- the same pattern the rest of the platform
+     * uses (see `App\Support\SearchEngine`).
+     *
+     * @return Collection<int, ResearchManuscript>
+     */
+    public function researchArticles(string $query, int $limit): Collection
+    {
+        $results = $this->engineSearch(
+            fn (): Collection => ResearchManuscript::search($query)->take($limit)->get()
+        );
+
+        return $results ?? $this->databaseResearchArticles($query, $limit);
+    }
+
+    /**
      * Whether the last search was answered by the search engine.
      */
     public function usedEngine(): bool
@@ -190,6 +210,26 @@ class SearchEngine
     private function engineIsEnabled(): bool
     {
         return in_array(config('scout.driver'), ['typesense', 'collection', 'algolia', 'meilisearch', 'turbopuffer'], true);
+    }
+
+    /**
+     * The database fallback for the research articles.
+     *
+     * @return Collection<int, ResearchManuscript>
+     */
+    private function databaseResearchArticles(string $query, int $limit): Collection
+    {
+        $like = '%'.mb_strtolower($query).'%';
+
+        return ResearchManuscript::query()
+            ->published()
+            ->where(function (Builder $builder) use ($like): void {
+                $builder->whereRaw('LOWER(title) LIKE ?', [$like])
+                    ->orWhereRaw('LOWER(abstract) LIKE ?', [$like]);
+            })
+            ->latest('published_at')
+            ->limit($limit)
+            ->get();
     }
 
     /**

@@ -9,6 +9,7 @@ use App\Models\Article;
 use App\Models\Community;
 use App\Models\Persona;
 use App\Models\Playlist;
+use App\Models\ResearchManuscript;
 use App\Models\Service;
 use App\Models\Track;
 use Illuminate\Support\Str;
@@ -294,6 +295,139 @@ final class Seo
             'robots' => $article->is_public ? 'index, follow' : 'noindex, follow',
             'jsonld' => $jsonld,
         ];
+    }
+
+    /**
+     * The metadata of a RESEARCH ARTICLE.
+     *
+     * A published article is a scholarly work, so its metadata is
+     * the scholarly kind: the `citation_*` tags that Google
+     * Scholar reads, the `dc.*` (Dublin Core) tags that the
+     * harvestERS read, and the `ScholarlyArticle` structured data
+     * that describes the work itself.
+     *
+     * The `citations` key holds the extra meta tags as
+     * `['name' => ..., 'content' => ...]` pairs; the
+     * `seo-meta` component renders them. They are rendered on the
+     * SERVER: a crawler does not run JavaScript, so metadata that
+     * only appears in the browser is metadata nobody reads.
+     *
+     * @return array{title: string, description: string, canonical: string, image: ?string, type: string, robots: string, jsonld: ?array<string, mixed>, citations: list<array{name: string, content: string}>}
+     */
+    public static function forResearchArticle(ResearchManuscript $manuscript): array
+    {
+        $canonical = self::absolute(route('research.show', ['manuscript' => $manuscript->slug]));
+
+        $authors = $manuscript->authorNames();
+
+        $description = self::excerpt($manuscript->abstract, 300) ?: self::siteDescription();
+
+        $journalName = (string) config('research.journal.name', 'Iqra Open Research');
+
+        $jsonld = self::clean([
+            '@context' => 'https://schema.org',
+            '@type' => 'ScholarlyArticle',
+            '@id' => $canonical,
+            'headline' => $manuscript->title,
+            'name' => $manuscript->title,
+            'description' => $description,
+            'url' => $canonical,
+            'datePublished' => $manuscript->published_at?->toAtomString(),
+            'dateModified' => $manuscript->updated_at?->toAtomString(),
+            'author' => array_map(
+                static fn (string $name): array => [
+                    '@type' => 'Person',
+                    'name' => $name,
+                ],
+                $authors,
+            ),
+            'publisher' => [
+                '@type' => 'Organization',
+                'name' => (string) config('research.journal.publisher', config('app.name', 'Paxianism')),
+                'url' => self::absolute('/'),
+            ],
+            // The journal the article was published in.
+            'isPartOf' => [
+                '@type' => 'Periodical',
+                'name' => $journalName,
+                'issn' => (string) config('research.journal.issn', ''),
+            ],
+            'identifier' => $manuscript->doi,
+            'keywords' => $manuscript->keywords,
+            'genre' => $manuscript->discipline,
+            // The article is free for the world to read.
+            'isAccessibleForFree' => true,
+            'license' => (string) config('research.journal.license.url', ''),
+            'wordCount' => self::wordCount($manuscript->body_markdown),
+        ]);
+
+        return [
+            'title' => self::pageTitle($manuscript->title.' | '.$journalName),
+            'description' => $description,
+            'canonical' => $canonical,
+            'image' => null,
+            'type' => 'article',
+            'robots' => $manuscript->isPublished() ? 'index, follow' : 'noindex, follow',
+            'jsonld' => $jsonld,
+            'citations' => self::researchCitationTags($manuscript, $authors),
+        ];
+    }
+
+    /**
+     * The Google Scholar and Highwire Press meta tags of a
+     * research article.
+     *
+     * The two sets overlap -- Highwire's tags ARE the
+     * `citation_*` family -- so they are built once and emitted
+     * once. The `dc.*` (Dublin Core) tags are added for the
+     * harvestERS that read them.
+     *
+     * @param  list<string>  $authors
+     * @return list<array{name: string, content: string}>
+     */
+    private static function researchCitationTags(ResearchManuscript $manuscript, array $authors): array
+    {
+        $tags = [
+            ['name' => 'citation_title', 'content' => $manuscript->title],
+            ['name' => 'citation_journal_title', 'content' => (string) config('research.journal.name', 'Iqra Open Research')],
+            ['name' => 'citation_publication_date', 'content' => $manuscript->published_at?->toDateString() ?? ''],
+            ['name' => 'citation_date', 'content' => $manuscript->published_at?->toDateString() ?? ''],
+            ['name' => 'citation_doi', 'content' => (string) $manuscript->doi],
+            ['name' => 'citation_abstract_html_url', 'content' => route('research.show', ['manuscript' => $manuscript->slug])],
+            ['name' => 'citation_fulltext_html_url', 'content' => route('research.show', ['manuscript' => $manuscript->slug])],
+            ['name' => 'citation_publisher', 'content' => (string) config('research.journal.publisher', config('app.name', 'Paxianism'))],
+            ['name' => 'citation_license', 'content' => (string) config('research.journal.license.url', '')],
+            ['name' => 'citation_language', 'content' => 'en'],
+            ['name' => 'citation_issn', 'content' => (string) config('research.journal.issn', '')],
+            ['name' => 'dc.title', 'content' => $manuscript->title],
+            ['name' => 'dc.creator', 'content' => implode('; ', $authors)],
+            ['name' => 'dc.publisher', 'content' => (string) config('research.journal.publisher', config('app.name', 'Paxianism'))],
+            ['name' => 'dc.date', 'content' => $manuscript->published_at?->toDateString() ?? ''],
+            ['name' => 'dc.description', 'content' => self::excerpt($manuscript->abstract, 500) ?? ''],
+            ['name' => 'dc.identifier', 'content' => (string) $manuscript->doi],
+            ['name' => 'dc.rights', 'content' => (string) config('research.journal.license.url', '')],
+        ];
+
+        // Every author gets its own `citation_author` tag -- the
+        // convention the indexes expect.
+        foreach ($authors as $author) {
+            $tags[] = ['name' => 'citation_author', 'content' => $author];
+        }
+
+        foreach ($manuscript->keywords ?? [] as $keyword) {
+            $tags[] = ['name' => 'citation_keywords', 'content' => $keyword];
+        }
+
+        if ($manuscript->published_at !== null) {
+            $tags[] = ['name' => 'citation_online_date', 'content' => $manuscript->published_at->toDateString()];
+        }
+
+        // A tag with an empty value carries no information -- the
+        // indexes read a missing tag as "not given".
+        return array_values(array_filter(
+            $tags,
+            static fn (array $tag): bool => trim((string) $tag['content']) !== '',
+        ));
     }
 
     /**

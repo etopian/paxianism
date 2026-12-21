@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\ImpersonateController;
 use App\Http\Controllers\AudioStreamController;
 use App\Http\Controllers\EmbedController;
+use App\Http\Controllers\OaiPmhController;
 use App\Http\Controllers\PersonaController;
 use App\Http\Controllers\SitemapController;
 use App\Http\Middleware\AllowEmbedding;
@@ -48,6 +49,12 @@ use App\Livewire\Playlists\Index as PlaylistIndex;
 use App\Livewire\Playlists\Show as PlaylistShow;
 use App\Livewire\Pricing;
 use App\Livewire\Profiles\Show as ProfileShow;
+use App\Livewire\Research\Editorial as ResearchEditorial;
+use App\Livewire\Research\Index as ResearchIndex;
+use App\Livewire\Research\Show as ResearchShow;
+use App\Livewire\Research\Submissions as ResearchSubmissions;
+use App\Livewire\Research\SubmissionShow as ResearchSubmissionShow;
+use App\Livewire\Research\Submit as ResearchSubmit;
 use App\Livewire\Search\Index as SearchIndex;
 use App\Livewire\Services\Discover as ServicesDiscover;
 use App\Livewire\Services\Editor as ServiceEditor;
@@ -526,5 +533,57 @@ Route::get('/sitemap-{part}.xml', [SitemapController::class, 'part'])
 // (it would have to hard-code the host). The route is only reached
 // when the webserver does not serve a `public/robots.txt` itself.
 Route::get('/robots.txt', [SitemapController::class, 'robots'])->name('robots');
+
+// ---------------------------------------------------------------------------
+// The RESEARCH journal (Iqra Open Research)
+// ---------------------------------------------------------------------------
+//
+// The scholarly publishing engine: an open-access, AI-reviewed
+// journal that ships with the application.
+//
+// The PUBLIC routes are the journal itself:
+//
+//   /research                     the journal index (the masthead
+//                                 and the published articles).
+//   /research/articles/{slug}     a published article -- free for
+//                                 the world to read, with its
+//                                 reviews, its citation
+//                                 verification and its revision
+//                                 history published beneath it.
+//   /research/oai                 the OAI-PMH endpoint the
+//                                 harvestERS (OpenAIRE, CORE,
+//                                 DOAJ) collect from.
+//
+// The routes behind `auth` are the working surfaces:
+//
+//   /research/submit              the submission form.
+//   /research/submissions         the account's own manuscripts.
+//   /research/submissions/{id}    one manuscript, with the
+//                                 revision form when the editors
+//                                 asked for changes.
+//   /research/editorial           the editors' desk (the
+//                                 `review-research` permission).
+//
+// The OAI-PMH endpoint is PUBLIC -- it is a harvesting API and a
+// harvester has no session -- so it lives OUTSIDE the
+// auth+verified middleware group.
+Route::get('/research', ResearchIndex::class)->name('research.index');
+Route::get('/research/oai', OaiPmhController::class)->name('research.oai');
+
+Route::middleware(['auth', 'verified'])->group(function (): void {
+    Route::get('/research/submit', ResearchSubmit::class)->name('research.submit');
+    Route::get('/research/submissions', ResearchSubmissions::class)->name('research.submissions');
+    Route::get('/research/editorial', ResearchEditorial::class)->name('research.editorial');
+
+    // The submission detail is declared AFTER the list so the
+    // literal `submissions` segment wins over the id.
+    Route::get('/research/submissions/{manuscript}', ResearchSubmissionShow::class)
+        ->name('research.submissions.show');
+});
+
+// The published article. It is declared AFTER the working
+// surfaces so `/research/submit` and `/research/submissions` are
+// not read as article slugs.
+Route::get('/research/articles/{manuscript}', ResearchShow::class)->name('research.show');
 
 require __DIR__.'/settings.php';

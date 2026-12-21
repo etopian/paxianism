@@ -32,7 +32,7 @@ class MainMenuTest extends TestCase
         $keys = array_column(MainMenu::appItems(), 'key');
 
         $this->assertSame(
-            ['stream', 'communities', 'services', 'features', 'pricing', 'about', 'install', 'upload', 'dashboard', 'library', 'about.account', 'features.account', 'pricing.account', 'install.account'],
+            ['stream', 'communities', 'services', 'research', 'features', 'pricing', 'about', 'install', 'upload', 'dashboard', 'library', 'about.account', 'features.account', 'pricing.account', 'install.account'],
             $keys,
         );
     }
@@ -107,7 +107,7 @@ class MainMenuTest extends TestCase
         // page is NOT in the bar any more -- the avatar popup
         // carries it ("View :persona").
         $this->assertSame(
-            ['stream', 'communities', 'services', 'features', 'pricing', 'about', 'install', 'upload'],
+            ['stream', 'communities', 'services', 'research', 'features', 'pricing', 'about', 'install', 'upload'],
             array_column(MainMenu::primaryItems(), 'key'),
         );
 

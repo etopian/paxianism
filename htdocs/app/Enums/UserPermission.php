@@ -67,6 +67,16 @@ enum UserPermission: string
     case ReuploadTracks = 'reupload-tracks';
 
     /**
+     * Act as an editor of the research journal.
+     *
+     * The editors read every manuscript, decide on it (accept,
+     * request revisions, reject) and publish it. A custom role
+     * may hold it -- a journal that is run by one person needs
+     * exactly one editor, and a big one needs a board.
+     */
+    case ReviewResearch = 'review-research';
+
+    /**
      * Display label for the permission.
      */
     public function label(): string
@@ -81,6 +91,7 @@ enum UserPermission: string
             self::PromoteTracks => 'Promote tracks',
             self::ManagePersonas => 'Create and manage personas',
             self::ReuploadTracks => 'Re-upload tracks',
+            self::ReviewResearch => 'Act as an editor of the research journal',
         };
     }
 
@@ -100,6 +111,7 @@ enum UserPermission: string
             self::PromoteTracks => 'Put a track on the front page the visitors see before they sign in.',
             self::ManagePersonas => 'Create personas and edit the public identity of the ones the account manages.',
             self::ReuploadTracks => 'Upload a new audio file for a track you own, to replace a missing or broken recording.',
+            self::ReviewResearch => 'Read every research manuscript, decide on it and publish it.',
         };
     }
 }

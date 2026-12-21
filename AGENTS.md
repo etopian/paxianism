@@ -85,6 +85,7 @@ inside `htdocs/`, which the application container mounts):
 | [`docs/COMMUNITY-FEATURE.md`](./docs/COMMUNITY-FEATURE.md) | the communities feature |
 | [`docs/FEATURES.md`](./docs/FEATURES.md) | the feature tour -- what the platform does, with the screenshots the `/features` page shows |
 | [`docs/TURNSTILE.md`](./docs/TURNSTILE.md) | the design for gating the audio hand-out (and the auth forms) with Cloudflare Turnstile |
+| [`docs/IQRA.md`](./docs/IQRA.md) | the research journal (Iqra Open Research) -- the scholarly publishing engine |
 
 **When you write a new document, put it in `docs/`** and link it from
 this table (and from `README.md` when a human needs it). `AGENTS.md`
@@ -3840,6 +3841,81 @@ Coverage: `tests/Feature/Music/ProcessingTracksTest.php`.
   `tests/Unit/JsModulesTest.php::
 test_app_js_registers_the_flux_carousel_module` and
   `::test_the_flux_carousel_view_starts_with_server_disabled_arrows`).
+
+### The research journal (Iqra Open Research)
+
+- The scholarly publishing engine. The full design lives in
+  **`docs/IQRA.md`** in the repository root -- read it before
+  changing anything here.
+- It is **USER-scoped**, NOT persona-scoped: a manuscript belongs
+  to the ACCOUNT of the corresponding author, and the
+  co-authors are named in the `authors` JSON column (they need
+  no account at all). A persona is the public identity of the
+  music platform; an article is the work of a person.
+- **The journal is CONFIGURABLE, not coded**: the masthead, the
+  ISSN, the DOI prefix, the tracks, their rubrics, the AI
+  provider and the scholarly API endpoints live in
+  `config/research.php` (read from the environment). The
+  database holds the CONTENT, never the configuration.
+- **The tables** are prefixed `research_`: `research_manuscripts`,
+  `research_versions` (the revision history), `research_reviews`
+  (the AI reports). The migrations are
+  `database/migrations/2026_12_30_00000{1..4}_*.php`.
+- **The states** are `App\Enums\Research\ManuscriptStatus`
+  (draft, submitted, under_review, revision_requested, accepted,
+  published, rejected). The state machine is deliberately SMALL:
+  the order of the pipeline lives in the JOBS, not in the states.
+- **THE ORDER OF THE PIPELINE IS THE QUEUE'S JOB.**
+  `App\Jobs\Research\VerifyCitations` finishes and THEN dispatches
+  `App\Jobs\Research\RunPeerReview`, so the reviewers never read
+  an unverified citation. The two jobs are plain `ShouldQueue`
+  jobs -- no Horizon, no Redis requirement (set
+  `QUEUE_CONNECTION=redis` and they run on Redis unchanged).
+- **The citation verification** distinguishes four outcomes:
+  `verified`, `mismatch` (the record resolves but it is a
+  DIFFERENT work -- the hallucinated citation), `not_found` and
+  `pending`. An unreachable API is NOT an error: the reference is
+  reported as `not_found` and the pipeline moves on.
+- **The peer review** is THREE personas (methodology, literature,
+  clarity), each with its own rubric from `config/research.php`.
+  The report carries the MODEL and the RUBRIC it was scored
+  against -- a score without its criteria means nothing. An
+  answer that does not carry a score for every criterion (or a
+  score outside 1-5) is DISCARDED.
+- **THE AI CLIENT IS RESOLVED THROUGH THE CONTAINER.**
+  `App\Providers\AppServiceProvider` binds `AiClientInterface` to
+  `AiClientFactory::make()` (the configured driver, and the null
+  client when there is no key). `RunPeerReview` asks the CONTAINER
+  for the client, so a deployment (or a test) that binds its own
+  client wins.
+  - The factory must NOT look the contract up in the container
+    itself: the provider binds the contract TO the factory, so a
+    self-lookup recurses forever (and PHPStan exhausts its
+    memory on the cycle).
+  - The driver is `openai-compatible` (the default),
+    `null`, or the class name of a client of your own. The client
+    is the `Http` facade against `{base}/chat/completions` -- no
+    `openai-php`, no `prism-php`.
+- **THE PERMISSION IS `review-research`**
+  (`App\Enums\UserPermission::ReviewResearch`, granted by the
+  `admin` role). ONLY `app/Policies/ResearchManuscriptPolicy.php`
+  reads it.
+- **An unpublished manuscript is a 404**, not a 403 -- the
+  existence of a manuscript must not leak.
+- **The indexing is SERVER-rendered**: `Seo::forResearchArticle()`
+  adds the `citation_*` and `dc.*` tags to the `citations` key of
+  the SEO payload, and `resources/views/components/seo-meta.blade.php`
+  renders them (a crawler does not run JavaScript). The
+  structured data is a schema.org `ScholarlyArticle`.
+- **The OAI-PMH endpoint is PUBLIC** (`/research/oai`) -- a
+  harvester has no session, so the route lives OUTSIDE the `auth`
+  group. An unknown verb is answered with the protocol's
+  `badVerb` code, not an HTTP error.
+- The published articles are in the sitemap's `research` part and
+  in the Scout index (`config/scout.php`), with the database
+  fallback through `SearchEngine::researchArticles()`.
+- Coverage: `tests/Feature/Research/` (six files) and
+  `tests/Feature/Policies/ResearchManuscriptPolicyTest.php`.
 
 ### Impersonation ("sign in as")
 

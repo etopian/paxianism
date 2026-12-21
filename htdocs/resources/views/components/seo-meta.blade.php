@@ -36,4 +36,20 @@
     @if (filled($seo['jsonld'] ?? null))
         <script type="application/ld+json">{!! json_encode($seo['jsonld'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) !!}</script>
     @endif
+
+    {{-- The scholarly meta tags of a RESEARCH ARTICLE: the
+         `citation_*` family that Google Scholar and the Highwire
+         Press indexes read, and the `dc.*` (Dublin Core) family
+         the harvestERS read. They are rendered here -- on the
+         SERVER -- because a crawler does not run JavaScript, so
+         metadata that only appears in the browser is metadata
+         nobody reads.
+
+         The pairs come from `App\Support\Seo::forResearchArticle()`
+         as `['name' => ..., 'content' => ...]`. A tag with an
+         empty value is left out there: an empty tag carries no
+         information. --}}
+    @foreach (($seo['citations'] ?? []) as $citation)
+        <meta name="{{ $citation['name'] }}" content="{{ $citation['content'] }}">
+    @endforeach
 @endif

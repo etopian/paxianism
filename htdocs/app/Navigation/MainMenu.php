@@ -146,6 +146,18 @@ final class MainMenu
                 'routes' => ['services.index', 'services.show', 'services.create', 'services.edit'],
             ],
             [
+                'key' => 'research',
+                'label' => 'Research',
+                'icon' => 'academic-cap',
+                'route' => 'research.index',
+                'placement' => self::PLACEMENT_PRIMARY,
+                // The scholarly publishing engine. It is open
+                // access, so it is in the bar for GUESTS as well
+                // -- a visitor may read an article without an
+                // account.
+                'routes' => ['research.index', 'research.show'],
+            ],
+            [
                 'key' => 'features',
                 'label' => 'Features',
                 'icon' => 'bolt',

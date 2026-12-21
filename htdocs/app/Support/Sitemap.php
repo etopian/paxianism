@@ -8,6 +8,7 @@ use App\Models\Article;
 use App\Models\Community;
 use App\Models\Persona;
 use App\Models\Playlist;
+use App\Models\ResearchManuscript;
 use App\Models\Service;
 use App\Models\Track;
 use Illuminate\Database\Eloquent\Builder;
@@ -66,6 +67,7 @@ class Sitemap
         'articles' => 'Articles',
         'services' => 'Services',
         'communities' => 'Communities',
+        'research' => 'Research articles',
     ];
 
     /**
@@ -82,6 +84,7 @@ class Sitemap
         'articles' => ['changefreq' => 'weekly', 'priority' => '0.7'],
         'services' => ['changefreq' => 'weekly', 'priority' => '0.6'],
         'communities' => ['changefreq' => 'weekly', 'priority' => '0.6'],
+        'research' => ['changefreq' => 'weekly', 'priority' => '0.8'],
     ];
 
     /**
@@ -187,6 +190,7 @@ class Sitemap
             'articles' => $this->articleUrls($size, $offset),
             'services' => $this->serviceUrls($size, $offset),
             'communities' => $this->communityUrls($size, $offset),
+            'research' => $this->researchUrls($size, $offset),
             default => [],
         };
     }
@@ -204,6 +208,7 @@ class Sitemap
             'articles' => $this->articleQuery()->count(),
             'services' => $this->serviceQuery()->count(),
             'communities' => Community::query()->where('is_private', false)->count(),
+            'research' => $this->researchQuery()->count(),
             default => 0,
         };
     }
@@ -223,6 +228,7 @@ class Sitemap
             ['loc' => route('albums.index'), 'lastmod' => $now],
             ['loc' => route('communities.discover'), 'lastmod' => $now],
             ['loc' => route('services.index'), 'lastmod' => $now],
+            ['loc' => route('research.index'), 'lastmod' => $now],
             ['loc' => route('about'), 'lastmod' => $now],
             ['loc' => route('features.show'), 'lastmod' => $now],
             ['loc' => route('pricing.show'), 'lastmod' => $now],
@@ -384,6 +390,36 @@ class Sitemap
     }
 
     /**
+     * The published research articles.
+     *
+     * ONLY the published ones: an unpublished manuscript is a
+     * 404 for everybody but its author and the editors, so
+     * listing it would leak the existence of a page that does
+     * not exist for the crawler.
+     *
+     * @return list<array{loc: string, lastmod: ?string}>
+     */
+    private function researchUrls(int $limit, int $offset): array
+    {
+        $articles = $this->researchQuery()
+            ->orderBy('id')
+            ->skip($offset)
+            ->take($limit)
+            ->get();
+
+        $urls = [];
+
+        foreach ($articles as $article) {
+            $urls[] = [
+                'loc' => route('research.show', ['manuscript' => $article->slug]),
+                'lastmod' => $article->updated_at?->toAtomString(),
+            ];
+        }
+
+        return $urls;
+    }
+
+    /**
      * The public communities.
      *
      * @return list<array{loc: string, lastmod: ?string}>
@@ -466,8 +502,7 @@ class Sitemap
     /**
      * Only services of UNBLOCKED personas -- the service page
      * 404s for a blocked persona's rows, like the articles.
-     */
-    /**
+     *
      * @return Builder<Service>
      */
     private function serviceQuery(): Builder
@@ -475,6 +510,16 @@ class Sitemap
         return Service::query()
             ->public()
             ->whereHas('persona', fn (Builder $query) => $query->whereNull('blocked_at'));
+    }
+
+    /**
+     * Only the PUBLISHED research articles.
+     *
+     * @return Builder<ResearchManuscript>
+     */
+    private function researchQuery(): Builder
+    {
+        return ResearchManuscript::query()->published();
     }
 
     /**

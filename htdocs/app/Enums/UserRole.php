@@ -87,6 +87,7 @@ enum UserRole: string
                 UserPermission::PromoteTracks,
                 UserPermission::ManagePersonas,
                 UserPermission::ReuploadTracks,
+                UserPermission::ReviewResearch,
             ],
             // The artist role is the one that runs public
             // identities, so it may create personas and edit them.

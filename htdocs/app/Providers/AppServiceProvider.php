@@ -11,6 +11,8 @@ use App\Policies\NotificationPolicy;
 use App\Support\Csp;
 use App\Support\GeoIp;
 use App\Support\PlayOrigin;
+use App\Support\Research\Ai\AiClientFactory;
+use App\Support\Research\Ai\AiClientInterface;
 use App\Support\SeoContext;
 use App\Support\Vite as ResilientVite;
 use Carbon\CarbonImmutable;
@@ -67,6 +69,20 @@ class AppServiceProvider extends ServiceProvider
         // listener into a country.
         $this->app->singleton(GeoIp::class);
         $this->app->singleton(PlayOrigin::class);
+
+        // The AI client of the research journal.
+        //
+        // The client is resolved from the configuration, so a
+        // deployment chooses one with `RESEARCH_AI_DRIVER` -- and
+        // a deployment that binds the contract in a service
+        // provider of its own OVERRIDES this binding.
+        //
+        // WITHOUT a usable client the factory falls back to the
+        // null client: the engine still runs, the peer review
+        // simply waits for a reviewer.
+        $this->app->bind(AiClientInterface::class, function (): AiClientInterface {
+            return AiClientFactory::make();
+        });
 
         // The Content Security Policy nonce.
         //
