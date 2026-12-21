@@ -5,7 +5,7 @@
 /.phpunit.cache
 # The browser smoke tests: the plugin saves a screenshot of the page
 # when an assertion fails (and a trace with `--trace`).
-/Tests
+/tests/Browser/Screenshots
 /node_modules
 /public/build
 /public/fonts-manifest.dev.json

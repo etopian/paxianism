@@ -52,7 +52,10 @@ it('loads a track page and a profile page without console logs or javascript err
 
     $track = Track::factory()->for($persona)->create([
         'title' => 'Smoke Test Track',
-        'slug' => 'smoke-test-track',
+        // The browser suite does not reset the test database, so
+        // the slug has to be unique -- a second run would
+        // collide with the row the first one left behind.
+        'slug' => 'smoke-test-track-'.uniqid(),
         'is_public' => true,
     ]);
 
