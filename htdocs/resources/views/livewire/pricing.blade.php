@@ -63,10 +63,13 @@
     {{-- The billing toggle + the plan cards. The `x-data` scope
          covers both: the toggle writes `yearly`, the cards read
          it to move the price emphasis. --}}
-    <section class="space-y-8" data-test="pricing-plans">
+    <section
+        class="space-y-8"
+        x-data="{ yearly: false }"
+        data-test="pricing-plans"
+    >
         <div
             class="flex flex-wrap items-center justify-center gap-2"
-            x-data="{ yearly: false }"
             data-test="pricing-toggle"
         >
             <button
