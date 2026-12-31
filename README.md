@@ -3,7 +3,7 @@
 A Laravel application customised with a SoundCloud-style
 music platform with open academic journal system (iqra). 
 
-This artistic endevour is to use AI to free knowledge from finance which is hiding it for more money which it does not need. 
+This artistic endevour is to use AI to free knowledge and which is hiding it. 
 
 The most important thing is the preservation of the Earth and lives of man and animals, this attempts to further that goal by allowing anyone to research anything and publish and share their research openly rather than behind paywalls... and create musicthat fits the research.
 
