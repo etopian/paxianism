@@ -1,7 +1,8 @@
 # Paxianism
 
-A Laravel 13 + Livewire 4 application customised with a SoundCloud-style
-music platform with open journal system. 
+A Laravel application customised with a SoundCloud-style
+music platform with open academic journal system (iqra). 
+
 The starter kit's Teams feature is preserved untouched;
 the music data lives at the top level (user-scoped URLs).
 
