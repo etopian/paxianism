@@ -3,6 +3,12 @@
 A Laravel application customised with a SoundCloud-style
 music platform with open academic journal system (iqra). 
 
+This artistic endevour is to use AI to free knowledge
+from finance which is hiding it for more money which it does not need. 
+The most important thingis the preservation of the Earth and lives of man and animals, this attempts
+to further that goal by allowing anyone to research anything and publish
+and share their research openly rather than behind paywalls.
+
 The starter kit's Teams feature is preserved untouched;
 the music data lives at the top level (user-scoped URLs).
 
