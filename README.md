@@ -7,6 +7,11 @@ This artistic endevour is to use AI to free knowledge: music and journal article
 
 The most important thing is the preservation of the Earth and lives of man and animals the finite in the infinite, this attempts to further that goal by allowing anyone to research anything and publish and share their research openly rather than behind paywalls... and create music that fits the research. It's a prayer.
 
+From delusion lead me to truth
+From darkness lead me to light
+From death lead me to immortality
+Lead me from Duhka to Nirvana
+
 The starter kit's Teams feature is preserved untouched;
 the music data lives at the top level (user-scoped URLs).
 
