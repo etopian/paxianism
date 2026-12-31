@@ -3,7 +3,10 @@
 A Laravel application customised with a SoundCloud-style
 music platform with open academic journal system (iqra). 
 
-This artistic endevour is to use AI to free knowledge: music and journal articles. 
+This artistic endevour is to use AI to free knowledge: music and journal articles.
+
+How to do research:
+Start with the narrative of the The Fall of Man in the Bible and love and finance, and make it produce coherence about how life should be engineered.
 
 The most important thing is the preservation of the Earth and lives of man and animals the finite in the infinite, this attempts to further that goal by allowing anyone to research anything and publish and share their research openly rather than behind paywalls... and create music that fits the research. It's a prayer.
 
