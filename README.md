@@ -3,9 +3,9 @@
 A Laravel application customised with a SoundCloud-style
 music platform with open academic journal system (iqra). 
 
-This artistic endevour is to use AI to free knowledge and which is hiding it. 
+This artistic endevour is to use AI to free knowledge: music and journal articles. 
 
-The most important thing is the preservation of the Earth and lives of man and animals, this attempts to further that goal by allowing anyone to research anything and publish and share their research openly rather than behind paywalls... and create musicthat fits the research.
+The most important thing is the preservation of the Earth and lives of man and animals the finite in the infinite, this attempts to further that goal by allowing anyone to research anything and publish and share their research openly rather than behind paywalls... and create music that fits the research. It's a prayer.
 
 The starter kit's Teams feature is preserved untouched;
 the music data lives at the top level (user-scoped URLs).
