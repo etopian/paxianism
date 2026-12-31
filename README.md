@@ -23,6 +23,77 @@ the music data lives at the top level (user-scoped URLs).
 
 Example deployment: https://www.paxianism.com
 
+## Example Journal Article
+
+# World War III Is Love: On Relationships, the War Metaphor, and the Fall of Man
+
+**Abstract**: This article advances a counterintuitive thesis: the real "World War III" is not a nuclear catastrophe but the struggle between love and destruction that takes place inside every relationship. Drawing together cognitive-linguistic theory of the LOVE IS WAR metaphor, the relational-fracture structure of the Genesis fall narrative, and Aquinas's account of love as the root of peace, the article argues that the fall of man is not a one-time event but is repeated whenever love fails, and that nuclear war is the external projection of this inner war. The article concludes by identifying the diagnostic value of this framework: it relocates geopolitical catastrophe as a problem of relational ethics.
+
+**Keywords**: love as war; the Fall; relationships; nuclear war; Aquinas
+
+
+## I. Introduction
+
+"World War III" ordinarily means nuclear war. But there is another usage that deserves serious attention: World War III is love. This is not a rhetorical game but a claim about the human condition—that the most fundamental conflict is not between nations but between persons, inside every intimate relationship.
+
+This claim requires support at three levels. First, the linguistic level: human beings have long used war to understand and express love. Second, the theological level: the fall narrative is essentially a narrative of relational rupture, and relational rupture is the form that failed love takes. Third, the ethical level: if love is the root of peace, then the failure of love is the root of war. This article develops these three levels in turn and argues that they converge into an operational diagnostic framework.
+
+## II. Love Is War: The Cognitive Structure of the Metaphor
+
+Cognitive linguistics has systematically established the existence of the conceptual metaphor LOVE IS WAR. Lakoff and Johnson's classic analysis shows that people understand romantic love by systematically borrowing the structure of the war domain: lovers correspond to warriors, courtship to attack, rivals to enemies, emotional injury to battlefield wounds, and success in winning the other's affection to victory.
+
+This mapping is not arbitrary. It involves a complete set of ontological and epistemic correspondences: intending to attack ("he set out to win her"), strategic deployment ("he used every weapon to win her attention"), treaties ("he agreed to give up pursuing her love"), victory ("he won her heart"), and defeat ("she was defeated by his smile"). Comparative research on English and Croatian confirms that this metaphor exists across languages, indicating that it is rooted in shared bodily experience and cultural activity.
+
+More importantly, the metaphor has ancient cultural roots. Turenko's research shows that Eros as an armed archer-god traces back to Ishtar (Inanna) in Mesopotamian myth, where love and war are not opposites but two faces of the same deity. The courtly-love ideal of "winning the lady's heart" is likewise a cultural expression of the unity of love and war.
+
+Thus "World War III is love" is not an innovation at the metaphorical level but the thematization of an ancient cognitive structure. The question is: what does this structure point to?
+
+## III. The Fall as Relational Rupture: The Original Narrative of Love's Failure
+
+The core of the Genesis 3 fall narrative is not the transgression of "eating the forbidden fruit" but a chain reaction of relational ruptures.
+
+First, the rupture of the divine-human relationship. After sinning, Adam and Eve "hid," and a former friendship was replaced by fear and estrangement. Second, the rupture of the human-human relationship. When God questions him, Adam blames Eve ("the woman you gave me"), and Eve blames the serpent—the shifting of blame replaces the original "the two shall become one flesh." Third, the distortion of gender relations. God says to Eve, "Your desire will be for your husband, and he will rule over you" (Gen 3:16): an original equal communion becomes domination and conflict. Finally, the rupture of the human-nature relationship: the ground is cursed, and man must labor by the sweat of his brow to eat.
+
+The theological point of this narrative is that the Fall is not an isolated act of transgression but a relational catastrophe. Every consequence of "sin" takes the form of love's failure—trust becomes fear, intimacy becomes shame, equality becomes domination, cooperation becomes blame.
+
+Adventist theological analysis explicitly states that the result of the Fall is "broken relationships," and that God does not impose retributive punishment; these consequences are "the natural result of sin." In other words, the structure of the Fall is: love fails, and everything collapses in its wake.
+
+This provides the theological foundation for "World War III is love": if the Fall is the failure of love, then every failure of love is a repetition of the Fall. Nuclear war is not the only consequence of the Fall but the expression of the logic of the Fall at the largest scale.
+
+## IV. Love as the Root of Peace: Aquinas's Framework
+
+Thomas Aquinas, in the *Summa Theologiae*, makes a telling arrangement when treating the question of war: he embeds the "question on war" (*Quaestio de bello*) within his discussion of love, placing it between the vices of "discord" and "quarreling."
+
+The arrangement is itself an argument. Aquinas's basic position is that war is first of all a vice, a privation of the virtue of love. Love is the "mother of the virtues" (*genitrix virtutum*), the only virtue that can make peace its true goal. War stands on the side of hatred, while love always stands on the side of peace.
+
+Aquinas does not thereby become an absolute pacifist. He concedes that under certain conditions the use of force can be just. But his framework contains a crucial qualification: even in a just war, soldiers and commanders "should be a pacifist at heart." The purpose of just-war theory is to limit and end war, and only love can supply that orientation.
+
+The significance of this framework for the present thesis is this: if love is the root of peace, then the failure of love is the root of war. Nuclear war is not the opposite of love—it is the extreme expression of love's failure under technological conditions. The real "World War III" is the outbreak of this failure of love on a global scale, and its battlefield is first of all in every relationship.
+
+## V. Inner War and Outer War: A Diagnostic Framework
+
+Synthesizing these three levels, a diagnostic framework can be proposed:
+
+**Level one: the metaphorical level.** LOVE IS WAR is the inherent way human beings understand intimate relationships. This is not a problem in itself—the problem is whether the metaphor is reflected upon. When "war" becomes the only grammar of love, relationships are locked into a cycle of conquest, defense, injury, and retaliation.
+
+**Level two: the theological level.** The structure of the Fall is that love's failure leads to relational rupture, and relational rupture leads to violence. The narrative sequence of Genesis is: trust broken (divine-human) → blame (human-human) → domination (gender) → violence (Cain kills Abel). This is a logical chain from love's failure to murder. Nuclear war is the terminal point of this chain.
+
+**Level three: the ethical level.** Aquinas's framework shows that peace is not the absence of war but the presence of love. Conversely, war is not the absence of love but the concrete form of love's failure. Therefore, the fundamental way to prevent nuclear war is not arms-control treaties (though these are necessary) but the restoration of the capacity to love.
+
+The diagnostic value of this framework is that it relocates "World War III" from a geopolitical event to a problem of relational ethics. Nuclear weapons are tools, not causes. The cause is that human beings have lost the capacity to sustain love in relationships—from Adam blaming Eve, to Cain killing Abel, to every betrayal, indifference, and act of violence today.
+
+## VI. Conclusion
+
+"World War III is love" is, literally, a metaphor; structurally, a diagnosis; ethically, a summons.
+
+As a metaphor, it reveals the deep grammar by which human beings understand love: we have long spoken of love in terms of war, without reflecting on the consequences of that grammar. As a diagnosis, it identifies the possibility of nuclear war as rooted in the failure of love—not in the abstract sense of "humanity lacks love," but in the concrete, everyday failures of trust, blame, and domination in every relationship. As a summons, it demands that peace work be relocated: arms control is necessary but insufficient; genuine peace work begins with the restoration of the capacity to love.
+
+Aquinas placed the question of war within his discussion of love, and that arrangement itself suggests the direction of the answer. If love is the root of peace, then the failure of love is the root of war. World War III is already happening—in every failed relationship, in every moment of blame rather than responsibility, in every moment of treating the other as an opponent rather than a neighbor. Nuclear war is only its final form, not its only form.
+
+Therefore, the question of preventing World War III ultimately comes down to this: can human beings learn not to repeat the structure of the Fall in their relationships? Can they take responsibility before assigning blame? Seek equality before domination? Love before destruction?
+
+This question has no geopolitical answer. It has only a relational one.
+
 ## Repository layout
 
 ```
