@@ -18,6 +18,8 @@ From death lead me to immortality
 
 Lead me from Duhka to Nirvana
 
+See: https://www.youtube.com/watch?v=RSZQZDHD0Fs
+
 The starter kit's Teams feature is preserved untouched;
 the music data lives at the top level (user-scoped URLs).
 
